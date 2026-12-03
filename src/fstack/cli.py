@@ -382,7 +382,9 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
     text = text.replace("APP_ACCESS_KEY=\n", f"APP_ACCESS_KEY={secrets.token_urlsafe(32)}\n", 1)
     if not database_url:
         encoded = quote(password, safe="")
-        database_url = f"mysql+pymysql://root:{encoded}@127.0.0.1:3306/{names.snake}"
+        example_scheme = re.search(r"^APP_DATABASE_URL=(mysql(?:\+\w+)?)://", text, flags=re.M)
+        scheme = example_scheme[1] if example_scheme else "mysql+pymysql"
+        database_url = f"{scheme}://root:{encoded}@127.0.0.1:3306/{names.snake}"
     line = f"APP_DATABASE_URL={database_url}"
     text = re.sub(r"^APP_DATABASE_URL=.*$", lambda _: line, text, flags=re.M)
     # Created 0600, not 0666 & ~umask and narrowed after: no window where others can read the secrets.
@@ -663,6 +665,7 @@ def cmd_new(args: argparse.Namespace) -> int:
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
 DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
+BUN_WORKSPACE_FILES = {"package.json", "backend/package.json", "frontend/package.json"}
 MIGRATIONS = "backend/alembic/versions/"
 REPORT = {
     "added": ("32", "✓"),
@@ -871,7 +874,12 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     hints = []
     if conflicted:
         hints.append(("git diff --check", "# lists leftover conflict markers (✗): fix them by hand"))
-    if touched & DEPENDENCY_FILES:
+    if template.name == "typescript":
+        if touched & BUN_WORKSPACE_FILES:
+            hints.append(("bun install", "# dependencies changed: refresh the lockfile"))
+        if any(path.startswith("backend/drizzle/") and path.endswith(".sql") for path in touched):
+            hints.append(("bun run db:migrate", "# migrations changed in the template"))
+    elif touched & DEPENDENCY_FILES:
         hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
     if added_migrations and own_migrations:
         hints.append(("uv run --directory backend alembic heads", "# two heads? `alembic merge heads -m fstack`"))
@@ -897,7 +905,7 @@ def cmd_template_add(args: argparse.Namespace) -> int:
 def cmd_doctor(_: argparse.Namespace) -> int:
     checks = [
         ("uv", "python, backend env + deps, project tasks (uv run tasks.py)"),
-        ("bun", "frontend pm (default)"),
+        ("bun", "frontend pm (default), typescript template runtime"),
         ("pnpm", "frontend pm (alt)"),
         ("node", "vite tooling"),
         *([("container", "local MySQL via db-up (Apple container)")] if sys.platform == "darwin" else []),

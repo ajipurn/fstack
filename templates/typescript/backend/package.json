@@ -1,0 +1,26 @@
+{
+  "name": "fstack-starter-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/migrate.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.6.3",
+    "drizzle-orm": "~0.45.4",
+    "effect": "^4.1.7",
+    "hono": "^4.13.13",
+    "mysql2": "^3.15.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "drizzle-kit": "~0.31.11",
+    "typescript": "^7.0.2"
+  }
+}

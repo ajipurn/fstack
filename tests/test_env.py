@@ -49,3 +49,12 @@ def test_env_is_left_alone(tmp_path):
     env.write_text("mine\n", encoding="utf-8", newline="\n")
     assert not cli.write_env(dest, None, NAMES, "pw")
     assert env.read_text(encoding="utf-8") == "mine\n"
+
+
+def test_env_uses_the_templates_mysql_scheme(tmp_path):
+    dest = _project(tmp_path)
+    example = dest / "backend" / ".env.example"
+    example.write_text(EXAMPLE.replace("mysql+pymysql://", "mysql://"), encoding="utf-8")
+    assert cli.write_env(dest, None, NAMES, "p@ss")
+    text = (dest / "backend" / ".env").read_text(encoding="utf-8")
+    assert "APP_DATABASE_URL=mysql://root:p%40ss@127.0.0.1:3306/demo_app\n" in text

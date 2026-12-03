@@ -52,3 +52,41 @@ jobs:
           fstack update --dry-run
           git status --porcelain
           git diff --exit-code
+
+  typescript-project:
+    runs-on: ubuntu-latest
+    env:
+      DB_ROOT_PASSWORD: ci-root
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: demo_ts_app
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Scaffold the TypeScript project
+        run: >-
+          uv run fstack new demo-ts-app -t typescript --no-git
+          --dir "${{ runner.temp }}/demo-ts-app"
+          --database-url "mysql://root:ci-root@127.0.0.1:${{ job.services.mysql.ports[3306] }}/demo_ts_app"
+      - name: Migrate and check the project
+        working-directory: ${{ runner.temp }}/demo-ts-app
+        env:
+          TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:${{ job.services.mysql.ports[3306] }}/demo_ts_app
+        run: |
+          bun run db:migrate
+          bun run check

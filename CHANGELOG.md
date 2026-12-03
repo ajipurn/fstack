@@ -5,6 +5,28 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## 0.4.3 — 2026-12-03
+
+### fstack
+
+- `fstack new` writes `APP_DATABASE_URL` with the MySQL scheme the template's
+  `backend/.env.example` uses (`mysql://`, `mysql+pymysql://`…), instead of always
+  `mysql+pymysql://`.
+- `fstack update` in a TypeScript project prints `bun install` when a `package.json`
+  changed and `bun run db:migrate` when the template added Drizzle migrations, instead of
+  the default template's `tasks.py` hints. `fstack doctor` notes that the template runs on
+  `bun`.
+
+### Template (typescript)
+
+- **New template: `fstack new my-app -t typescript`.** A Bun workspace with a Hono API
+  (Zod/OpenAPI contracts, Drizzle on MySQL) and the same React dashboard: access-key
+  sign-in, Run for the included Summarize prompt against one OpenAI-compatible model, and
+  Overview and Usage with tokens, cost and latency per call. Provider calls retry only on
+  429/503, within a 90-second budget. `bun run check` type-checks, tests and builds; set
+  `TEST_DATABASE_URL` to add the MySQL integration test. It asks for the API and web ports
+  and the accent, not `--pm`.
+
 ## 0.4.2 — 2026-11-17
 
 ### Template (default)

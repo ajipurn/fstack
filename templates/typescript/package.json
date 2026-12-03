@@ -1,0 +1,15 @@
+{
+  "name": "fstack-starter",
+  "private": true,
+  "packageManager": "bun@1.4.4",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "bun run --parallel --workspaces dev",
+    "db:generate": "bun run --cwd backend db:generate",
+    "db:migrate": "bun run --cwd backend db:migrate",
+    "check": "bun run --cwd backend typecheck && bun run --cwd backend test && bun run --cwd frontend lint && bun run --cwd frontend test && bun run --cwd frontend build"
+  }
+}
