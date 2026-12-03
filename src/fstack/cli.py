@@ -382,7 +382,9 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
     text = text.replace("APP_ACCESS_KEY=\n", f"APP_ACCESS_KEY={secrets.token_urlsafe(32)}\n", 1)
     if not database_url:
         encoded = quote(password, safe="")
-        database_url = f"mysql+pymysql://root:{encoded}@127.0.0.1:3306/{names.snake}"
+        example_scheme = re.search(r"^APP_DATABASE_URL=(mysql(?:\+\w+)?)://", text, flags=re.M)
+        scheme = example_scheme[1] if example_scheme else "mysql+pymysql"
+        database_url = f"{scheme}://root:{encoded}@127.0.0.1:3306/{names.snake}"
     line = f"APP_DATABASE_URL={database_url}"
     text = re.sub(r"^APP_DATABASE_URL=.*$", lambda _: line, text, flags=re.M)
     # Created 0600, not 0666 & ~umask and narrowed after: no window where others can read the secrets.

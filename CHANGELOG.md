@@ -5,6 +5,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- `fstack new` writes `APP_DATABASE_URL` with the MySQL scheme the template's
+  `backend/.env.example` uses (`mysql://`, `mysql+pymysql://`…), instead of always
+  `mysql+pymysql://`.
+
 ## 0.4.2 — 2026-11-17
 
 ### Template (default)
