@@ -76,6 +76,11 @@ uv run templates/default/tasks.py dev
 
 `.claude/launch.json` has `template-api` and `template-web` for Claude Code previews.
 
+The other templates run from their folder the same way: `bun install`, then
+`bun run db:migrate` and `bun run dev` in `templates/typescript` or `templates/rust`. For
+the Rust template's MySQL integration test, set `TEST_DATABASE_URL` and run
+`bun run check`.
+
 Next to the files, `fstack-template.toml` says what the template is. It is never copied
 into projects:
 
@@ -84,6 +89,8 @@ description = "FastAPI + llmfy + MySQL API and a React dashboard"   # shown by `
 answers = ["api_port", "web_port", "accent", "pm"]   # what `fstack new` asks; the rest stay as they are
 install = [{ dir = "backend", run = "uv sync --compile-bytecode" }, { dir = "frontend", run = "{pm} install" }]
 next = [["uv run tasks.py dev", "api :{api_port} + web :{web_port}"]]   # printed after `fstack new`
+# Optional: printed after `fstack update` when it touched a file matching `paths`.
+update = [{ paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", comment = "new migrations" }]
 ```
 
 A new template, in any stack, is a new folder with that file, and the folder's name is the

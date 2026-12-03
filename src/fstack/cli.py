@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fnmatch
 import getpass
 import hashlib
 import importlib.metadata
@@ -65,8 +66,19 @@ SKIP_DIRS = {
     "dist",
     ".data",
     ".git",
+    "target",
+    ".svelte-kit",
 }
-SKIP_FILES = {".DS_Store", ".env", "bun.lock", "pnpm-lock.yaml", "uv.lock", "tsconfig.tsbuildinfo"}
+SKIP_FILES = {
+    ".DS_Store",
+    ".env",
+    "bun.lock",
+    "pnpm-lock.yaml",
+    "package-lock.json",
+    "uv.lock",
+    "Cargo.lock",
+    "tsconfig.tsbuildinfo",
+}
 META = ".fstack.json"
 BINARY_SUFFIXES = {".png", ".ico", ".jpg", ".jpeg", ".webp", ".woff", ".woff2", ".gif", ".pdf"}
 
@@ -179,6 +191,8 @@ class Template:
     asks: tuple[str, ...]  # which of ANSWER_FLAGS it uses
     install: tuple[tuple[str, str], ...]  # (dir, command) run after scaffolding
     next: tuple[tuple[str, str], ...]  # (command, comment) printed at the end
+    # (path globs, command, comment): printed after `fstack update` touched a matching file
+    update: tuple[tuple[tuple[str, ...], str, str], ...] = ()
 
 
 def template_names(root: Path) -> list[str]:
@@ -198,9 +212,17 @@ def load_template(root: Path, name: str) -> Template:
             raise ValueError(f"unknown answers {unknown}")
         install = tuple((str(s["dir"]), str(s["run"])) for s in spec.get("install", []))
         steps = tuple((str(cmd), str(comment)) for cmd, comment in spec.get("next", []))
-        return Template(name, path, str(spec.get("description", "")), asks, install, steps)
+        hints = tuple(_update_hint(hint) for hint in spec.get("update", []))
+        return Template(name, path, str(spec.get("description", "")), asks, install, steps, hints)
     except (tomllib.TOMLDecodeError, KeyError, TypeError, ValueError) as exc:
         raise FstackError(f"{where} is malformed: {exc}") from exc
+
+
+def _update_hint(hint: dict[str, object]) -> tuple[tuple[str, ...], str, str]:
+    paths = hint["paths"]
+    if not isinstance(paths, list) or not paths:
+        raise ValueError("each update hint needs a list of path globs in `paths`")
+    return tuple(str(p) for p in paths), str(hint["run"]), str(hint.get("comment", ""))
 
 
 def _port(value: object, key: str) -> int:
@@ -665,7 +687,6 @@ def cmd_new(args: argparse.Namespace) -> int:
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
 DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
-BUN_WORKSPACE_FILES = {"package.json", "backend/package.json", "frontend/package.json"}
 MIGRATIONS = "backend/alembic/versions/"
 REPORT = {
     "added": ("32", "✓"),
@@ -874,11 +895,10 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     hints = []
     if conflicted:
         hints.append(("git diff --check", "# lists leftover conflict markers (✗): fix them by hand"))
-    if template.name == "typescript":
-        if touched & BUN_WORKSPACE_FILES:
-            hints.append(("bun install", "# dependencies changed: refresh the lockfile"))
-        if any(path.startswith("backend/drizzle/") and path.endswith(".sql") for path in touched):
-            hints.append(("bun run db:migrate", "# migrations changed in the template"))
+    if template.update:  # the template says what to run (`update` in its manifest)
+        for patterns, command, comment in template.update:
+            if any(fnmatch.fnmatchcase(path, pattern) for path in touched for pattern in patterns):
+                hints.append((command, f"# {comment}" if comment else ""))
     elif touched & DEPENDENCY_FILES:
         hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
     if added_migrations and own_migrations:
@@ -908,6 +928,7 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         ("bun", "frontend pm (default), typescript template runtime"),
         ("pnpm", "frontend pm (alt)"),
         ("node", "vite tooling"),
+        ("cargo", "rust template backend"),
         *([("container", "local MySQL via db-up (Apple container)")] if sys.platform == "darwin" else []),
         ("docker", "local MySQL via db-up" + (" (alt)" if sys.platform == "darwin" else "")),
         ("git", "repository init, fstack update"),

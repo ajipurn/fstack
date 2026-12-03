@@ -10,7 +10,7 @@
 ![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555.svg)
 
 [Quick start](#quick-start) · [How updates work](#how-updates-work) ·
-[The default template](#the-default-template) · [TypeScript template](#typescript-template) · [Your own templates](#your-own-templates) ·
+[The default template](#the-default-template) · [TypeScript template](#typescript-template) · [Rust template](#rust-template) · [Your own templates](#your-own-templates) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -178,7 +178,7 @@ migrations of its own, fstack says when `alembic merge heads` is needed.
 the fstack commit it last got, and the answers it was made with:
 
 ```json
-{ "fstack": "0.4.3", "commit": "<fstack git sha>", "template": "default",
+{ "fstack": "0.5.0", "commit": "<fstack git sha>", "template": "default",
   "name": "acme-console", "title": "Acme Console", "api_port": 8410, "web_port": 5510,
   "accent": "#2f3037", "pm": "bun", "pm_version": "1.4.4" }
 ```
@@ -265,6 +265,26 @@ bun run dev
 See the [TypeScript template guide](templates/typescript/README.md) for model setup
 and checks.
 
+## Rust template
+
+`fstack new my-app -t rust` scaffolds a **Rust** API (Axum, SQLx on MySQL,
+[genai](https://github.com/jeremychone/rust-genai) for any model provider) and a **Svelte**
+dashboard (SvelteKit as a static app). Ask the agent a question: it runs as a durable job
+whose model turns and tool calls are recorded, so a restart never asks the model twice; a
+tool that changes something waits for your approval; and Usage shows every call's tokens,
+cost and latency.
+
+```bash
+fstack new my-app -t rust
+cd my-app
+docker compose up -d --wait mysql   # or point APP_DATABASE_URL at your MySQL
+bun run db:migrate
+bun run dev
+```
+
+Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for model
+setup, the agent and checks.
+
 ## Your own templates
 
 Templates live under [`templates/`](templates), one folder each, and the folder name is the
@@ -287,7 +307,7 @@ secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-r
 
 ```bash
 uv tool upgrade fstack     # latest main
-uv tool install --force git+https://github.com/ajipurn/fstack@v0.4.3   # or pin a release
+uv tool install --force git+https://github.com/ajipurn/fstack@v0.5.0   # or pin a release
 ```
 
 [CHANGELOG.md](CHANGELOG.md) lists what each release changes. Its **Template** sections

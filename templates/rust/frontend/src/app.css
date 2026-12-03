@@ -1,0 +1,160 @@
+/* One entry point: fonts → Tailwind → tokens → base → the few shared classes. */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+/* Explicit source: scanning never depends on .gitignore files above the project. */
+@import "tailwindcss" source(none);
+@import "./lib/styles/tokens.css";
+
+@source "./";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-line-3: var(--line-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-ink: var(--accent-soft-ink);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-ink: var(--warn-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
+}
+
+@layer base {
+  html {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 16px;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+  code,
+  pre {
+    font-family: var(--font-code);
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    height: var(--control-h);
+    padding: 0 0.75rem;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color var(--dur-fast) ease,
+      transform var(--dur-fast) var(--ease-out);
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    &:focus-visible {
+      outline: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
+      outline-offset: 2px;
+    }
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow:
+      var(--btn-inner),
+      var(--btn-drop),
+      0 0 0 1px var(--btn-ring);
+    &:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+  }
+  .btn-secondary {
+    background: var(--btn2-bg);
+    color: var(--ink);
+    box-shadow:
+      var(--btn2-inner),
+      var(--btn2-drop),
+      0 0 0 1px var(--btn2-ring);
+    &:hover:not(:disabled) {
+      background: var(--btn2-bg-hover);
+    }
+  }
+  .btn-ghost {
+    color: var(--ink-2);
+    &:hover:not(:disabled) {
+      background: var(--surface-3);
+    }
+  }
+
+  .field {
+    width: 100%;
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    padding: 0.5rem 0.75rem;
+    color: var(--ink);
+    transition: border-color var(--dur-fast) ease;
+    &::placeholder {
+      color: var(--faint);
+    }
+    &:focus {
+      outline: none;
+      border-color: var(--line-3);
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 14%, transparent);
+    }
+  }
+
+  .label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+}

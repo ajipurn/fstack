@@ -6,3 +6,8 @@ next = [
   ["bun run db:migrate", "apply the MySQL migrations"],
   ["bun run dev", "API :{api_port} + web :{web_port}; sign in with APP_ACCESS_KEY from backend/.env"],
 ]
+# Printed after `fstack update` when it touched a file matching one of `paths`.
+update = [
+  { paths = ["package.json", "backend/package.json", "frontend/package.json"], run = "bun install", comment = "dependencies changed: refresh the lockfile" },
+  { paths = ["backend/drizzle/*.sql"], run = "bun run db:migrate", comment = "migrations changed in the template" },
+]

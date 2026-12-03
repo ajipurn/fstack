@@ -18,6 +18,13 @@ def test_ships_the_typescript_template():
     assert "typescript" in NAMES
 
 
+def test_ships_the_rust_template():
+    assert "rust" in NAMES
+    template = cli.load_template(ROOT, "rust")
+    assert ("backend", "cargo fetch") in template.install
+    assert any("backend/migrations/*.sql" in paths for paths, _, _ in template.update)
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_template_renders_without_leftover_tokens(name):
     template = cli.load_template(ROOT, name)

@@ -107,6 +107,30 @@ def test_refuses_a_dirty_project_but_dry_run_works(repo, tmp_path):
     assert (project / "README.md").read_text(encoding="utf-8") == rendered(TEMPLATE["README.md"])
 
 
+def test_update_prints_the_hints_the_template_declares(repo, tmp_path, capsys):
+    hints = """update = [
+  { paths = ["backend/Cargo.toml"], run = "cargo fetch", comment = "dependencies changed" },
+  { paths = ["backend/migrations/*.sql"], run = "bun run db:migrate" },
+]
+"""
+    template_commit(repo, {cli.MANIFEST: TEMPLATE[cli.MANIFEST] + hints})
+    project = new_project(tmp_path)
+    template_commit(repo, {"backend/migrations/0002_more.sql": "select 1;\n", "frontend/package.json": TEMPLATE["frontend/package.json"] + "\n"})
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert "bun run db:migrate" in out
+    assert "cargo fetch" not in out  # Cargo.toml didn't change
+    assert "setup" not in out  # declared hints replace the default template's
+
+
+def test_update_hints_need_a_list_of_paths(repo, capsys):
+    template_commit(repo, {cli.MANIFEST: TEMPLATE[cli.MANIFEST] + 'update = [{ paths = "x", run = "y" }]\n'})
+    with pytest.raises(cli.FstackError, match="list of path globs"):
+        cli.load_template(repo / "templates", "default")
+
+
 def test_up_to_date_project_stays_clean(repo, tmp_path, capsys):
     project = new_project(tmp_path)
     assert cli.main(["update", str(project)]) == 0

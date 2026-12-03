@@ -1,1 +1,1 @@
-__version__ = "0.4.3"  # the one place it is set; see CHANGELOG.md for what changed
+__version__ = "0.5.0"  # the one place it is set; see CHANGELOG.md for what changed
