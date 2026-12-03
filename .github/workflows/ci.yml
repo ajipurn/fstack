@@ -90,3 +90,43 @@ jobs:
         run: |
           bun run db:migrate
           bun run check
+
+  rust-project:
+    runs-on: ubuntu-latest
+    env:
+      DB_ROOT_PASSWORD: ci-root
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Scaffold the Rust project
+        run: >-
+          uv run fstack new demo-rs-app -t rust --no-git
+          --dir "${{ runner.temp }}/demo-rs-app"
+          --database-url "mysql://root:ci-root@127.0.0.1:${{ job.services.mysql.ports[3306] }}/demo_rs_app"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ runner.temp }}/demo-rs-app/backend -> target
+      - name: Migrate and check the project
+        working-directory: ${{ runner.temp }}/demo-rs-app
+        env:
+          TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:${{ job.services.mysql.ports[3306] }}/demo_rs_app
+        run: |
+          bun run db:migrate
+          bun run check
