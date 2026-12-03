@@ -1,0 +1,8 @@
+description = "Bun + Hono + Drizzle/MySQL API and a React dashboard"
+answers = ["api_port", "web_port", "accent"]
+install = [{ dir = ".", run = "bun install" }]
+next = [
+  ["docker compose up -d --wait mysql", "local MySQL; skip if using an existing database"],
+  ["bun run db:migrate", "apply the MySQL migrations"],
+  ["bun run dev", "API :{api_port} + web :{web_port}; sign in with APP_ACCESS_KEY from backend/.env"],
+]

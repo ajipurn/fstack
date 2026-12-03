@@ -14,6 +14,10 @@ def test_ships_the_default_template():
     assert cli.DEFAULT_TEMPLATE in NAMES
 
 
+def test_ships_the_typescript_template():
+    assert "typescript" in NAMES
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_template_renders_without_leftover_tokens(name):
     template = cli.load_template(ROOT, name)
@@ -23,7 +27,9 @@ def test_template_renders_without_leftover_tokens(name):
     tree = cli.render_tree(template.path, answers.with_defaults(template.asks), cli.installed_source().files_of(name))
     assert cli.MANIFEST not in tree
     for where, _ in template.install:
-        assert any(path.startswith(f"{where}/") for path in tree), f"{name} installs in {where}/, which it lacks"
+        assert where == "." or any(path.startswith(f"{where}/") for path in tree), (
+            f"{name} installs in {where}/, which it lacks"
+        )
     for rel, entry in tree.items():
         text = cli._text(rel, entry.data)
         if text is None:

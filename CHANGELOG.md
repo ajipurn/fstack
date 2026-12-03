@@ -13,6 +13,16 @@ or template changes a project has to act on (a migration, a new dependency, a
   `backend/.env.example` uses (`mysql://`, `mysql+pymysql://`…), instead of always
   `mysql+pymysql://`.
 
+### Template (typescript)
+
+- **New template: `fstack new my-app -t typescript`.** A Bun workspace with a Hono API
+  (Zod/OpenAPI contracts, Drizzle on MySQL) and the same React dashboard: access-key
+  sign-in, Run for the included Summarize prompt against one OpenAI-compatible model, and
+  Overview and Usage with tokens, cost and latency per call. Provider calls retry only on
+  429/503, within a 90-second budget. `bun run check` type-checks, tests and builds; set
+  `TEST_DATABASE_URL` to add the MySQL integration test. It asks for the API and web ports
+  and the accent, not `--pm`.
+
 ## 0.4.2 — 2026-11-17
 
 ### Template (default)

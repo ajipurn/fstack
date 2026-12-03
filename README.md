@@ -10,7 +10,7 @@
 ![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555.svg)
 
 [Quick start](#quick-start) · [How updates work](#how-updates-work) ·
-[The default template](#the-default-template) · [Your own templates](#your-own-templates) ·
+[The default template](#the-default-template) · [TypeScript template](#typescript-template) · [Your own templates](#your-own-templates) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -246,6 +246,24 @@ production FastAPI + React dashboards.
 
 </td></tr>
 </table>
+
+## TypeScript template
+
+`fstack new my-app -t typescript` scaffolds a **Bun + Hono** backend with Zod/OpenAPI,
+Drizzle/MySQL, and the same React dashboard for sign-in, Run, Overview, and Usage.
+Configure one OpenAI-compatible model in `backend/.env`, run the included Summarize
+prompt, and inspect token counts, cost and latency in the dashboard.
+
+```bash
+fstack new my-app -t typescript
+cd my-app
+docker compose up -d --wait mysql
+bun run db:migrate
+bun run dev
+```
+
+See the [TypeScript template guide](templates/typescript/README.md) for model setup
+and checks.
 
 ## Your own templates
 
