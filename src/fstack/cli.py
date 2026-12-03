@@ -66,8 +66,19 @@ SKIP_DIRS = {
     "dist",
     ".data",
     ".git",
+    "target",
+    ".svelte-kit",
 }
-SKIP_FILES = {".DS_Store", ".env", "bun.lock", "pnpm-lock.yaml", "uv.lock", "tsconfig.tsbuildinfo"}
+SKIP_FILES = {
+    ".DS_Store",
+    ".env",
+    "bun.lock",
+    "pnpm-lock.yaml",
+    "package-lock.json",
+    "uv.lock",
+    "Cargo.lock",
+    "tsconfig.tsbuildinfo",
+}
 META = ".fstack.json"
 BINARY_SUFFIXES = {".png", ".ico", ".jpg", ".jpeg", ".webp", ".woff", ".woff2", ".gif", ".pdf"}
 
@@ -917,6 +928,7 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         ("bun", "frontend pm (default), typescript template runtime"),
         ("pnpm", "frontend pm (alt)"),
         ("node", "vite tooling"),
+        ("cargo", "rust template backend"),
         *([("container", "local MySQL via db-up (Apple container)")] if sys.platform == "darwin" else []),
         ("docker", "local MySQL via db-up" + (" (alt)" if sys.platform == "darwin" else "")),
         ("git", "repository init, fstack update"),

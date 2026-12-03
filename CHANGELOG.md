@@ -13,6 +13,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   comment }]` in `fstack-template.toml` prints `run` when `fstack update` touched a file
   matching one of the `paths` globs. The TypeScript template's `bun install` and
   `bun run db:migrate` hints moved there; the default template keeps its own.
+- `Cargo.lock` and `package-lock.json` stay out of new projects like the other lockfiles
+  (the project's install writes its own), and `target/` and `.svelte-kit/` are never copied.
+- `fstack doctor` checks for `cargo`.
 
 ## 0.4.3 — 2026-12-03
 
