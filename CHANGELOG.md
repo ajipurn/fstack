@@ -5,6 +5,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- **A template's manifest says what to run after an update.** `update = [{ paths, run,
+  comment }]` in `fstack-template.toml` prints `run` when `fstack update` touched a file
+  matching one of the `paths` globs. The TypeScript template's `bun install` and
+  `bun run db:migrate` hints moved there; the default template keeps its own.
+
 ## 0.4.3 — 2026-12-03
 
 ### fstack
