@@ -12,6 +12,10 @@ or template changes a project has to act on (a migration, a new dependency, a
 - `fstack new` writes `APP_DATABASE_URL` with the MySQL scheme the template's
   `backend/.env.example` uses (`mysql://`, `mysql+pymysql://`…), instead of always
   `mysql+pymysql://`.
+- `fstack update` in a TypeScript project prints `bun install` when a `package.json`
+  changed and `bun run db:migrate` when the template added Drizzle migrations, instead of
+  the default template's `tasks.py` hints. `fstack doctor` notes that the template runs on
+  `bun`.
 
 ### Template (typescript)
 
