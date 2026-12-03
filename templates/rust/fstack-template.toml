@@ -1,0 +1,17 @@
+description = "Rust (Axum, SQLx/MySQL, genai) agent API and a Svelte dashboard"
+answers = ["api_port", "web_port", "accent"]
+install = [
+  { dir = ".", run = "bun install" },
+  { dir = "backend", run = "cargo fetch" },
+]
+next = [
+  ["docker compose up -d --wait mysql", "local MySQL; skip if using an existing database"],
+  ["bun run db:migrate", "create the database and apply the migrations"],
+  ["bun run dev", "API :{api_port} + web :{web_port}; sign in with APP_ACCESS_KEY from backend/.env"],
+]
+# Printed after `fstack update` when it touched a file matching one of `paths`.
+update = [
+  { paths = ["backend/Cargo.toml"], run = "cargo fetch --manifest-path backend/Cargo.toml", comment = "dependencies changed: refresh Cargo.lock" },
+  { paths = ["package.json", "frontend/package.json"], run = "bun install", comment = "dependencies changed: refresh the lockfile" },
+  { paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", comment = "new migrations from the template" },
+]

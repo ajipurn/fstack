@@ -1,0 +1,290 @@
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::AppState;
+use crate::agent::{Decision, approval_step};
+use crate::db;
+use crate::error::{ApiError, ApiResult, Body};
+
+const MAX_QUESTION: usize = 2000;
+
+pub async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    sqlx::query("SELECT 1").execute(&state.pool).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ── agent ────────────────────────────────────────────────────────────────────
+
+#[derive(Serialize)]
+pub struct AgentInfo {
+    model: Option<String>,
+    provider: String,
+}
+
+pub async fn agent(State(state): State<AppState>) -> Json<AgentInfo> {
+    Json(AgentInfo {
+        model: state.llm.model().map(str::to_owned),
+        provider: state.llm.provider().to_owned(),
+    })
+}
+
+#[derive(Deserialize)]
+pub struct NewRun {
+    question: String,
+}
+
+pub async fn create_run(
+    State(state): State<AppState>,
+    Body(body): Body<NewRun>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let question = body.question.trim();
+    if question.is_empty() || question.chars().count() > MAX_QUESTION {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("Ask a question of 1 to {MAX_QUESTION} characters."),
+        ));
+    }
+
+    let id = db::new_id();
+    let now = Utc::now();
+    sqlx::query(
+        "INSERT INTO fstack_rs_agent_runs (id, question, status, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?)",
+    )
+    .bind(&id)
+    .bind(question)
+    .bind(now)
+    .bind(now)
+    .execute(&state.pool)
+    .await?;
+    state.wake.notify_one();
+
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct RunSummary {
+    id: String,
+    question: String,
+    status: String,
+    created_at: DateTime<Utc>,
+    finished_at: Option<DateTime<Utc>>,
+}
+
+pub async fn list_runs(State(state): State<AppState>) -> ApiResult<Json<Vec<RunSummary>>> {
+    let runs = sqlx::query_as(
+        "SELECT id, question, status, created_at, finished_at FROM fstack_rs_agent_runs ORDER BY created_at DESC LIMIT 20",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(runs))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Run {
+    id: String,
+    question: String,
+    status: String,
+    answer: Option<String>,
+    error: Option<String>,
+    awaiting: Option<String>,
+    turns: u32,
+    created_at: DateTime<Utc>,
+    finished_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Step {
+    name: String,
+    kind: String,
+    /// The recorded result, a JSON document, sent as JSON rather than as a string.
+    #[serde(serialize_with = "as_json")]
+    output: String,
+    tries: u32,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+}
+
+fn as_json<S: serde::Serializer>(output: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    let value: Value = serde_json::from_str(output).unwrap_or_else(|_| Value::String(output.to_owned()));
+    value.serialize(serializer)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct RunUsage {
+    calls: i64,
+    input_tokens: i64,
+    output_tokens: i64,
+    cost_usd: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct RunDetail {
+    #[serde(flatten)]
+    run: Run,
+    steps: Vec<Step>,
+    usage: RunUsage,
+}
+
+pub async fn show_run(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<RunDetail>> {
+    let run: Run = sqlx::query_as(
+        "SELECT id, question, status, answer, error, awaiting, turns, created_at, finished_at \
+         FROM fstack_rs_agent_runs WHERE id = ?",
+    )
+    .bind(&id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    let steps = sqlx::query_as(
+        "SELECT name, kind, output, tries, started_at, finished_at FROM fstack_rs_agent_steps WHERE run_id = ? ORDER BY id",
+    )
+    .bind(&id)
+    .fetch_all(&state.pool)
+    .await?;
+    let usage = sqlx::query_as(
+        "SELECT COUNT(*) AS calls, CAST(COALESCE(SUM(input_tokens), 0) AS SIGNED) AS input_tokens, \
+         CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED) AS output_tokens, SUM(cost_usd) AS cost_usd \
+         FROM fstack_rs_llm_calls WHERE run_id = ?",
+    )
+    .bind(&id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(RunDetail { run, steps, usage }))
+}
+
+#[derive(Deserialize)]
+pub struct NewDecision {
+    decision: Decision,
+}
+
+/// Approve or reject the tool call a waiting run asks about; the run then carries on.
+pub async fn decide(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Body(body): Body<NewDecision>,
+) -> ApiResult<Json<Value>> {
+    let mut tx = state.pool.begin().await?;
+    let run: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT status, approval_label FROM fstack_rs_agent_runs WHERE id = ? FOR UPDATE")
+            .bind(&id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (status, label) = run.ok_or_else(ApiError::not_found)?;
+    let Some(label) = label.filter(|_| status == "waiting") else {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "This run isn't waiting for an approval.",
+        ));
+    };
+
+    let now = Utc::now();
+    let decision = serde_json::to_string(&body.decision).expect("a decision serializes");
+    sqlx::query(
+        "INSERT INTO fstack_rs_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
+         VALUES (?, ?, 'approval', ?, 1, ?, ?)",
+    )
+    .bind(&id)
+    .bind(approval_step(&label))
+    .bind(decision)
+    .bind(now)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE fstack_rs_agent_runs SET status = 'queued', approval_label = NULL, awaiting = NULL, updated_at = ? WHERE id = ?",
+    )
+    .bind(now)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    state.wake.notify_one();
+
+    Ok(Json(json!({ "status": "queued" })))
+}
+
+// ── usage ────────────────────────────────────────────────────────────────────
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Totals {
+    calls: i64,
+    errors: i64,
+    unpriced: i64,
+    input_tokens: i64,
+    output_tokens: i64,
+    cost_usd: Option<f64>,
+    avg_latency_ms: Option<f64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Day {
+    day: NaiveDate,
+    calls: i64,
+    tokens: i64,
+    cost_usd: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct Summary {
+    #[serde(flatten)]
+    totals: Totals,
+    days: Vec<Day>,
+}
+
+pub async fn usage_summary(State(state): State<AppState>) -> ApiResult<Json<Summary>> {
+    let totals = sqlx::query_as(
+        "SELECT COUNT(*) AS calls, \
+         CAST(COALESCE(SUM(status = 'error'), 0) AS SIGNED) AS errors, \
+         CAST(COALESCE(SUM(status = 'ok' AND cost_usd IS NULL), 0) AS SIGNED) AS unpriced, \
+         CAST(COALESCE(SUM(input_tokens), 0) AS SIGNED) AS input_tokens, \
+         CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED) AS output_tokens, \
+         SUM(cost_usd) AS cost_usd, CAST(AVG(latency_ms) AS DOUBLE) AS avg_latency_ms \
+         FROM fstack_rs_llm_calls",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    let days = sqlx::query_as(
+        "SELECT DATE(created_at) AS day, COUNT(*) AS calls, \
+         CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS SIGNED) AS tokens, SUM(cost_usd) AS cost_usd \
+         FROM fstack_rs_llm_calls WHERE created_at >= ? GROUP BY DATE(created_at) ORDER BY day",
+    )
+    .bind(Utc::now() - TimeDelta::days(13))
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(Summary { totals, days }))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Call {
+    id: String,
+    run_id: Option<String>,
+    provider: String,
+    model: String,
+    status: String,
+    error: Option<String>,
+    input_tokens: u32,
+    output_tokens: u32,
+    cache_read_tokens: u32,
+    cost_usd: Option<f64>,
+    latency_ms: u32,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+pub struct CallsQuery {
+    limit: Option<u32>,
+}
+
+pub async fn usage_calls(State(state): State<AppState>, Query(query): Query<CallsQuery>) -> ApiResult<Json<Vec<Call>>> {
+    let calls = sqlx::query_as(
+        "SELECT id, run_id, provider, model, status, error, input_tokens, output_tokens, cache_read_tokens, \
+         cost_usd, latency_ms, created_at FROM fstack_rs_llm_calls ORDER BY created_at DESC LIMIT ?",
+    )
+    .bind(query.limit.unwrap_or(50).clamp(1, 200))
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(calls))
+}

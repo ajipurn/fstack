@@ -76,6 +76,11 @@ uv run templates/default/tasks.py dev
 
 `.claude/launch.json` has `template-api` and `template-web` for Claude Code previews.
 
+The other templates run from their folder the same way: `bun install`, then
+`bun run db:migrate` and `bun run dev` in `templates/typescript` or `templates/rust`. For
+the Rust template's MySQL integration test, set `TEST_DATABASE_URL` and run
+`bun run check`.
+
 Next to the files, `fstack-template.toml` says what the template is. It is never copied
 into projects:
 

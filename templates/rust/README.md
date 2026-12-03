@@ -1,0 +1,75 @@
+# Fstack Starter
+
+A Rust API (Axum, SQLx on MySQL, [genai](https://github.com/jeremychone/rust-genai) for the
+model) and a Svelte dashboard. Ask the agent a question: it answers with tools, waits for
+your approval before it saves anything, and records every model call's tokens, cost and
+latency.
+
+## Start locally
+
+Requires Rust 1.94+, Bun, and MySQL 8.
+
+1. `bun install` if dependencies haven't been installed. fstack writes `backend/.env` with a
+   fresh `APP_ACCESS_KEY` when it creates the project.
+2. Start MySQL with `docker compose up -d --wait mysql`, using the `DB_ROOT_PASSWORD` you
+   scaffolded with (or `root`). To use a MySQL you already run, point `APP_DATABASE_URL` at
+   it and skip Compose.
+3. `bun run db:migrate` creates the database if it's missing and applies the migrations.
+4. Set `APP_LLM_MODEL` and `APP_LLM_API_KEY` in `backend/.env`. genai picks the provider from
+   the model's name (`gpt-5.4-mini`, `claude-sonnet-4-6`, `gemini-3-flash`, …). For Ollama,
+   OpenRouter, Workers AI or any OpenAI-compatible endpoint, also set `APP_LLM_BASE_URL`.
+5. `bun run dev` starts the API on :8710 and the dashboard on http://127.0.0.1:5710. Sign
+   in with `APP_ACCESS_KEY`. The API doesn't reload on its own: restart `bun run dev`
+   after changing Rust code or `backend/.env`.
+
+Scripts and other services call the API with `Authorization: Bearer <APP_ACCESS_KEY>`:
+
+```bash
+curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/summary
+```
+
+## How the agent works
+
+Each question is a run in `fstack_rs_agent_runs`, worked on by agent workers inside the API
+process (`APP_AGENT_WORKERS`, 2 by default).
+
+- **Durable.** Every model turn and tool call is a step whose result is written to the
+  run's journal (`fstack_rs_agent_steps`). A worker that picks a run up replays the journal
+  from the top, so after a crash, restart or deploy the run carries on from the first step
+  without a row, and no model turn is asked (or billed) twice. A run whose worker stopped is
+  picked up again once its 45-second lease runs out.
+- **Approval.** `save_note` waits for a person: the run stops as `waiting`, the dashboard
+  shows Approve and Reject, and the decision becomes a step of its own.
+- **Retries.** A model request is tried up to three times when the provider answers 429 or
+  5xx. Other errors, and requests that time out after two minutes, fail the run.
+
+Add a tool in `backend/src/tools.rs`: its definition, whether it needs approval, and what it
+does. Make tools that change something safe to run twice, as `save_note` is: a worker can
+stop after the work but before the step is recorded.
+
+## Usage and pricing
+
+`fstack_rs_llm_calls` holds one row per provider request, successful or not: provider, model,
+tokens (input, output, cached input), cost and latency. It never stores prompts or
+answers. Set `APP_LLM_INPUT_RATE` and `APP_LLM_OUTPUT_RATE` (USD per million tokens, and
+`APP_LLM_CACHE_READ_RATE` for cached input) to price calls; without them calls show as
+unpriced.
+
+## Checks and migrations
+
+- `bun run check` runs rustfmt, clippy and the Rust tests, then svelte-check, the frontend
+  tests and the production build.
+- Set `TEST_DATABASE_URL` (a `mysql://` URL whose user may create databases) to add the
+  MySQL integration test: it creates a database of its own, runs the API and the workers
+  against a scripted model, and drops the database.
+- Add a migration as the next `backend/migrations/NNNN_name.sql` and apply it with
+  `bun run db:migrate`. MySQL commits each DDL statement on its own, so keep a migration
+  small enough to fix by hand if a statement fails.
+
+## Production
+
+`bun run build` builds the API binary (`backend/target/release/fstack-starter-api`) and the
+dashboard (`frontend/build/`, a static site whose every path falls back to `index.html`).
+Serve both from one origin behind a reverse proxy that sends `/api` to the API, set
+`APP_ALLOWED_ORIGINS` to that origin and `APP_ENVIRONMENT=production` (secure cookies), and
+run `fstack-starter-api migrate` before `fstack-starter-api serve` on deploy.

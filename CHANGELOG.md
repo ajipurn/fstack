@@ -17,6 +17,17 @@ or template changes a project has to act on (a migration, a new dependency, a
   (the project's install writes its own), and `target/` and `.svelte-kit/` are never copied.
 - `fstack doctor` checks for `cargo`.
 
+### Template (rust)
+
+- **New template: `fstack new my-app -t rust`.** A Rust API (Axum, SQLx on MySQL, genai) and
+  a Svelte dashboard (SvelteKit, static) with access-key sign-in, an **Agent** page and
+  **Usage**. Each question is a durable run: model turns and tool calls are journaled steps
+  that a restart replays instead of repeating, run by workers inside the API process with
+  leases, and `save_note` waits for a person's approval. Every provider request is recorded
+  with tokens, cost (from `APP_LLM_*_RATE`) and latency. `bun run check` runs rustfmt,
+  clippy, the Rust tests, svelte-check, Vitest and the build; `TEST_DATABASE_URL` adds the
+  MySQL integration test. It asks for the API and web ports and the accent.
+
 ## 0.4.3 — 2026-12-03
 
 ### fstack
