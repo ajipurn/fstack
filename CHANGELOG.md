@@ -5,6 +5,31 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **`uv run tasks.py db-up` uses a MySQL that already listens on 127.0.0.1:3306**
+  (`DB_PORT`) instead of starting Apple container or Docker Compose, which failed on the
+  taken port. `seed` creates the project's database there, as before.
+- **The header shows the worker's status instead of a theme toggle**: a dot that pulses
+  while a worker is online, with the counts (online, queued, running) in its tooltip, or how
+  to start one when it's offline. The sidebar shows the dot alone. `/api/health` is polled
+  every 15 seconds. Light and dark mode stay in the account menu.
+- `vite.config.ts` imports `src/app/brand.ts` with its extension, so Vite 8 no longer warns
+  about `configLoader: 'native'` on `dev` and `build`.
+
+### Template (typescript)
+
+- The theme toggle left the header; light and dark mode stay in the account menu. (There's
+  no worker to show: a run happens within its request.)
+
+### Template (rust)
+
+- **The header shows the agent workers' status**: `/api/health` adds `worker` (`online`,
+  `workers`, `queued`, `running`), and the header polls it every 15 seconds. The workers run
+  inside the API, so they show offline exactly when it doesn't answer.
+
 ## 0.5.1 — 2026-12-04
 
 ### Template (default)

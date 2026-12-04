@@ -14,7 +14,7 @@ import { Outlet, useLocation } from "react-router";
 import { useHealth } from "../lib/hooks";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { Button, Menu, Tooltip } from "../ui";
+import { Menu } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { NavTabs, type Tab } from "./NavTabs";
@@ -76,17 +76,6 @@ function AccountMenu() {
   );
 }
 
-function ThemeToggle({ side }: { side: "bottom" | "top" }) {
-  const [theme, toggleTheme] = useTheme();
-  return (
-    <Tooltip content={theme === "dark" ? "Light mode" : "Dark mode"} side={side}>
-      <Button variant="ghost" size="sm" icon onClick={toggleTheme} aria-label="Toggle theme">
-        {theme === "dark" ? <Sun /> : <Moon />}
-      </Button>
-    </Tooltip>
-  );
-}
-
 /** Brand, actions and a row of tabs, stuck to the top. */
 function Header() {
   return (
@@ -98,7 +87,6 @@ function Header() {
             <span className="truncate font-semibold tracking-[-0.01em]">{APP_NAME}</span>
           </a>
           <div className="flex-1" />
-          <ThemeToggle side="bottom" />
           <AccountMenu />
         </div>
         <NavTabs tabs={TABS} />

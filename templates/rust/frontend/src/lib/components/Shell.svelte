@@ -1,9 +1,11 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { page } from "$app/state";
+  import { get } from "#lib/api.ts";
   import { APP_NAME } from "#lib/brand.ts";
   import { signOut } from "#lib/session.svelte.ts";
   import { theme, toggleTheme } from "#lib/theme.svelte.ts";
+  import type { Health } from "#lib/types.ts";
   import BrandMark from "./BrandMark.svelte";
 
   let { children }: { children: Snippet } = $props();
@@ -12,6 +14,25 @@
     { href: "/", label: "Agent", match: (path: string) => path === "/" || path.startsWith("/runs") },
     { href: "/usage", label: "Usage", match: (path: string) => path.startsWith("/usage") },
   ];
+
+  // Polled: the header shows whether the agent workers are up. They run inside the API,
+  // so they're offline exactly when it doesn't answer.
+  let worker = $state<Health["worker"] | null>(null);
+  const detail = $derived(
+    worker?.online
+      ? `${worker.workers} online · ${worker.queued} queued · ${worker.running} running`
+      : "Offline: the API isn't answering",
+  );
+  onMount(() => {
+    const load = () =>
+      get<Health>("/health").then(
+        (health) => (worker = health.worker),
+        () => (worker = { online: false, workers: 0, queued: 0, running: 0 }),
+      );
+    load();
+    const timer = setInterval(load, 15_000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <header class="sticky top-0 z-10 border-b border-line bg-canvas/85 backdrop-blur">
@@ -35,6 +56,17 @@
       {/each}
     </nav>
     <div class="ml-auto flex items-center gap-1">
+      {#if worker}
+        <span
+          class="worker-status"
+          role="img"
+          title={detail}
+          aria-label="Worker {worker.online ? 'online' : 'offline'}: {detail}"
+        >
+          <span class="worker-dot" class:online={worker.online} aria-hidden="true"></span>
+          Worker
+        </span>
+      {/if}
       <button type="button" class="btn btn-ghost" onclick={toggleTheme}>
         {theme.current === "dark" ? "Light mode" : "Dark mode"}
       </button>

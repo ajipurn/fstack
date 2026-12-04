@@ -18,7 +18,7 @@ import { useHealth, useSettings } from "../lib/hooks";
 import { useMediaQuery } from "../lib/media";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { Button, Dot, Menu, Tooltip } from "../ui";
+import { Dot, Menu, Tooltip } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { NavTabs, type Tab } from "./NavTabs";
@@ -99,13 +99,27 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
   );
 }
 
-function ThemeToggle({ side }: { side: "bottom" | "top" }) {
-  const [theme, toggleTheme] = useTheme();
+/**
+ * Whether a background worker is running (`/api/health`): a dot and a label, or only the dot
+ * when `compact` (the sidebar's foot). The counts live in the tooltip.
+ */
+function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boolean }) {
+  const worker = useHealth().data?.worker;
+  if (!worker) return null;
+  const detail = worker.online
+    ? `${worker.workers} online · ${worker.queued} queued · ${worker.running} running`
+    : "Offline. Start it with uv run tasks.py worker";
   return (
-    <Tooltip content={theme === "dark" ? "Light mode" : "Dark mode"} side={side}>
-      <Button variant="ghost" size="sm" icon onClick={toggleTheme} aria-label="Toggle theme">
-        {theme === "dark" ? <Sun /> : <Moon />}
-      </Button>
+    <Tooltip content={detail} side={side}>
+      <span
+        className="worker-status"
+        data-compact={compact ? "" : undefined}
+        tabIndex={0}
+        aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
+      >
+        <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
+        {!compact && "Worker"}
+      </span>
     </Tooltip>
   );
 }
@@ -121,7 +135,7 @@ function Header() {
             <span className="truncate font-semibold tracking-[-0.01em]">{APP_NAME}</span>
           </a>
           <div className="flex-1" />
-          <ThemeToggle side="bottom" />
+          <WorkerStatus side="bottom" />
           <AccountMenu />
         </div>
         <NavTabs tabs={TABS} />
@@ -149,7 +163,7 @@ function Sidebar() {
       <NavTabs tabs={TABS} orientation="vertical" />
       <div className="sidebar-foot">
         <AccountMenu inSidebar />
-        <ThemeToggle side="top" />
+        <WorkerStatus side="top" compact />
       </div>
     </aside>
   );
