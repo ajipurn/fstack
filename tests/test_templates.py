@@ -55,7 +55,7 @@ def test_template_renders_without_leftover_tokens(name):
 @pytest.mark.parametrize("name", NAMES)
 def test_template_makefile_has_the_standard_tasks(name):
     makefile = (cli.load_template(ROOT, name).path / "Makefile").read_text(encoding="utf-8")
-    targets = set(re.findall(r"^([a-z][a-z-]*):", makefile, re.M))
-    for listed in re.findall(r"^TASKS := (.*)$", makefile, re.M):
+    targets = set(re.findall(r"^([a-z][a-z-]*):", makefile, re.MULTILINE))
+    for listed in re.findall(r"^TASKS := (.*)$", makefile, re.MULTILINE):
         targets.update(listed.split())
     assert STANDARD_TASKS <= targets, f"{name}'s Makefile lacks {sorted(STANDARD_TASKS - targets)}"
