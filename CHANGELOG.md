@@ -21,8 +21,37 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (typescript)
 
-- The theme toggle left the header; light and dark mode stay in the account menu. (There's
-  no worker to show: a run happens within its request.)
+- **The TypeScript template has the default template's features**, on Bun, Hono, Drizzle
+  and Effect with the official OpenAI, Anthropic, Google and AWS SDKs:
+  - **Configure → Providers**: OpenAI and any OpenAI-compatible URL (chat or responses),
+    Anthropic, Bedrock, Gemini, Cloudflare Workers AI and Microsoft Foundry. Keys are
+    encrypted at rest (AES-256-GCM, `APP_ENCRYPTION_KEY`); saving tests a provider and
+    loads its models. **Models** shows models.dev prices and takes manual ones that a sync
+    keeps, and **Layout** puts the navigation on top or in a sidebar for everyone.
+  - **Prompts** are versioned: autosaved drafts, immutable published versions with a
+    SHA-256 digest, an active version and rollback, and `backend/prompts/*.md` files that
+    `make seed` turns into prompts (a changed file becomes a draft).
+  - **Run** picks a prompt, its version, a provider and a model, with optional temperature,
+    max tokens and retries; rate limits and overloads are retried, timeouts never. Every
+    attempt is a row in Usage, with cost from models.dev rates or **unpriced**.
+    `runPrompt()` does the same from code, with typed JSON for prompts listed in
+    `src/llm/outputs.ts`.
+  - **Background jobs** leased in MySQL and a worker (`make worker`) that never replays a
+    job whose lease it lost. **The header shows the worker's status** instead of a theme
+    toggle: a dot that pulses while one is online, with the queued and running jobs in its
+    tooltip, or how to start one. Light and dark mode stay in the account menu.
+  - **Usage → Clear usage** deletes the recorded calls.
+- **The default template's tasks:** `make seed`, `key`, `prices`, `api`, `web`, `worker`,
+  `test`, `lint` and `build` join `setup`, `db-up`, `db-down`, `migrate`, `revision`, `dev`
+  and `check`, each wrapping a `bun run` script. `make revision m=add_widgets` names the
+  migration. Projects also get `CLAUDE.md`, `.claude/launch.json` and a GitHub Actions
+  check like the default template's.
+- **Breaking: `APP_LLM_*` is gone.** Providers live in the database now: add yours in
+  Configure → Providers, or set `APP_BOOTSTRAP_PROVIDER_KIND`, `…_BASE_URL`, `…_API_KEY`
+  and `APP_BOOTSTRAP_MODEL` and run `make seed`. Run `make migrate` (or `make seed`) for
+  the new migration, and set `APP_ENCRYPTION_KEY` before serving with
+  `APP_ENVIRONMENT=production`. The built-in Summarize prompt is gone too: create prompts in
+  the dashboard or in `backend/prompts`.
 
 ### Template (rust)
 

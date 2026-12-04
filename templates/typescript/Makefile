@@ -1,6 +1,8 @@
 # Shortcuts for macOS and Linux: `make dev` runs `bun run dev`. On Windows, run the bun
-# commands directly. `make` alone lists the tasks.
-.PHONY: help setup db-up db-down migrate revision dev check
+# commands directly (`bun run seed`). `make` alone lists the tasks. Name a migration with
+# `make revision m=add_widgets`.
+TASKS := help setup db-up db-down migrate revision seed key prices api web worker dev test lint check build
+.PHONY: $(TASKS)
 .DEFAULT_GOAL := help
 
 help: ## list the tasks
@@ -11,7 +13,7 @@ setup: ## install dependencies
 
 db-up: ## start MySQL with Docker Compose, unless one already listens on 127.0.0.1:3306
 	@if nc -z 127.0.0.1 3306 2>/dev/null; then \
-		echo "MySQL already listens on 127.0.0.1:3306: using it (make migrate creates the database)."; \
+		echo "MySQL already listens on 127.0.0.1:3306: using it (make seed creates the database)."; \
 	else \
 		docker compose up -d --wait mysql; \
 	fi
@@ -23,10 +25,37 @@ migrate: ## create the database if it's missing, then apply the migrations
 	bun run db:migrate
 
 revision: ## generate a migration from backend/src/schema.ts
-	bun run db:generate
+	bun run db:generate $(if $(m),--name "$(m)")
 
-dev: ## API and dashboard, reloading on change
+seed: ## migrate, prompts/*.md, the APP_BOOTSTRAP_* provider, models.dev prices
+	bun run seed
+
+key: ## print a fresh access key (paste into APP_ACCESS_KEY, then restart the API)
+	@bun run --silent key
+
+prices: ## refresh model prices from models.dev
+	bun run prices
+
+api: ## the API on :8710, reloading on change
+	bun run api
+
+web: ## the dashboard on :5710 (proxies /api)
+	bun run web
+
+worker: ## background job worker (run it as its own process)
+	bun run worker
+
+dev: ## API and dashboard together, reloading on change
 	bun run dev
 
-check: ## type-check, test and build
+test: ## backend and frontend tests
+	bun run test
+
+lint: ## type-check the backend, oxlint the frontend
+	bun run lint
+
+check: ## everything CI runs: lint, test, build
 	bun run check
+
+build: ## production frontend bundle
+	bun run build

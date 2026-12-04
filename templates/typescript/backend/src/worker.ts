@@ -1,17 +1,19 @@
 // `make worker` (`bun run worker`): the background job loop. Run it as its own process or
 // service; API restarts don't stop it, and it never replays a job whose lease was lost.
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { readConfig, readDatabaseUrl } from "./config";
-import { openDatabase, stamp, type Database } from "./db";
+import { openDatabase, stamp } from "./db";
+import { checkSchema } from "./migrate";
 import { ApiError } from "./errors";
 import { scrub } from "./llm/errors";
 import { workerHeartbeats } from "./schema";
 import { HANDLERS } from "./services/handlers";
 import { claim, epoch, expireLeases, finish, heartbeat, HEARTBEAT_SECONDS } from "./services/jobs";
 import type { RunDeps } from "./services/runs";
+
+export { checkSchema };
 
 export type WorkerOptions = {
   /** How often a running job renews its lease and the worker reports in (default 10 s). */
@@ -112,23 +114,6 @@ export async function serve(deps: RunDeps, stop: AbortSignal, concurrency: numbe
   await Promise.all([presence, ...Array.from({ length: concurrency }, slot)]);
   await deps.db.delete(workerHeartbeats).where(eq(workerHeartbeats.id, workerId));
   console.log(`worker ${workerId.slice(0, 8)} stopped`);
-}
-
-/** Refuse to start on a database whose migrations are missing or pending. */
-export async function checkSchema(db: Database) {
-  const journal = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json", import.meta.url), "utf8")) as {
-    entries: unknown[];
-  };
-  let applied = 0;
-  try {
-    const [rows] = await db.execute(sql`select count(*) as n from fstack_ts_migrations`);
-    applied = Number((rows as unknown as { n: number }[])[0]?.n ?? 0);
-  } catch {
-    applied = 0; // no migrations table yet
-  }
-  if (applied < journal.entries.length) {
-    throw new Error("Database migrations are pending. Run `make migrate` (or `bun run db:migrate`).");
-  }
 }
 
 if (import.meta.main) {
