@@ -53,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/agent/runs/{id}/approval", post(routes::decide))
         .route("/api/usage/summary", get(routes::usage_summary))
         .route("/api/usage/calls", get(routes::usage_calls))
+        .route("/api/settings", get(routes::settings).put(routes::update_settings))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_actor));
 
     Router::new()

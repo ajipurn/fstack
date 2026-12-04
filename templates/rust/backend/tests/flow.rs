@@ -63,6 +63,7 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     a_run_whose_worker_stopped_is_picked_up_again(&api, &state).await;
     usage_counts_every_model_call(&api).await;
     health_reports_the_workers(&api).await;
+    settings_are_shared_by_the_workspace(&api).await;
 
     state.pool.close().await;
     MySql::drop_database(&url).await.unwrap();
@@ -226,6 +227,31 @@ async fn health_reports_the_workers(api: &Api) {
         json!({ "online": true, "workers": 2, "queued": 0, "running": 0 }),
         "every run has finished"
     );
+}
+
+async fn settings_are_shared_by_the_workspace(api: &Api) {
+    let (status, settings, _) = api.call("GET", "/api/settings", None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        settings,
+        json!({ "nav_position": "top" }),
+        "the default, before anyone saves"
+    );
+
+    let side = Some(json!({ "nav_position": "side" }));
+    let (status, saved, _) = api.call("PUT", "/api/settings", side, &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["nav_position"], "side");
+    let (_, settings, _) = api.call("GET", "/api/settings", None, &api.bearer()).await;
+    assert_eq!(settings["nav_position"], "side");
+
+    let wrong = Some(json!({ "nav_position": "bottom" }));
+    let (status, _, _) = api.call("PUT", "/api/settings", wrong, &api.bearer()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _, _) = api
+        .call("PUT", "/api/settings", Some(json!({ "nav_position": "top" })), &[])
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "settings need a signed-in actor");
 }
 
 fn steps(run: &Value) -> Vec<&str> {

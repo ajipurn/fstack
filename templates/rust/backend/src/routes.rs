@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::MySqlPool;
 
 use crate::AppState;
 use crate::agent::{Decision, approval_step};
@@ -220,6 +221,73 @@ pub async fn decide(
     state.wake.notify_one();
 
     Ok(Json(json!({ "status": "queued" })))
+}
+
+// ── settings ─────────────────────────────────────────────────────────────────
+
+/// Where the dashboard puts its navigation: a header with tabs, or a sidebar.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NavPosition {
+    Top,
+    Side,
+}
+
+/// Workspace-wide preferences (Configure → Layout), the same for everyone who signs in.
+#[derive(Serialize)]
+pub struct Settings {
+    nav_position: NavPosition,
+}
+
+/// What `PUT /api/settings` may change; a field left out keeps its value.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsUpdate {
+    nav_position: Option<NavPosition>,
+}
+
+/// Each setting's default, overlaid with the rows `fstack_rs_settings` has. A row whose
+/// value no longer parses (a setting whose options changed) reads as the default.
+async fn load_settings(pool: &MySqlPool) -> ApiResult<Settings> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, CAST(value AS CHAR) FROM fstack_rs_settings")
+        .fetch_all(pool)
+        .await?;
+    let mut settings = Settings {
+        nav_position: NavPosition::Top,
+    };
+    for (name, value) in rows {
+        if name == "nav_position"
+            && let Ok(position) = serde_json::from_str(&value)
+        {
+            settings.nav_position = position;
+        }
+    }
+    Ok(settings)
+}
+
+pub async fn settings(State(state): State<AppState>) -> ApiResult<Json<Settings>> {
+    Ok(Json(load_settings(&state.pool).await?))
+}
+
+pub async fn update_settings(
+    State(state): State<AppState>,
+    Body(body): Body<SettingsUpdate>,
+) -> ApiResult<Json<Settings>> {
+    if let Some(position) = body.nav_position {
+        let value = serde_json::to_string(&position).expect("a position serializes");
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO fstack_rs_settings (name, value, updated_at) VALUES ('nav_position', ?, ?) \
+             ON DUPLICATE KEY UPDATE value = ?, updated_at = ?",
+        )
+        .bind(&value)
+        .bind(now)
+        .bind(&value)
+        .bind(now)
+        .execute(&state.pool)
+        .await?;
+    }
+    Ok(Json(load_settings(&state.pool).await?))
 }
 
 // ── usage ────────────────────────────────────────────────────────────────────

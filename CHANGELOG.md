@@ -5,6 +5,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (rust)
+
+- **Configure → Layout**: a new `fstack_rs_settings` table
+  (`backend/migrations/0002_settings.sql`, apply it with `make migrate`) and
+  `GET`/`PUT /api/settings` store the navigation layout for everyone who signs in.
+
 ## 0.6.0 — 2026-12-04
 
 ### Template (default)
