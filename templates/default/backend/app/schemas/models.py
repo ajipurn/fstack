@@ -5,7 +5,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.llm.backends import WORKERS_AI_URL
+from app.llm.backends import (
+    AZURE_AI_HOST,
+    FOUNDRY_CLAUDE_URL,
+    FOUNDRY_OPENAI_URL,
+    WORKERS_AI_URL,
+)
 from app.llm.templates import check_template, placeholders
 
 
@@ -32,7 +37,8 @@ class ProviderWrite(Model):
     base_url: str = Field(default="", max_length=500)
     region: str = Field(default="", max_length=60)
     catalog_id: str = Field(default="", max_length=80)
-    # Filled from the provider's model list ("Load models"), not typed in.
+    # Filled from the provider's model list ("Load models"), not typed in. A Foundry
+    # resource can't list its deployments: there these are the typed-in deployment names.
     models: list[str] = Field(default_factory=list, max_length=2000)
     enabled: bool = True
     # Blank secret fields keep the stored secret on update.
@@ -62,6 +68,17 @@ class ProviderWrite(Model):
                     "Workers AI's base URL is https://api.cloudflare.com/client/v4/accounts/"
                     "<account id>/ai/v1, with your 32-character account id."
                 )
+            if AZURE_AI_HOST.match(self.base_url):
+                if self.kind == "openai" and not FOUNDRY_OPENAI_URL.match(self.base_url):
+                    raise ValueError(
+                        "Microsoft Foundry's base URL is https://<resource>.openai.azure.com"
+                        "/openai/v1, with your resource name."
+                    )
+                if self.kind == "anthropic" and not FOUNDRY_CLAUDE_URL.match(self.base_url):
+                    raise ValueError(
+                        "Claude in Microsoft Foundry is at https://<resource>.services.ai"
+                        ".azure.com/anthropic, with your resource name."
+                    )
         if self.kind == "bedrock" and not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-\d", self.region):
             raise ValueError("Bedrock needs an AWS region such as us-east-1.")
         if self.kind != "openai":

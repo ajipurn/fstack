@@ -5,6 +5,7 @@ billed), so every SDK client is rebuilt with retries off and our timeout.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -28,6 +29,23 @@ WORKERS_AI_URL = re.compile(
 )
 _WORKERS_AI_PAGE = 50
 
+# Microsoft Foundry: a resource's OpenAI v1 endpoint (GPT and Foundry Models such as
+# DeepSeek or Grok) is served as an "openai" provider, its Claude endpoint as an
+# "anthropic" one. `model` is a deployment name, and an API key can't list the
+# resource's deployments: they are typed in, and a test checks the key only.
+_FOUNDRY_RESOURCE = r"([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)"
+FOUNDRY_OPENAI_URL = re.compile(
+    rf"^https://{_FOUNDRY_RESOURCE}\.(?:openai\.azure\.com|services\.ai\.azure\.com)/openai/v1$",
+    re.IGNORECASE,
+)
+FOUNDRY_CLAUDE_URL = re.compile(
+    rf"^https://{_FOUNDRY_RESOURCE}\.services\.ai\.azure\.com/anthropic$", re.IGNORECASE
+)
+AZURE_AI_HOST = re.compile(
+    r"^https?://[^/]+\.(?:openai|services\.ai|cognitiveservices)\.azure\.com(?:/|$)",
+    re.IGNORECASE,
+)
+
 # models.dev provider ids used for pricing when the provider row leaves catalog_id empty.
 DEFAULT_CATALOG = {
     "openai": "openai",
@@ -37,10 +55,20 @@ DEFAULT_CATALOG = {
 }
 
 
+def foundry_root(kind: str, base_url: str) -> str | None:
+    """`https://<resource>.<host>` of a Microsoft Foundry provider, else None."""
+    url = FOUNDRY_OPENAI_URL if kind == "openai" else FOUNDRY_CLAUDE_URL
+    if kind not in ("openai", "anthropic") or not url.match(base_url):
+        return None
+    return base_url.rsplit("/", 2 if kind == "openai" else 1)[0]
+
+
 def default_catalog(kind: str, base_url: str = "") -> str:
     """Pricing catalog for a provider row whose catalog_id is blank."""
     if kind == "openai" and WORKERS_AI_URL.match(base_url):
         return "cloudflare-workers-ai"
+    if foundry_root(kind, base_url):
+        return "azure"
     return DEFAULT_CATALOG.get(kind, "")
 
 
@@ -186,14 +214,18 @@ def _google(spec: ModelSpec) -> BaseAIModel:
     return model
 
 
-def model_ids(spec: ModelSpec) -> list[str]:
+def model_ids(spec: ModelSpec, deployments: Sequence[str] = ()) -> list[str]:
     """Text models the endpoint serves, sorted. Lists only: never generates text.
 
     Uses the same clients as generation (timeout, retries off), so the stored
-    key only ever goes to the endpoint it was saved for.
+    key only ever goes to the endpoint it was saved for. A Foundry resource can't
+    list its deployments, so its `deployments` (typed in) come back once the key works.
     """
     listing = replace(spec, model=spec.model or "list-models")  # SDK wrappers want a name
-    if spec.kind == "openai" and (workers_ai := WORKERS_AI_URL.match(spec.base_url)):
+    if foundry := foundry_root(spec.kind, spec.base_url):
+        _check_foundry_key(spec, foundry)
+        ids = list(deployments)
+    elif spec.kind == "openai" and (workers_ai := WORKERS_AI_URL.match(spec.base_url)):
         ids = _workers_ai_model_ids(spec, workers_ai.group(1))
     elif spec.kind == "openai":
         ids = [m.id for m in _openai(listing).client.models.list()]  # type: ignore[attr-defined]
@@ -270,7 +302,9 @@ def _workers_ai_model_ids(spec: ModelSpec, root: str) -> list[str]:
                     for e in body.get("errors") or []
                     if isinstance(e, dict)
                 )
-                raise _workers_ai_error(response.status_code, errors or response.reason_phrase)
+                raise _http_error(
+                    "Workers AI", response.status_code, errors or response.reason_phrase
+                )
             models = body.get("result") or []
             for m in models:
                 task = str((m.get("task") or {}).get("name", "")).lower().replace("-", " ")
@@ -281,9 +315,26 @@ def _workers_ai_model_ids(spec: ModelSpec, root: str) -> list[str]:
     return ids
 
 
-def _workers_ai_error(status: int, detail: str) -> Exception:
+def _check_foundry_key(spec: ModelSpec, root: str) -> None:
+    """One free request to the resource's OpenAI v1 model list (Claude's endpoint has no
+    model list; the same resource key opens both). The list itself is the catalog the
+    resource could deploy, not its deployments, so only the answer's status is used."""
+    headers = {"api-key": _required_key(spec)}
+    with _http_client(spec) as http:
+        response = http.get(f"{root}/openai/v1/models", headers=headers)
+    if response.is_error:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        error = body.get("error") if isinstance(body, dict) else None
+        detail = error.get("message") if isinstance(error, dict) else None
+        raise _http_error("Foundry", response.status_code, detail or response.reason_phrase)
+
+
+def _http_error(service: str, status: int, detail: str) -> Exception:
     """The llmfy exception a generation failure would raise, so errors.py words it alike."""
-    message = f"Workers AI answered {status}: {detail}"
+    message = f"{service} answered {status}: {detail}"
     # A bad token is a 400 "Authentication failed" as well as a 401.
     if status in (401, 403) or "authentic" in detail.lower():
         return llmfy.AuthenticationException(message, status_code=status)

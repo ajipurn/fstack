@@ -1,6 +1,7 @@
 """Provider connections. Secrets are encrypted at rest and never returned."""
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from app.core import crypto
@@ -205,14 +206,20 @@ def probe_spec(db: Connection, body: ProviderProbe) -> tuple[ModelSpec, str | No
     return spec, stored["id"] if stored else None
 
 
-def run_probe(spec: ModelSpec) -> dict[str, Any]:
-    """Connection test = load the model list. Cheap, and it is what the pickers show."""
+def run_probe(spec: ModelSpec, deployments: Sequence[str] = ()) -> dict[str, Any]:
+    """Connection test = load the model list. Cheap, and it is what the pickers show.
+    A Foundry provider's list is its typed-in `deployments`, kept once the key works."""
     try:
-        catalog = list_models(spec)
+        catalog = list_models(spec, deployments)
     except CallFailed as failure:
         return {"ok": False, "latency_ms": failure.latency_ms, "message": failure.message}
     count = len(catalog.models)
-    listed = f"{count} model{'' if count == 1 else 's'}" if count else "no models listed"
+    noun = "deployment" if catalog.deployments else "model"
+    listed = (
+        f"{count} {noun}{'' if count == 1 else 's'}"
+        if count
+        else ("no deployments entered" if catalog.deployments else "no models listed")
+    )
     return {
         "ok": True,
         "latency_ms": catalog.latency_ms,

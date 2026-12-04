@@ -18,6 +18,9 @@ Requires Rust 1.94+, Bun, and MySQL 8.
 4. Set `APP_LLM_MODEL` and `APP_LLM_API_KEY` in `backend/.env`. genai picks the provider from
    the model's name (`gpt-5.4-mini`, `claude-sonnet-4-6`, `gemini-3-flash`, …). For Ollama,
    OpenRouter, Workers AI or any OpenAI-compatible endpoint, also set `APP_LLM_BASE_URL`.
+   For Microsoft Foundry that is `https://<resource>.openai.azure.com/openai/v1`, with the
+   resource key and the deployment name as `APP_LLM_MODEL` (models on its OpenAI v1
+   endpoint: GPT, DeepSeek, Grok…; Claude on Foundry uses a different API).
 5. `bun run dev` starts the API on :8710 and the dashboard on http://127.0.0.1:5710. Sign
    in with `APP_ACCESS_KEY`. The API doesn't reload on its own: restart `bun run dev`
    after changing Rust code or `backend/.env`.
