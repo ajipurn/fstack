@@ -9,20 +9,24 @@ latency.
 
 Requires Rust 1.94+, Bun, and MySQL 8.
 
-1. `bun install` if dependencies haven't been installed. fstack writes `backend/.env` with a
+`make help` lists the tasks. They wrap the `bun run` scripts in `package.json`; on Windows,
+run those directly (`bun run db:migrate`, `bun run dev`).
+
+1. `make setup` if dependencies haven't been installed. fstack writes `backend/.env` with a
    fresh `APP_ACCESS_KEY` when it creates the project.
-2. Start MySQL with `docker compose up -d --wait mysql`, using the `DB_ROOT_PASSWORD` you
-   scaffolded with (or `root`). To use a MySQL you already run, point `APP_DATABASE_URL` at
-   it and skip Compose.
-3. `bun run db:migrate` creates the database if it's missing and applies the migrations.
+2. `make db-up` starts MySQL with Docker Compose, using the `DB_ROOT_PASSWORD` you
+   scaffolded with (or `root`). If a MySQL already listens on 127.0.0.1:3306, it leaves
+   Compose alone and the project uses that one. For a MySQL elsewhere, point
+   `APP_DATABASE_URL` at it and skip this step.
+3. `make migrate` creates the database if it's missing and applies the migrations.
 4. Set `APP_LLM_MODEL` and `APP_LLM_API_KEY` in `backend/.env`. genai picks the provider from
    the model's name (`gpt-5.4-mini`, `claude-sonnet-4-6`, `gemini-3-flash`, …). For Ollama,
    OpenRouter, Workers AI or any OpenAI-compatible endpoint, also set `APP_LLM_BASE_URL`.
    For Microsoft Foundry that is `https://<resource>.openai.azure.com/openai/v1`, with the
    resource key and the deployment name as `APP_LLM_MODEL` (models on its OpenAI v1
    endpoint: GPT, DeepSeek, Grok…; Claude on Foundry uses a different API).
-5. `bun run dev` starts the API on :8710 and the dashboard on http://127.0.0.1:5710. Sign
-   in with `APP_ACCESS_KEY`. The API doesn't reload on its own: restart `bun run dev`
+5. `make dev` starts the API on :8710 and the dashboard on http://127.0.0.1:5710. Sign
+   in with `APP_ACCESS_KEY`. The API doesn't reload on its own: restart `make dev`
    after changing Rust code or `backend/.env`.
 
 Scripts and other services call the API with `Authorization: Bearer <APP_ACCESS_KEY>`:
@@ -60,13 +64,13 @@ unpriced.
 
 ## Checks and migrations
 
-- `bun run check` runs rustfmt, clippy and the Rust tests, then svelte-check, the frontend
+- `make check` runs rustfmt, clippy and the Rust tests, then svelte-check, the frontend
   tests and the production build.
 - Set `TEST_DATABASE_URL` (a `mysql://` URL whose user may create databases) to add the
   MySQL integration test: it creates a database of its own, runs the API and the workers
   against a scripted model, and drops the database.
 - Add a migration as the next `backend/migrations/NNNN_name.sql` and apply it with
-  `bun run db:migrate`. MySQL commits each DDL statement on its own, so keep a migration
+  `make migrate`. MySQL commits each DDL statement on its own, so keep a migration
   small enough to fix by hand if a statement fails.
 
 ## Production

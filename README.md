@@ -257,10 +257,13 @@ prompt, and inspect token counts, cost and latency in the dashboard.
 ```bash
 fstack new my-app -t typescript
 cd my-app
-docker compose up -d --wait mysql
-bun run db:migrate
-bun run dev
+make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
+make migrate    # creates the database if it's missing
+make dev
 ```
+
+`make help` lists the tasks. They wrap the `bun run` scripts, which you run directly on
+Windows.
 
 See the [TypeScript template guide](templates/typescript/README.md) for model setup
 and checks.
@@ -277,9 +280,9 @@ cost and latency.
 ```bash
 fstack new my-app -t rust
 cd my-app
-docker compose up -d --wait mysql   # or point APP_DATABASE_URL at your MySQL
-bun run db:migrate
-bun run dev
+make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
+make migrate    # creates the database if it's missing
+make dev
 ```
 
 Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for model

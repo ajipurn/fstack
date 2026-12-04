@@ -5,6 +5,22 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (typescript)
+
+- **`bun run db:migrate` creates the database if it's missing**, so a MySQL you already
+  run works without Compose or a manual `CREATE DATABASE`. The user in `APP_DATABASE_URL`
+  needs the right to create it.
+- **A Makefile for macOS and Linux.** `make setup`, `db-up`, `db-down`, `migrate`,
+  `revision`, `dev` and `check` wrap the `bun run` scripts, and `make help` lists them.
+  `make db-up` uses a MySQL that already listens on 127.0.0.1:3306 instead of starting
+  Compose. `fstack new` prints the `make` tasks under "Next:".
+
+### Template (rust)
+
+- **A Makefile for macOS and Linux** with the same tasks (`build` instead of `revision`).
+
 ## 0.5.0 — 2026-12-03
 
 ### fstack

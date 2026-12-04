@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/mysql2";
-import { createConnection, createPool } from "mysql2/promise";
+import { createConnection, createPool, type RowDataPacket } from "mysql2/promise";
 
 function options(uri: string) {
   const host = new URL(uri).hostname;
@@ -9,6 +9,26 @@ function options(uri: string) {
 }
 
 export const connectMySQL = (url: string) => createConnection(options(url));
+
+/** Create the URL's database if it is missing (the user needs the right to). True if it did. */
+export async function ensureDatabase(url: string) {
+  const server = new URL(url);
+  const name = decodeURIComponent(server.pathname.slice(1));
+  if (!name) throw new Error("APP_DATABASE_URL must name a database: mysql://user:password@host:3306/<database>.");
+  server.pathname = "/";
+  const connection = await connectMySQL(server.href);
+  try {
+    const [found] = await connection.query<RowDataPacket[]>(
+      "SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?",
+      [name],
+    );
+    if (found.length) return false;
+    await connection.query("CREATE DATABASE ?? CHARACTER SET utf8mb4", [name]);
+    return true;
+  } finally {
+    await connection.end();
+  }
+}
 
 export function openDatabase(url: string) {
   const pool = createPool({ ...options(url), connectionLimit: 10 });

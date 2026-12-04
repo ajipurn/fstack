@@ -1,5 +1,7 @@
 """The templates fstack ships: each one loads and renders without leftover tokens."""
 
+import re
+
 import pytest
 
 from fstack import cli
@@ -8,6 +10,8 @@ ROOT = cli.templates_root()
 NAMES = cli.template_names(ROOT)
 # A template answer → the starter token it replaces.
 TOKENS = {"api_port": "8710", "web_port": "5710", "accent": "#2f3037"}
+# The `make` targets every template's Makefile has.
+STANDARD_TASKS = {"help", "setup", "db-up", "db-down", "migrate", "dev", "check"}
 
 
 def test_ships_the_default_template():
@@ -46,3 +50,12 @@ def test_template_renders_without_leftover_tokens(name):
         for key, token in TOKENS.items():
             if key in template.asks:
                 assert token not in text, f"{name}: {token} left in {rel}"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_template_makefile_has_the_standard_tasks(name):
+    makefile = (cli.load_template(ROOT, name).path / "Makefile").read_text(encoding="utf-8")
+    targets = set(re.findall(r"^([a-z][a-z-]*):", makefile, re.M))
+    for listed in re.findall(r"^TASKS := (.*)$", makefile, re.M):
+        targets.update(listed.split())
+    assert STANDARD_TASKS <= targets, f"{name}'s Makefile lacks {sorted(STANDARD_TASKS - targets)}"
