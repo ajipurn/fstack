@@ -5,7 +5,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
-## Unreleased
+## 0.5.1 — 2026-12-04
+
+### Template (default)
+
+- **Microsoft Foundry as a provider**: a resource and its key, on Foundry's OpenAI v1
+  endpoint (GPT, DeepSeek, Grok…) or its Anthropic endpoint for Claude. Foundry can't list
+  a resource's deployments for an API key, so you type their names and pick one on a run.
+  A Foundry base URL in the wrong shape is refused with the one it should be.
 
 ### Template (typescript)
 
@@ -16,10 +23,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   `revision`, `dev` and `check` wrap the `bun run` scripts, and `make help` lists them.
   `make db-up` uses a MySQL that already listens on 127.0.0.1:3306 instead of starting
   Compose. `fstack new` prints the `make` tasks under "Next:".
+- `backend/.env.example` and the README show how to point `APP_LLM_BASE_URL` at Microsoft
+  Foundry.
 
 ### Template (rust)
 
 - **A Makefile for macOS and Linux** with the same tasks (`build` instead of `revision`).
+- `backend/.env.example` and the README show how to use Microsoft Foundry.
 
 ## 0.5.0 — 2026-12-03
 
