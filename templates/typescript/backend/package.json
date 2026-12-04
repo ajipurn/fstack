@@ -11,11 +11,16 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@aws-sdk/client-bedrock": "^3.1184.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1184.0",
+    "@google/genai": "^3.7.0",
     "@hono/zod-openapi": "^1.6.3",
     "drizzle-orm": "~0.45.4",
     "effect": "^4.1.7",
     "hono": "^4.13.13",
     "mysql2": "^3.15.3",
+    "openai": "^7.69.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {

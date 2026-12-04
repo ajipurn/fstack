@@ -1,11 +1,12 @@
+// HTTP request and response contracts. The dashboard imports the types from this file
+// (type-only), so it stays browser-safe: no imports beyond @hono/zod-openapi.
 import { z } from "@hono/zod-openapi";
 
 const n = z.number();
 const count = n.int().nonnegative();
 const id = z.uuid();
 const nullableNumber = n.nullable();
-export const PROMPT_KEY = "summarize";
-export const PROVIDER_ID = "openai-compatible";
+const timestamp = z.iso.datetime();
 
 export const errorResponse = {
   description: "Request failed",
@@ -15,30 +16,27 @@ export const errorResponse = {
   }) } },
 };
 
+// ── auth ─────────────────────────────────────────────────────────────────────
+
 export const loginInput = z.object({ key: z.string().min(1).max(512) });
 export const loginResult = z.object({ csrf_token: z.string() });
 export const session = loginResult.extend({ via: z.enum(["dashboard", "api"]) });
 
-export const provider = z.object({
-  id: z.literal(PROVIDER_ID),
-  name: z.string(),
-  enabled: z.boolean(),
-  models: z.array(z.string()),
-});
+// ── runs ─────────────────────────────────────────────────────────────────────
 
-export const prompt = z.object({
-  key: z.literal(PROMPT_KEY),
-  name: z.string(),
-  version: z.number().int().positive(),
-});
-
-export const runInput = z.object({
-  prompt_key: z.literal(PROMPT_KEY),
-  provider_id: z.literal(PROVIDER_ID),
-  model: z.string().trim().min(1).max(191),
-  variables: z.object({ text: z.string().min(1).max(32_000).refine((text) => text.trim().length > 0) }),
-  temperature: n.min(0).max(2).optional(),
-  max_tokens: n.int().min(1).max(100_000).optional(),
+/** One run: a prompt, a provider and a model. Blank optionals = the model's own defaults. */
+export const runInput = z.strictObject({
+  prompt_key: z.string().trim().min(1).max(80),
+  variables: z.record(z.string(), z.unknown()).default({}),
+  /** A provider id, or the provider's name. */
+  provider_id: z.string().trim().min(1).max(160),
+  model: z.string().trim().min(1).max(200),
+  /** Default: the prompt's active version. */
+  prompt_version_id: z.string().max(36).nullish(),
+  temperature: n.min(0).max(2).nullish(),
+  max_tokens: n.int().min(1).max(1_000_000).nullish(),
+  /** Extra tries for failures the provider never processed (rate limit, overload). */
+  retries: n.int().min(0).max(5).default(2),
 });
 
 const tokens = z.object({
@@ -50,6 +48,8 @@ const tokens = z.object({
 export const runResult = z.object({
   prompt: z.string(),
   text: z.string(),
+  /** Validated JSON, for prompts with an output schema (backend/src/llm/outputs.ts). */
+  data: z.record(z.string(), z.unknown()).nullable(),
   usage: tokens.extend({ total_tokens: count }),
   cost_usd: nullableNumber,
   latency_ms: count,
@@ -58,17 +58,34 @@ export const runResult = z.object({
   prompt_version: count,
   prompt_digest: z.string(),
   call_ids: z.array(id),
+  attempts: count,
 });
+
+// ── usage ────────────────────────────────────────────────────────────────────
 
 export const daysQuery = z.object({
   days: z.coerce.number().int().min(1).max(365).default(30),
 });
 export const callsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  prompt: z.string().max(64).optional(),
-  status: z.enum(["ok", "error"]).optional(),
+  prompt: z.string().max(80).optional(),
+  status: z.enum(["ok", "error", ""]).optional(),
+  /** Only calls created before this timestamp (paging). */
+  before: z.string().max(40).optional(),
 });
 export const callId = z.object({ id });
+
+export const rates = z.object({
+  catalog_id: z.string(),
+  model_id: z.string(),
+  input: nullableNumber,
+  output: nullableNumber,
+  cache_read: nullableNumber,
+  cache_write: nullableNumber,
+  tiers: z.array(z.record(z.string(), z.unknown())).optional(),
+  source: z.enum(["models.dev", "manual"]),
+  output_limit: count.nullable().optional(),
+});
 
 export const call = tokens.extend({
   id,
@@ -76,26 +93,26 @@ export const call = tokens.extend({
   provider_kind: z.string(),
   model: z.string(),
   prompt_key: z.string(),
-  prompt_version: count,
+  prompt_version: count.nullable(),
   status: z.enum(["ok", "error"]),
   error: z.string().nullable(),
   cost_usd: nullableNumber,
   latency_ms: count,
-  source: z.enum(["dashboard", "api"]),
-  created_at: z.iso.datetime(),
+  source: z.enum(["dashboard", "api", "job"]),
+  job_id: z.string().nullable(),
+  created_at: timestamp,
 });
 export const detail = call.extend({
-  prompt_digest: z.string(),
-  pricing: z.object({
-    catalog_id: z.string(),
-    model_id: z.string(),
-    input: n,
-    output: n,
-    cache_read: nullableNumber,
-    cache_write: z.null(),
-    source: z.literal("manual"),
-  }).nullable(),
+  provider_id: z.string().nullable(),
+  prompt_version_id: z.string().nullable(),
+  prompt_digest: z.string().nullable(),
+  user_id: z.string().nullable(),
+  pricing: rates.nullable(),
+  /** The rendered prompt and the output, kept only with APP_LOG_LLM_PAYLOADS=true. */
+  request: z.object({ system: z.string(), user: z.string() }).nullable(),
+  response: z.string().nullable(),
 });
+export const cleared = z.object({ deleted: count });
 
 const metrics = z.object({
   calls: count,
@@ -106,6 +123,8 @@ const metrics = z.object({
 });
 export const usage = z.object({
   days: count,
+  since: timestamp,
+  generated_at: timestamp,
   totals: tokens.omit({ cache_write_tokens: true }).extend({
     calls: count,
     errors: count,
@@ -121,10 +140,12 @@ export const usage = z.object({
 });
 
 export type Session = z.infer<typeof session>;
-export type Prompt = z.infer<typeof prompt>;
-export type Provider = z.infer<typeof provider>;
-export type RunInput = z.infer<typeof runInput>;
+/** The body of POST /api/runs as sent (optionals may be left out). */
+export type RunInput = z.input<typeof runInput>;
+/** The body of POST /api/runs once validated (defaults filled in). */
+export type RunRequest = z.output<typeof runInput>;
 export type RunResult = z.infer<typeof runResult>;
+export type Rates = z.infer<typeof rates>;
 export type UsageSummary = z.infer<typeof usage>;
 export type LlmCall = z.infer<typeof call>;
 export type LlmCallDetail = z.infer<typeof detail>;
