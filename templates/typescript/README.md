@@ -1,6 +1,6 @@
 # Fstack Starter
 
-Bun · Hono · Drizzle · MySQL · Effect · React 19 · Vite · TanStack Query · Base UI · Tailwind v4.
+Bun · Hono · Drizzle · MySQL · Effect · React 19 · Vite · TanStack Query · React Aria · Tailwind v4.
 
 ## Run it
 

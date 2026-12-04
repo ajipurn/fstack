@@ -26,6 +26,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   rows are 32 px; sidebar icons line up with the logo and avatar; `text-[11px]` is now
   `text-2xs`. AGENTS.md lists which size goes where.
 
+### Template (typescript)
+
+- **The same UI kit and size scale as the default template**: React Aria Components instead
+  of Base UI and vaul, with the same changes for project code (`onPress`/`isDisabled`,
+  react-aria triggers for menus and tooltips, `Field` without `htmlFor`, no drag on the
+  Drawer).
+
 ### Template (rust)
 
 - **The dashboard is React instead of SvelteKit**, with the same UI kit, styles and shell as
