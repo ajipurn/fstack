@@ -9,6 +9,7 @@ import { ApiError } from "./errors";
 import type { ProviderFetch } from "./llm/backends";
 import { registerAuth } from "./routes/auth";
 import { registerHealth } from "./routes/health";
+import { registerJobs } from "./routes/jobs";
 import { registerRuns } from "./routes/runs";
 import type { Register } from "./routes/shared";
 import { registerUsage } from "./routes/usage";
@@ -58,5 +59,6 @@ export function createApp(db: Database, config: Config, send: ProviderFetch = fe
 
   const deps = { db, config, send };
   for (const register of AREAS) register(app, deps, auth);
+  registerJobs(app, deps, auth);
   return app;
 }

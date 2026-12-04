@@ -149,3 +149,48 @@ export type Rates = z.infer<typeof rates>;
 export type UsageSummary = z.infer<typeof usage>;
 export type LlmCall = z.infer<typeof call>;
 export type LlmCallDetail = z.infer<typeof detail>;
+
+// ── jobs / health ────────────────────────────────────────────────────────────
+
+/** Workers are online while one has checked in within the last 45 seconds. */
+export const workerStatus = z.object({
+  online: z.boolean(),
+  workers: count,
+  queued: count,
+  running: count,
+});
+export const health = z.object({
+  status: z.literal("ok"),
+  environment: z.string(),
+  database_ms: n,
+  worker: workerStatus,
+});
+
+export const jobStatus = z.enum(["queued", "running", "succeeded", "failed", "interrupted", "cancelled"]);
+export const jobInput = z.strictObject({
+  /** A registered job kind, e.g. `llm.run` (its payload is a run request). */
+  kind: z.string().trim().min(1).max(80),
+  payload: z.record(z.string(), z.unknown()).default({}),
+});
+export const job = z.object({
+  id,
+  kind: z.string(),
+  status: jobStatus,
+  payload: z.record(z.string(), z.unknown()),
+  /** What the handler returned: a run result for `llm.run`. */
+  result: z.record(z.string(), z.unknown()).nullable(),
+  error: z.string().nullable(),
+  attempts: count,
+  created_by: z.string().nullable(),
+  created_at: timestamp,
+  started_at: timestamp.nullable(),
+  finished_at: timestamp.nullable(),
+});
+export const jobList = z.object({ worker: workerStatus, jobs: z.array(job) });
+export const jobId = z.object({ id });
+
+export type WorkerStatus = z.infer<typeof workerStatus>;
+export type Health = z.infer<typeof health>;
+export type JobStatus = z.infer<typeof jobStatus>;
+export type JobInput = z.input<typeof jobInput>;
+export type Job = z.infer<typeof job>;
