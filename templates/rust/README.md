@@ -1,7 +1,7 @@
 # Fstack Starter
 
 A Rust API (Axum, SQLx on MySQL, [genai](https://github.com/jeremychone/rust-genai) for the
-model) and a Svelte dashboard. Ask the agent a question: it answers with tools, waits for
+model) and a React dashboard. Ask the agent a question: it answers with tools, waits for
 your approval before it saves anything, and records every model call's tokens, cost and
 latency.
 
@@ -35,6 +35,16 @@ Scripts and other services call the API with `Authorization: Bearer <APP_ACCESS_
 curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/summary
 ```
 
+## The dashboard
+
+**Agent** takes a question and lists the latest runs; a run's page shows its answer, every
+recorded step and what it cost, and asks you to approve or reject a tool call when the
+run waits for one. **Usage** shows spend, requests, tokens and latency over 7, 30 or 90
+days, per day and per model, with every request below. **Configure → Layout** puts the
+navigation on top or in a sidebar, for everyone who signs in. The header shows whether
+the agent workers are up: a dot that pulses while they are, with the queued and running
+runs in its tooltip. Light and dark mode are in the account menu.
+
 ## How the agent works
 
 Each question is a run in `fstack_rs_agent_runs`, worked on by agent workers inside the API
@@ -64,8 +74,8 @@ unpriced.
 
 ## Checks and migrations
 
-- `make check` runs rustfmt, clippy and the Rust tests, then svelte-check, the frontend
-  tests and the production build.
+- `make check` runs rustfmt, clippy and the Rust tests, then oxlint, the frontend
+  tests and the production build (which type-checks it).
 - Set `TEST_DATABASE_URL` (a `mysql://` URL whose user may create databases) to add the
   MySQL integration test: it creates a database of its own, runs the API and the workers
   against a scripted model, and drops the database.
@@ -76,7 +86,7 @@ unpriced.
 ## Production
 
 `bun run build` builds the API binary (`backend/target/release/fstack-starter-api`) and the
-dashboard (`frontend/build/`, a static site whose every path falls back to `index.html`).
+dashboard (`frontend/dist/`, a static site: serve `index.html` for every path it lacks).
 Serve both from one origin behind a reverse proxy that sends `/api` to the API, set
 `APP_ALLOWED_ORIGINS` to that origin and `APP_ENVIRONMENT=production` (secure cookies), and
 run `fstack-starter-api migrate` before `fstack-starter-api serve` on deploy.

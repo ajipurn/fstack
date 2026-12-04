@@ -274,11 +274,11 @@ jobs and checks.
 ## Rust template
 
 `fstack new my-app -t rust` scaffolds a **Rust** API (Axum, SQLx on MySQL,
-[genai](https://github.com/jeremychone/rust-genai) for any model provider) and a **Svelte**
-dashboard (SvelteKit as a static app). Ask the agent a question: it runs as a durable job
-whose model turns and tool calls are recorded, so a restart never asks the model twice; a
-tool that changes something waits for your approval; and Usage shows every call's tokens,
-cost and latency.
+[genai](https://github.com/jeremychone/rust-genai) for any model provider) and a **React**
+dashboard with the same UI kit and layout as the other templates. Ask the agent a
+question: it runs as a durable job whose model turns and tool calls are recorded, so a
+restart never asks the model twice; a tool that changes something waits for your
+approval; and Usage shows every call's tokens, cost and latency.
 
 ```bash
 fstack new my-app -t rust

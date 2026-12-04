@@ -1,0 +1,639 @@
+/* ── Scrollbars (OverlayScrollbars theme; unlayered: inside a layer it loses to the library defaults) ─────────── */
+.os-theme-app {
+  --os-size: 9px;
+  --os-padding-perpendicular: 2px;
+  --os-padding-axis: 2px;
+  --os-track-border-radius: 999px;
+  --os-handle-border-radius: 999px;
+  --os-handle-bg: color-mix(in oklab, var(--line-3) 75%, transparent);
+  --os-handle-bg-hover: var(--line-3);
+  --os-handle-bg-active: var(--faint);
+  --os-handle-min-size: 36px;
+  --os-handle-interactive-area-offset: 4px;
+}
+
+
+/* ── App shell: a two-row header, or a sidebar (Configure → Layout) ─────── */
+.app-shell {
+  /* How far sticky content sits below the shell's own sticky bar. */
+  --shell-top: calc(var(--header-h) + var(--tabs-h));
+}
+.app-shell[data-nav="side"] {
+  --shell-top: 0px;
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--sidebar-bg);
+}
+html:has(.app-shell[data-nav="side"]) {
+  background: var(--sidebar-bg);
+}
+/* The page sits on an inset sheet beside the sidebar, like a document on a desk. */
+.app-shell[data-nav="side"] .app-content {
+  min-width: 0;
+  min-height: calc(100dvh - 1rem);
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  border-radius: var(--radius-lg);
+  background: var(--canvas);
+  box-shadow: var(--sheet-shadow);
+}
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in oklab, var(--surface) 86%, transparent);
+  backdrop-filter: saturate(1.6) blur(14px);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.app-header-inner {
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+.app-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--header-h);
+}
+.brand-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border-radius: 0.4375rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--btn-inner), 0 0 0 1px var(--btn-ring), 0 1px 2px rgb(0 0 0 / 0.12);
+  /* The app's initials (app/brand.ts → monogram). */
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+.brand-mark[data-letters="2"] {
+  font-size: 0.625rem;
+  letter-spacing: -0.02em;
+}
+.brand-mark[data-size="md"] {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+}
+.brand-mark[data-size="md"][data-letters="2"] {
+  font-size: 0.6875rem;
+}
+.brand-mark[data-size="lg"] {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  font-size: 1.0625rem;
+}
+.brand-mark[data-size="lg"][data-letters="2"] {
+  font-size: 0.875rem;
+}
+.brand-link {
+  min-width: 0;
+}
+.crumb-sep {
+  color: var(--line-3);
+  flex: none;
+}
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--control-h-sm);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: background-color var(--dur-fast) ease;
+}
+button.crumb:hover,
+a.crumb:hover {
+  background: var(--surface-3);
+}
+
+/* Tabs: a hover "pill" glides between items, the active underline slides. */
+.nav-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: var(--tabs-h);
+  margin-inline: -0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--control-h-sm);
+  padding: 0 0.625rem;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  outline: none;
+  transition: color var(--dur-fast) ease;
+}
+.nav-tab:hover,
+.nav-tab[aria-current="page"] {
+  color: var(--ink);
+}
+.nav-tab:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.nav-tab svg {
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+}
+.nav-hover,
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  will-change: transform, width;
+}
+.nav-hover {
+  top: 50%;
+  height: var(--control-h-sm);
+  margin-top: calc(var(--control-h-sm) / -2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  opacity: 0;
+  transition:
+    transform 200ms var(--ease-out),
+    width 200ms var(--ease-out),
+    opacity 150ms ease;
+}
+.nav-hover[data-visible] {
+  opacity: 1;
+}
+.nav-hover[data-instant] {
+  transition: opacity 150ms ease;
+}
+.nav-indicator {
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--ink);
+  transition:
+    transform 280ms var(--ease-spring),
+    width 280ms var(--ease-spring);
+}
+.nav-indicator[data-instant] {
+  transition: none;
+}
+
+/* Vertical (sidebar): the same pill, gliding along y; the active item is a raised
+   chip that springs between routes. Group labels sit between runs of items. */
+.nav-tabs[data-orientation="vertical"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  height: auto;
+  margin-inline: 0;
+  overflow: visible;
+}
+.nav-tabs[data-orientation="vertical"] .nav-tab {
+  gap: 0.625rem;
+  height: var(--control-h);
+  /* 12px puts the 16px icon's centre on the brand mark's and the avatar's (6px + 14px). */
+  padding: 0 0.75rem;
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
+}
+.nav-tabs[data-orientation="vertical"] .nav-tab svg {
+  color: var(--faint);
+  transition: color var(--dur-fast) ease;
+}
+.nav-tabs[data-orientation="vertical"] .nav-tab:hover svg {
+  color: var(--muted);
+}
+.nav-tabs[data-orientation="vertical"] .nav-tab[aria-current="page"],
+.nav-tabs[data-orientation="vertical"] .nav-tab[aria-current="page"] svg {
+  color: var(--ink);
+}
+.nav-group {
+  padding: 1rem 0.75rem 0.375rem;
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.nav-group:first-of-type {
+  padding-top: 0.25rem;
+}
+.nav-tabs[data-orientation="vertical"] .nav-hover,
+.nav-tabs[data-orientation="vertical"] .nav-indicator {
+  top: 0;
+  right: 0;
+  bottom: auto;
+  margin-top: 0;
+  border-radius: var(--radius-md);
+  will-change: transform, height;
+}
+.nav-tabs[data-orientation="vertical"] .nav-hover {
+  background: var(--sidebar-hover);
+  transition:
+    transform 200ms var(--ease-out),
+    height 200ms var(--ease-out),
+    opacity 150ms ease;
+}
+.nav-tabs[data-orientation="vertical"] .nav-hover[data-instant] {
+  transition: opacity 150ms ease;
+}
+.nav-tabs[data-orientation="vertical"] .nav-indicator {
+  background: var(--sidebar-active);
+  box-shadow: var(--sidebar-active-shadow);
+  transition:
+    transform 280ms var(--ease-spring),
+    height 280ms var(--ease-spring);
+}
+.nav-tabs[data-orientation="vertical"] .nav-indicator[data-instant] {
+  transition: none;
+}
+
+/* Sidebar: stuck to the left edge, full height; brand on top, the account at the foot. */
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 100dvh;
+  padding: 0.5rem 0.625rem 0.625rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex: none;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0.375rem;
+  border-radius: var(--radius-md);
+  line-height: 1.3;
+  transition: background-color var(--dur-fast) ease;
+}
+.sidebar-brand:hover {
+  background: var(--sidebar-hover);
+}
+.sidebar-brand:focus-visible,
+.account-card[data-focus-visible],
+.account-trigger[data-focus-visible] {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sidebar-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: auto;
+  padding-top: 0.625rem;
+  box-shadow: inset 0 1px 0 var(--line-2);
+}
+
+/* Worker indicator beside the account: a dot and a label; details live in its tooltip. */
+.worker-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--control-h-sm);
+  padding: 0 0.625rem;
+  margin-right: 0.25rem;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: default;
+  outline: none;
+}
+.worker-status[data-compact] {
+  justify-content: center;
+  width: var(--control-h-sm);
+  padding: 0;
+  margin-right: 0;
+}
+.worker-status[data-focus-visible] {
+  box-shadow: inset 0 0 0 1px var(--line), var(--focus-ring);
+}
+
+/* Account: an avatar in the header; a card with a name in the sidebar. */
+.account-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.account-trigger {
+  border-radius: 999px;
+  outline: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.account-trigger[data-pressed] {
+  transform: scale(0.95);
+}
+.account-card {
+  display: flex;
+  outline: none;
+  align-items: center;
+  gap: 0.625rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem;
+  border-radius: var(--radius-md);
+  line-height: 1.3;
+  transition: background-color var(--dur-fast) ease;
+}
+.account-card[data-hovered],
+.account-card[data-pressed] {
+  background: var(--sidebar-hover);
+}
+.account-card-chevron {
+  flex: none;
+  color: var(--faint);
+}
+
+/* ── Page ──────────────────────────────────────────────────────────────── */
+.page {
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding: 1.75rem 1.25rem 4rem;
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.page-title {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+}
+.page-desc {
+  margin-top: 0.25rem;
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 2rem;
+  margin-bottom: 0.5rem;
+}
+.section-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Route transition: content rises in when the pathname changes. */
+.route-enter {
+  animation: route-in 280ms var(--ease-out) both;
+}
+@keyframes route-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Configure: Clerk-style secondary navigation. */
+.subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.subnav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--control-h);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.subnav-item svg {
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+  color: var(--muted);
+}
+.subnav-item:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.subnav-item[aria-current="page"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs), 0 0 0 1px var(--line);
+}
+.subnav-item[aria-current="page"] svg {
+  color: var(--ink);
+}
+
+/* Configure → Layout: one card per layout, each with a miniature of it. */
+.layout-option {
+  display: flex;
+  flex-direction: column;
+  padding: 0.1875rem;
+  border-radius: 0.9375rem;
+  background: var(--surface-3);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  box-shadow: 0 0 0 1px transparent;
+  transition:
+    box-shadow var(--dur) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.layout-option[data-hovered] {
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.layout-option[data-pressed] {
+  transform: scale(0.995);
+}
+.layout-option[data-selected] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.layout-option[data-focus-visible] {
+  box-shadow: var(--focus-ring);
+}
+.layout-option-body {
+  padding: 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 2px 5px -2px rgb(19 19 22 / 0.08);
+}
+.layout-option-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.75rem 0.625rem;
+}
+.layout-radio {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.0625rem;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  transition: background-color var(--dur) ease, box-shadow var(--dur) ease;
+}
+.layout-option[data-selected] .layout-radio {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+.layout-preview {
+  display: grid;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.layout-preview[data-layout="top"] {
+  grid-template-rows: auto auto 1fr;
+}
+.layout-preview[data-layout="side"] {
+  grid-template-columns: 30% minmax(0, 1fr);
+  background: var(--sidebar-bg);
+}
+.lp-bar,
+.lp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.5rem 0.625rem 0.3125rem;
+  background: var(--surface);
+}
+.lp-tabs {
+  padding-top: 0;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.lp-tab {
+  width: 1.25rem;
+  height: 0.3125rem;
+  border-radius: 999px;
+  background: var(--line-2);
+}
+.lp-body,
+.lp-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4375rem;
+  padding: 0.625rem;
+}
+.lp-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  padding: 0.5625rem 0.4375rem;
+}
+.lp-item {
+  height: 0.5rem;
+  border-radius: 0.1875rem;
+  background: var(--line);
+}
+.lp-sheet {
+  margin: 0.3125rem 0.3125rem 0.3125rem 0;
+  border-radius: 0.375rem;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.lp-tab[data-active],
+.lp-item[data-active] {
+  background: var(--ink-2);
+}
+.lp-item[data-active] {
+  background: var(--sidebar-active);
+  box-shadow: var(--sidebar-active-shadow);
+}
+.lp-mark {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 0.15rem;
+  background: var(--accent);
+}
+.lp-line {
+  height: 0.3125rem;
+  border-radius: 999px;
+  background: var(--line-2);
+}
+.lp-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+  background: var(--line-2);
+}
+.lp-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3125rem;
+}
+.lp-cards > span,
+.lp-block {
+  border-radius: 0.25rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.lp-cards > span {
+  height: 1.125rem;
+}
+.lp-block {
+  flex: 1;
+  min-height: 1.5rem;
+}
+
+/* Auth screen */
+.auth-wrap {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(circle at 1px 1px, var(--line-2) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--canvas);
+}

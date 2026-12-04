@@ -1,8 +1,8 @@
 .DS_Store
 node_modules/
 target/
-.svelte-kit/
-frontend/build/
+dist/
+*.tsbuildinfo
 vite.config.ts.timestamp-*
 .env
 .env.*

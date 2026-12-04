@@ -9,6 +9,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (rust)
 
+- **The dashboard is React instead of SvelteKit**, with the same UI kit, styles and shell as
+  the default template: navigation on top or in a sidebar, an account menu with light and
+  dark mode and sounds, toasts, and the worker status in the header. Agent lists runs and
+  takes a question, a run's page shows its steps and asks for approval, and Usage gains a
+  7/30/90-day range, a per-model breakdown and a status filter. `fstack update` removes
+  the Svelte files a project left as they were, keeps the ones it changed (move that code
+  into `frontend/src/features`), and adds the React ones; run `bun install`. The production
+  build is now `frontend/dist/` instead of `frontend/build/`.
 - **Configure → Layout**: a new `fstack_rs_settings` table
   (`backend/migrations/0002_settings.sql`, apply it with `make migrate`) and
   `GET`/`PUT /api/settings` store the navigation layout for everyone who signs in.
