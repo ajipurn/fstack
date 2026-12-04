@@ -7,6 +7,17 @@ pub enum Environment {
     Production,
 }
 
+impl Environment {
+    /// As `APP_ENVIRONMENT` spells it; `/api/health` reports it to the dashboard.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Test => "test",
+            Self::Production => "production",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub environment: Environment,

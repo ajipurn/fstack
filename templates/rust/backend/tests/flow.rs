@@ -212,11 +212,22 @@ async fn usage_counts_every_model_call(api: &Api) {
         summary["cost_usd"].as_f64().unwrap() > 0.0,
         "rates are set, so calls are priced"
     );
-    assert_eq!(summary["days"].as_array().unwrap().len(), 1);
+    let days = summary["days"].as_array().unwrap();
+    assert_eq!(days.len(), 30, "every day of the default range, empty ones too");
+    assert_eq!(days[29]["calls"], summary["calls"], "today's calls are the last day");
+    assert_eq!(summary["by_model"][0]["model"], "mock-model");
+    assert_eq!(summary["by_model"][0]["calls"], summary["calls"]);
+
+    let (_, week, _) = api.call("GET", "/api/usage/summary?days=7", None, &api.bearer()).await;
+    assert_eq!(week["days"].as_array().unwrap().len(), 7);
 
     let (_, calls, _) = api.call("GET", "/api/usage/calls?limit=2", None, &api.bearer()).await;
     assert_eq!(calls.as_array().unwrap().len(), 2);
     assert_eq!(calls[0]["model"], "mock-model");
+    let (_, failed, _) = api
+        .call("GET", "/api/usage/calls?status=error", None, &api.bearer())
+        .await;
+    assert_eq!(failed, json!([]), "every call succeeded");
 }
 
 async fn health_reports_the_workers(api: &Api) {
@@ -227,6 +238,7 @@ async fn health_reports_the_workers(api: &Api) {
         json!({ "online": true, "workers": 2, "queued": 0, "running": 0 }),
         "every run has finished"
     );
+    assert_eq!(health["environment"], "development");
 }
 
 async fn settings_are_shared_by_the_workspace(api: &Api) {

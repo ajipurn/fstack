@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -25,6 +27,7 @@ pub async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
     let workers = state.config.agent_workers;
     Ok(Json(json!({
         "ok": true,
+        "environment": state.config.environment.as_str(),
         "worker": {
             "online": workers > 0,
             "workers": workers,
@@ -311,14 +314,37 @@ pub struct Day {
     cost_usd: Option<f64>,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct ModelUsage {
+    provider: String,
+    model: String,
+    calls: i64,
+    errors: i64,
+    tokens: i64,
+    cost_usd: Option<f64>,
+    avg_latency_ms: Option<f64>,
+}
+
 #[derive(Serialize)]
 pub struct Summary {
     #[serde(flatten)]
     totals: Totals,
+    /// Every day of the range, oldest first; a day without calls has zeros.
     days: Vec<Day>,
+    by_model: Vec<ModelUsage>,
 }
 
-pub async fn usage_summary(State(state): State<AppState>) -> ApiResult<Json<Summary>> {
+#[derive(Deserialize)]
+pub struct Range {
+    /// How many days back, today included (UTC): 1 to 365, 30 when left out.
+    days: Option<i64>,
+}
+
+pub async fn usage_summary(State(state): State<AppState>, Query(range): Query<Range>) -> ApiResult<Json<Summary>> {
+    let days = range.days.unwrap_or(30).clamp(1, 365);
+    let first = Utc::now().date_naive() - TimeDelta::days(days - 1);
+    let since = first.and_time(NaiveTime::MIN).and_utc();
+
     let totals = sqlx::query_as(
         "SELECT COUNT(*) AS calls, \
          CAST(COALESCE(SUM(status = 'error'), 0) AS SIGNED) AS errors, \
@@ -326,19 +352,43 @@ pub async fn usage_summary(State(state): State<AppState>) -> ApiResult<Json<Summ
          CAST(COALESCE(SUM(input_tokens), 0) AS SIGNED) AS input_tokens, \
          CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED) AS output_tokens, \
          SUM(cost_usd) AS cost_usd, CAST(AVG(latency_ms) AS DOUBLE) AS avg_latency_ms \
-         FROM fstack_rs_llm_calls",
+         FROM fstack_rs_llm_calls WHERE created_at >= ?",
     )
+    .bind(since)
     .fetch_one(&state.pool)
     .await?;
-    let days = sqlx::query_as(
+    let rows: Vec<Day> = sqlx::query_as(
         "SELECT DATE(created_at) AS day, COUNT(*) AS calls, \
          CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS SIGNED) AS tokens, SUM(cost_usd) AS cost_usd \
          FROM fstack_rs_llm_calls WHERE created_at >= ? GROUP BY DATE(created_at) ORDER BY day",
     )
-    .bind(Utc::now() - TimeDelta::days(13))
+    .bind(since)
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(Summary { totals, days }))
+    let mut by_day: HashMap<NaiveDate, Day> = rows.into_iter().map(|row| (row.day, row)).collect();
+    let days = (0..days)
+        .map(|offset| {
+            let day = first + TimeDelta::days(offset);
+            by_day.remove(&day).unwrap_or(Day {
+                day,
+                calls: 0,
+                tokens: 0,
+                cost_usd: None,
+            })
+        })
+        .collect();
+    let by_model = sqlx::query_as(
+        "SELECT provider, model, COUNT(*) AS calls, \
+         CAST(COALESCE(SUM(status = 'error'), 0) AS SIGNED) AS errors, \
+         CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS SIGNED) AS tokens, \
+         SUM(cost_usd) AS cost_usd, CAST(AVG(latency_ms) AS DOUBLE) AS avg_latency_ms \
+         FROM fstack_rs_llm_calls WHERE created_at >= ? \
+         GROUP BY provider, model ORDER BY cost_usd DESC, calls DESC LIMIT 20",
+    )
+    .bind(since)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(Summary { totals, days, by_model }))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -360,13 +410,19 @@ pub struct Call {
 #[derive(Deserialize)]
 pub struct CallsQuery {
     limit: Option<u32>,
+    /// `ok` or `error`; anything else lists both.
+    status: Option<String>,
 }
 
 pub async fn usage_calls(State(state): State<AppState>, Query(query): Query<CallsQuery>) -> ApiResult<Json<Vec<Call>>> {
+    let status = query.status.filter(|status| status == "ok" || status == "error");
     let calls = sqlx::query_as(
         "SELECT id, run_id, provider, model, status, error, input_tokens, output_tokens, cache_read_tokens, \
-         cost_usd, latency_ms, created_at FROM fstack_rs_llm_calls ORDER BY created_at DESC LIMIT ?",
+         cost_usd, latency_ms, created_at FROM fstack_rs_llm_calls \
+         WHERE (? IS NULL OR status = ?) ORDER BY created_at DESC LIMIT ?",
     )
+    .bind(&status)
+    .bind(&status)
     .bind(query.limit.unwrap_or(50).clamp(1, 200))
     .fetch_all(&state.pool)
     .await?;

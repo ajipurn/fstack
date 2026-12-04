@@ -12,6 +12,10 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Configure → Layout**: a new `fstack_rs_settings` table
   (`backend/migrations/0002_settings.sql`, apply it with `make migrate`) and
   `GET`/`PUT /api/settings` store the navigation layout for everyone who signs in.
+- **The API reports more for the dashboard**: `/api/health` includes `environment`;
+  `/api/usage/summary` takes `?days=` (1–365, default 30), scopes its totals to that range,
+  lists every day of it (empty days too) and adds `by_model`; `/api/usage/calls` takes
+  `?status=ok|error`.
 
 ## 0.6.0 — 2026-12-04
 
