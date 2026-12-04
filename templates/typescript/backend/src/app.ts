@@ -26,11 +26,15 @@ const AREAS: Register[] = [
 /** `send` reaches model providers and models.dev; tests pass a fake. */
 export function createApp(db: Database, config: Config, send: ProviderFetch = fetch) {
   const app = new OpenAPIHono<Env>({
+    // `detail` carries the messages so the dashboard can show why (a provider's base URL…).
     defaultHook: (result, c) => {
-      if (!result.success) return c.json({ detail: "Invalid request.", issues: result.error.issues.map((issue) => ({
+      if (result.success) return;
+      const issues = result.error.issues.map((issue) => ({
         field: issue.path.map(String).join("."),
         message: issue.message,
-      })) }, 400);
+      }));
+      const detail = [...new Set(issues.map((issue) => issue.message))].join("; ") || "Invalid request.";
+      return c.json({ detail, issues }, 400);
     },
   });
   const auth = createAuth(db, config);

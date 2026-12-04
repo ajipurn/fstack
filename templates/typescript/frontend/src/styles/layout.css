@@ -308,6 +308,32 @@ a.crumb:hover {
   box-shadow: inset 0 1px 0 var(--line-2);
 }
 
+/* Worker indicator beside the account: a dot and a label; details live in its tooltip. */
+.worker-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  margin-right: 0.25rem;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: default;
+  outline: none;
+}
+.worker-status[data-compact] {
+  justify-content: center;
+  width: 1.75rem;
+  padding: 0;
+  margin-right: 0;
+}
+.worker-status:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--line), var(--focus-ring);
+}
+
 /* Account: an avatar in the header; a card with a name in the sidebar. */
 .account-avatar {
   display: grid;

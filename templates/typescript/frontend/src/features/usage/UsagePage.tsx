@@ -1,8 +1,9 @@
+import { TrashBin } from "@gravity-ui/icons";
 import { useState } from "react";
 import { count, ms, percent, shortDay, tokens, usd } from "../../lib/format";
-import { useCalls, usePrompts, useUsage } from "../../lib/hooks";
+import { useCalls, useClearUsage, usePrompts, useUsage } from "../../lib/hooks";
 import type { UsageSummary } from "../../lib/types";
-import { BarChart, Chip, Meter, PageHeader, Panel, SectionHeader, Segmented, Select, Stat } from "../../ui";
+import { BarChart, Button, Chip, ConfirmDialog, Meter, PageHeader, Panel, SectionHeader, Segmented, Select, Stat } from "../../ui";
 import { CallsTable } from "./CallsTable";
 
 type Metric = "cost" | "calls" | "tokens";
@@ -15,6 +16,8 @@ const RANGES = [
 export function UsagePage() {
   const [days, setDays] = useState<"7" | "30" | "90">("30");
   const [metric, setMetric] = useState<Metric>("cost");
+  const [clearing, setClearing] = useState(false);
+  const clear = useClearUsage();
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState<"" | "ok" | "error">("");
   const usage = useUsage(Number(days));
@@ -27,8 +30,25 @@ export function UsagePage() {
     <>
       <PageHeader
         title="Usage"
-        description="Model requests with tokens, cost and latency. Configured rates are saved with each call."
-        actions={<Segmented aria-label="Range" value={days} onChange={setDays} options={[...RANGES]} />}
+        description="Every model request with tokens, cost and latency. Prices come from models.dev and are frozen on each call."
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setClearing(true)}>
+              <TrashBin /> Clear usage
+            </Button>
+            <Segmented aria-label="Range" value={days} onChange={setDays} options={[...RANGES]} />
+          </div>
+        }
+      />
+      <ConfirmDialog
+        open={clearing}
+        onOpenChange={setClearing}
+        title="Clear all usage?"
+        description="Deletes every recorded call — tokens, cost and saved payloads — for all time, not just this range. Prompts, providers and prices stay. This can't be undone."
+        confirmLabel="Clear usage"
+        destructive
+        pending={clear.isPending}
+        onConfirm={() => clear.mutate(undefined, { onSuccess: () => setClearing(false) })}
       />
 
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">

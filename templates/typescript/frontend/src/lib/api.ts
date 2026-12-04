@@ -69,6 +69,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { signal });
 export const post = <T>(path: string, body?: unknown, signal?: AbortSignal) => api<T>(path, { method: "POST", body: body ?? {}, signal });
+export const put = <T>(path: string, body: unknown) => api<T>(path, { method: "PUT", body });
+export const del = <T = void>(path: string) => api<T>(path, { method: "DELETE" });
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
