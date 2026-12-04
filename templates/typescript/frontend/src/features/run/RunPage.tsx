@@ -1,76 +1,244 @@
 import { ArrowRotateLeft, Copy, Play, Square } from "@gravity-ui/icons";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ms, tokens, usd } from "../../lib/format";
-import { usePrompts, useProviders, useRun } from "../../lib/hooks";
+import { usePrompt, usePrompts, useProviders, useRun } from "../../lib/hooks";
 import { notify } from "../../lib/notify";
 import { play } from "../../lib/sound";
-import { Button, Chip, Empty, Field, Morph, PageHeader, Panel, Skeleton, Textarea } from "../../ui";
+import type { RunInput } from "../../lib/types";
+import { Button, buttonClass, Chip, Empty, Field, Input, Kbd, ModelPicker, Morph, PageHeader, Panel, Select, Skeleton, Textarea } from "../../ui";
 
+/** What to run: everything a RunInput needs except the variables. Unset = model default. */
+export type RunSettings = Omit<RunInput, "variables">;
+
+// The last choices, so the next visit starts there (this browser only).
+type Saved = { prompt: string; provider: string; model: string; temperature: string; maxTokens: string; retries: string };
+const SAVED_KEY = "run.settings";
+const EMPTY: Saved = { prompt: "", provider: "", model: "", temperature: "", maxTokens: "", retries: "" };
+function readSaved(): Saved {
+  try {
+    const value = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null");
+    if (value && typeof value === "object") return { ...EMPTY, ...value };
+  } catch {
+    // private window or blocked storage: start empty
+  }
+  return EMPTY;
+}
+
+/**
+ * The project's run screen: pick the prompt, provider and model (temperature, max
+ * output tokens and retries optional), fill the prompt's variables, run. Projects
+ * replace the input and output with their own logic, keeping the same calls:
+ *
+ *   const run = useRun();
+ *   run.mutate({ ...settings, variables });  // run.isPending, run.data, run.error
+ *   run.stop();                               // Stop: no new provider request or retry
+ *   run.retry();                              // run the last input again
+ *
+ * For long work, `useEnqueue()` queues `{ kind: "llm.run", payload: { ...settings, variables } }`;
+ * `useCancelJob()` / `useRetryJob()` stop or re-run it.
+ */
 export function RunPage() {
+  const [params, setParams] = useSearchParams();
   const prompts = usePrompts();
   const providers = useProviders();
-  const prompt = prompts.data?.[0];
-  const provider = providers.data?.[0];
-  const model = provider?.models[0];
-  const [input, setInput] = useState("");
+  const [saved, setSaved] = useState<Saved>(readSaved);
+  const [values, setValues] = useState<Record<string, string>>({});
   const run = useRun();
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!prompt || !provider?.enabled || !model || !input.trim() || run.isPending) return;
-    run.mutate({ prompt_key: prompt.key, provider_id: provider.id, model, variables: { text: input } }, {
+  const runnable = (prompts.data ?? []).filter((p) => p.active_version_id);
+  const prompt =
+    runnable.find((p) => p.key === params.get("prompt")) ?? runnable.find((p) => p.key === saved.prompt) ?? runnable[0];
+  const enabled = (providers.data ?? []).filter((p) => p.enabled);
+  const provider = enabled.find((p) => p.id === saved.provider) ?? enabled[0];
+  const model = provider && provider.id === saved.provider ? saved.model : "";
+  const tuned = saved.temperature !== "" || saved.maxTokens !== "" || saved.retries !== "";
+  const detail = usePrompt(prompt?.key ?? "");
+  const variables = detail.data?.versions.find((v) => v.id === detail.data?.active_version_id)?.variables ?? [];
+
+  const settings: RunSettings | null =
+    prompt && provider && model
+      ? {
+          prompt_key: prompt.key,
+          provider_id: provider.id,
+          model,
+          ...(saved.temperature !== "" ? { temperature: Number(saved.temperature) } : {}),
+          ...(saved.maxTokens !== "" ? { max_tokens: Number(saved.maxTokens) } : {}),
+          ...(saved.retries !== "" ? { retries: Number(saved.retries) } : {}),
+        }
+      : null;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+    } catch {
+      // not worth surfacing
+    }
+  }, [saved]);
+
+  const update = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
+
+  function submit() {
+    if (!settings || run.isPending) return;
+    const body: RunInput = { ...settings, variables: Object.fromEntries(variables.map((v) => [v, values[v] ?? ""])) };
+    run.mutate(body, {
       onSuccess: () => play("success"),
       onError: (error) => {
-        if (!(error instanceof DOMException)) play("error");
+        if (!(error instanceof DOMException)) play("error"); // a Stop isn't a failure
       },
     });
   }
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
+      if (e.key === "Escape" && run.isPending) run.stop();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   if (prompts.isPending || providers.isPending) return <Skeleton className="h-96" />;
-  if (prompts.isError || providers.isError) {
-    return <Empty title="Could not load run settings">{errorMessage(prompts.error ?? providers.error)}</Empty>;
-  }
-  if (!prompt || !provider?.enabled || !model) {
+  if (!runnable.length) {
     return (
-      <Empty title="Configure a model">
-        Set <code>APP_LLM_MODEL</code> and <code>APP_LLM_API_KEY</code> in <code>backend/.env</code>, then restart the API.
+      <Empty title="No published prompts yet" action={<Link to="/prompts" className={buttonClass({})}>Open prompts</Link>}>
+        Write and publish one in Prompts, or drop a Markdown file in backend/prompts and seed it: bun run seed.
+      </Empty>
+    );
+  }
+  if (!enabled.length) {
+    return (
+      <Empty title="No providers yet" action={<Link to="/configure/providers" className={buttonClass({})}>Add a provider</Link>}>
+        Connect OpenAI, Anthropic, Bedrock, Gemini, Workers AI or any OpenAI-compatible endpoint first.
       </Empty>
     );
   }
 
   return (
     <>
-      <PageHeader title="Run" description="Summarize text with the model configured for this workspace." />
+      <PageHeader title="Run" description="Choose a prompt, a provider and a model, fill its input and run it. Temperature and max output tokens are optional." />
       <div className="grid items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
-        <Panel title="Settings" bodyClassName="space-y-4 p-4">
-          <Field label="Prompt"><div className="text-sm">{prompt.name} · v{prompt.version}</div></Field>
-          <Field label="Provider"><div className="text-sm">{provider.name}</div></Field>
-          <Field label="Model"><div className="mono break-all text-sm">{model}</div></Field>
+        <Panel
+          title="Settings"
+          actions={settings ? <Chip tone="ok">ready</Chip> : <Chip tone="warn">pick a model</Chip>}
+          bodyClassName="p-4 space-y-4"
+        >
+          <Field label="Prompt">
+            <Select
+              value={prompt?.key ?? ""}
+              onChange={(key) => {
+                update({ prompt: key });
+                setParams({ prompt: key });
+              }}
+              options={runnable.map((p) => ({
+                value: p.key,
+                label: p.name,
+                description: `v${p.active_version} · ${p.structured ? "JSON" : "text"}`,
+              }))}
+            />
+          </Field>
+          <Field label="Provider">
+            <Select
+              value={provider?.id ?? ""}
+              onChange={(id) => update({ provider: id, model: "" })}
+              options={enabled.map((p) => ({
+                value: p.id,
+                label: p.name,
+                description: p.models.length ? `${p.models.length} models` : "no models loaded",
+              }))}
+            />
+          </Field>
+          <Field
+            label="Model"
+            hint={provider && !provider.models.length ? "No models loaded for this provider: type an id, or load them in Configure → Providers." : undefined}
+          >
+            <ModelPicker
+              aria-label="Model"
+              models={provider?.models ?? []}
+              value={model}
+              disabled={!provider}
+              onChange={(next) => provider && update({ provider: provider.id, model: next })}
+            />
+          </Field>
+
+          <details className="group rounded-lg bg-surface-2 px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            <summary className="cursor-pointer list-none text-xs font-medium text-ink-2">
+              <span className="inline-block transition-transform group-open:rotate-90">›</span> Advanced
+              {tuned && <Chip tone="accent" className="ml-2">custom</Chip>}
+            </summary>
+            <div className="mt-3 grid grid-cols-2 gap-3 pb-1">
+              <Field label="Temperature">
+                <Input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  placeholder="Model default"
+                  value={saved.temperature}
+                  onChange={(e) => update({ temperature: e.target.value })}
+                />
+              </Field>
+              <Field label="Max output tokens">
+                <Input
+                  type="number"
+                  min={1}
+                  step={1}
+                  placeholder="Model default"
+                  value={saved.maxTokens}
+                  onChange={(e) => update({ maxTokens: e.target.value })}
+                />
+              </Field>
+              <Field label="Retries" hint="Rate limits and overload only">
+                <Input
+                  type="number"
+                  min={0}
+                  max={5}
+                  step={1}
+                  placeholder="2"
+                  value={saved.retries}
+                  onChange={(e) => update({ retries: e.target.value })}
+                />
+              </Field>
+              <p className="col-span-2 text-xs text-muted">
+                Blank temperature / max tokens = the model's own default; blank retries = 2. Timeouts are never retried: the
+                provider may have run the request.
+              </p>
+            </div>
+          </details>
         </Panel>
 
         <div className="space-y-3">
-          <Panel title="Input" bodyClassName="p-4">
-            <form onSubmit={submit} className="space-y-4">
-              <Field label="Text" htmlFor="run-input">
-                <Textarea id="run-input" rows={6} required maxLength={32_000} value={input}
-                  onChange={(event) => setInput(event.target.value)} />
-              </Field>
-              <div className="flex items-center gap-2">
-                {run.isPending ? (
-                  <Button type="button" variant="danger-soft" className="flex-1" onClick={run.stop}>
-                    <Square /> Stop
-                  </Button>
-                ) : (
-                  <Button type="submit" variant="primary" className="flex-1" disabled={!input.trim()}>
-                    <Play /> Run
-                  </Button>
-                )}
-                {run.isError && !run.stopped && (
-                  <Button type="button" onClick={run.retry}><ArrowRotateLeft /> Retry</Button>
-                )}
-              </div>
-            </form>
+          <Panel title="Input" bodyClassName="p-4 space-y-4">
+            {variables.length ? (
+              variables.map((name) => (
+                <Field key={name} label={<span className="mono">{name}</span>}>
+                  <Textarea
+                    rows={name === "text" ? 6 : 2}
+                    value={values[name] ?? ""}
+                    onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+                  />
+                </Field>
+              ))
+            ) : (
+              <p className="text-sm text-muted">This prompt takes no input.</p>
+            )}
+            <div className="flex items-center gap-2">
+              {run.isPending ? (
+                <Button variant="danger-soft" className="flex-1" onClick={run.stop}>
+                  <Square /> Stop <Kbd>Esc</Kbd>
+                </Button>
+              ) : (
+                <Button variant="primary" className="flex-1" disabled={!settings} onClick={submit}>
+                  <Play /> Run <Kbd>⌘↵</Kbd>
+                </Button>
+              )}
+              {run.isError && !run.isPending && (
+                <Button onClick={run.retry}>
+                  <ArrowRotateLeft /> Retry
+                </Button>
+              )}
+            </div>
           </Panel>
           <Output run={run} />
         </div>
@@ -81,7 +249,7 @@ export function RunPage() {
 
 function Output({ run }: { run: ReturnType<typeof useRun> }) {
   const result = run.data;
-  const text = result?.text ?? "";
+  const text = result ? (result.data ? JSON.stringify(result.data, null, 2) : result.text) : "";
   return (
     <Panel
       title={
@@ -91,6 +259,7 @@ function Output({ run }: { run: ReturnType<typeof useRun> }) {
             <>
               <Chip>v{result.prompt_version}</Chip>
               <span className="mono truncate text-[11px] text-muted">{result.model}</span>
+              {result.attempts > 1 && <Chip tone="warn">{result.attempts} attempts</Chip>}
             </>
           )}
         </span>
@@ -129,11 +298,11 @@ function Output({ run }: { run: ReturnType<typeof useRun> }) {
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-5/6" />
             <Skeleton className="h-4 w-2/3" />
-            <p className="pt-2 text-xs text-muted">Waiting for the model…</p>
+            <p className="pt-2 text-xs text-muted">Running… failures the provider never processed are retried automatically.</p>
           </div>
         ) : run.stopped ? (
           <div className="code fade-up">
-            Stopped waiting. A request already sent to the provider can still appear in Usage.
+            Stopped. No new provider request or retry was started; one already sent still finishes and shows up in Usage.
           </div>
         ) : run.isError ? (
           <div className="code !bg-danger-soft !text-danger-ink fade-up">{errorMessage(run.error)}</div>

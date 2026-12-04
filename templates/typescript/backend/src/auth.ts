@@ -97,3 +97,5 @@ export function createAuth(db: Database, config: Config) {
 
   return { login, logout, requireActor };
 }
+
+export type Auth = ReturnType<typeof createAuth>;

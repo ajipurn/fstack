@@ -12,9 +12,25 @@ use crate::error::{ApiError, ApiResult, Body};
 
 const MAX_QUESTION: usize = 2000;
 
+/// Up, and how the agent workers are doing. They run inside this process
+/// (`APP_AGENT_WORKERS`, at least one), so they're online whenever it answers.
 pub async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    sqlx::query("SELECT 1").execute(&state.pool).await?;
-    Ok(Json(json!({ "ok": true })))
+    let counts: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT status, COUNT(*) FROM fstack_rs_agent_runs WHERE status IN ('queued', 'running') GROUP BY status",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let count = |status: &str| counts.iter().find(|(s, _)| s == status).map_or(0, |(_, n)| *n);
+    let workers = state.config.agent_workers;
+    Ok(Json(json!({
+        "ok": true,
+        "worker": {
+            "online": workers > 0,
+            "workers": workers,
+            "queued": count("queued"),
+            "running": count("running"),
+        },
+    })))
 }
 
 // ── agent ────────────────────────────────────────────────────────────────────

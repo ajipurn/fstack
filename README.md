@@ -86,7 +86,7 @@ export DB_ROOT_PASSWORD='…'
 ```bash
 fstack new acme-console
 cd acme-console
-uv run tasks.py db-up      # MySQL via Apple container or Docker
+uv run tasks.py db-up      # MySQL via Apple container or Docker, or the one already running
 uv run tasks.py seed       # create the database, migrate, load prompts and model prices
 uv run tasks.py dev        # API + web; sign in with APP_ACCESS_KEY from backend/.env
 ```
@@ -238,8 +238,8 @@ production FastAPI + React dashboards.
 <sub>tasks.py · Docker · GitHub Actions</sub>
 
 - `tasks.py` runs every task on any OS; a Makefile mirrors it on macOS and Linux
-- Local MySQL with `db-up`: one shared container on Apple `container`, or docker compose
-  with MySQL 8.4
+- Local MySQL with `db-up`: one shared container on Apple `container`, docker compose
+  with MySQL 8.4, or the MySQL already listening on 127.0.0.1:3306
 - Dockerfiles for the API and an nginx-served SPA
 - GitHub Actions checks
 - `AGENTS.md` / `CLAUDE.md` conventions and `.claude/launch.json` for coding agents
@@ -249,24 +249,27 @@ production FastAPI + React dashboards.
 
 ## TypeScript template
 
-`fstack new my-app -t typescript` scaffolds a **Bun + Hono** backend with Zod/OpenAPI,
-Drizzle/MySQL, and the same React dashboard for sign-in, Run, Overview, and Usage.
-Configure one OpenAI-compatible model in `backend/.env`, run the included Summarize
-prompt, and inspect token counts, cost and latency in the dashboard.
+`fstack new my-app -t typescript` scaffolds the default template's app on a **Bun + Hono**
+backend: Zod/OpenAPI contracts, Drizzle on MySQL, Effect for runs and retries, and the
+official OpenAI, Anthropic, Google and AWS SDKs. It has the same features and the same
+React dashboard: Configure (providers of every kind with encrypted keys, models.dev and
+manual prices, the layout), versioned Prompts with `prompts/*.md`, Run, Usage, and
+background jobs on MySQL leases with a worker whose status shows in the header.
 
 ```bash
 fstack new my-app -t typescript
 cd my-app
 make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
-make migrate    # creates the database if it's missing
+make seed       # creates the database if it's missing, migrates, prompts, prices
 make dev
+make worker     # background jobs, in another terminal
 ```
 
 `make help` lists the tasks. They wrap the `bun run` scripts, which you run directly on
 Windows.
 
-See the [TypeScript template guide](templates/typescript/README.md) for model setup
-and checks.
+See the [TypeScript template guide](templates/typescript/README.md) for providers, prompts,
+jobs and checks.
 
 ## Rust template
 

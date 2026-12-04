@@ -36,3 +36,9 @@ export function openDatabase(url: string) {
 }
 
 export type Database = ReturnType<typeof openDatabase>["db"];
+
+/** The pool or an open transaction: services take either, so callers decide the transaction. */
+export type Executor = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/** UTC ISO-8601 with milliseconds (24 characters), sortable as text. */
+export const stamp = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();

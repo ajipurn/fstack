@@ -5,7 +5,7 @@ FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · Base UI · Ta
 ## Run it
 
 ```bash
-uv run tasks.py db-up     # MySQL: Apple container or Docker — or point APP_DATABASE_URL elsewhere
+uv run tasks.py db-up     # MySQL: Apple container or Docker, or the one already on :3306
 uv run tasks.py seed      # create the database if missing, migrate, prompts, prices
 uv run tasks.py dev       # API :8710 + web :5710
 uv run tasks.py worker    # background jobs, in another terminal
@@ -16,7 +16,9 @@ shortcut (`uv run tasks.py dev`). `uv run tasks.py help` lists every task.
 
 `db-up` uses whichever runtime is running, Apple's `container` first (macOS). With Apple
 container every project shares one `mysql` container; with Docker each project runs its
-own from `compose.yaml`. The app connects as root (`APP_DATABASE_URL`) and `uv run tasks.py seed`
+own from `compose.yaml`. If a MySQL already listens on 127.0.0.1:3306 (`DB_PORT`), from
+another runtime or a server you run, `db-up` starts nothing and the project uses it; for
+one elsewhere, point `APP_DATABASE_URL` at it. The app connects as root (`APP_DATABASE_URL`) and `uv run tasks.py seed`
 creates the project's database. It can also share a database that already has other
 tables: every table here starts with `fstack_`, Alembic keeps its revision in
 `fstack_alembic_version`, and migrations never touch tables without the prefix. `fstack new` fills in root's password from

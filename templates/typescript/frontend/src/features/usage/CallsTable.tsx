@@ -1,7 +1,8 @@
-import { TriangleExclamation } from "@gravity-ui/icons";
-import { useState } from "react";
+import { Gear, Person, Sparkles, TriangleExclamation } from "@gravity-ui/icons";
+import { useMemo, useState } from "react";
 import { ago, dateTime, ms, perMillion, tokens, usd } from "../../lib/format";
-import { useCall } from "../../lib/hooks";
+import { formatJson, locateInputs } from "../../lib/highlight";
+import { useCall, usePrompt } from "../../lib/hooks";
 import type { LlmCall, LlmCallDetail } from "../../lib/types";
 import { Chip, CodeBlock, CopyButton, Drawer, Empty, Skeleton } from "../../ui";
 
@@ -76,6 +77,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data: call } = useCall(id);
+  // The prompt version's template tells which parts of the user message were inputs.
+  const { data: prompt } = usePrompt(call?.request ? call.prompt_key : "");
+  const inputs = useMemo(() => {
+    const template = prompt?.versions.find((v) => v.version === call?.prompt_version)?.user_template;
+    return template && call?.request ? locateInputs(template, call.request.user) : [];
+  }, [prompt, call]);
+  const response = useMemo(() => formatJson(call?.response), [call?.response]);
   return (
     <Drawer
       open={!!id}
@@ -121,7 +129,29 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
               )}
             </div>
           </section>
-          {call.error && <CodeBlock title="Error" icon={<TriangleExclamation />} tone="danger" text={call.error} />}
+          <section className="space-y-3">
+            <h3 className="text-xs font-medium text-muted">Messages</h3>
+            {call.error && <CodeBlock title="Error" icon={<TriangleExclamation />} tone="danger" text={call.error} />}
+            {call.request ? (
+              <>
+                <CodeBlock title="System" icon={<Gear />} text={call.request.system} />
+                <CodeBlock title="User" icon={<Person />} tone="info" text={call.request.user} marks={inputs} />
+                {call.response !== null && (
+                  <CodeBlock
+                    title="Response"
+                    icon={<Sparkles />}
+                    tone="ok"
+                    text={response ?? call.response}
+                    badge={response && <Chip outline>JSON · formatted</Chip>}
+                  />
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-muted">
+                Payloads aren’t stored. Set <code>APP_LOG_LLM_PAYLOADS=true</code> to keep prompts and outputs.
+              </p>
+            )}
+          </section>
         </div>
       )}
     </Drawer>
@@ -146,6 +176,9 @@ function callJson(call: LlmCallDetail): string {
         cache_write_tokens: call.cache_write_tokens,
         cost_usd: call.cost_usd,
       },
+      system: call.request?.system ?? null,
+      user: call.request?.user ?? null,
+      response: call.response,
     },
     null,
     2,

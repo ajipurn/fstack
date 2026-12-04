@@ -62,6 +62,7 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     a_rejected_note_is_never_saved(&api, &state).await;
     a_run_whose_worker_stopped_is_picked_up_again(&api, &state).await;
     usage_counts_every_model_call(&api).await;
+    health_reports_the_workers(&api).await;
 
     state.pool.close().await;
     MySql::drop_database(&url).await.unwrap();
@@ -215,6 +216,16 @@ async fn usage_counts_every_model_call(api: &Api) {
     let (_, calls, _) = api.call("GET", "/api/usage/calls?limit=2", None, &api.bearer()).await;
     assert_eq!(calls.as_array().unwrap().len(), 2);
     assert_eq!(calls[0]["model"], "mock-model");
+}
+
+async fn health_reports_the_workers(api: &Api) {
+    let (status, health, _) = api.call("GET", "/api/health", None, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        health["worker"],
+        json!({ "online": true, "workers": 2, "queued": 0, "running": 0 }),
+        "every run has finished"
+    );
 }
 
 fn steps(run: &Value) -> Vec<&str> {

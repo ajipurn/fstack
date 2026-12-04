@@ -1,5 +1,6 @@
 """The templates fstack ships: each one loads and renders without leftover tokens."""
 
+import json
 import re
 
 import pytest
@@ -55,7 +56,22 @@ def test_template_renders_without_leftover_tokens(name):
 @pytest.mark.parametrize("name", NAMES)
 def test_template_makefile_has_the_standard_tasks(name):
     makefile = (cli.load_template(ROOT, name).path / "Makefile").read_text(encoding="utf-8")
-    targets = set(re.findall(r"^([a-z][a-z-]*):", makefile, re.M))
-    for listed in re.findall(r"^TASKS := (.*)$", makefile, re.M):
+    targets = set(re.findall(r"^([a-z][a-z-]*):", makefile, re.MULTILINE))
+    for listed in re.findall(r"^TASKS := (.*)$", makefile, re.MULTILINE):
         targets.update(listed.split())
     assert STANDARD_TASKS <= targets, f"{name}'s Makefile lacks {sorted(STANDARD_TASKS - targets)}"
+
+
+def _make_tasks(name: str) -> set[str]:
+    makefile = (cli.load_template(ROOT, name).path / "Makefile").read_text(encoding="utf-8")
+    return set(re.search(r"^TASKS := (.*)$", makefile, re.MULTILINE).group(1).split())
+
+
+def test_typescript_template_has_the_default_templates_tasks():
+    """Same features, same tasks; each make target wraps a `bun run` script that exists."""
+    assert _make_tasks("typescript") == _make_tasks(cli.DEFAULT_TEMPLATE)
+    path = cli.load_template(ROOT, "typescript").path
+    scripts = json.loads((path / "package.json").read_text(encoding="utf-8"))["scripts"]
+    makefile = (path / "Makefile").read_text(encoding="utf-8")
+    for script in re.findall(r"\bbun run (?:--silent )?([a-z][a-z:-]*)", makefile):
+        assert script in scripts, f"make runs `bun run {script}`, which package.json lacks"

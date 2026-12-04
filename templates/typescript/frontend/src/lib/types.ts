@@ -1,13 +1,24 @@
 // Type-only imports keep browser code aligned with the API without bundling its implementation.
 export type {
+  CatalogModel,
+  Health,
+  Job,
+  JobStatus,
   LlmCall,
   LlmCallDetail,
-  Prompt,
+  ModelsResponse,
+  NavPosition,
+  ProbeResult,
+  PromptDetail,
+  PromptSummary,
+  PromptVersion,
   Provider,
+  ProviderKind,
+  Rates,
   RunInput,
   RunResult,
   Session,
   UsageSummary,
+  WorkerStatus,
+  WorkspaceSettings,
 } from "../../../backend/src/contracts";
-
-export type Health = { status: string; environment: string };

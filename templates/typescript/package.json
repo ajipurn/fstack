@@ -8,8 +8,17 @@
   ],
   "scripts": {
     "dev": "bun run --parallel --workspaces dev",
+    "api": "bun run --cwd backend dev",
+    "web": "bun run --cwd frontend dev",
+    "worker": "bun run --cwd backend worker",
+    "seed": "bun run --cwd backend seed",
+    "key": "bun backend/src/cli/key.ts",
+    "prices": "bun run --cwd backend prices",
     "db:generate": "bun run --cwd backend db:generate",
     "db:migrate": "bun run --cwd backend db:migrate",
-    "check": "bun run --cwd backend typecheck && bun run --cwd backend test && bun run --cwd frontend lint && bun run --cwd frontend test && bun run --cwd frontend build"
+    "test": "bun run --cwd backend test && bun run --cwd frontend test",
+    "lint": "bun run --cwd backend typecheck && bun run --cwd frontend lint",
+    "build": "bun run --cwd frontend build",
+    "check": "bun run lint && bun run test && bun run build"
   }
 }

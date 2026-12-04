@@ -2,6 +2,9 @@ import {
   ArrowRightFromSquare,
   ArrowUpRightFromSquare,
   ChartColumn,
+  ChevronsExpandVertical,
+  FileText,
+  Gear,
   House,
   Moon,
   Person,
@@ -11,10 +14,11 @@ import {
   VolumeXmark,
 } from "@gravity-ui/icons";
 import { Outlet, useLocation } from "react-router";
-import { useHealth } from "../lib/hooks";
+import { useHealth, useSettings } from "../lib/hooks";
+import { useMediaQuery } from "../lib/media";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { Button, Menu, Tooltip } from "../ui";
+import { Dot, Menu, Tooltip } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { NavTabs, type Tab } from "./NavTabs";
@@ -23,15 +27,19 @@ import { useSignOut } from "./session";
 const TABS: Tab[] = [
   { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace" },
   { to: "/run", label: "Run", icon: <Play />, group: "Workspace" },
+  { to: "/prompts", label: "Prompts", icon: <FileText />, group: "Workspace" },
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
+  { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },
 ];
 
+const ENVIRONMENT: Record<string, string> = { production: "Production", development: "Development", test: "Test" };
 
-function AccountMenu() {
+function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
   const signOut = useSignOut();
   const [theme, toggleTheme] = useTheme();
   const [sound, toggleSound] = useSoundEnabled();
-  const docs = useHealth().data?.environment === "development";
+  // The API only serves its OpenAPI document outside production.
+  const docs = useHealth().data?.environment !== "production";
   const avatar = (
     <span className="account-avatar" aria-hidden="true">
       <Person width={14} height={14} />
@@ -39,9 +47,24 @@ function AccountMenu() {
   );
   return (
     <Menu
-      side="bottom"
-      align="end"
-      trigger={<button type="button" className="account-trigger" aria-label="Account">{avatar}</button>}
+      side={inSidebar ? "top" : "bottom"}
+      align={inSidebar ? "start" : "end"}
+      trigger={
+        inSidebar ? (
+          <button type="button" className="account-card" aria-label="Account">
+            {avatar}
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-sm font-medium text-ink">Access key</span>
+              <span className="block truncate text-[11px] text-muted">Signed in</span>
+            </span>
+            <ChevronsExpandVertical className="account-card-chevron" width={14} height={14} />
+          </button>
+        ) : (
+          <button type="button" className="account-trigger" aria-label="Account">
+            {avatar}
+          </button>
+        )
+      }
       header={
         <div className="px-2 pb-2 pt-1.5">
           <div className="truncate text-sm font-medium">Signed in with access key</div>
@@ -76,13 +99,27 @@ function AccountMenu() {
   );
 }
 
-function ThemeToggle({ side }: { side: "bottom" | "top" }) {
-  const [theme, toggleTheme] = useTheme();
+/**
+ * Whether a background worker is running (`/api/health`): a dot and a label, or only the dot
+ * when `compact` (the sidebar's foot). The counts live in the tooltip.
+ */
+function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boolean }) {
+  const worker = useHealth().data?.worker;
+  if (!worker) return null;
+  const detail = worker.online
+    ? `${worker.workers} online · ${worker.queued} queued · ${worker.running} running`
+    : "Offline. Start it with bun run worker";
   return (
-    <Tooltip content={theme === "dark" ? "Light mode" : "Dark mode"} side={side}>
-      <Button variant="ghost" size="sm" icon onClick={toggleTheme} aria-label="Toggle theme">
-        {theme === "dark" ? <Sun /> : <Moon />}
-      </Button>
+    <Tooltip content={detail} side={side}>
+      <span
+        className="worker-status"
+        data-compact={compact ? "" : undefined}
+        tabIndex={0}
+        aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
+      >
+        <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
+        {!compact && "Worker"}
+      </span>
     </Tooltip>
   );
 }
@@ -98,7 +135,7 @@ function Header() {
             <span className="truncate font-semibold tracking-[-0.01em]">{APP_NAME}</span>
           </a>
           <div className="flex-1" />
-          <ThemeToggle side="bottom" />
+          <WorkerStatus side="bottom" />
           <AccountMenu />
         </div>
         <NavTabs tabs={TABS} />
@@ -107,12 +144,42 @@ function Header() {
   );
 }
 
+/** The workspace down the left edge: brand and environment, grouped tabs, the account. */
+function Sidebar() {
+  const health = useHealth();
+  const environment = health.data?.environment;
+  return (
+    <aside className="app-sidebar">
+      <a href="/" className="sidebar-brand">
+        <BrandMark size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink">{APP_NAME}</span>
+          <span className="flex items-center gap-1.5 text-[11px] text-muted">
+            <Dot tone={health.isError ? "danger" : environment ? "ok" : "neutral"} />
+            <span className="truncate">{environment ? (ENVIRONMENT[environment] ?? environment) : "Connecting…"}</span>
+          </span>
+        </span>
+      </a>
+      <NavTabs tabs={TABS} orientation="vertical" />
+      <div className="sidebar-foot">
+        <AccountMenu inSidebar />
+        <WorkerStatus side="top" compact />
+      </div>
+    </aside>
+  );
+}
+
 export function AppShell() {
   const { pathname } = useLocation();
+  // Configure → Layout picks it for the workspace; below `md` a sidebar folds into the header.
+  const position = useSettings().data?.nav_position ?? "top";
+  const wide = useMediaQuery("(min-width: 48rem)");
+  const nav = position === "side" && wide ? "side" : "top";
   const section = pathname.split("/")[1] ?? "";
+  // Only the bar swaps when the layout changes: the page in .app-content stays mounted.
   return (
-    <div className="app-shell" data-nav="top">
-      <Header />
+    <div className="app-shell" data-nav={nav}>
+      {nav === "side" ? <Sidebar /> : <Header />}
       <div className="app-content">
         <main key={section} className="page route-enter">
           <Outlet />
