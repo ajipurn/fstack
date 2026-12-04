@@ -238,3 +238,10 @@ export async function searchModels(db: Executor, options: { catalog?: string; q?
     .limit(Math.max(1, Math.min(options.limit ?? 100, 500)));
   return rows.map((row) => ({ ...row, tiers: row.tiers ?? [] }));
 }
+
+/** One price row by its exact key, as the Models page lists it. */
+export async function priceRow(db: Executor, catalogId: string, modelId: string) {
+  const [row] = await db.select().from(modelPrices)
+    .where(and(eq(modelPrices.catalog_id, catalogId), eq(modelPrices.model_id, modelId))).limit(1);
+  return row ? { ...row, tiers: row.tiers ?? [] } : null;
+}

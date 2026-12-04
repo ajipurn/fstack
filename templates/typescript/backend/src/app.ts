@@ -10,13 +10,18 @@ import type { ProviderFetch } from "./llm/backends";
 import { registerAuth } from "./routes/auth";
 import { registerHealth } from "./routes/health";
 import { registerJobs } from "./routes/jobs";
+import { registerModels } from "./routes/models";
 import { registerPrompts } from "./routes/prompts";
+import { registerProviders } from "./routes/providers";
 import { registerRuns } from "./routes/runs";
+import { registerSettings } from "./routes/settings";
 import type { Register } from "./routes/shared";
 import { registerUsage } from "./routes/usage";
 
-const AREAS: Register[] = [registerHealth, registerAuth, registerRuns, registerUsage];
-AREAS.push(registerPrompts);
+const AREAS: Register[] = [
+  registerHealth, registerAuth, registerProviders, registerModels, registerSettings,
+  registerPrompts, registerRuns, registerJobs, registerUsage,
+];
 
 /** `send` reaches model providers and models.dev; tests pass a fake. */
 export function createApp(db: Database, config: Config, send: ProviderFetch = fetch) {
@@ -61,6 +66,5 @@ export function createApp(db: Database, config: Config, send: ProviderFetch = fe
 
   const deps = { db, config, send };
   for (const register of AREAS) register(app, deps, auth);
-  registerJobs(app, deps, auth);
   return app;
 }

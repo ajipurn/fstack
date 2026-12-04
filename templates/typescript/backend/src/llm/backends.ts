@@ -8,6 +8,7 @@ import { BedrockClient, ListFoundationModelsCommand, ListInferenceProfilesComman
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
+import { AZURE_AI_HOST, FOUNDRY_CLAUDE_URL, FOUNDRY_OPENAI_URL, WORKERS_AI_URL } from "../contracts";
 import { ProviderFailure, publicMessage, retryable } from "./errors";
 
 export type ProviderKind = "openai" | "anthropic" | "bedrock" | "google";
@@ -43,18 +44,13 @@ const OPENAI_URL = "https://api.openai.com/v1";
 const ANTHROPIC_URL = "https://api.anthropic.com";
 export const ANTHROPIC_MAX_TOKENS = 4096;
 
-// Cloudflare Workers AI is served as an "openai" provider at this URL. Its OpenAI-compatible
-// API has no /models: the catalog is the account's model search.
-export const WORKERS_AI_URL = /^(https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[0-9a-f]{32}\/ai)\/v1$/i;
-
+// Cloudflare Workers AI is served as an "openai" provider at WORKERS_AI_URL. Its
+// OpenAI-compatible API has no /models: the catalog is the account's model search.
 // Microsoft Foundry: a resource's OpenAI v1 endpoint (GPT, DeepSeek, Grok…) is an "openai"
 // provider, its Claude endpoint an "anthropic" one. `model` is a deployment name, and an API
 // key can't list the resource's deployments: they are typed in, and a test checks the key.
-const FOUNDRY_RESOURCE = "([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)";
-export const FOUNDRY_OPENAI_URL = new RegExp(
-  `^https://${FOUNDRY_RESOURCE}\\.(?:openai\\.azure\\.com|services\\.ai\\.azure\\.com)/openai/v1$`, "i");
-export const FOUNDRY_CLAUDE_URL = new RegExp(`^https://${FOUNDRY_RESOURCE}\\.services\\.ai\\.azure\\.com/anthropic$`, "i");
-export const AZURE_AI_HOST = /^https?:\/\/[^/]+\.(?:openai|services\.ai|cognitiveservices)\.azure\.com(?:\/|$)/i;
+// The URL patterns live with the request contracts, which validate provider bodies with them.
+export { AZURE_AI_HOST, FOUNDRY_CLAUDE_URL, FOUNDRY_OPENAI_URL, WORKERS_AI_URL };
 
 // models.dev provider ids used for prices when a provider leaves catalog_id empty.
 const DEFAULT_CATALOG: Record<ProviderKind, string> = {

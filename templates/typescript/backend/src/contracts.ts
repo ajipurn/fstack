@@ -280,3 +280,175 @@ export type PromptCreateInput = z.input<typeof promptCreate>;
 export type DraftSaveInput = z.input<typeof draftSave>;
 export type PublishInput = z.input<typeof publishInput>;
 export type AuditEvent = z.infer<typeof auditEvent>;
+// ── providers / models / settings ───────────────────────────────────────────
+
+export const providerKind = z.enum(["openai", "anthropic", "bedrock", "google"]);
+
+// Endpoints that are "openai" or "anthropic" providers at a URL of a known shape. The LLM
+// layer (src/llm/backends.ts) uses the same patterns.
+export const WORKERS_AI_URL = /^(https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[0-9a-f]{32}\/ai)\/v1$/i;
+const FOUNDRY_RESOURCE = "([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)";
+export const FOUNDRY_OPENAI_URL = new RegExp(
+  `^https://${FOUNDRY_RESOURCE}\\.(?:openai\\.azure\\.com|services\\.ai\\.azure\\.com)/openai/v1$`, "i");
+export const FOUNDRY_CLAUDE_URL = new RegExp(`^https://${FOUNDRY_RESOURCE}\\.services\\.ai\\.azure\\.com/anthropic$`, "i");
+export const AZURE_AI_HOST = /^https?:\/\/[^/]+\.(?:openai|services\.ai|cognitiveservices)\.azure\.com(?:\/|$)/i;
+const BASE_URL = /^https?:\/\/[^\s/?#]+[^\s?#]*$/;
+const API_SUFFIX = /\/(?:chat\/completions|responses|messages)$/;
+const CLOUDFLARE = /^https?:\/\/api\.cloudflare\.com(?:\/|$)/i;
+const AWS_REGION = /^[a-z]{2}(?:-[a-z]+)+-\d$/;
+
+/** Filled from the provider's model list; a Foundry resource's are typed-in deployment names. */
+const modelIds = z.array(z.string()).max(2000).default([])
+  .transform((models) => [...new Set(models.map((model) => model.trim()).filter(Boolean))])
+  .refine((models) => models.every((model) => model.length <= 200), "Model ids must be at most 200 characters.");
+
+const providerFields = {
+  name: z.string().trim().min(1).max(160),
+  kind: providerKind,
+  protocol: z.enum(["chat", "responses"]).default("chat"),
+  base_url: z.string().trim().max(500).default(""),
+  region: z.string().trim().max(60).default(""),
+  /** models.dev provider id for prices; blank = derived from kind and base URL. */
+  catalog_id: z.string().trim().max(80).default(""),
+  models: modelIds,
+  enabled: z.boolean().default(true),
+  /** Blank secret fields keep the stored secret on update. */
+  api_key: z.string().trim().max(4000).default(""),
+  aws_access_key_id: z.string().trim().max(200).default(""),
+  aws_secret_access_key: z.string().trim().max(400).default(""),
+};
+
+type ProviderFields = z.output<ReturnType<typeof z.strictObject<typeof providerFields>>>;
+
+/** The rules each kind's endpoint needs; normalises the base URL (no trailing /). */
+function checkProvider<Body extends ProviderFields>(body: Body, ctx: z.RefinementCtx): Body {
+  const fail = (message: string, path: string) => {
+    ctx.addIssue({ code: "custom", message, path: [path] });
+    return z.NEVER;
+  };
+  let baseUrl = body.base_url;
+  if (baseUrl) {
+    if (!BASE_URL.test(baseUrl)) return fail("Base URL must be an http(s) URL without query or fragment.", "base_url");
+    baseUrl = baseUrl.replace(/\/+$/, "");
+    if (API_SUFFIX.test(baseUrl)) return fail("Use the API root as base URL, e.g. https://api.openai.com/v1.", "base_url");
+    if (body.kind === "openai" && CLOUDFLARE.test(baseUrl) && !WORKERS_AI_URL.test(baseUrl)) {
+      return fail("Workers AI's base URL is https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1, " +
+        "with your 32-character account id.", "base_url");
+    }
+    if (AZURE_AI_HOST.test(baseUrl)) {
+      if (body.kind === "openai" && !FOUNDRY_OPENAI_URL.test(baseUrl)) {
+        return fail("Microsoft Foundry's base URL is https://<resource>.openai.azure.com/openai/v1, " +
+          "with your resource name.", "base_url");
+      }
+      if (body.kind === "anthropic" && !FOUNDRY_CLAUDE_URL.test(baseUrl)) {
+        return fail("Claude in Microsoft Foundry is at https://<resource>.services.ai.azure.com/anthropic, " +
+          "with your resource name.", "base_url");
+      }
+    }
+  }
+  if (body.kind === "bedrock" && !AWS_REGION.test(body.region)) return fail("Bedrock needs an AWS region such as us-east-1.", "region");
+  return { ...body, base_url: baseUrl, protocol: body.kind === "openai" ? body.protocol : "chat" };
+}
+
+export const providerWrite = z.strictObject(providerFields).transform(checkProvider);
+export const providerUpdate = z.strictObject({ ...providerFields, revision: count.min(1) }).transform(checkProvider);
+/** A connection test of a saved provider (`provider_id`, which reuses its stored key) or a draft. */
+export const providerProbe = z.strictObject({
+  ...providerFields,
+  provider_id: z.string().max(36).default(""),
+  model: z.string().max(200).default(""),
+}).transform(checkProvider);
+export const providerId = z.object({ id: z.string().min(1).max(36) });
+
+/** A provider as the API shows it: never the secret, only whether one is set and a hint. */
+export const provider = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: providerKind,
+  protocol: z.enum(["chat", "responses"]),
+  base_url: z.string(),
+  region: z.string(),
+  catalog_id: z.string(),
+  models: z.array(z.string()),
+  enabled: z.boolean(),
+  revision: count,
+  secret_configured: z.boolean(),
+  secret_hint: z.string(),
+  last_tested_at: timestamp.nullable(),
+  last_test_ok: z.boolean().nullable(),
+  last_test_ms: count.nullable(),
+  last_test_message: z.string().nullable(),
+  created_at: timestamp,
+  updated_at: timestamp,
+});
+
+/** A connection test loads the provider's model list (no tokens spent). */
+export const probeResult = z.object({
+  ok: z.boolean(),
+  latency_ms: count,
+  message: z.string(),
+  models: z.array(z.string()).optional(),
+});
+
+export const modelsQuery = z.object({
+  catalog: z.string().max(80).default(""),
+  q: z.string().max(200).default(""),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+export const catalogModel = z.object({
+  catalog_id: z.string(),
+  model_id: z.string(),
+  name: z.string(),
+  input: nullableNumber,
+  output: nullableNumber,
+  cache_read: nullableNumber,
+  cache_write: nullableNumber,
+  tiers: z.array(z.record(z.string(), z.unknown())),
+  context_limit: count.nullable(),
+  output_limit: count.nullable(),
+  reasoning: z.boolean(),
+  source: z.enum(["models.dev", "manual"]),
+  updated_at: timestamp,
+});
+
+export const modelsResponse = z.object({
+  summary: z.object({ models: count, catalogs: count, updated_at: timestamp.nullable() }),
+  catalogs: z.array(z.object({ catalog_id: z.string(), models: count })),
+  models: z.array(catalogModel),
+});
+
+export const syncResult = z.object({ models: count, catalogs: count, manual_kept: count });
+
+/** A price you set by hand (USD per 1M tokens). A models.dev sync never overwrites it. */
+export const manualPrice = z.strictObject({
+  catalog_id: z.string().trim().min(1).max(80),
+  model_id: z.string().trim().min(1).max(200),
+  name: z.string().trim().max(200).default(""),
+  input: n.min(0).max(100_000),
+  output: n.min(0).max(100_000),
+  cache_read: n.min(0).max(100_000).nullish(),
+  cache_write: n.min(0).max(100_000).nullish(),
+});
+
+export const navPosition = z.enum(["top", "side"]);
+/** Workspace settings (Configure → Layout), shared by everyone who signs in. */
+export const workspaceSettings = z.object({ nav_position: navPosition });
+/** Fields left out keep their value. */
+export const settingsUpdate = z.strictObject({ nav_position: navPosition.nullish() });
+
+export type ProviderKind = z.infer<typeof providerKind>;
+export type Provider = z.infer<typeof provider>;
+/** POST /api/providers as sent (optionals may be left out). */
+export type ProviderInput = z.input<typeof providerWrite>;
+export type ProviderWrite = z.output<typeof providerWrite>;
+export type ProviderUpdate = z.output<typeof providerUpdate>;
+export type ProviderProbe = z.output<typeof providerProbe>;
+export type ProbeResult = z.infer<typeof probeResult>;
+export type CatalogModel = z.infer<typeof catalogModel>;
+export type ModelsResponse = z.infer<typeof modelsResponse>;
+export type SyncResult = z.infer<typeof syncResult>;
+export type ManualPrice = z.output<typeof manualPrice>;
+export type NavPosition = z.infer<typeof navPosition>;
+export type WorkspaceSettings = z.infer<typeof workspaceSettings>;
+export type SettingsUpdate = z.output<typeof settingsUpdate>;

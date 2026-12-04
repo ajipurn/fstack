@@ -84,3 +84,97 @@ export class FakeOpenAI {
     });
   };
 }
+
+// ── shared setup for API tests (providers, settings…) ───────────────────────
+
+import { afterAll, beforeAll } from "bun:test";
+import { fileURLToPath } from "node:url";
+import { drizzle } from "drizzle-orm/mysql2";
+import { migrate } from "drizzle-orm/mysql2/migrator";
+import type { Connection } from "mysql2/promise";
+import { readConfig } from "../src/config";
+import { connectMySQL, ensureDatabase, openDatabase, type Database } from "../src/db";
+
+export const ACCESS_KEY = "integration-example-access-key-32-characters";
+export const ORIGIN = "http://localhost:5710";
+export const MODELS_DEV_URL = "https://models.dev/api.json";
+
+/** A test config with its own random encryption key. */
+export function testConfig(overrides: Record<string, string> = {}) {
+  return readConfig({
+    APP_ACCESS_KEY: ACCESS_KEY,
+    APP_ENVIRONMENT: "test",
+    APP_ALLOWED_ORIGINS: ORIGIN,
+    APP_ENCRYPTION_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"),
+    APP_LLM_TIMEOUT_SECONDS: "5",
+    ...overrides,
+  });
+}
+
+/**
+ * A fresh, migrated database for one test file (TEST_DATABASE_URL), dropped afterwards.
+ * Call at the top level of the file; the returned function gives the pool inside tests.
+ */
+export function useTestDatabase(databaseUrl: string | undefined) {
+  const state: { admin?: Connection; database?: Database; close?: () => Promise<void>; name?: string } = {};
+  beforeAll(async () => {
+    if (!databaseUrl) return;
+    const url = new URL(databaseUrl);
+    url.pathname = "/";
+    state.admin = await connectMySQL(url.href);
+    state.name = "fstack_test_" + crypto.randomUUID().replaceAll("-", "");
+    url.pathname = "/" + state.name;
+    await ensureDatabase(url.href);
+    const connection = await connectMySQL(url.href);
+    try {
+      await migrate(drizzle(connection), {
+        migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
+        migrationsTable: "fstack_ts_migrations",
+      });
+    } finally {
+      await connection.end();
+    }
+    const opened = openDatabase(url.href);
+    state.database = opened.db;
+    state.close = opened.close;
+  });
+  afterAll(async () => {
+    await state.close?.();
+    if (state.name) await state.admin?.query("DROP DATABASE IF EXISTS `" + state.name + "`");
+    await state.admin?.end();
+  });
+  return () => state.database!;
+}
+
+type Requester = { request: (path: string, init?: RequestInit) => Response | Promise<Response> };
+
+/** Sign in like the dashboard: the session cookie and its CSRF token, as request headers. */
+export async function signIn(app: Requester) {
+  const login = await app.request("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
+    body: JSON.stringify({ key: ACCESS_KEY }),
+  });
+  const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+  const { csrf_token: csrf } = await login.json() as { csrf_token: string };
+  return { Cookie: cookie, "X-CSRF-Token": csrf };
+}
+
+/** JSON requests with the given headers: `call("PUT", "/api/…", body)`. */
+export function client(app: Requester, headers: Record<string, string>) {
+  return (method: string, path: string, payload?: unknown) => app.request(path, {
+    method,
+    headers: { ...headers, ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+}
+
+/** Routes requests by URL prefix (first match wins); anything else is a test failure. */
+export function router(routes: [prefix: string, handler: ProviderFetch][], seen: { url: string; init: RequestInit }[] = []): ProviderFetch {
+  return async (url, init) => {
+    seen.push({ url, init });
+    const route = routes.find(([prefix]) => url.startsWith(prefix));
+    if (!route) throw new Error("unexpected request to " + url);
+    return route[1](url, init);
+  };
+}
