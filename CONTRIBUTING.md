@@ -29,10 +29,15 @@ checked out.
 ## Making a change
 
 1. Branch from `main`, and open a pull request.
-2. Add a line to [CHANGELOG.md](CHANGELOG.md) under the unreleased version:
+2. Add a line to [CHANGELOG.md](CHANGELOG.md) under `## Unreleased` at the top (add the
+   heading if it isn't there):
    - **fstack** for CLI changes.
    - **Template (name)** for template changes. These are what `fstack update` brings into
      projects, so call out migrations, new dependencies and `.env` changes.
+
+   Merging an `## Unreleased` section into `main` releases it ([Releasing](#releasing)). A
+   change that shouldn't release on its own, like CI or contributor docs, leaves
+   CHANGELOG alone and goes out with the next release.
 3. Make sure `uv run pytest` passes. It renders every template and fails on leftover
    starter tokens. CI runs it on Linux and Windows, and builds and checks a new project
    from the default template on both.
@@ -145,22 +150,29 @@ to replace safely (`app`, `api`, `web`…) are refused.
 
 ## Releasing
 
-Versions are `vX.Y.Z` tags on `main`, following [SemVer](https://semver.org). The top of
-[CHANGELOG.md](CHANGELOG.md) says what bumps what. The version is set in one place,
-`src/fstack/__init__.py`.
+Releases are automatic. Versions are `vX.Y.Z` tags on `main`, following
+[SemVer](https://semver.org); the version is set in one place, `src/fstack/__init__.py`,
+and CI sets it.
 
-1. On a branch:
-   - Set `__version__`.
-   - In CHANGELOG, replace "unreleased" with the date.
-2. Merge it into `main` with a merge commit.
-3. Tag and push:
+When CI passes on `main` and CHANGELOG.md has an `## Unreleased` section, the
+[Release workflow](.github/workflows/release.yml) runs `scripts/release.py`. It:
 
-   ```bash
-   git tag -a v0.3.0 -m "fstack 0.3.0" && git push origin main v0.3.0
-   ```
+- picks the bump from the Conventional Commits since the last tag: a breaking change
+  (`feat!:`, `BREAKING CHANGE:`) is major (minor while fstack is 0.x), `feat` is minor,
+  anything else is a patch. Numbers never roll over: 0.5.10 follows 0.5.9.
+- bumps at least as much as the heading asks: `## Unreleased (minor)` for a `fix` that
+  projects still have to act on (a migration, a new dependency, a `.fstack.json` change),
+  `## Unreleased (major)` to leave 0.x.
+- sets `__version__`, dates the section and updates the version README shows.
 
-4. Tell the team to run `uv tool upgrade fstack`, read the CHANGELOG, and run
-   `fstack update` in their projects.
+The workflow then commits `chore(release): X.Y.Z`, tags `vX.Y.Z`, pushes both to `main` and
+publishes the GitHub release with the section as its notes.
+
+- `python3 scripts/release.py --dry-run` says what the next release would be.
+- If `main` moved on before a release ran, the next CI run releases it. To release by hand,
+  run **Release** from the Actions tab on `main` and pick at least a bump.
+- Afterwards, tell the team to run `uv tool upgrade fstack`, read the CHANGELOG, and run
+  `fstack update` in their projects.
 
 Versions are for people: what changed, what to pin, `fstack update --from v0.1.0`.
 `fstack update` itself goes by commits, so a project made between releases updates fine.

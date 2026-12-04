@@ -23,6 +23,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -142,6 +143,8 @@ def _stop(proc: subprocess.Popen[bytes]) -> None:
 
 # ── MySQL for development ────────────────────────────────────────────────────
 # The app connects as root (APP_DATABASE_URL) and `seed` creates the project's database.
+# A MySQL already listening on 127.0.0.1:DB_PORT (another runtime, a shared server) is used
+# as it is: db-up starts nothing, so nothing fights it for the port.
 #   container  Apple's `container` CLI (macOS): one shared container (default `mysql`)
 #              serves every project.
 #   docker     docker compose (compose.yaml): one MySQL per project.
@@ -166,6 +169,15 @@ def db_runtime() -> str:
     if shutil.which("docker") and quiet("docker", "info").returncode == 0:
         return "docker"
     return "container" if apple else "docker"
+
+
+def _listening(port: str) -> bool:
+    """Whether something accepts connections on 127.0.0.1:<port>."""
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=1):
+            return True
+    except OSError:
+        return False
 
 
 def _container_up() -> None:
@@ -234,7 +246,10 @@ def setup(_: list[str]) -> None:
 
 @task("db-up")
 def db_up(_: list[str]) -> None:
-    """Start MySQL: Apple container (shared) or Docker, whichever runs"""
+    """Start MySQL: Apple container (shared) or Docker, unless one already listens"""
+    if _listening(DB_PORT):
+        print(f"MySQL already listens on 127.0.0.1:{DB_PORT}: using it (seed creates the database)")
+        return
     if db_runtime() == "container":
         _container_up()
     else:

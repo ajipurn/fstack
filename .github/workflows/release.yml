@@ -1,0 +1,66 @@
+# Release fstack when CHANGELOG.md has an `## Unreleased` section and CI passed on main.
+# scripts/release.py picks the version from the commits since the last tag (feat → minor,
+# breaking → major, else patch; `## Unreleased (minor)` asks for at least that), then this
+# commits `chore(release): X.Y.Z`, tags vX.Y.Z on main and publishes the GitHub release.
+name: Release
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "At least this bump (auto: from the commits and the CHANGELOG heading)"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # After a green CI run for a push to main, or by hand from main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0 # history and tags: the commits since the last release
+      - id: tested
+        name: Release only the commit CI tested
+        env:
+          EVENT: ${{ github.event_name }}
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$EVENT" = workflow_run ] && [ "$(git rev-parse HEAD)" != "$TESTED" ]; then
+            echo "main moved past $TESTED; the CI run for the newer commit releases it."
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - id: prepare
+        if: steps.tested.outputs.ok
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: python3 scripts/release.py --bump "$BUMP" --notes "$RUNNER_TEMP/notes.md"
+      - name: Commit, tag and publish
+        if: steps.prepare.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "chore(release): $VERSION"
+          git tag -a "v$VERSION" -m "fstack $VERSION"
+          git push origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" --title "fstack $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --verify-tag --latest

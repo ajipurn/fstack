@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { APP_NAME, monogram } from "./src/app/brand";
+import { APP_NAME, monogram } from "./src/app/brand.ts";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:8710";
 

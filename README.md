@@ -86,7 +86,7 @@ export DB_ROOT_PASSWORD='…'
 ```bash
 fstack new acme-console
 cd acme-console
-uv run tasks.py db-up      # MySQL via Apple container or Docker
+uv run tasks.py db-up      # MySQL via Apple container or Docker, or the one already running
 uv run tasks.py seed       # create the database, migrate, load prompts and model prices
 uv run tasks.py dev        # API + web; sign in with APP_ACCESS_KEY from backend/.env
 ```
@@ -238,8 +238,8 @@ production FastAPI + React dashboards.
 <sub>tasks.py · Docker · GitHub Actions</sub>
 
 - `tasks.py` runs every task on any OS; a Makefile mirrors it on macOS and Linux
-- Local MySQL with `db-up`: one shared container on Apple `container`, or docker compose
-  with MySQL 8.4
+- Local MySQL with `db-up`: one shared container on Apple `container`, docker compose
+  with MySQL 8.4, or the MySQL already listening on 127.0.0.1:3306
 - Dockerfiles for the API and an nginx-served SPA
 - GitHub Actions checks
 - `AGENTS.md` / `CLAUDE.md` conventions and `.claude/launch.json` for coding agents

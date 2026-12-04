@@ -4,6 +4,8 @@ export type Session = { via: "dashboard" | "api"; csrf_token: string };
 
 export type Agent = { model: string | null; provider: string };
 
+export type Health = { ok: boolean; worker: { online: boolean; workers: number; queued: number; running: number } };
+
 export type RunStatus = "queued" | "running" | "waiting" | "completed" | "failed";
 
 export type RunSummary = {

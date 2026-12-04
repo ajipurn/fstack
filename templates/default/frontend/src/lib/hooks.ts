@@ -25,7 +25,9 @@ import type {
 
 // ── reads ───────────────────────────────────────────────────────────────────
 
-export const useHealth = () => useQuery({ queryKey: keys.health, queryFn: () => get<Health>("/health") });
+/** Polled: the header shows whether a worker is online. */
+export const useHealth = () =>
+  useQuery({ queryKey: keys.health, queryFn: () => get<Health>("/health"), refetchInterval: 15_000 });
 export const useProviders = () => useQuery({ queryKey: keys.providers, queryFn: () => get<Provider[]>("/providers") });
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => get<PromptSummary[]>("/prompts") });
 export const usePrompt = (key: string) =>
