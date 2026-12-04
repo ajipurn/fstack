@@ -194,3 +194,89 @@ export type Health = z.infer<typeof health>;
 export type JobStatus = z.infer<typeof jobStatus>;
 export type JobInput = z.input<typeof jobInput>;
 export type Job = z.infer<typeof job>;
+// ── prompts ──────────────────────────────────────────────────────────────────
+
+const revision = n.int().min(1);
+const promptBody = {
+  system: z.string().trim().max(100_000).default(""),
+  /** The user message the model receives; usually carries the input variables. */
+  user_template: z.string().trim().min(1).max(100_000),
+  note: z.string().trim().max(500).default(""),
+};
+export const promptKey = z.object({ key: z.string().max(80) });
+export const promptCreate = z.strictObject({
+  key: z.string().trim().regex(/^[a-z][a-z0-9_-]{0,79}$/, "Use lowercase letters, digits, - and _, starting with a letter."),
+  name: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(500).default(""),
+  ...promptBody,
+});
+export const promptMeta = z.strictObject({
+  name: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(500).default(""),
+  revision,
+});
+export const draftStart = z.object({
+  /** Copy this version; default: the active version, else the newest. */
+  from_version_id: z.uuid().nullish(),
+});
+export const draftSave = z.strictObject({ ...promptBody, revision });
+export const publishInput = z.strictObject({
+  revision,
+  note: z.string().trim().max(500).default(""),
+  /** Point runs at the new version right away. */
+  activate: z.boolean().default(true),
+});
+export const activateInput = z.strictObject({ version_id: z.uuid() });
+
+export const promptVersion = z.object({
+  id,
+  prompt_key: z.string(),
+  version: count,
+  status: z.enum(["draft", "published", "retired"]),
+  system: z.string(),
+  user_template: z.string(),
+  variables: z.array(z.string()),
+  note: z.string(),
+  source: z.enum(["ui", "file"]),
+  digest: z.string(),
+  revision: count,
+  created_by: z.string().nullable(),
+  created_at: timestamp,
+  published_at: timestamp.nullable(),
+  call_count: count,
+});
+export const promptSummary = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string(),
+  active_version_id: z.string().nullable(),
+  active_version: count.nullable(),
+  active_digest: z.string().nullable(),
+  published_count: count,
+  has_draft: z.boolean(),
+  /** Runs return validated JSON (schema in backend/src/llm/outputs.ts). */
+  structured: z.boolean(),
+  revision: count,
+  created_at: timestamp,
+  updated_at: timestamp,
+});
+export const promptDetail = promptSummary.extend({
+  versions: z.array(promptVersion),
+  output_schema: z.record(z.string(), z.unknown()).nullable(),
+});
+export const auditEvent = z.object({
+  id,
+  actor: z.string().nullable(),
+  entity_id: z.string(),
+  action: z.string(),
+  detail: z.record(z.string(), z.unknown()),
+  created_at: timestamp,
+});
+
+export type PromptVersion = z.infer<typeof promptVersion>;
+export type PromptSummary = z.infer<typeof promptSummary>;
+export type PromptDetail = z.infer<typeof promptDetail>;
+export type PromptCreateInput = z.input<typeof promptCreate>;
+export type DraftSaveInput = z.input<typeof draftSave>;
+export type PublishInput = z.input<typeof publishInput>;
+export type AuditEvent = z.infer<typeof auditEvent>;

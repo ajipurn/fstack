@@ -10,11 +10,13 @@ import type { ProviderFetch } from "./llm/backends";
 import { registerAuth } from "./routes/auth";
 import { registerHealth } from "./routes/health";
 import { registerJobs } from "./routes/jobs";
+import { registerPrompts } from "./routes/prompts";
 import { registerRuns } from "./routes/runs";
 import type { Register } from "./routes/shared";
 import { registerUsage } from "./routes/usage";
 
 const AREAS: Register[] = [registerHealth, registerAuth, registerRuns, registerUsage];
+AREAS.push(registerPrompts);
 
 /** `send` reaches model providers and models.dev; tests pass a fake. */
 export function createApp(db: Database, config: Config, send: ProviderFetch = fetch) {
