@@ -28,8 +28,10 @@ stops the shared container for every project.
 Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
 
 1. **Configure → Providers**: connect OpenAI (or an OpenAI-compatible URL), Anthropic,
-   Bedrock (Converse or Mantle), Gemini or Cloudflare Workers AI (account id + API token).
-   Adding one tests it and loads its model list.
+   Bedrock (Converse or Mantle), Gemini, Cloudflare Workers AI (account id + API token) or
+   Microsoft Foundry (resource + key; OpenAI v1 for GPT, DeepSeek, Grok… or Claude).
+   Adding one tests it and loads its model list. Foundry can't list a resource's
+   deployments for an API key: type their names, and pick a deployment name on a run.
 2. **Prompts**: a new project has none. Create one here, or add `backend/prompts/<key>.md`
    and run `uv run tasks.py seed`.
 3. **Run**: pick a prompt, a provider and a model (temperature and max output tokens

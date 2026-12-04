@@ -59,7 +59,7 @@ def probe(body: ProviderProbe, url: DatabaseUrl, actor: Actor):
     """Test a connection (saved or draft). The provider call runs outside a transaction."""
     with transaction(url) as db:
         spec, stored_id = providers.probe_spec(db, body)
-    result = providers.run_probe(spec)
+    result = providers.run_probe(spec, body.models)
     if stored_id:
         with transaction(url) as db:
             providers.save_probe(db, actor, stored_id, result)

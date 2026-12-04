@@ -90,7 +90,7 @@ WORKERS_AI = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/ai/v1"
 CF_TOKEN = "cf-token-0123456789abcdef"
 
 
-def workers_ai(handler, monkeypatch) -> list[httpx.Request]:
+def http_calls(handler, monkeypatch) -> list[httpx.Request]:
     seen: list[httpx.Request] = []
 
     def recording(request: httpx.Request) -> httpx.Response:
@@ -121,7 +121,7 @@ def test_workers_ai_lists_text_models_from_the_account_catalog(
     client: TestClient, monkeypatch
 ) -> None:
     monkeypatch.setattr(backends, "_WORKERS_AI_PAGE", 2)
-    seen = workers_ai(catalog_page, monkeypatch)
+    seen = http_calls(catalog_page, monkeypatch)
     body = {"name": "Workers AI", "kind": "openai", "base_url": WORKERS_AI, "api_key": CF_TOKEN}
     result = client.post("/api/providers/probe", json=body).json()
     assert result["ok"] and result["models"] == ["@cf/meta/llama-test", "@cf/qwen/qwen-test"]
@@ -137,7 +137,7 @@ def test_workers_ai_errors_are_shown_without_the_token(client: TestClient, monke
         error = {"code": 10000, "message": "Authentication error"}
         return httpx.Response(401, json={"success": False, "errors": [error], "result": None})
 
-    workers_ai(refused, monkeypatch)
+    http_calls(refused, monkeypatch)
     body = {"name": "Workers AI", "kind": "openai", "base_url": WORKERS_AI, "api_key": CF_TOKEN}
     result = client.post("/api/providers/probe", json=body).json()
     assert result["ok"] is False and "401: Authentication error" in result["message"]
@@ -177,3 +177,108 @@ def test_workers_ai_prices_from_its_own_catalog_by_default(
     assert provider["catalog_id"] == "cloudflare-workers-ai"
     with transaction(database) as db:
         assert pricing.find_rates(db, "cloudflare-workers-ai", "@cf/meta/llama-test").input == 0.3
+
+
+# ── Microsoft Foundry ────────────────────────────────────────────────────────
+
+FOUNDRY = "https://contoso-ai.openai.azure.com/openai/v1"
+FOUNDRY_CLAUDE = "https://contoso-ai.services.ai.azure.com/anthropic"
+AZURE_KEY = "azure-key-0123456789abcdef"
+
+
+def base_models(request: httpx.Request) -> httpx.Response:
+    """The resource's catalog: what it could deploy, not its deployments."""
+    return httpx.Response(200, json={"object": "list", "data": [{"id": "gpt-4o-base"}]})
+
+
+def test_foundry_keeps_the_typed_deployments_once_the_key_works(
+    client: TestClient, monkeypatch
+) -> None:
+    seen = http_calls(base_models, monkeypatch)
+    body = {
+        "name": "Foundry",
+        "kind": "openai",
+        "base_url": FOUNDRY,
+        "api_key": AZURE_KEY,
+        "models": ["gpt-5.4-mini", "DeepSeek-V3.1"],
+    }
+    result = client.post("/api/providers/probe", json=body).json()
+    assert result["ok"] and result["models"] == ["DeepSeek-V3.1", "gpt-5.4-mini"]
+    assert "2 deployments" in result["message"]
+    assert [str(r.url) for r in seen] == [f"{FOUNDRY}/models"]
+    assert seen[0].headers["api-key"] == AZURE_KEY
+
+    none = client.post("/api/providers/probe", json={**body, "models": []}).json()
+    assert none["ok"] and none["models"] == [] and "no deployments entered" in none["message"]
+
+
+def test_claude_in_foundry_checks_the_key_on_its_own_resource(
+    client: TestClient, monkeypatch
+) -> None:
+    seen = http_calls(base_models, monkeypatch)
+    body = {
+        "name": "Claude on Foundry",
+        "kind": "anthropic",
+        "base_url": FOUNDRY_CLAUDE,
+        "api_key": AZURE_KEY,
+        "models": ["claude-sonnet-5-5"],
+    }
+    result = client.post("/api/providers/probe", json=body).json()
+    assert result["ok"] and result["models"] == ["claude-sonnet-5-5"]
+    assert [str(r.url) for r in seen] == [
+        "https://contoso-ai.services.ai.azure.com/openai/v1/models"
+    ]
+
+
+def test_foundry_errors_are_shown_without_the_key(client: TestClient, monkeypatch) -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        message = f"Access denied due to invalid subscription key {AZURE_KEY}."
+        return httpx.Response(401, json={"error": {"code": "401", "message": message}})
+
+    http_calls(refused, monkeypatch)
+    body = {"name": "Foundry", "kind": "openai", "base_url": FOUNDRY, "api_key": AZURE_KEY}
+    result = client.post("/api/providers/probe", json=body).json()
+    assert result["ok"] is False and "Foundry answered 401: Access denied" in result["message"]
+    assert result["message"].startswith("The provider rejected the credentials.")
+    assert AZURE_KEY not in result["message"]
+
+    keyless = client.post("/api/providers/probe", json={**body, "api_key": ""}).json()
+    assert keyless["ok"] is False and "Enter an API key" in keyless["message"]
+
+
+def test_foundry_needs_its_documented_urls(client: TestClient) -> None:
+    for kind, url, hint in (
+        ("openai", "https://contoso-ai.openai.azure.com", "openai.azure.com/openai/v1"),
+        ("openai", "https://contoso-ai.openai.azure.com/openai/deployments/gpt", "/openai/v1"),
+        ("openai", "https://contoso-ai.cognitiveservices.azure.com/openai/v1", "/openai/v1"),
+        ("anthropic", "https://contoso-ai.services.ai.azure.com/anthropic/v1", "/anthropic"),
+        ("anthropic", "https://contoso-ai.openai.azure.com/anthropic", "/anthropic"),
+    ):
+        body = {"name": "Foundry", "kind": kind, "base_url": url, "api_key": AZURE_KEY}
+        response = client.post("/api/providers", json=body)
+        assert response.status_code == 422 and hint in response.text, url
+    services = "https://contoso-ai.services.ai.azure.com/openai/v1"
+    assert add_provider(client, name="Foundry", base_url=services)["base_url"] == services
+
+
+def test_foundry_runs_on_the_deployment_and_prices_from_azure(
+    client: TestClient, database: str, fake_openai: FakeOpenAI, monkeypatch
+) -> None:
+    azure = {"azure": {"id": "azure", "models": {"gpt-5.4-mini": {"id": "gpt-5.4-mini"}}}}
+    azure["azure"]["models"]["gpt-5.4-mini"]["cost"] = {"input": 0.4, "output": 1.6}
+    monkeypatch.setattr(pricing, "fetch_catalog", lambda url=None: {**MODELS_DEV, **azure})
+    provider = add_provider(
+        client, name="Foundry", base_url=FOUNDRY, catalog_id="", models=["gpt-5.4-mini"]
+    )
+    assert provider["catalog_id"] == "azure"
+    body = {
+        "prompt_key": "rewrite",
+        "variables": {"text": "hi", "tone": "calm"},
+        "provider_id": "Foundry",
+        "model": "gpt-5.4-mini",
+    }
+    response = client.post("/api/runs", json=body)
+    assert response.status_code == 200, response.text
+    assert fake_openai.requests[-1]["model"] == "gpt-5.4-mini"  # the deployment name
+    with transaction(database) as db:
+        assert pricing.find_rates(db, "azure", "gpt-5.4-mini").input == 0.4
