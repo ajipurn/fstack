@@ -7,6 +7,25 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ## Unreleased
 
+### Template (default)
+
+- **The UI kit is built on React Aria Components** (`react-aria-components`) instead of
+  Base UI and vaul: Button, Select, ModelPicker (virtualized), Switch, Segmented, Menu,
+  Tooltip, Dialog, ConfirmDialog and Drawer keep their APIs, plus new `SearchField`,
+  `Disclosure`, `PlainButton`, `Radio`/`RadioGroup` and `Focusable`. Projects must act:
+  - `Button` takes `onPress` and `isDisabled` instead of `onClick` and `disabled`.
+  - A `Menu` trigger must be a ui `Button` or `PlainButton`; a `Tooltip` child a ui
+    `Button` or an element wrapped in `Focusable`. `TooltipProvider` is gone.
+  - `Field` drops `htmlFor`: it labels the Input, Textarea, Select or ModelPicker inside.
+  - Kit CSS selects react-aria data attributes (`data-hovered`, `data-pressed`,
+    `data-focus-visible`, `data-selected`, `data-entering`, `data-exiting`).
+  - The Drawer no longer drags to dismiss (Escape, a click outside or × close it).
+- **Controls follow one size scale** (`--control-h-xs/sm/-/lg` = 24/28/32/36 px with their
+  text and icon sizes): panel heads fit an sm control without growing, so panels side by
+  side stay aligned; Segmented and Select match the buttons beside them; menu and subnav
+  rows are 32 px; sidebar icons line up with the logo and avatar; `text-[11px]` is now
+  `text-2xs`. AGENTS.md lists which size goes where.
+
 ### Template (rust)
 
 - **The dashboard is React instead of SvelteKit**, with the same UI kit, styles and shell as

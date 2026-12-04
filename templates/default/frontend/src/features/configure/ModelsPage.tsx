@@ -1,8 +1,8 @@
-import { ArrowsRotateRight, Magnifier } from "@gravity-ui/icons";
+import { ArrowsRotateRight } from "@gravity-ui/icons";
 import { useDeferredValue, useState } from "react";
 import { ago, perMillion, tokens } from "../../lib/format";
 import { useModels, useSyncPrices } from "../../lib/hooks";
-import { Button, Chip, cn, Empty, PageHeader, Panel, SectionHeader, Select, Skeleton } from "../../ui";
+import { Button, Chip, cn, Empty, PageHeader, Panel, SearchField, SectionHeader, Select, Skeleton } from "../../ui";
 
 export function ModelsPage() {
   const [query, setQuery] = useState("");
@@ -23,7 +23,7 @@ export function ModelsPage() {
           </>
         }
         actions={
-          <Button pending={sync.isPending} onClick={() => sync.mutate()}>
+          <Button pending={sync.isPending} onPress={() => sync.mutate()}>
             <ArrowsRotateRight /> Sync from models.dev
           </Button>
         }
@@ -45,10 +45,7 @@ export function ModelsPage() {
                 ]}
               />
             </div>
-            <label className="control control-sm w-56">
-              <Magnifier className="size-3.5 text-faint" />
-              <input className="control-inner" placeholder="Search models" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </label>
+            <SearchField size="sm" className="w-56" placeholder="Search models" value={query} onChange={setQuery} />
           </>
         }
       />
@@ -60,7 +57,7 @@ export function ModelsPage() {
             icon={<ArrowsRotateRight />}
             title="No prices yet"
             action={
-              <Button variant="primary" pending={sync.isPending} onClick={() => sync.mutate()}>
+              <Button variant="primary" pending={sync.isPending} onPress={() => sync.mutate()}>
                 Sync now
               </Button>
             }

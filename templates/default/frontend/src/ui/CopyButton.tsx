@@ -43,7 +43,7 @@ export function CopyButton({
       className={cn("copy-btn", className)}
       data-copied={copied ? "" : undefined}
       aria-label={label ? undefined : tooltip}
-      onClick={() => void copy()}
+      onPress={() => void copy()}
     >
       <span className="copy-swap" aria-hidden>
         <Copy />

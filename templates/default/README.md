@@ -1,6 +1,6 @@
 # Fstack Starter
 
-FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · Base UI · Tailwind v4.
+FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · React Aria · Tailwind v4.
 
 ## Run it
 

@@ -18,7 +18,7 @@ import { useHealth, useSettings } from "../lib/hooks";
 import { useMediaQuery } from "../lib/media";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { Dot, Menu, Tooltip } from "../ui";
+import { Dot, Focusable, Menu, PlainButton, Tooltip } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { NavTabs, type Tab } from "./NavTabs";
@@ -51,18 +51,18 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
       align={inSidebar ? "start" : "end"}
       trigger={
         inSidebar ? (
-          <button type="button" className="account-card" aria-label="Account">
+          <PlainButton className="account-card" aria-label="Account">
             {avatar}
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-sm font-medium text-ink">Access key</span>
-              <span className="block truncate text-[11px] text-muted">Signed in</span>
+              <span className="block truncate text-2xs text-muted">Signed in</span>
             </span>
             <ChevronsExpandVertical className="account-card-chevron" width={14} height={14} />
-          </button>
+          </PlainButton>
         ) : (
-          <button type="button" className="account-trigger" aria-label="Account">
+          <PlainButton className="account-trigger" aria-label="Account">
             {avatar}
-          </button>
+          </PlainButton>
         )
       }
       header={
@@ -111,15 +111,18 @@ function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boo
     : "Offline. Start it with uv run tasks.py worker";
   return (
     <Tooltip content={detail} side={side}>
-      <span
-        className="worker-status"
-        data-compact={compact ? "" : undefined}
-        tabIndex={0}
-        aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
-      >
-        <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
-        {!compact && "Worker"}
-      </span>
+      <Focusable>
+        <span
+          className="worker-status"
+          data-compact={compact ? "" : undefined}
+          tabIndex={0}
+          role="img"
+          aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
+        >
+          <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
+          {!compact && "Worker"}
+        </span>
+      </Focusable>
     </Tooltip>
   );
 }
@@ -154,7 +157,7 @@ function Sidebar() {
         <BrandMark size="md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink">{APP_NAME}</span>
-          <span className="flex items-center gap-1.5 text-[11px] text-muted">
+          <span className="flex items-center gap-1.5 text-2xs text-muted">
             <Dot tone={health.isError ? "danger" : environment ? "ok" : "neutral"} />
             <span className="truncate">{environment ? (ENVIRONMENT[environment] ?? environment) : "Connecting…"}</span>
           </span>

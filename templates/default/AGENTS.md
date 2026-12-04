@@ -50,13 +50,23 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 ## Frontend rules
 
 - Server state lives in TanStack Query (`lib/hooks.ts` owns keys + endpoints). No global stores.
-- UI primitives come from `src/ui` (Base UI, vaul, OverlayScrollbars, torph, notch-toast).
-  Pages compose them; don't restyle primitives inside features.
+- UI primitives come from `src/ui` (react-aria-components, OverlayScrollbars, torph,
+  notch-toast). Pages compose them; don't restyle primitives inside features. Buttons take
+  `onPress` and `isDisabled`; a Menu or Tooltip trigger must be a ui `Button`/`PlainButton`
+  (or `Focusable`). Inside `<Field label>` an Input, Textarea, Select or ModelPicker is
+  labelled automatically — no ids.
+- Interactive states are react-aria data attributes (`data-hovered`, `data-pressed`,
+  `data-focus-visible`, `data-selected`, `data-disabled`); popovers, dialogs and tooltips
+  animate from `data-entering` / to `data-exiting`. Style those, not `:hover`/`:focus`.
 - Styling: tokens in `styles/tokens.css`, kit classes in `styles/kit.css`, Tailwind utilities
   for layout. Neutral surfaces, one accent, hairline rings — no loud gradients.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
-- Text sizes: 13px body, 12px secondary, 20px page titles.
+- Text sizes: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 … `text-xl` 20).
+- Sizes come from one scale (`styles/tokens.css`): xs 24 / sm 28 / md 32 / lg 36 px, each
+  with its text (11/12/13/14) and icon (12/14/16/16) size. Page-header actions are md,
+  panel heads, section heads and toolbars sm, panel feet xs. Selects and Segmented take
+  the same `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4`.
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
 - Workspace-wide preferences (the navigation layout today) are `services/settings.py`

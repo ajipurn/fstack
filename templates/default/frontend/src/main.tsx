@@ -7,18 +7,16 @@ import { router } from "./app/router";
 import { queryClient } from "./lib/query";
 import { initSound } from "./lib/sound";
 import "./styles/index.css";
-import { BodyScrollbars, TooltipProvider } from "./ui";
+import { BodyScrollbars } from "./ui";
 
 initSound();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <BodyScrollbars />
-        <RouterProvider router={router} />
-        <NotchToaster position="top-center" mode="attached" animation="fluid" />
-      </TooltipProvider>
+      <BodyScrollbars />
+      <RouterProvider router={router} />
+      <NotchToaster position="top-center" mode="attached" animation="fluid" />
     </QueryClientProvider>
   </StrictMode>,
 );

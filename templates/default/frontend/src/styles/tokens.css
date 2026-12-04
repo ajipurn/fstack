@@ -23,8 +23,17 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
 
-  --control-h: 2rem; /* 32 */
+  /* One size scale for every control (buttons, inputs, selects, segmented, menu rows).
+     Each step pairs a height with a text size and an icon size:
+       xs 24 · 11px · 12   sm 28 · 12px · 14   md 32 · 13px · 16   lg 36 · 14px · 16
+     Page headers take md, panel/section heads and toolbars sm, panel feet xs. */
+  --control-h-xs: 1.5rem; /* 24 */
   --control-h-sm: 1.75rem; /* 28 */
+  --control-h: 2rem; /* 32 */
+  --control-h-lg: 2.25rem; /* 36 */
+  --icon-xs: 0.75rem; /* 12 */
+  --icon-sm: 0.875rem; /* 14 */
+  --icon: 1rem; /* 16 */
   --header-h: 3.25rem; /* 52 */
   --tabs-h: 2.5rem; /* 40 */
   --sidebar-w: 15rem; /* 240: Configure → Layout → Sidebar */
