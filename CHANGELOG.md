@@ -44,8 +44,9 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **The default template's tasks:** `make seed`, `key`, `prices`, `api`, `web`, `worker`,
   `test`, `lint` and `build` join `setup`, `db-up`, `db-down`, `migrate`, `revision`, `dev`
   and `check`, each wrapping a `bun run` script. `make revision m=add_widgets` names the
-  migration. Projects also get `CLAUDE.md`, `.claude/launch.json` and a GitHub Actions
-  check like the default template's.
+  migration. Projects also get `CLAUDE.md`, `.claude/launch.json`, a GitHub Actions
+  check and Dockerfiles for the API (the worker runs from the same image) and the
+  dashboard behind nginx, like the default template's.
 - **Breaking: `APP_LLM_*` is gone.** Providers live in the database now: add yours in
   Configure → Providers, or set `APP_BOOTSTRAP_PROVIDER_KIND`, `…_BASE_URL`, `…_API_KEY`
   and `APP_BOOTSTRAP_MODEL` and run `make seed`. Run `make migrate` (or `make seed`) for
