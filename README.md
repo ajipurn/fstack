@@ -178,7 +178,7 @@ migrations of its own, fstack says when `alembic merge heads` is needed.
 the fstack commit it last got, and the answers it was made with:
 
 ```json
-{ "fstack": "0.5.0", "commit": "<fstack git sha>", "template": "default",
+{ "fstack": "0.5.1", "commit": "<fstack git sha>", "template": "default",
   "name": "acme-console", "title": "Acme Console", "api_port": 8410, "web_port": 5510,
   "accent": "#2f3037", "pm": "bun", "pm_version": "1.4.4" }
 ```
@@ -257,10 +257,13 @@ prompt, and inspect token counts, cost and latency in the dashboard.
 ```bash
 fstack new my-app -t typescript
 cd my-app
-docker compose up -d --wait mysql
-bun run db:migrate
-bun run dev
+make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
+make migrate    # creates the database if it's missing
+make dev
 ```
+
+`make help` lists the tasks. They wrap the `bun run` scripts, which you run directly on
+Windows.
 
 See the [TypeScript template guide](templates/typescript/README.md) for model setup
 and checks.
@@ -277,9 +280,9 @@ cost and latency.
 ```bash
 fstack new my-app -t rust
 cd my-app
-docker compose up -d --wait mysql   # or point APP_DATABASE_URL at your MySQL
-bun run db:migrate
-bun run dev
+make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
+make migrate    # creates the database if it's missing
+make dev
 ```
 
 Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for model
@@ -307,7 +310,7 @@ secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-r
 
 ```bash
 uv tool upgrade fstack     # latest main
-uv tool install --force git+https://github.com/ajipurn/fstack@v0.5.0   # or pin a release
+uv tool install --force git+https://github.com/ajipurn/fstack@v0.5.1   # or pin a release
 ```
 
 [CHANGELOG.md](CHANGELOG.md) lists what each release changes. Its **Template** sections

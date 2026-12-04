@@ -9,7 +9,7 @@ import { TestClock } from "effect/testing";
 import { createApp } from "../src/app";
 import { readConfig } from "../src/config";
 import { loginResult, runResult, usage } from "../src/contracts";
-import { connectMySQL, openDatabase } from "../src/db";
+import { connectMySQL, ensureDatabase, openDatabase } from "../src/db";
 import { runPrompt, type ProviderFetch } from "../src/llm";
 import { calls } from "../src/schema";
 
@@ -57,10 +57,12 @@ let created = false;
 beforeAll(async () => {
   if (!databaseUrl) return;
   const url = new URL(databaseUrl);
+  url.pathname = "/";
   admin = await connectMySQL(url.href);
-  await admin.query("CREATE DATABASE `" + schema + "`");
-  created = true;
   url.pathname = "/" + schema;
+  created = await ensureDatabase(url.href);
+  expect(created).toBe(true);
+  expect(await ensureDatabase(url.href)).toBe(false);
   const connection = await connectMySQL(url.href);
   try {
     await migrate(drizzle(connection), {

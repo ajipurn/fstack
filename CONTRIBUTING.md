@@ -39,8 +39,10 @@ checked out.
    - Windows has no file modes or easy symlinks: tests that need them use `@posix_only`.
    - Read and write text with `encoding="utf-8"` (and `newline="\n"` when writing): the
      Windows default is the local code page and CRLF.
-   - A template's tasks belong in its `tasks.py`, which runs everywhere; its Makefile only
-     forwards to it.
+   - Every template ships a Makefile with at least `help`, `setup`, `db-up`, `db-down`,
+     `migrate`, `dev` and `check` (a test checks). It only forwards to the template's own
+     runner, which works on every OS: `tasks.py` in the default template, the
+     `package.json` scripts in the others. Add a task there first, then its target.
 4. Merge with a **merge commit**, never squash or rebase. Projects record the fstack commit
    they came from in `.fstack.json`, and `fstack update` needs that commit to stay in
    `main`'s history.

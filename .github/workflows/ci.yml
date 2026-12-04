@@ -63,7 +63,6 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: ci-root
           MYSQL_ROOT_HOST: "%"
-          MYSQL_DATABASE: demo_ts_app
         ports:
           - 3306/tcp
         options: >-
