@@ -144,7 +144,7 @@ COMPOSE_PASSWORD = re.compile(r'MYSQL_ROOT_PASSWORD: "\$\{DB_ROOT_PASSWORD:\?[^"
 def test_compose_mysql_requires_a_root_password(name):
     """Compose takes root's password from DB_ROOT_PASSWORD and refuses to start without one:
     no default, no literal, none in the healthcheck; the port only on 127.0.0.1."""
-    text = (cli.load_template(ROOT, name).path / "compose.yaml").read_text(encoding="utf-8")
+    text = _render(name)[1]["compose.yaml"].data.decode("utf-8")  # an overlay's comes from its base
     (setting,) = [line.strip() for line in text.splitlines() if "MYSQL_ROOT_PASSWORD" in line]
     assert COMPOSE_PASSWORD.fullmatch(setting), f"{name}: {setting}"
     assert "MYSQL_ALLOW_EMPTY_PASSWORD" not in text
