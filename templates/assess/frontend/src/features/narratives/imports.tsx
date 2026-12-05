@@ -12,7 +12,7 @@ type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void; revie
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** The picked workbook, or the button to pick one. */
-function Picked({ file, onFile, disabled }: { file: File | null; onFile: (file: File) => void; disabled?: boolean }) {
+export function Picked({ file, onFile, disabled }: { file: File | null; onFile: (file: File) => void; disabled?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed border-line-2 px-3.5 py-3">
       <FileText className="size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -132,7 +132,7 @@ export function RosterResult({ report }: { report: RosterReport }) {
   );
 }
 
-function Done({ children, tone = "ok" }: { children: ReactNode; tone?: "ok" | "warn" }) {
+export function Done({ children, tone = "ok" }: { children: ReactNode; tone?: "ok" | "warn" }) {
   return (
     <p role="status" className={tone === "ok" ? "flex items-center gap-1.5 text-sm text-ok-ink" : "flex items-center gap-1.5 text-sm text-warn-ink"}>
       <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
@@ -186,14 +186,19 @@ export function RatingsImportDialog({ open, onOpenChange, reviewer }: DialogProp
   );
 }
 
-const UNMATCHED: TableColumn<Unmatched>[] = [
+/** A row that matched nobody; an instrument results workbook's rows name their sheet too. */
+type UnmatchedRow = Unmatched & { sheet?: string };
+
+const UNMATCHED: TableColumn<UnmatchedRow>[] = [
   { id: "row", header: "Row", numeric: true, className: "w-16", cell: (row) => row.row },
   { id: "email", header: "Email", cell: (row) => row.email ?? <span className="text-faint">—</span> },
   { id: "ref", header: "Ref", cell: (row) => row.ref ?? <span className="text-faint">—</span> },
 ];
+const SHEET: TableColumn<UnmatchedRow> = { id: "sheet", header: "Sheet", cell: (row) => row.sheet };
 
-/** A ratings import's rows that matched nobody (`total` of them; the API keeps the first few). */
-export function UnmatchedRows({ rows, total }: { rows: Unmatched[]; total: number }) {
+/** An import's rows that matched nobody (`total` of them; the API keeps the first few). */
+export function UnmatchedRows({ rows, total }: { rows: UnmatchedRow[]; total: number }) {
+  const sheets = rows.some((row) => row.sheet);
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-medium text-muted">
@@ -201,7 +206,12 @@ export function UnmatchedRows({ rows, total }: { rows: Unmatched[]; total: numbe
         {total > rows.length && ` (the first ${count(rows.length)} shown)`}
       </h3>
       <div className="max-h-56 overflow-auto rounded-md border border-line">
-        <Table aria-label="Rows that match no participant" columns={UNMATCHED} rows={rows} rowKey={(row) => String(row.row)} />
+        <Table
+          aria-label="Rows that match no participant"
+          columns={sheets ? [SHEET, ...UNMATCHED] : UNMATCHED}
+          rows={rows}
+          rowKey={(row) => `${row.sheet ?? ""}:${row.row}`}
+        />
       </div>
     </div>
   );

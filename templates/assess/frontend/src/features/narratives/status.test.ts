@@ -121,6 +121,7 @@ describe("plan issues", () => {
     expect(issueText("unmarked:PLAN-2")).toBe("PLAN-2 has no mark: it is left out of the paragraphs.");
     expect(issueText("activity_fallback:SOLVE-2")).toContain("SOLVE-2 has no activity phrase");
     expect(issueText("strengths_short")).toContain("Fewer than two");
+    expect(issueText("provisional")).toContain("provisional: an optional instrument's result is missing");
     expect(issueText("something_new")).toBe("something_new");
   });
 });

@@ -49,7 +49,7 @@ export const DECIDED: Record<DecidedBy, string> = {
   order: "framework order",
 };
 
-/** A plan issue as a sentence: "unrated", "strengths_short", "unmarked:CODE", "activity_fallback:CODE", "no_category". */
+/** A plan issue as a sentence: "unrated", "strengths_short", "unmarked:CODE", "activity_fallback:CODE", "no_category", "provisional". */
 export function issueText(issue: string): string {
   const [kind, code] = issue.split(":", 2);
   switch (kind) {
@@ -63,6 +63,8 @@ export function issueText(issue: string): string {
       return `${code} has no activity phrase: the paragraph names it by its name.`;
     case "no_category":
       return "The mean rating falls in no rating level's band: the summary has no overall category.";
+    case "provisional":
+      return "Their ratings are provisional: an optional instrument's result is missing, and its weight went to the others.";
     default:
       return issue;
   }

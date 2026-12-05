@@ -140,7 +140,9 @@ def _competency(
         "yellow": found["yellow"] if found else 0,
         "green": found["green"] if found else 0,
         "rating": found["rating"] if found else None,
-        "rating_label": labels.get(found["rating"]) if found and found["rating"] else None,
+        "rating_label": labels.get(found["rating"])
+        if found and found["rating"] is not None
+        else None,
         "reason": found["reason"] if found else None,
         "key_actions": [_key_action(action, kas.get(action.code)) for action in actions],
     }

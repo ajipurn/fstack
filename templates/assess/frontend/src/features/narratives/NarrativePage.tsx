@@ -22,6 +22,7 @@ import {
   Textarea,
   Tooltip,
 } from "../../ui";
+import { ParticipantTabs } from "../integration/ParticipantTabs";
 import { useApproval, useEditParagraph, useExport, useNarrative, useNarrativeSettings, usePayloads, useRunAction } from "./hooks";
 import { Facts, MarkDot, Problems } from "./parts";
 import { useAsReviewer, type As } from "./reviewer";
@@ -30,7 +31,8 @@ import { GenerateDialog } from "./runs";
 import { DECIDED, issueText, LIST_TITLE, moved, SECTIONS, shownNarrative, slots, type Slot } from "./status";
 import type { ExportRequest, Narrative, NarrativeView, RankRow, Ranking } from "./types";
 
-/** A participant's narrative: what it is written from, each section's paragraphs, review and approval. */
+/** A participant's narrative: what it is written from, each section's paragraphs, review and approval;
+ *  with instruments, a Ratings tab beside it (what integration computed for them). */
 export function NarrativePage() {
   const id = useParams().id ?? "";
   const query = useNarrative(id);
@@ -134,83 +136,85 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
         }
       />
 
-      {view.skip && (
-        <Card role="status" className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3", stored && "mb-4")}>
-          <span className="flex min-w-0 items-start gap-2 text-ink-2">
-            <TriangleExclamation className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden="true" />
-            <span>
-              {view.skip}
-              {stored && " Nothing can be generated for them until then; what was written before is below."}
+      <ParticipantTabs participantId={person.id}>
+        {view.skip && (
+          <Card role="status" className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3", stored && "mb-4")}>
+            <span className="flex min-w-0 items-start gap-2 text-ink-2">
+              <TriangleExclamation className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden="true" />
+              <span>
+                {view.skip}
+                {stored && " Nothing can be generated for them until then; what was written before is below."}
+              </span>
             </span>
-          </span>
-          {!stored && (
-            <Link to="/participants" className={buttonClass({ size: "sm" })}>
-              Back to participants
-            </Link>
-          )}
-        </Card>
-      )}
-      {(!view.skip || stored) && (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="min-w-0 space-y-3">
-            {running.length > 0 && (
-              <Card role="status" className="flex items-center gap-2 px-4 py-3 text-sm text-info-ink">
-                <Spinner />
-                Generating: this page updates as the run saves the narrative.
-              </Card>
+            {!stored && (
+              <Link to="/participants" className={buttonClass({ size: "sm" })}>
+                Back to participants
+              </Link>
             )}
-            {two && (
-              <Segmented
-                size="sm"
-                aria-label="Narrative shown"
-                value={which}
-                onChange={setWhich}
-                options={[
-                  { value: "latest", label: "Latest draft" },
-                  { value: "approved", label: "In the report" },
-                ]}
-              />
-            )}
-            <article aria-label="Narrative" className="card overflow-hidden p-0">
-              {SECTIONS.map((section) => {
-                const list = groups.get(section.key) ?? [];
-                return (
-                  <section key={section.key} aria-labelledby={`section-${section.key}`} className="border-b border-line px-5 py-5 last:border-b-0 sm:px-6">
-                    <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <h2 id={`section-${section.key}`} className="text-2xs font-semibold tracking-[0.08em] text-muted uppercase">
-                        {section.title}
-                      </h2>
-                      <span className="text-xs text-faint">{section.rule}</span>
-                    </div>
-                    {list.length === 0 ? (
-                      <p className="text-sm text-muted">{view.skip ? "Nothing written for this section." : (skipped.get(section.key) ?? "Nothing planned for this section.")}</p>
-                    ) : (
-                      <div className="space-y-7">
-                        {list.map((slot) => (
-                          <SlotView
-                            key={slot.key}
-                            slot={slot}
-                            row={rows.get(slot.unit?.competency_code ?? slot.paragraph?.competency_code ?? "")}
-                            narrative={narrative}
-                            planned={!view.skip}
-                            as={as}
-                            onPreview={() => setPreview({ section: slot.section, slot: slot.slot })}
-                          />
-                        ))}
+          </Card>
+        )}
+        {(!view.skip || stored) && (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="min-w-0 space-y-3">
+              {running.length > 0 && (
+                <Card role="status" className="flex items-center gap-2 px-4 py-3 text-sm text-info-ink">
+                  <Spinner />
+                  Generating: this page updates as the run saves the narrative.
+                </Card>
+              )}
+              {two && (
+                <Segmented
+                  size="sm"
+                  aria-label="Narrative shown"
+                  value={which}
+                  onChange={setWhich}
+                  options={[
+                    { value: "latest", label: "Latest draft" },
+                    { value: "approved", label: "In the report" },
+                  ]}
+                />
+              )}
+              <article aria-label="Narrative" className="card overflow-hidden p-0">
+                {SECTIONS.map((section) => {
+                  const list = groups.get(section.key) ?? [];
+                  return (
+                    <section key={section.key} aria-labelledby={`section-${section.key}`} className="border-b border-line px-5 py-5 last:border-b-0 sm:px-6">
+                      <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h2 id={`section-${section.key}`} className="text-2xs font-semibold tracking-[0.08em] text-muted uppercase">
+                          {section.title}
+                        </h2>
+                        <span className="text-xs text-faint">{section.rule}</span>
                       </div>
-                    )}
-                  </section>
-                );
-              })}
-            </article>
+                      {list.length === 0 ? (
+                        <p className="text-sm text-muted">{view.skip ? "Nothing written for this section." : (skipped.get(section.key) ?? "Nothing planned for this section.")}</p>
+                      ) : (
+                        <div className="space-y-7">
+                          {list.map((slot) => (
+                            <SlotView
+                              key={slot.key}
+                              slot={slot}
+                              row={rows.get(slot.unit?.competency_code ?? slot.paragraph?.competency_code ?? "")}
+                              narrative={narrative}
+                              planned={!view.skip}
+                              as={as}
+                              onPreview={() => setPreview({ section: slot.section, slot: slot.slot })}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </article>
+            </div>
+            <aside className="space-y-4 lg:sticky lg:top-[calc(var(--shell-top)+1.75rem)]">
+              <ReportCard view={view} as={as} onRetry={(runId) => as((name) => runAction.mutate({ id: runId, action: "retry", reviewer: name }))} retrying={runAction.isPending} />
+              {view.ranking && <SelectionCard view={view} ranking={view.ranking} />}
+              {!view.skip && <PlanCard view={view} />}
+            </aside>
           </div>
-          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--shell-top)+1.75rem)]">
-            <ReportCard view={view} as={as} onRetry={(runId) => as((name) => runAction.mutate({ id: runId, action: "retry", reviewer: name }))} retrying={runAction.isPending} />
-            {view.ranking && <SelectionCard view={view} ranking={view.ranking} />}
-            {!view.skip && <PlanCard view={view} />}
-          </aside>
-        </div>
-      )}
+        )}
+      </ParticipantTabs>
 
       <ConfirmDialog
         open={cancelling}

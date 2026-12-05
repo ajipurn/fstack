@@ -25,6 +25,9 @@ import {
   type MenuEntry,
   type TableColumn,
 } from "../../ui";
+import { useExportIntegration, useInstruments, useIntegrationParticipants, useSource } from "../integration/hooks";
+import { IntegrationChip, ResultImportsPanel, ResultsImportDialog } from "../integration/results";
+import type { IntegrationParticipant } from "../integration/types";
 import { useDeleteRatingImport, useExport, useLibrary, useParticipants, useRatingImports, useSummaries } from "./hooks";
 import { AddParticipantDialog, RatingsImportDialog, RosterImportDialog, UnmatchedRows } from "./imports";
 import { HintChip, Problems, When } from "./parts";
@@ -47,8 +50,8 @@ import {
 } from "./status";
 import type { Participant, RatingImport, Summaries } from "./types";
 
-type Tab = "participants" | "imports" | "runs";
-type Open = "roster" | "ratings" | "add" | "generate" | null;
+type Tab = "participants" | "imports" | "results" | "runs";
+type Open = "roster" | "ratings" | "results" | "add" | "generate" | null;
 
 /** The board's sortable columns, sorted here over every page (the table sees one page). */
 const SORT_VALUES: Record<string, (row: Participant, statuses: Map<string, NarrativeStatus>) => SortValue> = {
@@ -61,7 +64,9 @@ const SORT_VALUES: Record<string, (row: Participant, statuses: Map<string, Narra
 /**
  * The participants board: the roster of one level with each participant's coverage and
  * narrative status, their ratings imports, and the runs that write their narratives. Tick
- * participants to generate their narratives or download the approved ones.
+ * participants to generate their narratives or download the approved ones. With instruments
+ * (integration), each participant's integration status and the instrument results imports
+ * too; when ratings come from integration, instrument results replace ratings workbooks.
  */
 export function ParticipantsPage() {
   const [params, setParams] = useSearchParams();
@@ -69,7 +74,15 @@ export function ParticipantsPage() {
   const library = useLibrary();
   const levels = useMemo(() => library.data?.levels.map((entry) => entry.level) ?? [], [library.data]);
   const level = levels.find((name) => name === params.get("level")) ?? levels[0] ?? "";
-  const tab = (["participants", "imports", "runs"] as const).find((value) => value === params.get("tab")) ?? "participants";
+  const source = useSource();
+  const instruments = useInstruments();
+  // Ratings come from integration: instrument results replace ratings workbooks.
+  const integrated = source.data?.rating_source === "integration";
+  const withInstruments = (instruments.data?.length ?? 0) > 0;
+  const withResults = integrated || withInstruments;
+  const tabs: Tab[] = ["participants", ...(integrated ? [] : (["imports"] as const)), ...(withResults ? (["results"] as const) : []), "runs"];
+  const asked = integrated && params.get("tab") === "imports" ? "results" : params.get("tab");
+  const tab = tabs.find((value) => value === asked) ?? "participants";
   const filter = STATUS_FILTERS.find((f) => f.value === params.get("status"))?.value ?? "all";
   const [text, setText] = useState("");
   const [page, setPage] = useState(1);
@@ -83,6 +96,9 @@ export function ParticipantsPage() {
   const participants = useParticipants(level);
   const summaries = useSummaries(level);
   const exporter = useExport();
+  const integration = useIntegrationParticipants(level, withInstruments);
+  const integrationExport = useExportIntegration();
+  const integrationById = useMemo(() => new Map((integration.data ?? []).map((entry) => [entry.participant_id, entry])), [integration.data]);
 
   const set = (next: Record<string, string>) => {
     const merged = new URLSearchParams(params);
@@ -105,8 +121,12 @@ export function ParticipantsPage() {
   const chosen = rows.filter((row) => selected.has(row.id)).map((row) => row.id);
   const canWrite = writable(chosen, summaries.data);
 
-  const downloads = (ids?: string[]): MenuEntry[] =>
-    DOWNLOADS.map(({ label, request }) => ({ label, onSelect: () => exporter.mutate({ level, participant_ids: ids, ...request }) }));
+  const downloads = (ids?: string[]): MenuEntry[] => [
+    ...DOWNLOADS.map(({ label, request }) => ({ label, onSelect: () => exporter.mutate({ level, participant_ids: ids, ...request }) })),
+    ...(withInstruments
+      ? ([{ separator: true }, { label: "Integration results (XLSX)", onSelect: () => integrationExport.mutate({ level, participant_ids: ids }) }] as MenuEntry[])
+      : []),
+  ];
 
   if (library.isPending) return <Skeleton className="h-96" />;
   if (library.isError) return <Problems error={library.error} title="Can't read the library" />;
@@ -145,7 +165,8 @@ export function ParticipantsPage() {
               }
               items={[
                 { label: "Participants (roster)…", icon: <Persons />, onSelect: () => as(() => setOpen("roster")) },
-                { label: "Ratings…", icon: <FileArrowUp />, onSelect: () => as(() => setOpen("ratings")) },
+                ...(integrated ? [] : [{ label: "Ratings…", icon: <FileArrowUp />, onSelect: () => as(() => setOpen("ratings")) }]),
+                ...(withResults ? [{ label: "Instrument results…", icon: <FileArrowUp />, onSelect: () => as(() => setOpen("results")) }] : []),
               ]}
             />
             <Button onPress={() => as(() => setOpen("add"))}>
@@ -153,7 +174,7 @@ export function ParticipantsPage() {
             </Button>
             <Menu
               trigger={
-                <Button variant="primary" pending={exporter.isPending} isDisabled={!rows.length}>
+                <Button variant="primary" pending={exporter.isPending || integrationExport.isPending} isDisabled={!rows.length}>
                   <ArrowDownToLine /> Download <ChevronDown />
                 </Button>
               }
@@ -186,11 +207,7 @@ export function ParticipantsPage() {
         size="sm"
         value={tab}
         onChange={(value) => set({ tab: value === "participants" ? "" : value })}
-        tabs={[
-          { value: "participants", label: `Participants (${count(rows.length)})` },
-          { value: "imports", label: "Ratings imports" },
-          { value: "runs", label: "Runs" },
-        ]}
+        tabs={tabs.map((value) => ({ value, label: value === "participants" ? `Participants (${count(rows.length)})` : TAB_LABEL[value] }))}
         actions={
           tab === "participants" && rows.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -238,6 +255,8 @@ export function ParticipantsPage() {
                 rows={paged}
                 loading={participants.isPending}
                 statuses={statuses}
+                integration={withInstruments ? integrationById : undefined}
+                integrationPending={integration.isPending}
                 summaries={summaries.data}
                 summariesPending={summaries.isPending}
                 sort={sort}
@@ -271,6 +290,8 @@ export function ParticipantsPage() {
           </Panel>
         ) : tab === "imports" ? (
           <ImportsPanel as={as} onImport={() => as(() => setOpen("ratings"))} />
+        ) : tab === "results" ? (
+          <ResultImportsPanel as={as} onImport={() => as(() => setOpen("results"))} />
         ) : (
           <Panel>
             <RunsTable level={level} onOpen={setRunId} />
@@ -282,7 +303,7 @@ export function ParticipantsPage() {
         <Menu
           side="top"
           trigger={
-            <Button size="sm" variant="ghost" pending={exporter.isPending}>
+            <Button size="sm" variant="ghost" pending={exporter.isPending || integrationExport.isPending}>
               <ArrowDownToLine /> Download <ChevronDown />
             </Button>
           }
@@ -295,6 +316,7 @@ export function ParticipantsPage() {
 
       <RosterImportDialog open={open === "roster"} onOpenChange={(next) => setOpen(next ? "roster" : null)} reviewer={reviewer} />
       <RatingsImportDialog open={open === "ratings"} onOpenChange={(next) => setOpen(next ? "ratings" : null)} reviewer={reviewer} />
+      <ResultsImportDialog open={open === "results"} onOpenChange={(next) => setOpen(next ? "results" : null)} reviewer={reviewer} />
       <AddParticipantDialog open={open === "add"} onOpenChange={(next) => setOpen(next ? "add" : null)} reviewer={reviewer} levels={levels} level={level} />
       <GenerateDialog
         open={open === "generate"}
@@ -312,10 +334,14 @@ export function ParticipantsPage() {
   );
 }
 
+const TAB_LABEL: Record<Exclude<Tab, "participants">, string> = { imports: "Ratings imports", results: "Instrument imports", runs: "Runs" };
+
 function ParticipantsTable({
   rows,
   loading,
   statuses,
+  integration,
+  integrationPending,
   summaries,
   summariesPending,
   sort,
@@ -328,6 +354,9 @@ function ParticipantsTable({
   rows: Participant[];
   loading: boolean;
   statuses: Map<string, NarrativeStatus>;
+  /** Each participant's integration status, when there are instruments. */
+  integration?: Map<string, IntegrationParticipant>;
+  integrationPending?: boolean;
   summaries: Summaries | undefined;
   summariesPending: boolean;
   /** The rows arrive sorted over every page (SORT_VALUES): the headers only say how. */
@@ -362,6 +391,16 @@ function ParticipantsTable({
         return <HintChip tone={state.tone} label={state.label} hint={state.hint} outline={!state.complete && state.tone === "neutral"} />;
       },
     },
+    ...(integration
+      ? [
+          {
+            id: "integration",
+            header: "Integration",
+            cell: (row: Participant) =>
+              integrationPending && !integration.size ? <Skeleton className="h-5 w-20 rounded-full" /> : <IntegrationChip entry={integration.get(row.id)} />,
+          },
+        ]
+      : []),
     {
       id: "ratings",
       header: "Ratings from",
