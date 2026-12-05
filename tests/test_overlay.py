@@ -607,10 +607,10 @@ def test_the_one_head_rule_names_the_join_revision():
     overlay = {f"{versions}20260103_1001_plus.py"}
     assert rules.alembic_problems("plus", tree, overlay, numbered=True) == [
         f"plus has 2 heads (0002, 1001): add {versions}<yyyymmdd>_1002_after_0002.py to the overlay with "
-        "revision = '1002' and down_revision = ('1001', '0002'), and empty upgrade/downgrade "
+        "revision = '1002' and down_revision = ('0002', '1001'), and empty upgrade/downgrade "
         "(never edit a revision that has shipped)"
     ]
-    tree[f"{versions}20260104_1002_after_0002.py"] = revision("1002", ("1001", "0002"))
+    tree[f"{versions}20260104_1002_after_0002.py"] = revision("1002", ("0002", "1001"))
     assert rules.alembic_problems("plus", tree, overlay | {f"{versions}20260104_1002_after_0002.py"}, numbered=True) == []
 
     tree[f"{versions}20260105_0003_wrong.py"] = revision("0003", "1002")
@@ -644,7 +644,7 @@ def test_only_the_default_template_and_its_overlays_number_their_revisions(repo,
     }
     assert rules.alembic_problems("extra", tree, {f"{versions}e5_extra.py"}, numbered=False) == [
         f"extra has 2 heads (c3d4, e5f6): add {versions}<yyyymmdd>_<id>_after_c3d4.py to the overlay with "
-        "revision = '<id>' and down_revision = ('e5f6', 'c3d4'), and empty upgrade/downgrade "
+        "revision = '<id>' and down_revision = ('c3d4', 'e5f6'), and empty upgrade/downgrade "
         "(never edit a revision that has shipped)"
     ]
 

@@ -34,8 +34,8 @@ Tables (`app/db/tables_narratives.py`): the library is `master_competencies`,
 and ratings are `trans_participants`, `trans_rating_imports`, `trans_competency_ratings` and
 `trans_key_action_marks`; the narratives are `trans_narrative_runs`,
 `trans_narrative_run_participants`, `trans_narratives`, `trans_narrative_paragraphs`,
-`trans_narrative_points` and `trans_narrative_point_actions`; the output language is in
-`sys_narrative_settings`.
+`trans_narrative_points` and `trans_narrative_point_actions`; the output language is the
+core's `sys_settings` key `narrative_language` (§15).
 
 ## 2. Workbook uploads (`workbook.py`)
 
@@ -327,9 +327,10 @@ model.
 
 ## 15. Output language (`settings.py`)
 
-1. One output language per workspace, `en` (the default) or `id`, in
-   `sys_narrative_settings`. The prompts stay English, and the payload names the
-   language.
+1. One output language per workspace, `en` (the default) or `id`: the core's
+   `sys_settings` key `narrative_language` (no table of its own; the core's settings
+   service reads only its own keys, so it never shows in `GET /api/settings`). The
+   prompts stay English, and the payload names the language.
 2. A run pins the language it was queued with. Changing it makes every paragraph written
    in the other language stale, because its payload differs.
 3. To add a language, add it to `LANGUAGES` (`settings.py`) and give it a `FORBIDDEN` list

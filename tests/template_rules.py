@@ -128,7 +128,7 @@ def alembic_problems(name: str, tree: merge.Tree, overlay: set[str], numbered: b
             problems.append(
                 f"{name} has {len(heads)} heads ({', '.join(heads)}): add {cli.MIGRATIONS}<yyyymmdd>_{label}_after_"
                 f"{'_'.join(theirs)}.py to the overlay with revision = '{label}' and down_revision = "
-                f"{tuple(ours + theirs)!r}, and empty upgrade/downgrade (never edit a revision that has shipped)"
+                f"{tuple(theirs + ours)!r}, and empty upgrade/downgrade (never edit a revision that has shipped)"
             )
         else:
             problems.append(f"{name} has {len(heads)} heads ({', '.join(heads)}): one revision must follow them all")

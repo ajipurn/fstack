@@ -26,8 +26,9 @@ Domain:
   `trans_narrative_paragraphs`, `…_points`, `…_point_actions`): a run pins its provider,
   model, published prompt versions, rules and output language. A narrative keeps each
   paragraph with the payload as sent and its digest, and the library items (points) and
-  key actions it was written from. `sys_narrative_settings` holds the output language
-  (`en` or `id`): the module's own table, not the core's `sys_settings`.
+  key actions it was written from.
+- **Output language** (`en` or `id`): the core's `sys_settings` key `narrative_language`
+  (`services/narratives/settings.py`), no table of its own.
 
 Pipeline (`services/narratives/`): import (`library`, `levels`, `participants`, `ratings`,
 through `workbook`) → read a participant's inputs (`inputs`) → rank the competencies
@@ -61,16 +62,8 @@ Rules:
 - Tables: plain `master_`/`trans_`/`sys_` names in `app/db/tables_narratives.py`, no
   `assess_` or module infix, and no foreign key into the core's tables (jobs, providers
   and prompts are plain ids).
-- Revisions: the template's ids are 1001–1999 (1001 creates the tables, 1002 the settings).
-  When fstack adds a default revision it ships an empty join revision with it, so you get
-  one head. Your own revisions stay Alembic's hex ids.
 - Tests build their workbooks with openpyxl (`tests/narrative_workbooks.py`; the fixtures
   are `tests/narrative_fixtures.py`, taken with `pytest_plugins`): no binary files.
-
-The example (`services/narratives/example.py`: the "Operations Lead" framework and six
-fictitious participants) loads with `uv run python -m app.cli.narrative_example` in
-`backend/`, and is what `GET /api/narratives/samples/<kind>` serves. Replace it with your
-own framework: nothing else reads it.
 
 Code map:
 
@@ -80,7 +73,20 @@ Code map:
   `app/api/routes/narratives.py` with `app/schemas/narratives.py`;
   `app/workers/handlers_narratives.py`; `app/llm/outputs_narratives.py`;
   `prompts/narrative_*.md`; `app/cli/narrative_library.py` and `narrative_example.py`;
-  `alembic/versions/*_1001_narratives.py` and `*_1002_narrative_settings.py`.
+  the template's revisions, `alembic/versions/*_1???_*.py`.
 - Frontend: `frontend/src/features/narratives/` (`module.ts` adds its pages, tabs and
   Configure entries).
-- Tests: `backend/tests/test_narratives_{import,rules,generate,schema}.py`.
+- Tests: `backend/tests/test_narratives_*.py` and the frontend's `*.test.ts(x)` beside
+  the code.
+
+The example (`services/narratives/example.py`: the "Operations Lead" framework and six
+fictitious participants) loads with `uv run python -m app.cli.narrative_example` in
+`backend/`, and is what `GET /api/narratives/samples/<kind>` serves. Replace it with your
+own framework: nothing else reads it.
+
+Revisions: the template's ids are 1001–1999, and yours stay Alembic's hex ids. When fstack
+adds a default revision, it ships an empty join revision with it (default's new head
+first), so the template has one head again; if you have revisions of your own, run
+`uv run python -m app.cli.merge_heads` in `backend/` after that update.
+
+Spec: `docs/narratives.md`.

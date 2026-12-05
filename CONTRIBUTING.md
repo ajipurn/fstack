@@ -176,11 +176,13 @@ Alembic revisions share `backend/alembic/versions/`, so ids are split by templat
   overlays of them, keep the ids they have; the one-head check still applies.
 - **Joins.** When the default template adds a revision, every overlay with revisions adds,
   in the same commit, an empty join revision with the next id in its range. Its
-  `down_revision` is the tuple of both heads, such as
-  `<date>_1003_after_0005.py` with `down_revision = ("1002", "0005")`. Without it, the
-  overlay's projects get two heads. `uv run pytest` checks each template has exactly one
-  head and names the join file to add. When the overlay changes its schema in that commit
-  anyway, its real revision can follow both heads instead.
+  `down_revision` is the tuple of both heads, the base's new one first, such as
+  `<date>_1003_after_0006.py` with `down_revision = ("0006", "1002")`. Without it, the
+  overlay's projects get two heads. In that order Alembic can still run a project's own
+  revision on `1002` before `0006`, which `python -m app.cli.merge_heads` needs (the other
+  order makes it refuse). `uv run pytest` checks each template has exactly one head and
+  names the join file to add. When the overlay changes its schema in that commit anyway,
+  its real revision can follow both heads instead.
 - **Never edit a revision that has shipped.** Databases have already run it, so changing
   its `down_revision` (or anything else) corrupts them. Add a new revision instead.
 
