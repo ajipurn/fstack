@@ -352,6 +352,10 @@ async fn migrate_seeds_the_agent_from_the_old_settings(state: &AppState) {
     let report = run().await.unwrap();
     assert_eq!(report[0], "prompt agent: created v1", "{report:?}");
     assert!(report[1].starts_with("provider: created \"127.0.0.1:"), "{report:?}");
+    assert_eq!(
+        report[2], "prices: 2 models in 2 catalogs from models.dev",
+        "the manual price from APP_LLM_*_RATE stays"
+    );
 
     let report = run().await.unwrap();
     assert_eq!(

@@ -44,7 +44,15 @@ pub async fn run(
     tx.commit().await?;
     report.extend(line);
 
-    pricing::load_missing(pool, http, &config.models_dev_url).await;
+    if let Some(synced) = pricing::load_missing(pool, http, &config.models_dev_url)
+        .await
+        .filter(|synced| synced.models > 0)
+    {
+        report.push(format!(
+            "prices: {} models in {} catalogs from models.dev",
+            synced.models, synced.catalogs
+        ));
+    }
     Ok(report)
 }
 

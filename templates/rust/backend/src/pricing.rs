@@ -428,24 +428,25 @@ pub async fn sync(
     })
 }
 
-/// Load the prices of catalogs that providers use but nobody loaded yet. Failures only log:
-/// the provider is saved either way, and Models → Sync tries again.
-pub async fn load_missing(pool: &MySqlPool, http: &reqwest::Client, url: &str) {
-    let result: ApiResult<()> = async {
+/// Load the prices of catalogs that providers use but nobody loaded yet: None when none were
+/// missing. Failures only log: the provider is saved either way, and Models → Sync tries again.
+pub async fn load_missing(pool: &MySqlPool, http: &reqwest::Client, url: &str) -> Option<Synced> {
+    let result: ApiResult<Option<Synced>> = async {
         let missing = missing_catalogs(&mut *pool.acquire().await?).await?;
         if missing.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         let data = fetch_catalog(http, url).await?;
         let mut tx = pool.begin().await?;
-        sync(&mut tx, &data, Some(&missing)).await?;
+        let synced = sync(&mut tx, &data, Some(&missing)).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(Some(synced))
     }
     .await;
-    if let Err(error) = result {
+    result.unwrap_or_else(|error| {
         tracing::warn!(detail = %error.detail, "prices not loaded");
-    }
+        None
+    })
 }
 
 #[derive(Deserialize)]
