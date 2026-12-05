@@ -606,11 +606,17 @@ fn count(tokens: Option<i32>) -> u32 {
     u32::try_from(tokens.unwrap_or_default()).unwrap_or_default()
 }
 
+/// At most `max` characters, the last one "…" when it had to be cut: it fits a
+/// `VARCHAR(max)` column.
 pub fn truncate(text: &str, max: usize) -> String {
-    match text.char_indices().nth(max) {
-        Some((at, _)) => format!("{}…", &text[..at]),
-        None => text.to_owned(),
+    if text.chars().nth(max).is_none() {
+        return text.to_owned();
     }
+    if max == 0 {
+        return String::new();
+    }
+    let keep = text.char_indices().nth(max.saturating_sub(1)).map_or(0, |(at, _)| at);
+    format!("{}…", &text[..keep])
 }
 
 #[cfg(test)]
@@ -649,7 +655,7 @@ mod tests {
             Some("<html> Bad gateway </html>")
         );
         assert_eq!(provider_reason("  "), None);
-        assert_eq!(provider_reason(&"x".repeat(500)).map(|r| r.chars().count()), Some(301));
+        assert_eq!(provider_reason(&"x".repeat(500)).map(|r| r.chars().count()), Some(300));
     }
 
     #[test]
@@ -721,8 +727,13 @@ mod tests {
     }
 
     #[test]
-    fn truncation_keeps_whole_characters() {
-        assert_eq!(truncate("héllo", 2), "hé…");
+    fn truncation_keeps_whole_characters_within_the_limit() {
+        assert_eq!(truncate("héllo", 3), "hé…");
+        assert_eq!(truncate("héllo", 5), "héllo");
         assert_eq!(truncate("hi", 5), "hi");
+        assert_eq!(truncate("hi", 0), "");
+        for max in [160, 255, 300, 400, 500] {
+            assert_eq!(truncate(&"é".repeat(max + 40), max).chars().count(), max);
+        }
     }
 }

@@ -479,6 +479,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   When OpenAI asks for its Responses API, as gpt-6-luna does for function tools on Chat
   Completions, the message says to set the provider's protocol to Responses in Configure →
   Providers.
+- **A long error no longer fails the run with a database error.** Text cut to fit a column
+  ended one character over it (the "…" came on top), so a 255-character model error became
+  "Data too long for column 'error'" and the step was retried for nothing.
 - **Searching the model list narrows it**, and **the worker's status sits in the sidebar
   like a nav item**, as in the default template.
 
