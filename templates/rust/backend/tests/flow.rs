@@ -76,6 +76,7 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     prompts_are_versioned_and_runs_use_the_active_one(&api, &state).await;
     prices_sync_from_models_dev_and_keep_manual_ones(&api).await;
     a_run_can_name_another_provider_and_model(&api).await;
+    a_model_that_takes_tools_only_on_responses_still_runs(&api, &state, &model).await;
     removing_the_agents_provider_says_what_to_do(&api).await;
 
     state.pool.close().await;
@@ -638,6 +639,75 @@ async fn a_run_can_name_another_provider_and_model(api: &Api) {
     assert_eq!(refused["detail"], "There is no provider \"Nobody\".");
 }
 
+async fn a_model_that_takes_tools_only_on_responses_still_runs(api: &Api, state: &AppState, model: &Model) {
+    // Like gpt-6-luna: on Chat Completions it refuses function tools while it reasons.
+    let body = json!({ "name": "Reasoner", "kind": "openai", "protocol": "chat", "base_url": model.url,
+                       "api_key": PROVIDER_KEY, "models": ["mock-reasoner"] });
+    let (status, created, _) = api.call("POST", "/api/providers", Some(body), &api.bearer()).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["protocol"], "chat");
+
+    let ask = |question: &str| json!({ "question": question, "provider": "Reasoner", "model": "mock-reasoner" });
+    let (status, run, _) = api
+        .call(
+            "POST",
+            "/api/agent/runs",
+            Some(ask("What is our usage?")),
+            &api.bearer(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{run}");
+    let run = api.finished(run["id"].as_str().unwrap()).await;
+    assert_eq!(run["status"], "completed", "{run}");
+    assert!(
+        run["answer"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("Done on Responses."),
+        "{run}"
+    );
+    assert_eq!(
+        steps(&run),
+        [
+            "model turn 1",
+            "tool 1.1 current_time",
+            "tool 1.2 usage_summary",
+            "model turn 2"
+        ]
+    );
+    assert_eq!(
+        (REFUSED.load(Ordering::SeqCst), RESPONSES.load(Ordering::SeqCst)),
+        (1, 2),
+        "refused once on Chat Completions, then both turns on Responses"
+    );
+    assert_eq!(run["usage"]["calls"], 3, "the refused request is a call too");
+    let calls: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT status, error FROM trans_llm_calls WHERE run_id = ? ORDER BY created_at, status DESC")
+            .bind(run["id"].as_str().unwrap())
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    let refused = calls.iter().find(|(status, _)| status == "error").unwrap();
+    assert!(
+        refused.1.as_deref().unwrap().starts_with(
+            "Chat Completions refused, asked again on the Responses API: Reasoner answered HTTP 400: Function tools"
+        ),
+        "{refused:?}"
+    );
+
+    // The next run goes straight to Responses.
+    let (_, again, _) = api
+        .call("POST", "/api/agent/runs", Some(ask("Hello?")), &api.bearer())
+        .await;
+    let again = api.finished(again["id"].as_str().unwrap()).await;
+    assert_eq!(again["status"], "completed", "{again}");
+    assert_eq!(
+        (REFUSED.load(Ordering::SeqCst), RESPONSES.load(Ordering::SeqCst)),
+        (1, 3)
+    );
+}
+
 async fn removing_the_agents_provider_says_what_to_do(api: &Api) {
     let (_, agent, _) = api.call("GET", "/api/agent", None, &api.bearer()).await;
     let path = format!("/api/providers/{}", agent["provider_id"].as_str().unwrap());
@@ -758,6 +828,7 @@ impl Model {
         let calls = Arc::new(AtomicUsize::new(0));
         let app = Router::new()
             .route("/v1/chat/completions", post(complete))
+            .route("/v1/responses", post(respond))
             .route("/v1/models", get(list_models))
             .route("/models.dev.json", get(models_dev))
             .with_state(calls.clone());
@@ -809,6 +880,14 @@ async fn complete(
             Json(json!({ "error": { "message": "no key" } })),
         );
     }
+    if request["model"] == "mock-reasoner" && request.get("tools").is_some() {
+        REFUSED.fetch_add(1, Ordering::SeqCst);
+        let error = json!({ "error": {
+            "message": "Function tools with reasoning_effort are not supported for mock-reasoner in /v1/chat/completions. \
+                        To use function tools, use /v1/responses or set reasoning_effort to 'none'.",
+            "type": "invalid_request_error", "param": "reasoning_effort", "code": null } });
+        return (StatusCode::BAD_REQUEST, Json(error));
+    }
     calls.fetch_add(1, Ordering::SeqCst);
     let messages = request["messages"].as_array().cloned().unwrap_or_default();
     let pirate = messages
@@ -847,6 +926,93 @@ async fn complete(
         "model": request["model"],
         "choices": [{ "index": 0, "message": message, "finish_reason": finish }],
         "usage": { "prompt_tokens": 42, "completion_tokens": 7, "total_tokens": 49 }
+    });
+    (StatusCode::OK, Json(answer))
+}
+
+/// Chat Completions requests the reasoning model refused, and Responses requests answered.
+static REFUSED: AtomicUsize = AtomicUsize::new(0);
+static RESPONSES: AtomicUsize = AtomicUsize::new(0);
+
+/// OpenAI's Responses API for the reasoning model, as strict as OpenAI about the items: the
+/// instructions and tools come as Responses fields, a function call sent back has only its
+/// `call_id` (with its `fc_` id it would need the reasoning item, which isn't kept), and every
+/// output answers a call.
+async fn respond(headers: HeaderMap, Json(request): Json<Value>) -> (StatusCode, Json<Value>) {
+    let refuse = |message: String| {
+        let error = json!({ "error": { "message": message, "type": "invalid_request_error" } });
+        (StatusCode::BAD_REQUEST, Json(error))
+    };
+    if !authorized(&headers) {
+        let error = json!({ "error": { "message": "Incorrect API key provided" } });
+        return (StatusCode::UNAUTHORIZED, Json(error));
+    }
+    if request["model"] != "mock-reasoner" || request["store"] != false {
+        return refuse(format!("unexpected request: {request}"));
+    }
+    if !request["instructions"].as_str().is_some_and(|text| !text.is_empty()) {
+        return refuse("the system prompt should be `instructions`".into());
+    }
+    let tools = request["tools"].as_array().cloned().unwrap_or_default();
+    if tools.len() != 3
+        || tools
+            .iter()
+            .any(|tool| tool["type"] != "function" || tool["name"].as_str().is_none())
+    {
+        return refuse(format!(
+            "tools should be the agent's three functions: {}",
+            request["tools"]
+        ));
+    }
+    let input = request["input"].as_array().cloned().unwrap_or_default();
+    let mut called = Vec::new();
+    let mut results = Vec::new();
+    for item in &input {
+        match item["type"].as_str() {
+            Some("function_call") => {
+                if let Some(id) = item.get("id") {
+                    return refuse(format!(
+                        "Item '{id}' of type 'function_call' was provided without its required 'reasoning' item"
+                    ));
+                }
+                called.push(item["call_id"].as_str().unwrap_or_default().to_owned());
+            }
+            Some("function_call_output") => {
+                let call = item["call_id"].as_str().unwrap_or_default();
+                if !called.iter().any(|id| id == call) {
+                    return refuse(format!(
+                        "No tool call found for function call output with call_id {call}."
+                    ));
+                }
+                results.push(item["output"].as_str().unwrap_or_default().to_owned());
+            }
+            _ if item["role"] == "user" || item["type"] == "message" => {}
+            _ => return refuse(format!("unexpected input item: {item}")),
+        }
+    }
+    RESPONSES.fetch_add(1, Ordering::SeqCst);
+    let question = input
+        .iter()
+        .find(|item| item["role"] == "user")
+        .map(|item| item["content"].to_string().to_lowercase())
+        .unwrap_or_default();
+    let reasoning = json!({ "type": "reasoning", "id": "rs_mock", "summary": [] });
+    let output = if !results.is_empty() {
+        let text = format!("Done on Responses. The tools said: {}", results.join("; "));
+        json!([reasoning, { "type": "message", "id": "msg_mock", "role": "assistant", "status": "completed",
+                            "content": [{ "type": "output_text", "text": text, "annotations": [] }] }])
+    } else if question.contains("usage") {
+        json!([reasoning,
+            { "type": "function_call", "id": "fc_0", "call_id": "call_0", "name": "current_time", "arguments": "{}", "status": "completed" },
+            { "type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "usage_summary", "arguments": "{}", "status": "completed" }])
+    } else {
+        json!([reasoning, { "type": "message", "id": "msg_mock", "role": "assistant", "status": "completed",
+                            "content": [{ "type": "output_text", "text": "Hello on Responses.", "annotations": [] }] }])
+    };
+    let answer = json!({
+        "id": "resp_mock", "object": "response", "status": "completed", "model": "mock-reasoner", "output": output,
+        "usage": { "input_tokens": 42, "output_tokens": 7, "total_tokens": 49,
+                   "input_tokens_details": { "cached_tokens": 0 }, "output_tokens_details": { "reasoning_tokens": 3 } }
     });
     (StatusCode::OK, Json(answer))
 }

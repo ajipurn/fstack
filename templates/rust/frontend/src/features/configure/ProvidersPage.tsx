@@ -73,8 +73,8 @@ const PRESETS: Preset[] = [
   { id: "anthropic", label: "Anthropic", form: { kind: "anthropic", base_url: "", catalog_id: "anthropic" } },
   { id: "bedrock", label: "Bedrock", form: { kind: "bedrock", region: "us-east-1", catalog_id: "amazon-bedrock" } },
   { id: "google", label: "Gemini", form: { kind: "google", catalog_id: "google" } },
-  { id: "workers-ai", label: "Workers AI", form: { kind: "cloudflare", catalog_id: "cloudflare-workers-ai" } },
-  { id: "foundry", label: "Microsoft Foundry", form: { kind: "foundry", foundry_api: "openai", catalog_id: "azure" } },
+  { id: "workers-ai", label: "Workers AI", form: { kind: "cloudflare", catalog_id: "cloudflare-workers-ai", protocol: "chat" } },
+  { id: "foundry", label: "Microsoft Foundry", form: { kind: "foundry", foundry_api: "openai", catalog_id: "azure", protocol: "chat" } },
 ];
 
 type BedrockApi = "converse" | "mantle";
@@ -114,7 +114,9 @@ const EMPTY: Form = {
   foundry_api: "openai",
   resource: "",
   deployments: "",
-  protocol: "chat",
+  // OpenAI's own API takes function tools from every model on Responses; Workers AI and
+  // Foundry start on Chat Completions (their presets say so).
+  protocol: "responses",
   base_url: "",
   region: "",
   catalog_id: "openai",

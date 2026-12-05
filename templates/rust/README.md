@@ -61,7 +61,7 @@ tokens, and keeps the list for the model pickers.
 
 | Kind | Endpoint | Key |
 | --- | --- | --- |
-| OpenAI | `api.openai.com`, or any OpenAI-compatible base URL (Ollama, vLLM, OpenRouter…); Chat Completions or Responses | API key (optional for local servers) |
+| OpenAI | `api.openai.com`, or any OpenAI-compatible base URL (Ollama, vLLM, OpenRouter…); Responses (the default for OpenAI) or Chat Completions. A model that takes function tools only on Responses, as gpt-6-luna does while it reasons, is sent there by itself | API key (optional for local servers) |
 | Cloudflare Workers AI | `https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1`, models from the account's catalog | API token |
 | Microsoft Foundry | `https://<resource>.openai.azure.com/openai/v1` (GPT, DeepSeek, Grok…) or `https://<resource>.services.ai.azure.com/anthropic` (Claude); type the deployment names, which a key can't list | resource key |
 | Anthropic | `api.anthropic.com` | API key |

@@ -7,8 +7,8 @@
 //! Keys are always passed explicitly: genai never falls back to a key or URL from the host's
 //! environment. Retries belong to the agent's journal, so none happen here.
 
-use std::collections::BTreeSet;
-use std::sync::LazyLock;
+use std::collections::{BTreeSet, HashSet};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -42,6 +42,11 @@ static NOT_TEXT: LazyLock<Regex> = LazyLock::new(|| {
         .expect("a valid pattern")
 });
 
+/// Provider and model pairs whose Chat Completions endpoint sent the agent to the Responses
+/// API (gpt-6-luna takes function tools only there while it reasons): their next requests go
+/// straight to Responses, until the API restarts.
+static ON_RESPONSES: LazyLock<Mutex<HashSet<(String, String)>>> = LazyLock::new(Mutex::default);
+
 /// What calling a provider needs: its endpoint and key, decrypted for this call only.
 #[derive(Clone)]
 pub struct Connection {
@@ -68,6 +73,36 @@ impl std::fmt::Debug for Connection {
 }
 
 impl Connection {
+    /// Which provider and model `ON_RESPONSES` remembers: the row, or the endpoint for a
+    /// connection under test.
+    fn remembered(&self, model: &str) -> (String, String) {
+        (
+            self.provider_id.clone().unwrap_or_else(|| self.endpoint()),
+            model.to_owned(),
+        )
+    }
+
+    /// This connection on OpenAI's Responses API.
+    fn on_responses(&self) -> Self {
+        Self {
+            protocol: "responses".into(),
+            ..self.clone()
+        }
+    }
+
+    /// Whether this refusal asks for the Responses API instead of Chat Completions: OpenAI's
+    /// says to use /v1/responses (gpt-6-luna with function tools while it reasons), and so do
+    /// endpoints that copy it. Nothing was processed, so the same request can go there.
+    fn sent_to_responses(&self, error: &genai::Error) -> bool {
+        self.kind == "openai"
+            && self.protocol != "responses"
+            && error.status().map(|status| status.as_u16()) == Some(400)
+            && error_body(error).is_some_and(|body| {
+                let body = body.to_ascii_lowercase();
+                body.contains("/v1/responses") || body.contains("responses api")
+            })
+    }
+
     /// genai's adapter for a model on this provider.
     fn adapter(&self, model: &str) -> AdapterKind {
         match self.kind.as_str() {
@@ -141,6 +176,9 @@ pub struct ModelList {
     pub deployments: bool,
 }
 
+/// A provider's answer, genai's error, or the timeout.
+type Sent = Result<genai::Result<genai::chat::ChatResponse>, tokio::time::error::Elapsed>;
+
 pub struct Llm {
     http: reqwest::Client,
 }
@@ -193,22 +231,42 @@ impl Llm {
             model,
             prompt,
         } = setup;
-        let client = match self.client(connection, model) {
-            Ok(client) => client,
+        let mut request = ChatRequest::new(messages).with_tools(tools::definitions());
+        if !prompt.system.trim().is_empty() {
+            request = request.with_system(prompt.system.as_str());
+        }
+        let remembered = connection.remembered(model);
+        let switched = ON_RESPONSES.lock().is_ok_and(|known| known.contains(&remembered));
+        let mut connection = if switched && connection.kind == "openai" {
+            connection.on_responses()
+        } else {
+            connection.clone()
+        };
+
+        let mut sent = self.send(&connection, model, request.clone()).await;
+        if let Ok((Ok(Err(error)), latency_ms)) = &sent
+            && connection.sent_to_responses(error)
+        {
+            let message = format!(
+                "Chat Completions refused, asked again on the Responses API: {}",
+                public_message(&connection, error)
+            );
+            record(pool, run_id, setup, Err(&message), Usage::default(), *latency_ms).await?;
+            tracing::info!(provider = %connection.name, %model, "Chat Completions sent the agent to the Responses API: using it from now on");
+            if let Ok(mut known) = ON_RESPONSES.lock() {
+                known.insert(remembered);
+            }
+            connection = connection.on_responses();
+            sent = self.send(&connection, model, request).await;
+        }
+
+        let (result, latency_ms) = match sent {
+            Ok(sent) => sent,
             Err(message) => {
                 record(pool, run_id, setup, Err(&message), Usage::default(), 0).await?;
                 return Err(StepError::Fatal(message));
             }
         };
-        let mut request = ChatRequest::new(messages).with_tools(tools::definitions());
-        if !prompt.system.trim().is_empty() {
-            request = request.with_system(prompt.system.as_str());
-        }
-
-        let started = Instant::now();
-        let result = tokio::time::timeout(TIMEOUT, client.exec_chat(model.as_str(), request, None)).await;
-        let latency_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
-
         match result {
             Ok(Ok(response)) => {
                 let details = response.usage.prompt_tokens_details.as_ref();
@@ -225,7 +283,7 @@ impl Llm {
                 })
             }
             Ok(Err(error)) => {
-                let message = public_message(connection, &error);
+                let message = public_message(&connection, &error);
                 record(pool, run_id, setup, Err(&message), Usage::default(), latency_ms).await?;
                 match error.status().map(|status| status.as_u16()) {
                     Some(status) if retryable(status) => Err(StepError::Retry(message)),
@@ -238,6 +296,16 @@ impl Llm {
                 Err(StepError::Fatal(message))
             }
         }
+    }
+
+    /// One request to the provider, timed: the answer (or genai's error, or the timeout) and
+    /// how long it took, or why no request could be made.
+    async fn send(&self, connection: &Connection, model: &str, request: ChatRequest) -> Result<(Sent, u32), String> {
+        let client = self.client(connection, model)?;
+        let started = Instant::now();
+        let result = tokio::time::timeout(TIMEOUT, client.exec_chat(model, request, None)).await;
+        let latency_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        Ok((result, latency_ms))
     }
 
     /// The text models the provider serves, sorted: doubles as a connection test that costs
@@ -549,9 +617,6 @@ fn public_message(connection: &Connection, error: &genai::Error) -> String {
                 if let Some(reason) = error_body(error).and_then(provider_reason) {
                     message.push_str(": ");
                     message.push_str(&reason);
-                    if connection.protocol != "responses" && reason.contains("/v1/responses") {
-                        message.push_str(" (set this provider's protocol to Responses in Configure → Providers)");
-                    }
                 }
                 message
             }
@@ -667,15 +732,29 @@ mod tests {
             headers: Box::default(),
         };
         let openai = connection("openai", "");
-        let body = r#"{"error":{"message":"Function tools are not supported in /v1/chat/completions. Please use /v1/responses instead."}}"#;
+        let body = r#"{"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."}}"#;
         assert_eq!(
             public_message(&openai, &refused(body)),
-            "Test answered HTTP 400: Function tools are not supported in /v1/chat/completions. Please use \
-             /v1/responses instead. (set this provider's protocol to Responses in Configure → Providers)"
+            "Test answered HTTP 400: Function tools with reasoning_effort are not supported for gpt-6-luna in \
+             /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
         );
-        let mut responses = connection("openai", "");
-        responses.protocol = "responses".into();
-        assert!(!public_message(&responses, &refused(body)).contains("set this provider's protocol"));
+        // That refusal sends an OpenAI chat connection to Responses; nothing else does.
+        assert!(openai.sent_to_responses(&refused(body)));
+        assert!(!openai.on_responses().sent_to_responses(&refused(body)));
+        assert!(!connection("anthropic", "").sent_to_responses(&refused(body)));
+        assert!(!openai.sent_to_responses(&refused(r#"{"error":{"message":"The model `gpt-9` does not exist"}}"#)));
+        let throttled = genai::Error::HttpError {
+            status: reqwest::StatusCode::TOO_MANY_REQUESTS,
+            canonical_reason: "Too Many Requests".into(),
+            body: body.into(),
+            headers: Box::default(),
+        };
+        assert!(!openai.sent_to_responses(&throttled));
+        assert_eq!(openai.on_responses().adapter("gpt-6-luna"), AdapterKind::OpenAIResp);
+        assert_eq!(
+            openai.remembered("gpt-6-luna"),
+            ("https://api.openai.com/v1/".into(), "gpt-6-luna".into())
+        );
         let leaky = r#"{"error":{"message":"Incorrect API key provided: sk-secret-key"}}"#;
         assert_eq!(
             public_message(&openai, &refused(leaky)),

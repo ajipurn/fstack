@@ -476,9 +476,12 @@ or template changes a project has to act on (a migration, a new dependency, a
 - Asking the agent opens the new run instead of the Agent page.
 - **A refused model request says why.** An agent run that the provider refused showed only
   "OpenAI answered HTTP 400"; it now adds the provider's own message (the key never shows).
-  When OpenAI asks for its Responses API, as gpt-6-luna does for function tools on Chat
-  Completions, the message says to set the provider's protocol to Responses in Configure →
-  Providers.
+- **The agent runs on models that take function tools only on the Responses API**, such as
+  gpt-6-luna, which refuses them on Chat Completions while it reasons. When an OpenAI-kind
+  provider on Chat Completions answers a 400 that points to `/v1/responses`, the same request
+  goes to Responses and that provider's model stays there until the API restarts (the refused
+  request is recorded as a failed call). New OpenAI providers, in Configure and from
+  `APP_LLM_*`, start on Responses; Workers AI and Foundry stay on Chat Completions.
 - **A long error no longer fails the run with a database error.** Text cut to fit a column
   ended one character over it (the "…" came on top), so a 255-character model error became
   "Data too long for column 'error'" and the step was retried for nothing.

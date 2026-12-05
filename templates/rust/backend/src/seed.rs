@@ -79,8 +79,11 @@ async fn bootstrap_provider(
     let model = model.rsplit_once("::").map_or(model.as_str(), |(_, name)| name);
     let (name, kind, base_url, protocol) = match (&llm.base_url, AdapterKind::from_model(model)) {
         (Some(url), _) => (host(url).to_owned(), "openai", url.clone(), "chat"),
-        (None, Ok(AdapterKind::OpenAI)) => ("OpenAI".into(), "openai", String::new(), "chat"),
-        (None, Ok(AdapterKind::OpenAIResp)) => ("OpenAI".into(), "openai", String::new(), "responses"),
+        // OpenAI's own API: Responses, which takes function tools from every model (gpt-6-luna
+        // refuses them on Chat Completions while it reasons).
+        (None, Ok(AdapterKind::OpenAI | AdapterKind::OpenAIResp)) => {
+            ("OpenAI".into(), "openai", String::new(), "responses")
+        }
         (None, Ok(AdapterKind::Anthropic)) => ("Anthropic".into(), "anthropic", String::new(), "chat"),
         (None, Ok(AdapterKind::Gemini | AdapterKind::GeminiIx)) => {
             ("Google Gemini".into(), "google", String::new(), "chat")
