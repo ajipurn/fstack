@@ -93,7 +93,8 @@ or template changes a project has to act on (a migration, a new dependency, a
     `fstack_ts_*` tables keep their names and keep working.
 - **The right access key always signs in.** Sign-in compares the key before it looks at
   the failure count, so other people's wrong keys can no longer lock everyone out of the
-  dashboard. Wrong keys are still limited to 10 per 15 minutes.
+  dashboard. Past 10 wrong keys in 15 minutes a wrong key still gets 429; the key itself
+  (256 random bits from `fstack new`) is what stops guessing.
 
 ### Template (rust)
 
@@ -123,6 +124,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   `_sqlx_migrations` stays put). Rename `fstack_rs_` in SQL of your own. The new names
   aren't unique to the project, so another app's table with the same name (another fstack
   project's, say) would collide: give each project its own database.
+- **The right access key always signs in**, as in the TypeScript template. Sign-in compares
+  the key before it looks at the failure count, so other people's wrong keys can no longer
+  lock everyone out of the dashboard. Past 10 wrong keys in 15 minutes a wrong key still
+  gets 429; the key itself (256 random bits from `fstack new`) is what stops guessing.
+  Sign-in runs at READ COMMITTED, so sign-ins at the same moment no longer deadlock.
 
 ## 0.6.0 — 2026-12-04
 

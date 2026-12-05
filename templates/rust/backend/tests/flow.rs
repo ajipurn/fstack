@@ -79,10 +79,37 @@ async fn signing_in_guards_the_api(api: &Api) {
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
+    // Wrong keys are limited (10 a window; 20 tries allow for the window turning over),
+    // but they never lock out the right key: the sign-in below must still succeed.
+    let mut limited = false;
+    for _ in 0..20 {
+        let (status, _, _) = api
+            .call("POST", "/api/auth/login", Some(json!({ "key": "wrong" })), &[])
+            .await;
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            limited = true;
+            break;
+        }
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    assert!(limited, "wrong keys past the limit are refused with 429");
+
     let (status, session, headers) = api
         .call("POST", "/api/auth/login", Some(json!({ "key": KEY })), &[])
         .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the right key signs in while wrong keys are limited"
+    );
+    let (status, _, _) = api
+        .call("POST", "/api/auth/login", Some(json!({ "key": "wrong" })), &[])
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "signing in leaves the failure count alone"
+    );
     let cookie = headers[header::SET_COOKIE]
         .to_str()
         .unwrap()

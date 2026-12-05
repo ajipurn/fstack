@@ -12,6 +12,9 @@ use chrono::{DateTime, TimeDelta, Utc};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use sqlx::Connection;
+use sqlx::mysql::MySql;
+use sqlx::pool::PoolConnection;
 use subtle::ConstantTimeEq;
 
 use crate::AppState;
@@ -47,32 +50,38 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
     }
 
     let now = Utc::now();
-    let window = window_start(now);
     let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     let key = &state.config.access_key;
 
-    // The counter lives in MySQL, so the limit holds across API processes.
-    let mut tx = state.pool.begin().await?;
-    sqlx::query("DELETE FROM sys_login_attempts WHERE window_start < ?")
-        .bind(window)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("INSERT INTO sys_login_attempts (window_start, failures) VALUES (?, 0) ON DUPLICATE KEY UPDATE failures = failures")
-        .bind(window)
-        .execute(&mut *tx)
-        .await?;
-    let failures: u32 = sqlx::query_scalar("SELECT failures FROM sys_login_attempts WHERE window_start = ? FOR UPDATE")
-        .bind(window)
-        .fetch_one(&mut *tx)
-        .await?;
-    if failures >= MAX_FAILURES {
-        tx.commit().await?;
-        return Err(ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many attempts. Try again later.",
-        ));
-    }
+    // The key is checked before the limit, and the right key never touches the counter:
+    // failures from anyone (who may share the user's address) must not lock the user out.
+    // Guessing is held off by the key itself (`fstack new` writes 256 random bits;
+    // config.rs requires 32+ bytes), and the bearer path never limited it anyway.
     if !equal(&body.key, key) {
+        let window = window_start(now);
+        // The counter lives in MySQL, so the limit holds across API processes.
+        let mut conn = read_committed(&state).await?;
+        let mut tx = conn.begin().await?;
+        sqlx::query("DELETE FROM sys_login_attempts WHERE window_start < ?")
+            .bind(window)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("INSERT INTO sys_login_attempts (window_start, failures) VALUES (?, 0) ON DUPLICATE KEY UPDATE failures = failures")
+            .bind(window)
+            .execute(&mut *tx)
+            .await?;
+        let failures: u32 =
+            sqlx::query_scalar("SELECT failures FROM sys_login_attempts WHERE window_start = ? FOR UPDATE")
+                .bind(window)
+                .fetch_one(&mut *tx)
+                .await?;
+        if failures >= MAX_FAILURES {
+            tx.commit().await?;
+            return Err(ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many attempts. Try again later.",
+            ));
+        }
         sqlx::query("UPDATE sys_login_attempts SET failures = failures + 1 WHERE window_start = ?")
             .bind(window)
             .execute(&mut *tx)
@@ -81,6 +90,8 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "That access key is not valid."));
     }
 
+    let mut conn = read_committed(&state).await?;
+    let mut tx = conn.begin().await?;
     sqlx::query("DELETE FROM sys_sessions WHERE expires_at < ?")
         .bind(now)
         .execute(&mut *tx)
@@ -111,6 +122,17 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
         csrf_token: mac(key, "csrf", &token),
     };
     Ok(([(header::SET_COOKIE, set_cookie)], Json(actor)).into_response())
+}
+
+/// A connection whose next transaction runs at READ COMMITTED, as the TypeScript template's
+/// sign-in does. At MySQL's default REPEATABLE READ the range DELETEs in `login` take gap
+/// locks, and sign-ins at the same moment deadlock (error 1213) instead of waiting their turn.
+async fn read_committed(state: &AppState) -> sqlx::Result<PoolConnection<MySql>> {
+    let mut conn = state.pool.acquire().await?;
+    sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        .execute(&mut *conn)
+        .await?;
+    Ok(conn)
 }
 
 pub async fn me(Extension(actor): Extension<Actor>) -> Json<Actor> {
