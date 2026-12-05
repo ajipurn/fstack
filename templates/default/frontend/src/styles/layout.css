@@ -455,17 +455,30 @@ a.crumb:hover {
   flex: none;
   color: var(--muted);
 }
-.subnav-item:hover {
+a.subnav-item:hover,
+.subnav-item[data-hovered] {
   background: var(--surface-3);
   color: var(--ink);
 }
-.subnav-item[aria-current="page"] {
+/* A link for the current page, or a selected tab (ui/Tabs, vertical). */
+.subnav-item:is([aria-current="page"], [data-selected]) {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-xs), 0 0 0 1px var(--line);
 }
-.subnav-item[aria-current="page"] svg {
+.subnav-item:is([aria-current="page"], [data-selected]) svg {
   color: var(--ink);
+}
+.subnav-item[role="tab"] {
+  cursor: pointer;
+  outline: none;
+}
+.subnav-item[data-focus-visible] {
+  box-shadow: var(--focus-ring);
+}
+.subnav-item[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Configure → Layout: one card per layout, each with a miniature of it. */

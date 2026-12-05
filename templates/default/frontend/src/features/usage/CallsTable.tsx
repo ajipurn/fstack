@@ -4,63 +4,64 @@ import { ago, dateTime, ms, perMillion, tokens, usd } from "../../lib/format";
 import { formatJson, locateInputs } from "../../lib/highlight";
 import { useCall, usePrompt } from "../../lib/hooks";
 import type { LlmCall, LlmCallDetail } from "../../lib/types";
-import { Chip, CodeBlock, CopyButton, Drawer, Empty, Skeleton } from "../../ui";
+import { Chip, CodeBlock, CopyButton, Dot, Drawer, Empty, Skeleton, Table, type TableColumn } from "../../ui";
+
+const COLUMNS: TableColumn<LlmCall>[] = [
+  {
+    id: "prompt",
+    header: "Prompt",
+    cell: (call) => (
+      <div className="flex items-center gap-2">
+        <Dot tone={call.status === "ok" ? "ok" : "danger"} />
+        <span className="font-medium">{call.prompt_key}</span>
+        <span className="text-xs text-muted">v{call.prompt_version}</span>
+        {call.source !== "api" && <Chip>{call.source}</Chip>}
+      </div>
+    ),
+  },
+  {
+    id: "model",
+    header: "Model",
+    className: "max-w-[16rem] truncate",
+    cell: (call) => <span className="mono text-xs text-ink-2">{call.model}</span>,
+  },
+  { id: "provider", header: "Provider", cell: (call) => <span className="text-ink-2">{call.provider_name}</span> },
+  {
+    id: "tokens",
+    header: "Tokens",
+    numeric: true,
+    cell: (call) => <span className="text-ink-2">{tokens(call.input_tokens + call.output_tokens)}</span>,
+  },
+  {
+    id: "cost",
+    header: "Cost",
+    numeric: true,
+    cell: (call) => (call.cost_usd === null ? <Chip tone="warn">unpriced</Chip> : usd(call.cost_usd, { precise: true })),
+  },
+  { id: "latency", header: "Latency", numeric: true, cell: (call) => <span className="text-ink-2">{ms(call.latency_ms)}</span> },
+  {
+    id: "when",
+    header: "When",
+    numeric: true,
+    className: "whitespace-nowrap",
+    cell: (call) => <span className="text-muted">{ago(call.created_at)}</span>,
+  },
+];
+const COMPACT = COLUMNS.filter((column) => column.id !== "provider");
 
 export function CallsTable({ calls, loading, compact }: { calls: LlmCall[] | undefined; loading?: boolean; compact?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (loading && !calls) {
-    return (
-      <div className="space-y-2 p-4">
-        {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-7" />
-        ))}
-      </div>
-    );
-  }
-  if (!calls?.length) {
-    return <Empty title="No calls yet">Run a prompt — every request lands here with tokens, cost and latency.</Empty>;
-  }
   return (
     <>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Prompt</th>
-              <th>Model</th>
-              {!compact && <th>Provider</th>}
-              <th className="num">Tokens</th>
-              <th className="num">Cost</th>
-              <th className="num">Latency</th>
-              <th className="num">When</th>
-            </tr>
-          </thead>
-          <tbody>
-            {calls.map((call) => (
-              <tr key={call.id} data-clickable="" onClick={() => setOpen(call.id)}>
-                <td>
-                  <div className="flex items-center gap-2">
-                    <span className={call.status === "ok" ? "dot text-ok" : "dot text-danger"} />
-                    <span className="font-medium">{call.prompt_key}</span>
-                    <span className="text-xs text-muted">v{call.prompt_version}</span>
-                    {call.source !== "api" && <Chip>{call.source}</Chip>}
-                  </div>
-                </td>
-                <td className="max-w-[16rem] truncate">
-                  <span className="mono text-xs text-ink-2">{call.model}</span>
-                </td>
-                {!compact && (
-                  <td className="text-ink-2">{call.provider_name}</td>
-                )}
-                <td className="num text-ink-2">{tokens(call.input_tokens + call.output_tokens)}</td>
-                <td className="num">{call.cost_usd === null ? <Chip tone="warn">unpriced</Chip> : usd(call.cost_usd, { precise: true })}</td>
-                <td className="num text-ink-2">{ms(call.latency_ms)}</td>
-                <td className="num whitespace-nowrap text-muted">{ago(call.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        aria-label="Model calls"
+        columns={compact ? COMPACT : COLUMNS}
+        rows={calls}
+        loading={loading}
+        rowLabel={(call) => `${call.prompt_key} · ${call.model}`}
+        onRowAction={(call) => setOpen(call.id)}
+        empty={<Empty title="No calls yet">Run a prompt — every request lands here with tokens, cost and latency.</Empty>}
+      />
       <CallDrawer id={open} onClose={() => setOpen(null)} />
     </>
   );

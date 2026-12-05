@@ -29,6 +29,12 @@ function detailOf(payload: unknown, status: number): string {
   return `Request failed (${status}).`;
 }
 
+function failure(path: string, status: number, payload: unknown): ApiError {
+  if (status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
+  const issues = (payload as { issues?: Issue[] } | null)?.issues ?? [];
+  return new ApiError(status, detailOf(payload, status), issues);
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
   let response: Response;
@@ -59,12 +65,36 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       throw new ApiError(response.status, "The API returned something that isn’t JSON. Check the dev proxy.");
     }
   }
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
-    const issues = (payload as { issues?: Issue[] } | null)?.issues ?? [];
-    throw new ApiError(response.status, detailOf(payload, response.status), issues);
-  }
+  if (!response.ok) throw failure(path, response.status, payload);
   return payload as T;
+}
+
+/**
+ * A file from the API (an export, `GET /api{path}` with the session cookie): its body and
+ * headers. Errors arrive as JSON and reject like `api`'s. An HTML page without a
+ * `Content-Disposition` is the SPA's index.html (the path isn't proxied), not a file.
+ */
+export async function getFile(path: string, signal?: AbortSignal): Promise<{ blob: Blob; headers: Headers }> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { credentials: "same-origin", signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(0, detailOf(null, 0));
+  }
+  if (!response.ok) {
+    let payload: unknown = null;
+    try {
+      payload = JSON.parse(await response.text());
+    } catch {
+      // Not JSON: the status says enough.
+    }
+    throw failure(path, response.status, payload);
+  }
+  if (response.headers.get("Content-Type")?.startsWith("text/html") && !response.headers.has("Content-Disposition")) {
+    throw new ApiError(response.status, "The API returned a web page instead of a file. Check the dev proxy.");
+  }
+  return { blob: await response.blob(), headers: response.headers };
 }
 
 export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { signal });

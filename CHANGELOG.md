@@ -135,6 +135,37 @@ or template changes a project has to act on (a migration, a new dependency, a
   a scratch database dropped afterwards. The project's `check.yml` now sets it for its MySQL
   service: projects that changed `check.yml` should add
   `TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/` to its `env:`.
+- **The UI kit gets list and form pieces**, on React Aria Components:
+  - `Table`: columns that sort in the browser or on the server; a checkbox column whose
+    ticks stay across pages; shift-click (on a box, or on a row once a click there ticks)
+    and Shift+↑/↓ for ranges; a sticky header; skeleton rows; just the empty state when
+    there are no rows; rows that open with a click or Enter.
+  - `Checkbox`, `Tabs` and `Progress`.
+  - `Pagination`: moves a page left past the end back to the last page, and keeps the first
+    row in view when the page size changes, here or in another tab.
+  - `ActionBar` and `SaveBar`: when they hide, focus goes back to where it came from.
+
+  `src/lib` adds `sortRows`, `rangeSelect`, `neighbours`, `pageSize` (`usePageSize`, kept
+  per browser) and `download` (`downloadFile`, `saveBlob`, `filenameFrom`). `lib/api.ts`
+  adds `getFile`, and `api()`'s request code is left as it was. AGENTS.md lists the kit and
+  how list pages use it. The TypeScript and Rust templates don't have these pieces yet.
+  Nothing to do unless:
+  - your project already has a file with one of these names: `src/ui/` `Table.tsx`,
+    `Checkbox.tsx`, `Pagination.tsx`, `ActionBar.tsx`, `Tabs.tsx`, `Progress.tsx`,
+    `SaveBar.tsx`, `useHideInert.ts`, `kit.test.tsx`, `Table.test.tsx`,
+    `Pagination.test.tsx`, or `src/lib/` `sortRows.ts`, `rangeSelect.ts`, `neighbours.ts`,
+    `pageSize.ts`, `download.ts`, and their tests. Each gives an add/add conflict on
+    `fstack update`. If you keep your own `Checkbox`, `Tabs`, `Progress`, `SaveBar` or
+    `ActionBar`, drop that component's block from `src/ui/kit.test.tsx`.
+  - you edited `styles/kit.css` or the subnav rules in `styles/layout.css`: expect conflicts
+    there.
+- **The calls table on Overview and Usage is a `Table`**: its rows can be reached and opened
+  from the keyboard. The trade-off is that their text can no longer be drag-selected; the
+  drawer still shows every value. `features/usage/CallsTable.tsx` is rewritten, so a project
+  that customised it gets one conflict and should re-apply its changes on top of the new
+  version: keeping the old file leaves an unused `Table` import and an unused `COMPACT`
+  constant that fail `tsc`. React Aria's Table now ships in the first chunk (about 29 KB
+  gzip more), so `vite.config.ts` raises `chunkSizeWarningLimit` to 1200.
 
 ### Template (typescript)
 

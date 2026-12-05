@@ -59,6 +59,8 @@ export default defineConfig({
     proxy: { "/api": { target: API, changeOrigin: false, timeout: 0, proxyTimeout: 0 } },
   },
   preview: { host: "127.0.0.1", port: 5710 },
-  // react-dom + react-aria-components + motion (notch-toast) ≈ 285 KB gzip; pages are split per route.
-  build: { chunkSizeWarningLimit: 1000 },
+  // react-dom + react-aria-components (with its Table) + motion (notch-toast) ≈ 1.0–1.05 MB,
+  // 315 KB gzip; pages are split per route. New projects get the newest minor versions (no
+  // lockfile yet), so the warning keeps some room above that.
+  build: { chunkSizeWarningLimit: 1200 },
 });

@@ -276,7 +276,8 @@ jobs and checks.
 
 `fstack new my-app -t rust` scaffolds a **Rust** API (Axum, SQLx on MySQL,
 [genai](https://github.com/jeremychone/rust-genai) for any model provider) and a **React**
-dashboard with the same UI kit and layout as the other templates. Ask the agent a
+dashboard with the same layout and core UI kit as the other templates (the default
+template's list pieces, such as `Table` and `Pagination`, aren't in it yet). Ask the agent a
 question: it runs as a durable job whose model turns and tool calls are recorded, so a
 restart never asks the model twice; a tool that changes something waits for your
 approval; and Usage shows every call's tokens, cost and latency.
