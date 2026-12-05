@@ -14,7 +14,7 @@ from typing import Any
 from app.core.exceptions import Conflict, NotFound, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, IntegrityError
-from app.llm.outputs import OUTPUTS
+from app.llm import output as structured
 from app.llm.templates import check_template, placeholders
 from app.schemas.models import DraftSave, PromptCreate, PromptMeta, Publish
 from app.services import audit
@@ -49,11 +49,12 @@ def list_prompts(db: Connection) -> list[dict[str, Any]]:
         " FROM master_prompts p LEFT JOIN master_prompt_versions av ON av.id = p.active_version_id"
         " ORDER BY p.name"
     ).fetchall()
+    typed = structured.registered()
     out = []
     for row in rows:
         item = dict(row)
         item["has_draft"] = bool(item["has_draft"])
-        item["structured"] = item["key"] in OUTPUTS
+        item["structured"] = item["key"] in typed
         out.append(item)
     return out
 
@@ -66,7 +67,7 @@ def get_prompt(db: Connection, key: str) -> dict[str, Any]:
         " FROM master_prompt_versions v WHERE v.prompt_key=? ORDER BY v.version DESC",
         (key,),
     ).fetchall()
-    output = OUTPUTS.get(key)
+    output = structured.registered().get(key)
     return {
         **prompt,
         "versions": [_version(v) for v in versions],

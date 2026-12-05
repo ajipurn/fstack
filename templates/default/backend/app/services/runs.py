@@ -83,10 +83,12 @@ def never() -> bool:
 
 
 def output_for(key: str) -> type[BaseModel] | None:
-    """The schema a prompt's reply must match: its own entry in outputs.OUTPUTS, else the
-    longest prefix in outputs.FAMILIES (optional) it starts with, else None (plain text)."""
-    if key in outputs.OUTPUTS:
-        return outputs.OUTPUTS[key]
+    """The schema a prompt's reply must match: its own entry in outputs.OUTPUTS (or a
+    module's, structured.registered()), else the longest prefix in outputs.FAMILIES
+    (optional) it starts with, else None (plain text)."""
+    own = structured.registered()
+    if key in own:
+        return own[key]
     families: dict[str, type[BaseModel]] = getattr(outputs, "FAMILIES", {})
     prefixes = [prefix for prefix in families if prefix and key.startswith(prefix)]
     return families[max(prefixes, key=len)] if prefixes else None

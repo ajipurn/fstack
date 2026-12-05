@@ -184,6 +184,55 @@ or template changes a project has to act on (a migration, a new dependency, a
   version: keeping the old file leaves an unused `Table` import and an unused `COMPACT`
   constant that fail `tsc`. React Aria's Table now ships in the first chunk (about 29 KB
   gzip more), so `vite.config.ts` raises `chunkSizeWarningLimit` to 1200.
+- **Features can plug in as modules instead of editing the registries**
+  (`backend/app/core/discover.py`). A default project has none, so nothing changes until
+  you add one:
+  - `backend/app/api/routes/<m>.py` with a `router` is mounted by `create_app()` after the
+    routes `app/api/router.py` registers, in name order (`app/api/modules.py`).
+    `app/api/router.py` itself is unchanged. A router that is already served (registered
+    there, or included by a router that is) is never mounted again, and neither is a router
+    that another module's router includes. `_name.py` modules are never picked up.
+  - A routes module can set `MAX_BODY_BYTES` to take larger bodies under its router's
+    prefix, for a file import say. Everywhere else the limit stays 1 MiB.
+  - `backend/app/db/tables_<m>.py` defines tables on `tables.metadata`. They use plain
+    `master_`/`trans_`/`sys_` names with no module infix. AGENTS.md has the lines a module's
+    first revision starts with, so it stops before creating anything when one of its names
+    is already taken.
+  - `backend/app/workers/handlers_<m>.py` adds `HANDLERS` (and `CHECKS`), merged by the new
+    `handlers.registered()`, which the jobs service and the worker read.
+  - `backend/app/llm/outputs_<m>.py` adds `OUTPUTS`, read with `outputs.OUTPUTS` through
+    the new `app.llm.output.registered()` by runs and the prompts service. `outputs.py`
+    itself only gains docstring lines.
+  - `frontend/src/features/<m>/module.ts` default-exports
+    `{ routes, tabs, configure } satisfies Module` (`src/app/modules.ts`). Its tabs go just
+    before the first Settings tab, and your other tabs keep their order. The new
+    `src/app/router.test.ts` fails when two pages share a path.
+  - The API and the worker load every module as they start. A job kind or output key
+    defined twice stops them there, and so does a module without its `HANDLERS` or
+    `OUTPUTS`, or one that reads its own registry while it is being imported.
+
+  **Act if:**
+  - A module in `app/api/routes` has a `router` that nothing registers or includes. It is
+    now served at its own prefix: rename it to `_name.py` if it should stay unmounted, or
+    make sure its routes take `Actor`. `test_security` now fails on such a route that
+    answers without the access key.
+  - You have files named `app/db/tables_*.py`, `app/workers/handlers_*.py` or
+    `app/llm/outputs_*.py` that are not modules. They are now imported, and the last two
+    must define `HANDLERS` or `OUTPUTS`: rename them.
+  - Your code imports `HANDLERS`/`CHECKS` from `app.workers.handlers` or `OUTPUTS` from
+    `app.llm.outputs` to look up a kind or a prompt. Read `handlers.registered()` or
+    `app.llm.output.registered()` instead, so modules' entries are found.
+  - You edited the imports or `create_app()` in `app/main.py`, or added code below `CHECKS`
+    in `app/workers/handlers.py`. Expect small conflicts there on update: keep your lines
+    and the new ones.
+- **`api.ts` sends a `Blob` body as it is**, typed by the Blob (`application/octet-stream`
+  when it has no type), and adds `upload(path, file)`. An upload counts against the API's
+  1 MiB body limit unless its routes module sets `MAX_BODY_BYTES`.
+- **A test checks that every API route needs the access key.** Every route must answer 401
+  without the key, except health, sign-in and sign-out, and a route of another kind, such
+  as a websocket, fails the test. If you meant a route of your own to be open, add it to
+  the test's expected answers. Once a websocket or mount has its own access test, add it
+  to the test's `skip` set.
 
 ### Template (typescript)
 

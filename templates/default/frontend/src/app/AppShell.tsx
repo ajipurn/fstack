@@ -21,6 +21,7 @@ import { useTheme } from "../lib/theme";
 import { Dot, Focusable, Menu, PlainButton, Tooltip } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
+import { withModuleTabs } from "./modules";
 import { NavTabs, type Tab } from "./NavTabs";
 import { useSignOut } from "./session";
 
@@ -31,6 +32,9 @@ const TABS: Tab[] = [
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
   { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },
 ];
+
+// Modules' tabs (./modules.ts) go just before Settings; TABS keep their order.
+const NAV = withModuleTabs(TABS);
 
 const ENVIRONMENT: Record<string, string> = { production: "Production", development: "Development", test: "Test" };
 
@@ -141,7 +145,7 @@ function Header() {
           <WorkerStatus side="bottom" />
           <AccountMenu />
         </div>
-        <NavTabs tabs={TABS} />
+        <NavTabs tabs={NAV} />
       </div>
     </header>
   );
@@ -163,7 +167,7 @@ function Sidebar() {
           </span>
         </span>
       </a>
-      <NavTabs tabs={TABS} orientation="vertical" />
+      <NavTabs tabs={NAV} orientation="vertical" />
       <div className="sidebar-foot">
         <AccountMenu inSidebar />
         <WorkerStatus side="top" compact />

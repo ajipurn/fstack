@@ -19,7 +19,8 @@ from app.db.tables import LEGACY_PREFIX
 # own keeps another app's Alembic in the same database on its `alembic_version`.
 VERSION_TABLE = "sys_alembic_version"
 
-# fstack's own revisions have four-digit ids (0001, 0002…); a project's are Alembic's hex.
+# fstack's revisions have four-digit ids: default's 0001–0999, an overlay template's its own
+# thousand (assess 1001–1999); a project's are Alembic's hex.
 FSTACK_REVISION = re.compile(r"\d{4}")
 
 # ── Databases made by older versions ─────────────────────────────────────────

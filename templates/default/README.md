@@ -37,8 +37,8 @@ Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
    Microsoft Foundry (resource + key; OpenAI v1 for GPT, DeepSeek, Grok… or Claude).
    Adding one tests it and loads its model list. Foundry can't list a resource's
    deployments for an API key: type their names, and pick a deployment name on a run.
-2. **Prompts**: a new project has none. Create one here, or add `backend/prompts/<key>.md`
-   and run `uv run tasks.py seed`.
+2. **Prompts**: create one here, or add `backend/prompts/<key>.md` and run
+   `uv run tasks.py seed`.
 3. **Run**: pick a prompt, a provider and a model (temperature and max output tokens
    optional). This page is the project's own: add its inputs and output in
    `frontend/src/features/run/RunPage.tsx` and run with `useRun()`. **Usage** shows

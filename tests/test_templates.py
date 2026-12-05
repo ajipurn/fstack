@@ -90,6 +90,26 @@ def test_typescript_template_has_the_default_templates_tasks():
         assert script in scripts, f"make runs `bun run {script}`, which package.json lacks"
 
 
+def test_the_default_template_ships_no_modules():
+    """Modules (backend/app/core/discover.py, frontend/src/app/modules.ts) are an overlay's or
+    a project's own: in default every registry is the core one, which its tests can't tell
+    from a project's modules."""
+    _, tree = _render(cli.DEFAULT_TEMPLATE)
+    router = tree["backend/app/api/router.py"].data.decode("utf-8")
+    registered = re.search(r"^from app\.api\.routes import (.+)$", router, re.MULTILINE).group(1)
+    module = re.compile(
+        r"frontend/src/features/[^/]+/module\.ts"
+        r"|backend/app/(db/tables|workers/handlers|llm/outputs)_[^/]*\.py"
+        r"|backend/app/api/routes/(?!_)(?P<route>[^/]+)\.py"
+    )
+    found = [
+        rel
+        for rel in tree
+        if (match := module.fullmatch(rel)) and match["route"] not in registered.split(", ")
+    ]
+    assert found == []
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_manifest_keys_are_known(name):
     assert rules.manifest_problems(ROOT, name) == []

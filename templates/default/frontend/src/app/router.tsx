@@ -1,12 +1,17 @@
 import { createBrowserRouter, Navigate } from "react-router";
+import { MODULE_CONFIGURE, MODULE_ROUTES } from "./modules";
 import { Root } from "./Root";
 
-// Each feature is its own chunk; the shell and kit load first.
+// Each feature is its own chunk; the shell and kit load first. Modules' pages (./modules.ts)
+// lead each list, away from where yours go: routes on different paths match by how specific
+// they are, not by their position. Two on one path would match by position, the first
+// shadowing the other, so every path is used once (router.test.ts).
 export const router = createBrowserRouter([
   {
     element: <Root />,
     hydrateFallbackElement: null,
     children: [
+      ...MODULE_ROUTES,
       { index: true, lazy: async () => ({ Component: (await import("../features/overview/OverviewPage")).OverviewPage }) },
       { path: "run", lazy: async () => ({ Component: (await import("../features/run/RunPage")).RunPage }) },
       { path: "prompts", lazy: async () => ({ Component: (await import("../features/prompts/PromptsPage")).PromptsPage }) },
@@ -16,6 +21,7 @@ export const router = createBrowserRouter([
         path: "configure",
         lazy: async () => ({ Component: (await import("../features/configure/ConfigureLayout")).ConfigureLayout }),
         children: [
+          ...MODULE_CONFIGURE.map(({ to, lazy }) => ({ path: to, lazy })),
           { index: true, element: <Navigate to="providers" replace /> },
           { path: "providers", lazy: async () => ({ Component: (await import("../features/configure/ProvidersPage")).ProvidersPage }) },
           { path: "models", lazy: async () => ({ Component: (await import("../features/configure/ModelsPage")).ModelsPage }) },

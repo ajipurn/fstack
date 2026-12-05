@@ -16,7 +16,7 @@ from typing import Any
 from app.core.exceptions import Conflict, NotFound, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, for_update
-from app.workers.handlers import CHECKS, HANDLERS
+from app.workers import handlers
 
 LEASE_SECONDS = 90
 HEARTBEAT_SECONDS = 10
@@ -71,7 +71,7 @@ def enqueue(
     priority: int = 0,
 ) -> dict[str, Any]:
     """Queue a job. Higher `priority` is claimed first (-100 to 100, default 0)."""
-    if kind not in HANDLERS:
+    if kind not in handlers.registered().handlers:
         raise Unprocessable(f"Unknown job kind '{kind}'.")
     if not -PRIORITY_LIMIT <= priority <= PRIORITY_LIMIT:
         raise Unprocessable(f"Priority runs from -{PRIORITY_LIMIT} to {PRIORITY_LIMIT}.")
@@ -85,9 +85,10 @@ def enqueue(
 
 
 def _check(kind: str, payload: dict[str, Any]) -> None:
-    if kind not in HANDLERS:
+    known = handlers.registered()
+    if kind not in known.handlers:
         raise Unprocessable(f"Unknown job kind '{kind}'.")
-    if check := CHECKS.get(kind):
+    if check := known.checks.get(kind):
         check(payload)
 
 

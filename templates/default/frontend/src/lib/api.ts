@@ -1,4 +1,9 @@
-/** Same-origin JSON client. The Vite proxy (dev) / reverse proxy (prod) serves /api. */
+/**
+ * Same-origin JSON client. The Vite proxy (dev) / reverse proxy (prod) serves /api.
+ * A body is sent as JSON, but a Blob (a File the user picked) goes as it is, as its own
+ * type: `upload(path, file)`. The API reads such a raw body itself, so it needs no
+ * multipart parser.
+ */
 
 export const SIGNED_OUT = "app:signed-out";
 
@@ -37,6 +42,8 @@ function failure(path: string, status: number, payload: unknown): ApiError {
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
+  const blob = init.body instanceof Blob ? init.body : null;
+  const type = blob ? blob.type || "application/octet-stream" : "application/json";
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -45,10 +52,10 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       signal: init.signal,
       headers: {
         Accept: "application/json",
-        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(init.body !== undefined ? { "Content-Type": type } : {}),
         ...(method !== "GET" ? { "X-CSRF-Token": csrf } : {}),
       },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.body === undefined ? undefined : (blob ?? JSON.stringify(init.body)),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
@@ -101,6 +108,13 @@ export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { sig
 export const post = <T>(path: string, body?: unknown, signal?: AbortSignal) => api<T>(path, { method: "POST", body: body ?? {}, signal });
 export const put = <T>(path: string, body: unknown) => api<T>(path, { method: "PUT", body });
 export const del = <T = void>(path: string) => api<T>(path, { method: "DELETE" });
+/**
+ * POST a file's bytes as the body, typed by the file (`application/octet-stream` if it has
+ * none). The API caps it like any body, at 1 MiB (`MAX_BODY_BYTES`, backend/app/main.py),
+ * unless the routes module it goes to sets a `MAX_BODY_BYTES` of its own
+ * (backend/app/api/modules.py).
+ */
+export const upload = <T>(path: string, file: Blob, signal?: AbortSignal) => api<T>(path, { method: "POST", body: file, signal });
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";

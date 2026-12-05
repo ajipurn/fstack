@@ -20,10 +20,20 @@ the typed reference services and tests use. Conventions:
   use, the CHECK and foreign keys revisions 0001–0003 made keep their fstack_ names.
 - tables a project added under the old rule (`fstack_widgets`) keep working: their index,
   unique and primary key names drop `fstack_` the same way, as their revisions made them.
+- a module's tables live in `app/db/tables_<m>.py` (app.core.discover), on this `metadata`
+  with MYSQL, ts() and large_text(). This file imports them right after those helpers, so
+  Alembic's autogenerate and the tests see them like these. Their names are plain
+  master_/trans_/sys_ ones like these, with no module infix (`trans_participants`, not
+  `trans_<m>_participants`), so every table shares one namespace: make the module's first
+  revision stop, before it creates anything, when one of its names is already taken
+  (AGENTS.md, Modules, has the lines). They have no foreign keys into these tables (a
+  plain id column), so a revision that renames one of these leaves them alone.
 """
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.mysql import LONGTEXT
+
+from app.core.discover import modules
 
 CATEGORIES = ("master_", "trans_", "sys_")
 # Before revision 0004 every table started with this, a project's own ones too.
@@ -58,6 +68,10 @@ def large_text() -> sa.types.TypeEngine:
 def ts(name: str, nullable: bool = False) -> sa.Column:
     return sa.Column(name, sa.String(40), nullable=nullable)
 
+
+# Modules' tables (app/db/tables_<m>.py) join this metadata; they need only what is above.
+# A tables_ module imported first works too: this only imports, and gets the one loading.
+modules("app.db", "tables_")
 
 sessions = sa.Table(
     "sys_sessions",

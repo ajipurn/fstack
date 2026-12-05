@@ -53,6 +53,39 @@ def test_no_credentials_no_access(anonymous: TestClient) -> None:
     assert anonymous.get("/api/auth/me").status_code == 401
 
 
+def test_every_route_needs_credentials_but_health_and_signing_in(anonymous: TestClient) -> None:
+    """Every API route answers 401 without the access key, a module's mounted on its own
+    (app/api/modules.py) too. Open: the health check, signing in, and signing out (it only
+    ends the session its own cookie names). A route of another kind (a websocket, a mount)
+    fails here until a test of its own holds it to the key and it is listed in `skip`."""
+    import re
+
+    from fastapi.routing import APIRoute, iter_route_contexts
+
+    # The interactive docs and their schema, off in production.
+    skip = {"/api/docs", "/docs/oauth2-redirect", "/api/openapi.json"}
+    answered = {}
+    unchecked = []
+    for route in iter_route_contexts(anonymous.app.routes):
+        if route.path in skip:
+            continue
+        if not isinstance(route.original_route, APIRoute):
+            unchecked.append(route.path)
+            continue
+        url = re.sub(r"\{[^}]+\}", "x", route.path)
+        for method in route.methods or ():
+            body = None if method in ("GET", "HEAD", "DELETE") else {}
+            status = anonymous.request(method, url, json=body).status_code
+            if status != 401:
+                answered[method, route.path] = status
+    assert unchecked == []
+    assert answered == {
+        ("GET", "/api/health"): 200,
+        ("POST", "/api/auth/login"): 422,
+        ("POST", "/api/auth/logout"): 204,
+    }
+
+
 def test_wrong_key_does_not_sign_in(anonymous: TestClient) -> None:
     response = anonymous.post("/api/auth/login", json={"key": "not-the-key"})
     assert response.status_code == 401

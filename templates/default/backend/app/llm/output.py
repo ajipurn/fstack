@@ -4,7 +4,10 @@ strict validation, one correction round-trip. Works with every provider kind.
 A run's `validate_output` checks what the schema can't (every id answered once, quotes
 found word for word) by raising OutputInvalid that names the items at fault; the
 correction round-trip then tells the model which. `check_ids` and `check_quotes` cover
-the two usual checks."""
+the two usual checks.
+
+Which prompts answer typed JSON is `registered()`: app/llm/outputs.py's OUTPUTS with every
+module's (app/llm/outputs_<m>.py) joined in."""
 
 import json
 import re
@@ -13,6 +16,9 @@ from collections.abc import Iterable
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
+
+from app.core.discover import collect
+from app.llm import outputs
 
 # The atomic group takes the opening line up to its last newline and never backtracks
 # into it: retrying an earlier newline cannot match when the last one fails, and doing
@@ -105,3 +111,11 @@ def names(items: Iterable[object], limit: int = 10) -> str:
 
 def _squash(text: str) -> str:
     return " ".join(text.split())
+
+
+def registered() -> dict[str, type[BaseModel]]:
+    """outputs.OUTPUTS with every outputs_<m> module's OUTPUTS joined in; a key two of them
+    list fails here. Read when called, so a module imported first, or a test that patches
+    outputs.OUTPUTS, is always seen; the modules are imported on the first call only
+    (discover.modules is cached). The API and the worker call it as they start."""
+    return collect(outputs.OUTPUTS, "app.llm", "outputs_", "OUTPUTS")
