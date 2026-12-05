@@ -52,6 +52,28 @@ or template changes a project has to act on (a migration, a new dependency, a
   of Base UI and vaul, with the same changes for project code (`onPress`/`isDisabled`,
   react-aria triggers for menus and tooltips, `Field` without `htmlFor`, no drag on the
   Drawer).
+- **Tables are named for what they hold** instead of `fstack_ts_`, as in the default
+  template: `master_providers`, `master_prompts`, `master_prompt_versions`,
+  `master_model_prices`, `trans_llm_calls`, `trans_jobs`, `sys_sessions`,
+  `sys_login_attempts`, `sys_settings`, `sys_audit_events` and `sys_worker_heartbeats`, with
+  their keys and foreign key prefixed the same way. The migration history is
+  `sys_migrations` instead of `fstack_ts_migrations`. `bun run db:migrate` now runs every
+  journal entry it hasn't recorded, in journal order (drizzle's migrator skipped one older
+  than the last it applied), and refuses a new database that already has a table its
+  migrations would make. `drizzle.config.ts` filters on the exact names `schema.ts`
+  exports, so a shared database's other tables are still left alone, but one with the same
+  name would collide (give each fstack project its own database). Projects must act:
+  - Back the database up, stop the API and worker, then run `make migrate`.
+    `0002_table_names` renames the tables, their keys and the history in one go and keeps
+    every row. It runs as a stored procedure, so the user that migrates needs CREATE
+    ROUTINE and ALTER ROUTINE (root has both), and a MySQL-compatible server without stored
+    procedures can't run it. There is no way back to 0.6.0 short of the backup.
+  - With migrations of your own, `fstack update` leaves conflicts in
+    `backend/drizzle/meta/_journal.json` and `meta/0002_snapshot.json`: run
+    `bun run db:merge` (`fstack update` prints it). It keeps your entries and snapshots and
+    puts the template's after them; then `make migrate`.
+  - Raw SQL of your own that names fstack's tables needs the new names. Your own
+    `fstack_ts_*` tables keep their names and keep working.
 
 ### Template (rust)
 

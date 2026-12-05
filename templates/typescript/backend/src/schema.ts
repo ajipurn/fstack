@@ -4,18 +4,22 @@ import {
   text, unique, varchar,
 } from "drizzle-orm/mysql-core";
 
-// Conventions: tables and index names start with `fstack_ts_`; ids are uuid char(36); timestamps
-// are UTC ISO strings, char(24), sortable as text; lease and heartbeat times are epoch seconds.
-// Rows that can be edited concurrently carry an integer `revision` (optimistic lock).
+// Conventions: a table's name starts with what it holds, and its keys' names with the same
+// prefix: `master_` for reference and configuration data people maintain (providers, prompts,
+// prices), `trans_` for records the app produces as work happens (calls, jobs), `sys_` for the
+// framework's own machinery (sessions, login attempts, settings, audit log, worker heartbeats;
+// the migration history is `sys_migrations`). Ids are uuid char(36); timestamps are UTC ISO
+// strings, char(24), sortable as text; lease and heartbeat times are epoch seconds. Rows that
+// can be edited concurrently carry an integer `revision` (optimistic lock).
 const stamp = (name: string) => char(name, { length: 24 });
 const actor = (name: string) => varchar(name, { length: 16 });
 
-export const sessions = mysqlTable("fstack_ts_sessions", {
+export const sessions = mysqlTable("sys_sessions", {
   id: char("id", { length: 64 }).primaryKey(),
   expiresAt: char("expires_at", { length: 24 }).notNull(),
-}, (table) => [index("fstack_ts_sessions_expiry").on(table.expiresAt)]);
+}, (table) => [index("sys_sessions_expiry").on(table.expiresAt)]);
 
-export const loginAttempts = mysqlTable("fstack_ts_login_attempts", {
+export const loginAttempts = mysqlTable("sys_login_attempts", {
   window: char("window", { length: 24 }).primaryKey(),
   failures: int("failures", { unsigned: true }).notNull(),
 });
@@ -23,7 +27,7 @@ export const loginAttempts = mysqlTable("fstack_ts_login_attempts", {
 export const PROVIDER_KINDS = ["openai", "anthropic", "bedrock", "google"] as const;
 
 // "openai" also covers every OpenAI-compatible endpoint (Workers AI, Foundry, vLLM, Ollama…).
-export const providers = mysqlTable("fstack_ts_providers", {
+export const providers = mysqlTable("master_providers", {
   id: char("id", { length: 36 }).primaryKey(),
   name: varchar("name", { length: 160 }).notNull(),
   kind: mysqlEnum("kind", PROVIDER_KINDS).notNull(),
@@ -43,12 +47,12 @@ export const providers = mysqlTable("fstack_ts_providers", {
   last_test_message: varchar("last_test_message", { length: 500 }),
   created_at: stamp("created_at").notNull(),
   updated_at: stamp("updated_at").notNull(),
-}, (table) => [unique("fstack_ts_providers_name").on(table.name)]);
+}, (table) => [unique("master_providers_name").on(table.name)]);
 
 export type PriceTier = Record<string, unknown>;
 
 // USD per 1M tokens, as published by models.dev, or set by hand (`source = manual`).
-export const modelPrices = mysqlTable("fstack_ts_model_prices", {
+export const modelPrices = mysqlTable("master_model_prices", {
   catalog_id: varchar("catalog_id", { length: 80 }).notNull(),
   model_id: varchar("model_id", { length: 200 }).notNull(),
   name: varchar("name", { length: 200 }).notNull().default(""),
@@ -63,11 +67,11 @@ export const modelPrices = mysqlTable("fstack_ts_model_prices", {
   source: mysqlEnum("source", ["models.dev", "manual"]).notNull().default("models.dev"),
   updated_at: stamp("updated_at").notNull(),
 }, (table) => [
-  primaryKey({ name: "fstack_ts_model_prices_pk", columns: [table.catalog_id, table.model_id] }),
-  index("fstack_ts_model_prices_model").on(table.model_id),
+  primaryKey({ name: "master_model_prices_pk", columns: [table.catalog_id, table.model_id] }),
+  index("master_model_prices_model").on(table.model_id),
 ]);
 
-export const prompts = mysqlTable("fstack_ts_prompts", {
+export const prompts = mysqlTable("master_prompts", {
   key: varchar("key", { length: 80 }).primaryKey(),
   name: varchar("name", { length: 160 }).notNull(),
   description: varchar("description", { length: 500 }).notNull().default(""),
@@ -78,7 +82,7 @@ export const prompts = mysqlTable("fstack_ts_prompts", {
   updated_at: stamp("updated_at").notNull(),
 });
 
-export const promptVersions = mysqlTable("fstack_ts_prompt_versions", {
+export const promptVersions = mysqlTable("master_prompt_versions", {
   id: char("id", { length: 36 }).primaryKey(),
   prompt_key: varchar("prompt_key", { length: 80 }).notNull(),
   version: int("version", { unsigned: true }).notNull(),
@@ -98,9 +102,9 @@ export const promptVersions = mysqlTable("fstack_ts_prompt_versions", {
   draft_key: varchar("draft_key", { length: 80 })
     .generatedAlwaysAs(sql`(case when \`status\` = 'draft' then \`prompt_key\` else null end)`, { mode: "stored" }),
 }, (table) => [
-  unique("fstack_ts_prompt_versions_number").on(table.prompt_key, table.version),
-  unique("fstack_ts_prompt_versions_draft").on(table.draft_key),
-  foreignKey({ name: "fstack_ts_prompt_versions_prompt", columns: [table.prompt_key], foreignColumns: [prompts.key] }),
+  unique("master_prompt_versions_number").on(table.prompt_key, table.version),
+  unique("master_prompt_versions_draft").on(table.draft_key),
+  foreignKey({ name: "master_prompt_versions_prompt", columns: [table.prompt_key], foreignColumns: [prompts.key] }),
 ]);
 
 /** The rates a call was priced with (USD per 1M tokens), kept on the call. */
@@ -116,7 +120,7 @@ export type Rates = {
   output_limit: number | null;
 };
 
-export const calls = mysqlTable("fstack_ts_llm_calls", {
+export const calls = mysqlTable("trans_llm_calls", {
   id: char("id", { length: 36 }).primaryKey(),
   provider_id: char("provider_id", { length: 36 }),
   provider_name: varchar("provider_name", { length: 160 }).notNull(),
@@ -144,16 +148,16 @@ export const calls = mysqlTable("fstack_ts_llm_calls", {
   response: longtext("response"),
   created_at: stamp("created_at").notNull(),
 }, (table) => [
-  index("fstack_ts_calls_created").on(table.created_at),
-  index("fstack_ts_calls_prompt").on(table.prompt_key, table.created_at),
-  index("fstack_ts_calls_model").on(table.model, table.created_at),
+  index("trans_calls_created").on(table.created_at),
+  index("trans_calls_prompt").on(table.prompt_key, table.created_at),
+  index("trans_calls_model").on(table.model, table.created_at),
 ]);
 
 export const JOB_STATUSES = ["queued", "running", "succeeded", "failed", "interrupted", "cancelled"] as const;
 
 // Background jobs leased from MySQL. A job whose lease is lost becomes `interrupted`, never
 // replayed: the provider may already have billed the request.
-export const jobs = mysqlTable("fstack_ts_jobs", {
+export const jobs = mysqlTable("trans_jobs", {
   id: char("id", { length: 36 }).primaryKey(),
   kind: varchar("kind", { length: 80 }).notNull(),
   payload: json("payload").$type<Record<string, unknown>>().notNull(),
@@ -168,11 +172,11 @@ export const jobs = mysqlTable("fstack_ts_jobs", {
   started_at: stamp("started_at"),
   finished_at: stamp("finished_at"),
 }, (table) => [
-  index("fstack_ts_jobs_status").on(table.status, table.created_at),
-  index("fstack_ts_jobs_lease").on(table.status, table.lease_until),
+  index("trans_jobs_status").on(table.status, table.created_at),
+  index("trans_jobs_lease").on(table.status, table.lease_until),
 ]);
 
-export const workerHeartbeats = mysqlTable("fstack_ts_worker_heartbeats", {
+export const workerHeartbeats = mysqlTable("sys_worker_heartbeats", {
   id: char("id", { length: 36 }).primaryKey(),
   host: varchar("host", { length: 255 }).notNull(),
   last_seen: double("last_seen").notNull(),
@@ -181,18 +185,18 @@ export const workerHeartbeats = mysqlTable("fstack_ts_worker_heartbeats", {
 
 // Workspace-wide preferences from Configure → Layout: one row per key, the value as JSON.
 // A key without a row reads as its default (settings.ts), so a new key needs no migration.
-export const settings = mysqlTable("fstack_ts_settings", {
+export const settings = mysqlTable("sys_settings", {
   key: varchar("key", { length: 80 }).primaryKey(),
   value: json("value").notNull(),
   updated_at: stamp("updated_at").notNull(),
   updated_by: actor("updated_by"),
 });
 
-export const auditEvents = mysqlTable("fstack_ts_audit_events", {
+export const auditEvents = mysqlTable("sys_audit_events", {
   id: char("id", { length: 36 }).primaryKey(),
   actor: actor("actor"), // dashboard | api | null (seed)
   entity_id: varchar("entity_id", { length: 160 }).notNull(),
   action: varchar("action", { length: 80 }).notNull(),
   detail: json("detail").$type<Record<string, unknown>>().notNull(),
   created_at: stamp("created_at").notNull(),
-}, (table) => [index("fstack_ts_audit_entity").on(table.entity_id, table.created_at)]);
+}, (table) => [index("sys_audit_entity").on(table.entity_id, table.created_at)]);

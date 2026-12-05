@@ -2,16 +2,14 @@
 // expiry, retries, worker presence, health, and an llm.run job processed end to end.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
-import { migrate } from "drizzle-orm/mysql2/migrator";
 import { createApp } from "../src/app";
 import { readConfig } from "../src/config";
 import { health, job as jobContract, jobList } from "../src/contracts";
 import { encrypt, hint } from "../src/crypto";
 import { connectMySQL, ensureDatabase, openDatabase, stamp } from "../src/db";
 import { placeholders } from "../src/llm/templates";
+import { applyMigrations } from "../src/migrate";
 import {
   cancelJob, claim, epoch, expireLeases, finish, getJob, heartbeat, INTERRUPTED, retryJob, submit, workerStatus,
 } from "../src/services/jobs";
@@ -45,10 +43,7 @@ beforeAll(async () => {
   created = await ensureDatabase(url.href);
   const connection = await connectMySQL(url.href);
   try {
-    await migrate(drizzle(connection), {
-      migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
-      migrationsTable: "fstack_ts_migrations",
-    });
+    await applyMigrations(connection);
   } finally {
     await connection.end();
   }

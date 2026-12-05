@@ -1,7 +1,7 @@
 // Workspace settings: preferences the dashboard sets for everyone (Configure → Layout).
 //
 // Each key has a default here; a key without a row reads as its default, so a new setting
-// needs no migration. Values are JSON in `fstack_ts_settings`.
+// needs no migration. Values are JSON in `sys_settings`.
 import { stamp, type Executor } from "../db";
 import type { SettingsUpdate, WorkspaceSettings } from "../contracts";
 import { settings } from "../schema";

@@ -2,10 +2,7 @@
 // Providers and prompts are inserted directly; a fake provider answers through `send`.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
-import { migrate } from "drizzle-orm/mysql2/migrator";
 import { z } from "zod";
 import { createApp } from "../src/app";
 import { readConfig } from "../src/config";
@@ -15,6 +12,7 @@ import { connectMySQL, ensureDatabase, openDatabase, stamp } from "../src/db";
 import type { ProviderFetch } from "../src/llm/backends";
 import { OUTPUTS } from "../src/llm/outputs";
 import { placeholders } from "../src/llm/templates";
+import { applyMigrations } from "../src/migrate";
 import { findRates, loadMissingCatalogs, searchModels, setManualPrice, syncCatalog, listCatalogs } from "../src/services/pricing";
 import { digest } from "../src/services/prompts";
 import { resolve, run, runPrompt } from "../src/services/runs";
@@ -64,10 +62,7 @@ beforeAll(async () => {
   expect(await ensureDatabase(url.href)).toBe(false);
   const connection = await connectMySQL(url.href);
   try {
-    await migrate(drizzle(connection), {
-      migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
-      migrationsTable: "fstack_ts_migrations",
-    });
+    await applyMigrations(connection);
   } finally {
     await connection.end();
   }

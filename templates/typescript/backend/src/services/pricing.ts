@@ -1,6 +1,6 @@
 // Model prices from models.dev (USD per 1M tokens) and per-call cost.
 //
-// `fstack_ts_model_prices` holds only the catalogs in use: the first-party ones (the fallback
+// `master_model_prices` holds only the catalogs in use: the first-party ones (the fallback
 // for gateways and "best match" providers) plus each provider's own. `make prices` (or the
 // Models page) refreshes them; saving a provider loads its catalog when it isn't there yet.
 // Rows with source = manual are yours and never overwritten. Cost is computed once, at call

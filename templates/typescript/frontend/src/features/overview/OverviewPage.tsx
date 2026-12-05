@@ -12,7 +12,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description="Spend and requests at a glance. Everything here comes from the fstack_ts_llm_calls log."
+        description="Spend and requests at a glance. Everything here comes from the trans_llm_calls log."
         actions={
           <Link to="/run" className={buttonClass({ variant: "primary" })}>
             Run a prompt

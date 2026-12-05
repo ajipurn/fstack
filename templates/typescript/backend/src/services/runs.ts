@@ -12,7 +12,7 @@
 // (one already sent still finishes and is recorded, since it may be billed).
 //
 // Config is resolved in a short read-only transaction, the provider is called outside any
-// transaction, and every attempt, success or failure, lands in fstack_ts_llm_calls with
+// transaction, and every attempt, success or failure, lands in trans_llm_calls with
 // tokens, cost, latency and the exact prompt version.
 import { Data, Effect, Random, Result } from "effect";
 import type { z } from "zod";
