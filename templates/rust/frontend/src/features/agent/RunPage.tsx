@@ -4,7 +4,20 @@ import { errorMessage } from "../../lib/api";
 import { ago, count, ms, tokens, usd } from "../../lib/format";
 import { useDecide, useRun } from "../../lib/hooks";
 import type { Run, Step } from "../../lib/types";
-import { Button, buttonClass, CodeBlock, CopyButton, Disclosure, Empty, PageHeader, Panel, Skeleton, Spinner } from "../../ui";
+import {
+  Button,
+  buttonClass,
+  CodeBlock,
+  CopyButton,
+  Disclosure,
+  Empty,
+  InlineMarkdown,
+  Markdown,
+  PageHeader,
+  Panel,
+  Skeleton,
+  Spinner,
+} from "../../ui";
 import { RunStatusChip } from "./RunStatus";
 
 export function RunPage() {
@@ -129,7 +142,7 @@ function Answer({ run, moving }: { run: Run; moving: boolean }) {
     <Panel title="Answer" actions={run.answer && <CopyButton text={run.answer} label="Copy" size="sm" />}>
       <div className="p-4">
         {run.answer ? (
-          <p className="fade-up whitespace-pre-wrap text-sm leading-relaxed text-ink">{run.answer}</p>
+          <Markdown text={run.answer} className="fade-up text-sm leading-relaxed text-ink" />
         ) : moving ? (
           <div className="space-y-2.5">
             <Skeleton className="h-4 w-3/4" />
@@ -180,7 +193,11 @@ function Steps({ steps, moving }: { steps: Step[]; moving: boolean }) {
                     {ms(Date.parse(step.finished_at) - Date.parse(step.started_at))}
                   </span>
                 </div>
-                {text && <p className="mt-1 line-clamp-3 pl-[1.625rem] text-sm text-muted wrap-anywhere">{text}</p>}
+                {text && (
+                  <p className="markdown mt-1 line-clamp-3 pl-[1.625rem] text-sm text-muted wrap-anywhere">
+                    {step.kind === "model" ? <InlineMarkdown text={text} /> : text}
+                  </p>
+                )}
                 {step.kind !== "approval" && (
                   <Disclosure title="Recorded output" className="mt-1 pl-[1.625rem]">
                     <CodeBlock title={kind.label} text={JSON.stringify(step.output, null, 2)} />

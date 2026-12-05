@@ -482,6 +482,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   goes to Responses and that provider's model stays there until the API restarts (the refused
   request is recorded as a failed call). New OpenAI providers, in Configure and from
   `APP_LLM_*`, start on Responses; Workers AI and Foundry stay on Chat Completions.
+- **The agent's answer renders its Markdown.** Models answer with `**bold**`, lists and
+  `code`, which the Answer panel and the step summaries showed as written. A small renderer
+  in the kit (`ui/Markdown.tsx`) draws paragraphs, lists, headings, fenced and inline code,
+  bold, italic and http(s) links as React elements, never as HTML.
+- **`usage_summary` keeps a cost's significant digits**: $0.00008 was "$0.0000", and the model
+  reported nothing spent.
 - **A long error no longer fails the run with a database error.** Text cut to fit a column
   ended one character over it (the "…" came on top), so a 255-character model error became
   "Data too long for column 'error'" and the step was retried for nothing.

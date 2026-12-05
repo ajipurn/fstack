@@ -67,10 +67,28 @@ async fn usage_summary(pool: &MySqlPool) -> Result<String, StepError> {
     )
     .fetch_one(pool)
     .await?;
-    let cost = cost.map_or("unpriced".to_owned(), |usd| format!("${usd:.4}"));
+    let cost = cost.map_or("unpriced".to_owned(), usd);
     Ok(format!(
         "{calls} model calls: {input} input tokens, {output} output tokens, {cost}."
     ))
+}
+
+/// Dollars as the model should repeat them: cents from a dollar up, else two significant
+/// digits, so a fraction of a cent never reads as $0.0000.
+fn usd(value: f64) -> String {
+    if value == 0.0 {
+        return "$0.00".into();
+    }
+    if value.abs() >= 1.0 {
+        return format!("${value:.2}");
+    }
+    let decimals = (1 - value.abs().log10().floor() as i32).clamp(2, 12) as usize;
+    let mut text = format!("{value:.decimals$}");
+    // Zeros the rounding added go, down to cents.
+    while text.ends_with('0') && text.len() - text.find('.').unwrap_or(text.len()) > 3 {
+        text.pop();
+    }
+    format!("${text}")
 }
 
 async fn save_note(pool: &MySqlPool, run_id: &str, step: &str, text: &str) -> Result<String, StepError> {
@@ -91,6 +109,17 @@ async fn save_note(pool: &MySqlPool, run_id: &str, step: &str, text: &str) -> Re
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn costs_keep_their_significant_digits() {
+        assert_eq!(super::usd(0.0), "$0.00");
+        assert_eq!(super::usd(0.000_08), "$0.00008");
+        assert_eq!(super::usd(0.000_083_4), "$0.000083");
+        assert_eq!(super::usd(0.0123), "$0.012");
+        assert_eq!(super::usd(0.5), "$0.50");
+        assert_eq!(super::usd(0.000_1), "$0.0001");
+        assert_eq!(super::usd(12.345), "$12.35");
+    }
+
     use super::*;
 
     fn call(name: &str, arguments: serde_json::Value) -> ToolCall {

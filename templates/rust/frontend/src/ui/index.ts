@@ -5,6 +5,7 @@ export { cn } from "./cn";
 export { CodeBlock } from "./CodeBlock";
 export { CopyButton } from "./CopyButton";
 export { Input, ModelPicker, Radio, RadioGroup, SearchField, Segmented, Select, Switch, Textarea, type Option } from "./inputs";
+export { InlineMarkdown, Markdown } from "./Markdown";
 export { Morph } from "./Morph";
 export { ConfirmDialog, Dialog, Drawer, Focusable, Menu, Tooltip, type MenuEntry } from "./overlays";
 export { BodyScrollbars, ScrollArea } from "./ScrollArea";
