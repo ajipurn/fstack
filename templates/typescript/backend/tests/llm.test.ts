@@ -5,7 +5,8 @@ import { complete, defaultCatalog, listModels, normalizeUsage, type ModelSpec, t
 import { classify, ProviderFailure, publicMessage, retryable, scrub } from "../src/llm/errors";
 import { extractJson, OutputInvalid, parse } from "../src/llm/outputs";
 import { checkTemplate, missing, placeholders, render } from "../src/llm/templates";
-import { costUsd } from "../src/services/pricing";
+import type { Rates } from "../src/schema";
+import { catalogRows, costUsd } from "../src/services/pricing";
 import { FakeOpenAI, PROVIDER_KEY, rates } from "./fixtures";
 
 const spec = (overrides: Partial<ModelSpec>): ModelSpec => ({
@@ -99,6 +100,64 @@ test("cost bills cache tokens and context tiers", () => {
   expect(costUsd(claude, big)).toBeCloseTo(0.3 * 2.0 + 0.001 * 10.0, 10);
   expect(costUsd(null, small)).toBeNull();
   expect(costUsd(rates({ output: null }), small)).toBeNull();
+});
+
+test("a context tier's size or rate that isn't a number is ignored, never billed", () => {
+  const base = { catalog_id: "anthropic", model_id: "claude-test", input: 1, output: 5, cache_read: 0.1, cache_write: 1.25 };
+  const big = { input_tokens: 300_000, output_tokens: 1000, cache_read_tokens: 100_000, cache_write_tokens: 0 };
+  const cost = (...tiers: unknown[]) => costUsd(rates({ ...base, tiers: tiers as Rates["tiers"] }), big);
+  const sized = { tier: { type: "context", size: 200000 } };
+  // 200k uncached + 100k cached input, 1k output: each rate the tier can't give stays the base one.
+  for (const input of ["2.0", "x".repeat(10_000), [2], { n: 2 }, -2, Number.NaN, Number.POSITIVE_INFINITY, null, true]) {
+    expect(cost({ ...sized, input, output: 10 })).toBeCloseTo(0.2 * 1 + 0.1 * 0.1 + 0.001 * 10, 10);
+  }
+  expect(cost({ ...sized, input: 2, output: "10", cache_read: [0.2] })).toBeCloseTo(0.2 * 2 + 0.1 * 0.1 + 0.001 * 5, 10);
+  // A tier without a usable size is skipped: the base rates apply.
+  const flat = 0.2 * 1 + 0.1 * 0.1 + 0.001 * 5;
+  for (const tier of [{ size: "200000" }, { size: -1 }, { size: [1] }, {}, "context", null]) {
+    expect(cost({ input: 2, output: 10, tier })).toBeCloseTo(flat, 10);
+  }
+  expect(cost("junk", 7, null, [sized])).toBeCloseTo(flat, 10);
+});
+
+test("syncing keeps only the context tiers and rates it can price with", () => {
+  const tiers = [
+    { input: 2.0, output: 10.0, cache_read: 0.2, tier: { type: "context", size: 200000 } },
+    { input: "3", output: 12, cache_write: -1, cache_read: null, extra: "dropped", tier: { size: 500000 } },
+    { input: "3", output: [1], tier: { size: 600000 } },
+    { input: 4, tier: { type: { nested: true }, size: 800000 } },
+    { input: 1, tier: { size: -5 } },
+    { input: 1, tier: { size: 1.5 } },
+    { input: 1, tier: { size: "100" } },
+    { input: 1 },
+    "junk",
+    null,
+  ];
+  const [row] = catalogRows({ anthropic: { models: { "claude-test": { cost: { input: 1, output: 5, tiers } } } } });
+  expect(row.tiers).toEqual([
+    { input: 2.0, output: 10.0, cache_read: 0.2, tier: { type: "context", size: 200000 } },
+    { output: 12, tier: { size: 500000 } },
+    { input: 4, tier: { size: 800000 } },
+  ]);
+  const none = catalogRows({ anthropic: { models: { m: { cost: { input: 1, output: 5, tiers: [{ input: 1 }, "x"] } } } } });
+  expect(none[0].tiers).toBeNull();
+  expect(catalogRows({ anthropic: { models: { m: { cost: { input: 1, output: 5, tiers: "x" } } } } })[0].tiers).toBeNull();
+});
+
+test("rates above 100,000 USD per 1M tokens are unknown, and a cost that overflows is unpriced", () => {
+  const [row] = catalogRows({
+    anthropic: { models: { m: { cost: { input: 1e300, output: 5, cache_read: 100_001, tiers: [
+      { input: 2, output: 1e12, tier: { size: 200000 } },
+    ] } } } },
+  });
+  expect([row.input, row.output, row.cache_read]).toEqual([null, 5, null]);
+  expect(row.tiers).toEqual([{ input: 2, tier: { size: 200000 } }]);
+  const small = { input_tokens: 1000, output_tokens: 1000, cache_read_tokens: 0, cache_write_tokens: 0 };
+  // A stored row from before the checks: an out-of-range base rate makes the call unpriced.
+  expect(costUsd(rates({ input: 1e300 }), small)).toBeNull();
+  // Huge token counts at the largest allowed rate overflow to Infinity: unpriced, not stored.
+  const huge = { input_tokens: 1e304, output_tokens: 1e304, cache_read_tokens: 0, cache_write_tokens: 0 };
+  expect(costUsd(rates({ input: 100_000, output: 100_000 }), huge)).toBeNull();
 });
 
 test("default catalogs follow the kind and the base URL", () => {

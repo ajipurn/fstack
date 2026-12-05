@@ -43,13 +43,69 @@ jobs:
       - run: uv tool install --editable .
       - name: fstack new
         run: fstack new demo-app --dir "${{ runner.temp }}/demo-app"
+      # Linux runners ship MySQL (root/root), stopped: with it the backend tests that take
+      # any_database or mysql_database run on MySQL too (concurrent claims, revisions).
+      - name: MySQL for the backend tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start mysql.service
+          echo "TEST_DATABASE_URL=mysql://root:root@127.0.0.1:3306/" >> "$GITHUB_ENV"
       - name: Check the project
         working-directory: ${{ runner.temp }}/demo-app
         run: uv run tasks.py check
+      # Plain, the base is the scaffold commit. `--from HEAD` rebuilds it from fstack's
+      # history instead, as later updates do, and must render what fstack new wrote. Bash
+      # on Windows too, so a failing command fails the step, not only the last one.
       - name: Nothing to update right after fstack new
         working-directory: ${{ runner.temp }}/demo-app
+        shell: bash
         run: |
           fstack update --dry-run
+          out=$(fstack update --dry-run --from HEAD)
+          echo "$out"
+          grep -q "nothing to update" <<<"$out"
+          git status --porcelain
+          git diff --exit-code
+
+  # A project from the assess template, an overlay on default: both are rendered into it,
+  # and fstack update rebuilds both from fstack's history.
+  assess-project:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      DB_ROOT_PASSWORD: ci-root
+      GIT_AUTHOR_NAME: ci
+      GIT_AUTHOR_EMAIL: ci@example.com
+      GIT_COMMITTER_NAME: ci
+      GIT_COMMITTER_EMAIL: ci@example.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # fstack update reads templates from fstack's history
+      - uses: astral-sh/setup-uv@v6
+      - uses: oven-sh/setup-bun@v2
+      - run: uv tool install --editable .
+      - name: fstack new
+        run: fstack new demo-assess -t assess --dir "${{ runner.temp }}/demo-assess"
+      - name: MySQL for the backend tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start mysql.service
+          echo "TEST_DATABASE_URL=mysql://root:root@127.0.0.1:3306/" >> "$GITHUB_ENV"
+      - name: Check the project
+        working-directory: ${{ runner.temp }}/demo-assess
+        run: uv run tasks.py check
+      - name: Nothing to update right after fstack new
+        working-directory: ${{ runner.temp }}/demo-assess
+        shell: bash
+        run: |
+          fstack update --dry-run
+          out=$(fstack update --dry-run --from HEAD)
+          echo "$out"
+          grep -q "nothing to update" <<<"$out"
           git status --porcelain
           git diff --exit-code
 

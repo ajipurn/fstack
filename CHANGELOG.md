@@ -5,6 +5,520 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- **`fstack update` no longer reads through a tracked symlink to a file git doesn't track.**
+  A tracked link that leads outside the project, into `.git`, or to an untracked or ignored
+  file such as `backend/.env` stops the update before anything is read, so a template
+  rename can't copy that file's contents into a new project file.
+- **`fstack update` refuses a path that goes through a symlink it can't resolve**, such as
+  a loop. On older Python 3.12 releases, whose `os.path.realpath` stops at a loop, such a
+  path could pass the check that keeps writes inside the project.
+- **Templates can extend another.** A template whose `fstack-template.toml` says
+  `extends = "default"` is an overlay that holds only what it adds:
+  - `fstack new -t <overlay>` renders the base, then the overlay's files.
+  - `fstack-append/<path>` files are appended to the base's `<path>` after one blank line.
+    An empty `<path>` becomes the fragment alone.
+  - `[deps] python` adds requirements just before the closing `]` of `dependencies` in the
+    base's `backend/pyproject.toml`, skipping packages the base already lists. A
+    `# ^ from the <overlay> template.` line follows them, so the base's dependency changes,
+    the overlay's and a project's own `uv add` merge without conflicts.
+  - An overlay asks what its base asks, and runs and prints the base's `install`, `next` and
+    `update`, then its own. `fstack update` still prints `setup` after dependency changes
+    when the base declares no `update` hints.
+  - `fstack update` brings changes from both templates. Later updates rebuild the old base
+    from both, as their manifests were at that revision.
+  - `fstack doctor` shows what an overlay extends, and uncommitted changes in its base.
+  - `fstack template add` from an overlay's project writes a standalone template.
+
+  Templates without `extends` render exactly as before: nothing to do in existing projects.
+- **`fstack new` never makes `root` MySQL's root password.** Without `DB_ROOT_PASSWORD` it
+  asks, and Enter (or no terminal to ask on, as in a script) generates a random one into
+  `backend/.env`, which `db-up` then starts the project's MySQL with. For a MySQL that
+  already runs, export `DB_ROOT_PASSWORD` before `fstack new`.
+- **`fstack new --force` refuses a `backend/.env` symlink that leads outside the folder**,
+  before writing anything, and only ever creates `.env` as a new file (0600), never
+  through a link.
+- **A title with terminal control characters is refused** (C0 and C1 controls, DEL, bidi
+  overrides and isolates, line separators), whether it comes from `.fstack.json`, the
+  files `fstack update` and `fstack template add` read a title from, a README heading,
+  `--title` or `--source-title`. Everything fstack prints from a project or a source repo
+  shows such characters as escapes (`\x1b`), so a repo can't rewrite or hide what you
+  review. Emoji joiners and right-to-left direction marks stay allowed.
+
+### Template (default)
+
+- **The UI kit is built on React Aria Components** (`react-aria-components`) instead of
+  Base UI and vaul: Button, Select, ModelPicker (virtualized), Switch, Segmented, Menu,
+  Tooltip, Dialog, ConfirmDialog and Drawer keep their APIs, plus new `SearchField`,
+  `Disclosure`, `PlainButton`, `Radio`/`RadioGroup` and `Focusable`. Projects must act:
+  - `Button` takes `onPress` and `isDisabled` instead of `onClick` and `disabled`.
+  - A `Menu` trigger must be a ui `Button` or `PlainButton`; a `Tooltip` child a ui
+    `Button` or an element wrapped in `Focusable`. `TooltipProvider` is gone.
+  - `Field` drops `htmlFor`: it labels the Input, Textarea, Select or ModelPicker inside.
+  - Kit CSS selects react-aria data attributes (`data-hovered`, `data-pressed`,
+    `data-focus-visible`, `data-selected`, `data-entering`, `data-exiting`).
+  - The Drawer no longer drags to dismiss (Escape, a click outside or × close it).
+- **Controls follow one size scale** (`--control-h-xs/sm/-/lg` = 24/28/32/36 px with their
+  text and icon sizes): panel heads fit an sm control without growing, so panels side by
+  side stay aligned; Segmented and Select match the buttons beside them; menu and subnav
+  rows are 32 px; sidebar icons line up with the logo and avatar; `text-[11px]` is now
+  `text-2xs`. AGENTS.md lists which size goes where.
+- **Tables are named for what they hold** instead of `fstack_`: `master_` for data people
+  maintain (`master_providers`, `master_prompts`, `master_prompt_versions`,
+  `master_model_prices`), `trans_` for records the app produces (`trans_llm_calls`,
+  `trans_jobs`) and `sys_` for the framework's own machinery (`sys_sessions`,
+  `sys_login_attempts`, `sys_settings`, `sys_audit_events`, `sys_worker_heartbeats`).
+  Alembic keeps its revision in `sys_alembic_version`. Migrations and autogenerate only
+  touch the tables in `app/db/tables.py`, by exact name, so a shared database's other
+  tables are still left alone, but one with the same name would collide (give each fstack
+  project its own database). AGENTS.md has the rule for new tables. Projects must act:
+  - Back the database up, stop the API and worker, then run `uv run tasks.py migrate`. It
+    moves the revision out of `fstack_alembic_version`, and revision `0004` renames the
+    tables and their CHECK and foreign keys, keeping every row. MySQL copies the tables
+    whose CHECKs it re-adds (`trans_llm_calls` among them), so a large usage log takes a
+    while. There is no way back to 0.6.0 short of the backup.
+  - With revisions of your own, `fstack update` leaves two Alembic heads: run
+    `uv run python -m app.cli.merge_heads` in `backend/` (`fstack update` prints it). It
+    orders the merge so a new database runs your revisions before `0004`, as your existing
+    ones did.
+  - Raw SQL of your own that names fstack's tables needs the new names. Your own
+    `fstack_*` tables keep their names and keep working.
+- **The API refuses request bodies over 1 MiB** with a 413, before reading them: by
+  `Content-Length`, or by counting a streamed body as it arrives. An unauthenticated client
+  can no longer make the single API process read and parse up to 20 MB of JSON. A run's
+  `variables` or a job's `payload` that makes a body over 1 MiB is refused too.
+- **Sign-in takes a body of at most 16 KiB, and a 422 lists at most 20 issues**, so a login
+  padded with thousands of unknown fields can't make the API build and send a validation
+  error for each one.
+- **Runs check their output, retry cut-off answers and share a per-model throttle.**
+  - `run_prompt(..., validate_output=fn)` checks parsed JSON beyond its schema: raise
+    `OutputInvalid` naming the items at fault (`app.llm.output.check_ids` / `check_quotes`
+    cover exact id coverage and verbatim quotes) and the one correction round-trip tells the
+    model which.
+  - `output="<key>"` parses a replacement prompt with that key's schema. An optional
+    `FAMILIES = {prefix: Model}` in `app/llm/outputs.py` gives every key with that prefix
+    one schema (its own `OUTPUTS` entry wins, then the longest prefix); `outputs.py` itself
+    only gains docstring lines, so a project's own `OUTPUTS` merges cleanly.
+  - `Completion.finish_reason` comes from every backend (OpenAI chat and compatible servers,
+    Responses, Anthropic, Bedrock, Gemini), also when a project shares one SDK client
+    between calls. A cut-off answer (judged by its finish reason), a filtered one or an
+    empty one is recorded as an error and never returned. An empty one is asked once more; a
+    cut-off one too, at `truncation_max_tokens` (twice `max_tokens` by default, at most the
+    models.dev output limit). Neither retry spends the correction. With `max_tokens` unset
+    or already at the model's limit, a cut-off answer fails at once unless a larger
+    `truncation_max_tokens` is set.
+  - JSON is read from the first complete object, so a stray `]`/`}` after it no longer
+    fails, and a reply nested too deep is corrected instead of crashing the run.
+  - A model that refuses `temperature` is asked again without it, and that is remembered for
+    the process.
+  - An endpoint that was never reached is retried (5/10/20 s…); OpenAI's
+    `insufficient_quota` 429 no longer is.
+  - Requests to one provider model share an AIMD throttle (`app/llm/throttle.py`) that
+    halves on a 429. `retries` still bounds every retry; rate limits wait 5/10/20/40/60 s or
+    the provider's Retry-After (at most 120 s), and a run's waits add up to 180 s at most
+    (`runs.MAX_WAIT_SECONDS`).
+  - Projects must act:
+    - A process now sends at most 32 requests at once to one provider model: raise
+      `APP_LLM_MAX_IN_FLIGHT` if a project runs more in parallel.
+    - Tests that zero `runs.BACKOFF_SECONDS` to skip waits also zero
+      `runs.RATE_LIMIT_BACKOFF_SECONDS` (and `runs.UNREACHABLE_BACKOFF_SECONDS` for
+      connection errors), or they sleep about 5 s per retried 429.
+    - A cut-off, filtered or empty answer now raises (422 cut off, 502 empty or filtered)
+      where its text used to be returned: raise `max_tokens` (or set
+      `truncation_max_tokens`) where partial text was used.
+    - Code that read `runs.OUTPUTS` uses `runs.output_for(key)` (or
+      `app.llm.outputs.OUTPUTS`).
+- **Jobs report progress, run again as themselves and take a priority.** A handler calls
+  `ctx.progress(done, total, "message")`. The worker stores it on the job, at most once a
+  second, and the jobs API returns it. **Overview** lists recent jobs with their progress,
+  **Cancel** and **Run again**. `jobs.requeue` (`POST /api/jobs/{id}/requeue`) puts a
+  failed, interrupted or cancelled job back in the queue under the same id, so its calls and
+  rows stay with it and resumable work can carry on; `attempts` keeps counting. A job
+  cancelled while it runs is `stopping` until that run has returned, and requeue answers 409
+  meanwhile, so two runs of one job never overlap. Check `ctx.lost()` between a handler's
+  steps. `jobs.enqueue(…, priority=5)` and `POST /api/jobs` accept a priority from -100 to
+  100; higher runs first, then the oldest. `jobs.retry` keeps the priority.
+- **A job's outcome is one write guarded by its lease.** `jobs.finish` records `succeeded`,
+  `failed` or `cancelled` along with the last progress. A handler that raises `Cancelled`
+  (`app.core.exceptions`) ends its job as cancelled. A handler that writes its own rows can
+  call `ctx.finish(db, result)` inside that transaction, so a job cancelled meanwhile saves
+  none of them.
+- **Usage per job and per provider.** `calls.by_job(db, job_ids)` (also
+  `GET /api/usage/jobs?id=…`) gives each job's calls, errors, retried attempts, tokens and
+  cost; the cost is null once any of the job's calls is unpriced. The usage summary and
+  calls endpoints take `?provider=<id>`, and the **Usage** page has a provider filter.
+  `calls.delete_ids(db, ids)` deletes exactly the calls a project's own runs made. A run's
+  failed attempts are marked `retry_succeeded` when a later attempt works.
+- Revision 0005 adds `trans_jobs.priority`, `trans_jobs.progress`, the `ix_jobs_claim`
+  index, `trans_llm_calls.retry_succeeded` and an index on `trans_llm_calls.job_id`: run
+  `uv run tasks.py migrate`. MySQL builds the index in place, but it takes a while on a
+  large ledger. If the project has revisions of its own, join the heads first with
+  `uv run python -m app.cli.merge_heads`. If the project already added its own `priority` or
+  `progress` column to `trans_jobs`, or its own `retry_succeeded` column to
+  `trans_llm_calls`, with another shape, 0005 stops and names it: rename or drop it first.
+  Calls recorded before 0005 show `retry_succeeded` 0.
+- Backend tests also run on MySQL when `TEST_DATABASE_URL` points at a MySQL server, each in
+  a scratch database dropped afterwards. The project's `check.yml` now sets it for its MySQL
+  service: projects that changed `check.yml` should add
+  `TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/` to its `env:`.
+- **The UI kit gets list and form pieces**, on React Aria Components:
+  - `Table`: columns that sort in the browser or on the server; a checkbox column whose
+    ticks stay across pages; shift-click (on a box, or on a row once a click there ticks)
+    and Shift+↑/↓ for ranges; a sticky header; skeleton rows; just the empty state when
+    there are no rows; rows that open with a click or Enter.
+  - `Checkbox`, `Tabs` and `Progress`.
+  - `Pagination`: moves a page left past the end back to the last page, and keeps the first
+    row in view when the page size changes, here or in another tab.
+  - `ActionBar` and `SaveBar`: when they hide, focus goes back to where it came from.
+
+  `src/lib` adds `sortRows`, `rangeSelect`, `neighbours`, `pageSize` (`usePageSize`, kept
+  per browser) and `download` (`downloadFile`, `saveBlob`, `filenameFrom`). `lib/api.ts`
+  adds `getFile`, and `api()`'s request code is left as it was. AGENTS.md lists the kit and
+  how list pages use it. The TypeScript and Rust templates don't have these pieces yet.
+  Nothing to do unless:
+  - your project already has a file with one of these names: `src/ui/` `Table.tsx`,
+    `Checkbox.tsx`, `Pagination.tsx`, `ActionBar.tsx`, `Tabs.tsx`, `Progress.tsx`,
+    `SaveBar.tsx`, `useHideInert.ts`, `kit.test.tsx`, `Table.test.tsx`,
+    `Pagination.test.tsx`, or `src/lib/` `sortRows.ts`, `rangeSelect.ts`, `neighbours.ts`,
+    `pageSize.ts`, `download.ts`, and their tests. Each gives an add/add conflict on
+    `fstack update`. If you keep your own `Checkbox`, `Tabs`, `Progress`, `SaveBar` or
+    `ActionBar`, drop that component's block from `src/ui/kit.test.tsx`.
+  - you edited `styles/kit.css` or the subnav rules in `styles/layout.css`: expect conflicts
+    there.
+- **The calls table on Overview and Usage is a `Table`**: its rows can be reached and opened
+  from the keyboard. The trade-off is that their text can no longer be drag-selected; the
+  drawer still shows every value. `features/usage/CallsTable.tsx` is rewritten, so a project
+  that customised it gets one conflict and should re-apply its changes on top of the new
+  version: keeping the old file leaves an unused `Table` import and an unused `COMPACT`
+  constant that fail `tsc`. React Aria's Table now ships in the first chunk (about 29 KB
+  gzip more), so `vite.config.ts` raises `chunkSizeWarningLimit` to 1200.
+- **Features can plug in as modules instead of editing the registries**
+  (`backend/app/core/discover.py`). A default project has none, so nothing changes until
+  you add one:
+  - `backend/app/api/routes/<m>.py` with a `router` is mounted by `create_app()` after the
+    routes `app/api/router.py` registers, in name order (`app/api/modules.py`).
+    `app/api/router.py` itself is unchanged. A router that is already served (registered
+    there, or included by a router that is) is never mounted again, and neither is a router
+    that another module's router includes. `_name.py` modules are never picked up.
+  - A routes module can set `MAX_BODY_BYTES` to take larger bodies under its router's
+    prefix, for a file import say. Everywhere else the limit stays 1 MiB.
+  - `backend/app/db/tables_<m>.py` defines tables on `tables.metadata`. They use plain
+    `master_`/`trans_`/`sys_` names with no module infix. AGENTS.md has the lines a module's
+    first revision starts with, so it stops before creating anything when one of its names
+    is already taken.
+  - `backend/app/workers/handlers_<m>.py` adds `HANDLERS` (and `CHECKS`), merged by the new
+    `handlers.registered()`, which the jobs service and the worker read.
+  - `backend/app/llm/outputs_<m>.py` adds `OUTPUTS`, read with `outputs.OUTPUTS` through
+    the new `app.llm.output.registered()` by runs and the prompts service. `outputs.py`
+    itself only gains docstring lines.
+  - `frontend/src/features/<m>/module.ts` default-exports
+    `{ routes, tabs, configure } satisfies Module` (`src/app/modules.ts`). Its tabs go just
+    before the first Settings tab, and your other tabs keep their order. The new
+    `src/app/router.test.ts` fails when two pages share a path.
+  - The API and the worker load every module as they start. A job kind or output key
+    defined twice stops them there, and so does a module without its `HANDLERS` or
+    `OUTPUTS`, or one that reads its own registry while it is being imported.
+
+  **Act if:**
+  - A module in `app/api/routes` has a `router` that nothing registers or includes. It is
+    now served at its own prefix: rename it to `_name.py` if it should stay unmounted, or
+    make sure its routes take `Actor`. `test_security` now fails on such a route that
+    answers without the access key.
+  - You have files named `app/db/tables_*.py`, `app/workers/handlers_*.py` or
+    `app/llm/outputs_*.py` that are not modules. They are now imported, and the last two
+    must define `HANDLERS` or `OUTPUTS`: rename them.
+  - Your code imports `HANDLERS`/`CHECKS` from `app.workers.handlers` or `OUTPUTS` from
+    `app.llm.outputs` to look up a kind or a prompt. Read `handlers.registered()` or
+    `app.llm.output.registered()` instead, so modules' entries are found.
+  - You edited the imports or `create_app()` in `app/main.py`, or added code below `CHECKS`
+    in `app/workers/handlers.py`. Expect small conflicts there on update: keep your lines
+    and the new ones.
+- **`api.ts` sends a `Blob` body as it is**, typed by the Blob (`application/octet-stream`
+  when it has no type), and adds `upload(path, file)`. An upload counts against the API's
+  1 MiB body limit unless its routes module sets `MAX_BODY_BYTES`.
+- **A test checks that every API route needs the access key.** Every route must answer 401
+  without the key, except health, sign-in and sign-out, and a route of another kind, such
+  as a websocket, fails the test. If you meant a route of your own to be open, add it to
+  the test's expected answers. Once a websocket or mount has its own access test, add it
+  to the test's `skip` set.
+- **Bedrock answers that carry encrypted reasoning come through**: OpenAI's models on Bedrock
+  (gpt-oss, GPT-6 luna) send their reasoning as `redactedContent`, which llmfy 0.11 read as
+  `reasoningText` and failed with `KeyError: 'reasoningText'` on an answer already billed.
+  `app/llm/backends.py` drops reasoning blocks without readable text before llmfy parses
+  the reply.
+- **Private-network clients can no longer choose the address the login throttle counts.**
+  The frontend's nginx sets `X-Forwarded-For` to the address it sees instead of appending
+  to the client's, and the API image trusts the header only from Docker bridge networks
+  (`172.16.0.0/12`, `192.168.0.0/16`) instead of every private range and localhost.
+  Behind another proxy, set `FORWARDED_ALLOW_IPS` to its address or subnet, and never
+  publish port 8000.
+- **`/api/health` tells only a signed-in caller about the deployment.** Without a valid
+  session or the access key it answers `{"status": "ok"}` alone, after the same database
+  check, so a down database still fails the probe; wrong or expired credentials count as
+  none, never a 401. The dashboard and bearer-key callers get the full answer as before.
+  Scripts that read the queue or the environment from it must send the key.
+- **models.dev prices are checked before they are stored or billed.** A context tier is
+  kept only with a whole-number size and the rates that are finite numbers from 0 to 100,000
+  USD per 1M tokens (as for a manual price); anything else from models.dev is dropped, and a
+  stored rate outside that range counts as unknown. A cost that would overflow is recorded
+  as unpriced (NULL) instead of failing the call after it was billed.
+- **The development fallback encryption key is created private.** `backend/.data/` is made
+  0700 and `encryption.key` is created 0600 in one step (no moment where others can read
+  it), and when the API and the worker start at once, the second reads the first's key
+  instead of writing its own.
+- **The development MySQL never gets a well-known root password.** `compose.yaml` requires
+  `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
+  `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
+  `backend/.env`, and stop without one. `backend/.env.example` leaves root's password empty:
+  a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
+  `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
+  recreate the volume with `docker compose down -v` (its data is lost).
+- **The dashboard fits a phone and keeps the console clean.** Grids that set their columns
+  only from a breakpoint up (the prompt page, Configure, Run, Usage, Providers, Layout, a
+  vertical `Tabs`) get `grid-cols-1` below it, so a long prompt no longer widens the page
+  past a 375 px screen, and the Usage header's actions wrap. The prompt comparison's
+  version `Select` has an `aria-label`, and the router a `HydrateFallback` component
+  instead of `hydrateFallbackElement: null`, which React Router took for none and warned
+  about on every fresh load.
+- **Searching the model list narrows it.** `ModelPicker` handed its models to React Aria's
+  `ComboBox` as `items`, which the ComboBox treats as filtered by the caller, so typing
+  "luna" still listed every model; it passes them as `defaultItems` now.
+- **The worker's status sits in the sidebar like a nav item.** With the sidebar layout it was
+  a bordered 28 px circle squeezed beside the account card; it's now a row above the account
+  (dot where the nav icons are, "Worker", and online or offline), and the dot's pulse is a
+  smaller halo in the header's pill too.
+
+### Template (assess)
+
+- **A new template: report narratives from ratings.** `fstack new my-app -t assess` makes
+  the default template's app plus a `narratives` module:
+  - Imports from workbooks (at most 5 MB each, checked row by row before anything is
+    written): a competency library per level (competencies, key actions with their activity
+    phrases, and each competency's numbered strengths, development and advice items),
+    rating levels, a participant roster, and each participant's competency ratings and key
+    action marks (`+`, `/`, `-`). Ratings match participants by email, else by ref; the
+    report lists the rows that matched nobody, and an import can be taken back.
+  - A plan per participant without a model call: which competencies each section writes
+    about and why (versioned rules), what is missing, and the exact model input of each
+    paragraph.
+  - Runs in the worker (job `narrative.generate`), one model call per paragraph with a
+    pinned provider, model and published prompt versions: strengths, development areas,
+    advice, a summary per competency and an executive summary, in English or Indonesian.
+    Each answer is checked (only the library items offered, every key action covered, no
+    framework codes or numbers, no forbidden terms) and corrected once, or the participant
+    fails and can be retried. The model never sees the participant's name or id.
+  - Review: edit a paragraph or restore the generated one, approve one narrative per
+    participant, and see which ones went stale since; export the approved or latest as
+    XLSX or JSON.
+  - Dashboard: **Participants** (imports, coverage, runs, a participant's narrative) and
+    Configure → Narrative library and Rating levels.
+  - `uv run --directory backend python -m app.cli.narrative_example` loads a neutral
+    example framework and six fictitious participants. `docs/narratives.md` in the project
+    is the spec of the rules.
+
+  It's an overlay on the default template (`extends = "default"`): it holds only what it
+  adds, so `fstack update` brings the default template's changes into its projects as well
+  as its own. It adds `openpyxl` and `xlsxwriter` to the backend, the five `narrative_*`
+  prompts and Alembic revisions from `1001` on, above the default template's. Start a
+  project from it with `fstack new -t assess`: switching an existing project's template by
+  editing `.fstack.json` isn't supported.
+- **Ratings computed from several instruments (`integration`).** Instead of importing final
+  ratings, a project can compute them:
+  - Configure → **Instruments**: each gives a key action (or a competency, for all its key
+    actions) a colour, a level with its colour bands, or a score from −1 to 1, and is
+    required or optional.
+  - Configure → **Weights**, per level: a default set and custom sets per competency and per
+    key action, each kept at 100% by its sliders, with the colour value and the neutral
+    band.
+  - Configure → **Rating lookup**: the rating for a competency's red, yellow and green key
+    actions, which can be filled from a rule.
+  - Instrument results come from a workbook with a sheet per instrument: a value, or why
+    there is none (`not rated`, `not assessed`, `flagged`), with an optional note. They
+    match participants by email, else by ref, and an import can be taken back.
+  - Rule `integration@1` scores each key action as the weighted mean of its instruments'
+    points and colours it with the neutral band. A missing required result keeps it
+    pending; a missing optional one is left out (provisional). It runs again whenever an
+    input or a parameter changes, and stores the digest of the parameters it used.
+  - With the rating source set to integration, the results become the ratings and marks the
+    narratives read: ratings workbooks are refused, a pending participant is skipped with
+    what it waits for, and a narrative goes stale when its marks, scores or ratings change.
+  - Each participant's page has a **Ratings** tab with every instrument's share of each key
+    action; the results export as XLSX.
+  - `uv run --directory backend python -m app.cli.integration_example` loads neutral
+    example instruments, weights and results. `docs/integration.md` is the spec. Revision
+    `1002` adds the tables.
+
+### Template (typescript)
+
+- **The UI kit is built on React Aria Components** instead of Base UI and vaul, with the
+  default template's size scale and the same changes for project code
+  (`onPress`/`isDisabled`, react-aria triggers for menus and tooltips, `Field` without
+  `htmlFor`, no drag on the Drawer). The default template's newer pieces (`Table`,
+  `Pagination`, `Checkbox`, `ActionBar`, `Tabs`, `Progress` and `SaveBar`) aren't in it yet.
+- **Tables are named for what they hold** instead of `fstack_ts_`, as in the default
+  template: `master_providers`, `master_prompts`, `master_prompt_versions`,
+  `master_model_prices`, `trans_llm_calls`, `trans_jobs`, `sys_sessions`,
+  `sys_login_attempts`, `sys_settings`, `sys_audit_events` and `sys_worker_heartbeats`, with
+  their keys and foreign key prefixed the same way. The migration history is
+  `sys_migrations` instead of `fstack_ts_migrations`. `bun run db:migrate` now runs every
+  journal entry it hasn't recorded, in journal order (drizzle's migrator skipped one older
+  than the last it applied), and refuses a new database that already has a table its
+  migrations would make. `drizzle.config.ts` filters on the exact names `schema.ts`
+  exports, so a shared database's other tables are still left alone, but one with the same
+  name would collide (give each fstack project its own database). Projects must act:
+  - Back the database up, stop the API and worker, then run `make migrate`.
+    `0002_table_names` renames the tables, their keys and the history in one go and keeps
+    every row. It runs as a stored procedure, so the user that migrates needs CREATE
+    ROUTINE and ALTER ROUTINE (root has both), and a MySQL-compatible server without stored
+    procedures can't run it. There is no way back to 0.6.0 short of the backup.
+  - With migrations of your own, `fstack update` leaves conflicts in
+    `backend/drizzle/meta/_journal.json` and `meta/0002_snapshot.json`: run
+    `bun run db:merge` (`fstack update` prints it). It keeps your entries and snapshots and
+    puts the template's after them; then `make migrate`.
+  - Raw SQL of your own that names fstack's tables needs the new names. Your own
+    `fstack_ts_*` tables keep their names and keep working.
+- **The right access key always signs in.** Sign-in compares the key before it looks at
+  the failure count, so other people's wrong keys can no longer lock everyone out of the
+  dashboard. Past 10 wrong keys in 15 minutes a wrong key still gets 429; the key itself
+  (256 random bits from `fstack new`) is what stops guessing.
+- **`/api/health` tells only a signed-in caller about the deployment.** Without a valid
+  session or the access key it answers `{"status": "ok"}` alone, after the same database
+  check, so a down database still fails the probe; wrong or expired credentials count as
+  none, never a 401. The dashboard and bearer-key callers get the full answer as before.
+  Scripts that read the queue or the environment from it must send the key.
+- **models.dev prices are checked before they are stored or billed**, as in the default
+  template: a context tier is kept only with a whole-number size and the rates that are
+  finite numbers from 0 to 100,000 USD per 1M tokens (as for a manual price); anything else
+  from models.dev is dropped, and a stored rate outside that range counts as unknown. A cost
+  that would overflow is recorded as unpriced (NULL) instead of failing the call after it
+  was billed.
+- **The development fallback encryption key is created private.** Its folder is made 0700
+  and the key file is created 0600 in one step (no moment where others can read it), and
+  when the API and the worker start at once, the second reads the first's key instead of
+  writing its own.
+- **The development MySQL never gets a well-known root password.** `compose.yaml` requires
+  `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
+  `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
+  `backend/.env`, and stop without one. `backend/.env.example` leaves root's password empty:
+  a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
+  `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
+  recreate the volume with `docker compose down -v` (its data is lost).
+- **The dashboard fits a phone and keeps the console clean**, as in the default template:
+  grids that set their columns only from a breakpoint up get `grid-cols-1` below it, so a
+  long prompt no longer widens the page past a 375 px screen; the prompt comparison's
+  version `Select` has an `aria-label`; the router has a `HydrateFallback` component
+  instead of `hydrateFallbackElement: null`, which React Router warned about.
+- **Searching the model list narrows it**, and **the worker's status sits in the sidebar
+  like a nav item**, as in the default template.
+
+### Template (rust)
+
+- **The dashboard is React instead of SvelteKit**, with the same UI kit, styles and shell as
+  the default template: navigation on top or in a sidebar, an account menu with light and
+  dark mode and sounds, toasts, and the worker status in the header. Agent lists runs and
+  takes a question, a run's page shows its steps and asks for approval, and Usage gains a
+  7/30/90-day range, a per-model breakdown and a status filter. `fstack update` removes
+  the Svelte files a project left as they were, keeps the ones it changed (move that code
+  into `frontend/src/features`), and adds the React ones; run `bun install`. The production
+  build is now `frontend/dist/` instead of `frontend/build/`.
+- **Configure → Layout**: a new `sys_settings` table
+  (`backend/migrations/20261204175919_settings.sql`, apply it with `make migrate`) and
+  `GET`/`PUT /api/settings` store the navigation layout for everyone who signs in.
+- **The API reports more for the dashboard**: `/api/health` includes `environment`;
+  `/api/usage/summary` takes `?days=` (1–365, default 30), scopes its totals to that range,
+  lists every day of it (empty days too) and adds `by_model`; `/api/usage/calls` takes
+  `?status=ok|error`.
+- **Tables are named for what they hold** instead of `fstack_rs_`: `sys_sessions`,
+  `sys_login_attempts`, `sys_settings`, `trans_agent_runs`, `trans_agent_steps`,
+  `trans_llm_calls` and `trans_notes`, and their keys and foreign key take the same
+  prefixes. sqlx records applied migrations in `sys_migrations` instead of
+  `_sqlx_migrations`, and the template's new migrations use timestamp versions so they
+  can't collide with a project's own `0002_…`. Projects must act: back the database up,
+  stop the API, then run `make migrate`. `20261204191036_table_names.sql` renames the
+  tables and keeps every row, and the history moves to `sys_migrations` (another app's
+  `_sqlx_migrations` stays put). Rename `fstack_rs_` in SQL of your own. The new names
+  aren't unique to the project, so another app's table with the same name (another fstack
+  project's, say) would collide: give each project its own database.
+- **The right access key always signs in**, as in the TypeScript template. Sign-in compares
+  the key before it looks at the failure count, so other people's wrong keys can no longer
+  lock everyone out of the dashboard. Past 10 wrong keys in 15 minutes a wrong key still
+  gets 429; the key itself (256 random bits from `fstack new`) is what stops guessing.
+  Sign-in runs at READ COMMITTED, so sign-ins at the same moment no longer deadlock.
+- **`/api/health` tells only a signed-in caller about the deployment.** Without a valid
+  session or the access key it answers `{"status": "ok"}` alone, after the same database
+  check, so a down database still fails the probe; wrong or expired credentials count as
+  none, never a 401. The dashboard and bearer-key callers get the full answer as before,
+  now with `"status": "ok"` beside `ok`. Scripts that read the queue or the environment
+  from it must send the key.
+- **The development MySQL never gets a well-known root password.** `compose.yaml` requires
+  `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
+  `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
+  `backend/.env`, and stop without one. `backend/.env.example` leaves root's password empty:
+  a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
+  `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
+  recreate the volume with `docker compose down -v` (its data is lost).
+- **Configure → Providers, Models & pricing and Prompts**, as in the default and TypeScript
+  templates, and the agent runs on them instead of `APP_LLM_*` in `backend/.env`:
+  - **Providers** (`master_providers`): OpenAI (Chat Completions or Responses) and any
+    OpenAI-compatible URL (Cloudflare Workers AI, Microsoft Foundry, Bedrock Mantle,
+    Ollama…), Anthropic (and Claude in Foundry), Google Gemini, and Amazon Bedrock with a
+    Bedrock API key. Keys are encrypted with AES-256-GCM under the new `APP_ENCRYPTION_KEY`
+    and never sent back; saving or testing a provider loads its model list without spending
+    tokens. genai can't sign Bedrock requests with AWS access keys or the default
+    credential chain, so those aren't offered here.
+  - **Models & pricing** (`master_model_prices`): models.dev prices for the catalogs in use
+    (`APP_MODELS_DEV_URL`), loaded when a provider is saved and on Sync, plus prices you set
+    by hand, which a sync keeps. Each call stores its cost and the rates it was priced at.
+  - **Prompts** (`master_prompts`, `master_prompt_versions`): autosaved drafts, published
+    versions that never change with a SHA-256 digest, an active version and rollback.
+    `backend/prompts/agent.md` holds the agent's instructions (`{{question}}` is what the
+    person asked); `make migrate` turns `backend/prompts/*.md` into prompts, and a changed
+    file into a draft to publish.
+  - **The Agent page picks the provider and model** new runs use, for the workspace
+    (`GET`/`PUT /api/agent`), and says what's missing. `POST /api/agent/runs` may name
+    another `provider` (id or name) and `model`. A run fixes its provider, model and prompt
+    version when it's queued, and its page shows them; `trans_llm_calls` records the
+    provider, prompt version and digest, cache writes and the rates of each call.
+  - `make migrate` (`fstack-starter-api migrate`) now also seeds after migrating: the prompt
+    files, a provider from `APP_LLM_*` when there is none, and the missing prices. It reads
+    models.dev, so give it network access on deploy or expect unpriced calls until a Sync.
+
+  Projects must act: back the database up, run `bun install` (the dashboard adds `diff`),
+  then `make migrate`. `20261205051816_configure.sql` adds the tables and the columns on
+  `trans_agent_runs` and `trans_llm_calls`, keeping every row, and the seed turns
+  `APP_LLM_MODEL`, `APP_LLM_API_KEY` and `APP_LLM_BASE_URL` into a provider that becomes the
+  agent's, with `APP_LLM_INPUT_RATE`/`OUTPUT_RATE`/`CACHE_READ_RATE` as a manual price. Runs
+  no longer read `APP_LLM_*`: remove it from `backend/.env` once `make migrate` reports the
+  provider. Add `APP_ENCRYPTION_KEY` (32 bytes, `openssl rand -hex 32`) to `backend/.env`:
+  production refuses to start without it, and elsewhere a key in
+  `backend/.data/encryption.key` (now ignored by git) stands in, so set it before you save
+  provider keys you want to keep. Runs queued before the upgrade use the agent's provider
+  and active prompt. `GET /api/agent` answers `provider_id`, `provider`, `model`, `prompt`
+  and `problem` instead of `model` and `provider`.
+- Asking the agent opens the new run instead of the Agent page.
+- **A refused model request says why.** An agent run that the provider refused showed only
+  "OpenAI answered HTTP 400"; it now adds the provider's own message (the key never shows).
+- **The agent runs on models that take function tools only on the Responses API**, such as
+  gpt-6-luna, which refuses them on Chat Completions while it reasons. When an OpenAI-kind
+  provider on Chat Completions answers a 400 that points to `/v1/responses`, the same request
+  goes to Responses and that provider's model stays there until the API restarts (the refused
+  request is recorded as a failed call). New OpenAI providers, in Configure and from
+  `APP_LLM_*`, start on Responses; Workers AI and Foundry stay on Chat Completions.
+- **The agent's answer renders its Markdown.** Models answer with `**bold**`, lists and
+  `code`, which the Answer panel and the step summaries showed as written. A small renderer
+  in the kit (`ui/Markdown.tsx`) draws paragraphs, lists, headings, fenced and inline code,
+  bold, italic and http(s) links as React elements, never as HTML.
+- **`usage_summary` keeps a cost's significant digits**: $0.00008 was "$0.0000", and the model
+  reported nothing spent.
+- **A long error no longer fails the run with a database error.** Text cut to fit a column
+  ended one character over it (the "…" came on top), so a 255-character model error became
+  "Data too long for column 'error'" and the step was retried for nothing.
+- **Searching the model list narrows it**, and **the worker's status sits in the sidebar
+  like a nav item**, as in the default template.
+
 ## 0.6.0 — 2026-12-04
 
 ### Template (default)

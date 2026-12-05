@@ -29,12 +29,24 @@ function rawKey(config: KeyConfig) {
   if (config.encryptionKey) return config.encryptionKey;
   if (config.environment === "production") throw new ApiError(500, "APP_ENCRYPTION_KEY is required in production.");
   // Development fallback: one key per checkout, never committed (backend/.data is ignored).
-  if (!existsSync(LOCAL_KEY)) {
-    mkdirSync(dirname(LOCAL_KEY), { recursive: true });
-    writeFileSync(LOCAL_KEY, Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"), { flag: "wx" });
-    chmodSync(LOCAL_KEY, 0o600);
-  }
+  if (!existsSync(LOCAL_KEY)) writeLocalKey(LOCAL_KEY);
   return readFileSync(LOCAL_KEY, "utf8");
+}
+
+/**
+ * Create a fresh key file, private from its first byte: the directory 0700, the file 0600
+ * when it is created (chmod only backs that up). If it is already there, another process
+ * got there first: its key stays, and both read it.
+ */
+export function writeLocalKey(path: string) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  try {
+    writeFileSync(path, Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"), { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "EEXIST") return;
+    throw error;
+  }
+  chmodSync(path, 0o600);
 }
 
 function cryptoKey(config: KeyConfig) {

@@ -10,7 +10,8 @@
 ![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555.svg)
 
 [Quick start](#quick-start) · [How updates work](#how-updates-work) ·
-[The default template](#the-default-template) · [TypeScript template](#typescript-template) · [Rust template](#rust-template) · [Your own templates](#your-own-templates) ·
+[The default template](#the-default-template) · [Assess template](#assess-template) · [TypeScript template](#typescript-template) ·
+[Rust template](#rust-template) · [Your own templates](#your-own-templates) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -75,7 +76,8 @@ fstack doctor              # checks your toolchain and lists the templates
 ```
 
 Export your local MySQL root password once (in `~/.zshrc`, or `setx DB_ROOT_PASSWORD "…"`
-on Windows) so new projects get it. Without it, `fstack new` asks.
+on Windows) so new projects get it. Without it, `fstack new` asks; Enter generates a random
+one into `backend/.env`, and `db-up` starts the project's own MySQL with it.
 
 ```bash
 export DB_ROOT_PASSWORD='…'
@@ -170,7 +172,8 @@ flowchart LR
 Both template versions are rendered with the project's own answers (name, ports, accent,
 package manager), so only real changes reach the merge. A file the template renamed is
 matched to the project's copy and moved along with your edits. If the project has Alembic
-migrations of its own, fstack says when `alembic merge heads` is needed.
+migrations of its own and the template brings new ones, fstack prints the command that
+merges the two heads (`python -m app.cli.merge_heads` in the default template's backend).
 
 ### `.fstack.json`
 
@@ -227,7 +230,7 @@ production FastAPI + React dashboards.
   call
 - **Configure**: providers, models and pricing, and the layout (navigation on top or in
   a sidebar) for the whole workspace
-- Base UI primitives, TanStack Query and a code-split data router
+- React Aria Components primitives, TanStack Query and a code-split data router
 - A two-row header with gliding tabs, or a sidebar with an inset page sheet; a logo and
   favicon drawn from the project's name and accent; refined button anatomy, 13px type,
   dark mode with a view-transition cross-fade, and reduced motion respected
@@ -246,6 +249,36 @@ production FastAPI + React dashboards.
 
 </td></tr>
 </table>
+
+## Assess template
+
+`fstack new my-app -t assess` is the default template plus **report narratives from
+ratings**. Import a competency library and each participant's competency ratings and key
+action marks from workbooks. A model then writes the participant's paragraphs, one call
+each: strengths, development areas, advice and a summary per competency, drawn from the
+library's expert-written items, and an executive summary. Each answer is checked before
+it's kept (only the items it was offered, every key action covered, no framework codes or
+numbers), and the model never sees who the participant is. You review, edit and approve
+the paragraphs, and export them as XLSX or JSON.
+
+```bash
+fstack new my-app -t assess
+cd my-app
+uv run tasks.py db-up
+uv run tasks.py seed       # the default template's seed, plus the narrative prompts
+uv run --directory backend python -m app.cli.narrative_example   # optional: an example framework, six fictitious participants
+uv run tasks.py dev
+uv run tasks.py worker     # in another terminal: it writes the narratives
+```
+
+Add a provider in Configure → Providers, then open **Participants**, pick some and generate
+their narratives. The project's README walks through the workflow, and its
+`docs/narratives.md` is the spec of the rules.
+
+It's an **overlay** on the default template: it holds only what it adds, and a project gets
+both. `fstack update` brings the default template's fixes into the project as well as the
+assess template's own. Switching an existing project to another template by editing
+`.fstack.json` isn't supported: start from `fstack new -t assess`.
 
 ## TypeScript template
 
@@ -274,22 +307,27 @@ jobs and checks.
 ## Rust template
 
 `fstack new my-app -t rust` scaffolds a **Rust** API (Axum, SQLx on MySQL,
-[genai](https://github.com/jeremychone/rust-genai) for any model provider) and a **Svelte**
-dashboard (SvelteKit as a static app). Ask the agent a question: it runs as a durable job
-whose model turns and tool calls are recorded, so a restart never asks the model twice; a
-tool that changes something waits for your approval; and Usage shows every call's tokens,
-cost and latency.
+[genai](https://github.com/jeremychone/rust-genai) for the model) and a **React**
+dashboard with the same layout and core UI kit as the other templates (the default
+template's list pieces, such as `Table` and `Pagination`, aren't in it yet). Ask the agent a
+question: it runs as a durable job whose model turns and tool calls are recorded, so a
+restart never asks the model twice; a tool that changes something waits for your
+approval; and Usage shows every call's tokens, cost and latency. Configure has what the
+other templates have: providers with encrypted keys (OpenAI and OpenAI-compatible URLs
+such as Workers AI and Microsoft Foundry, Anthropic, Gemini, and Bedrock with a Bedrock API
+key, not AWS access keys), models.dev and manual prices, versioned prompts with
+`backend/prompts/*.md`, and the layout. The Agent page picks the provider and model.
 
 ```bash
 fstack new my-app -t rust
 cd my-app
 make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
-make migrate    # creates the database if it's missing
+make migrate    # creates the database if it's missing, migrates, prompts, prices
 make dev
 ```
 
-Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for model
-setup, the agent and checks.
+Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for
+providers, prompts, the agent and checks.
 
 ## Your own templates
 
@@ -308,6 +346,25 @@ fstack template add survey --from git@github.com:acme/survey-portal.git --ref v1
 It takes the repo's committed files and puts the starter tokens back in place of the
 project's name (every spelling), ports and accent. It flags anything that looks like a
 secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-repo).
+
+## Try a template before it's released
+
+The installed `fstack` renders the templates of its release. To try the templates in an
+fstack checkout, uncommitted changes included, run make in the checkout:
+
+```bash
+make try T=typescript        # a project in ~/fstack-try/try-typescript, its database ready
+make try-dev T=typescript    # its API and dashboard
+make try T=assess            # an overlay, rendered on its base as fstack new does
+make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it)
+make retry T=typescript      # delete the trial project and its database, make them again
+```
+
+`T` is the template (`default` if left out), `TRY` the folder trial projects go in
+(`~/fstack-try`) and `NAME` the project's name (`try-<T>`, with the database `try_<t>`).
+`make try` and `make try-dev` print the dashboard's address and the access key to sign in
+with (`make try-key` prints it again and copies it). `make try-clean` deletes a trial
+project's folder and `make try-drop` its database. `make help` lists every task.
 
 ## Upgrading fstack
 
@@ -353,6 +410,19 @@ commit.
 The password in `APP_DATABASE_URL` (`backend/.env`) isn't your MySQL root password. Fix it
 there, and export `DB_ROOT_PASSWORD` so the next project gets the right one.
 </details>
+
+## Why "fstack"?
+
+The *f* doesn't stand for one thing. It means whatever you read into it:
+
+- **fullstack.** The default template is a whole app, database to dashboard.
+- **faststack.** One command takes you from nothing to a project that runs.
+- **foryoustack.** The template is a starting point. Your edits stay yours through every
+  update.
+- **fstack, like fsociety.** You know what the f means there. It's what you mutter when
+  the fifth project has drifted from the template again, and fstack is there to stop that.
+
+Pick your own. fstack works the same whichever one you mean.
 
 ## Contributing
 

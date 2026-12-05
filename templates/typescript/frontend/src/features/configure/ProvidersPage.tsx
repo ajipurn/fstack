@@ -181,7 +181,7 @@ export function ProvidersPage() {
         title="Providers"
         description="Connections to model APIs. Keys are encrypted at rest (AES-256-GCM) and never sent back to the browser."
         actions={
-          <Button variant="primary" onClick={() => setEditing("new")}>
+          <Button variant="primary" onPress={() => setEditing("new")}>
             <Plus /> Add provider
           </Button>
         }
@@ -190,12 +190,12 @@ export function ProvidersPage() {
         <Skeleton className="h-40" />
       ) : !providers.data?.length ? (
         <Panel>
-          <Empty icon={<PlugConnection />} title="No providers yet" action={<Button onClick={() => setEditing("new")}>Add provider</Button>}>
+          <Empty icon={<PlugConnection />} title="No providers yet" action={<Button onPress={() => setEditing("new")}>Add provider</Button>}>
             Connect OpenAI, Anthropic, Bedrock, Gemini, Cloudflare Workers AI or Microsoft Foundry.
           </Empty>
         </Panel>
       ) : (
-        <div className="stagger grid gap-3 xl:grid-cols-2">
+        <div className="stagger grid grid-cols-1 gap-3 xl:grid-cols-2">
           {providers.data.map((p) => (
             <ProviderCard key={p.id} provider={p} onEdit={() => setEditing(p)} />
           ))}
@@ -232,7 +232,7 @@ function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () 
       actions={
         <Menu
           trigger={
-            <Button size="xs" variant="ghost" icon aria-label="Provider actions">
+            <Button size="sm" variant="ghost" icon aria-label="Provider actions">
               <Ellipsis />
             </Button>
           }
@@ -264,7 +264,7 @@ function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () 
               </>
             )}
           </span>
-          <Button size="xs" variant="ghost" pending={probe.isPending} onClick={test}>
+          <Button size="xs" variant="ghost" pending={probe.isPending} onPress={test}>
             {isFoundry(p) ? "Test key" : "Load models"}
           </Button>
         </>
@@ -376,14 +376,14 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
       width="34rem"
       footer={
         <>
-          <Button className="mr-auto" pending={probe.isPending} onClick={loadModels}>
+          <Button className="mr-auto" pending={probe.isPending} onPress={loadModels}>
             {foundry ? "Test key" : "Load models"}
           </Button>
-          <Button onClick={close}>Cancel</Button>
+          <Button onPress={close}>Cancel</Button>
           <Button
             variant="primary"
             pending={save.isPending}
-            onClick={() => save.mutate({ ...input, id: provider?.id, revision: provider?.revision }, { onSuccess: close })}
+            onPress={() => save.mutate({ ...input, id: provider?.id, revision: provider?.revision }, { onSuccess: close })}
           >
             {provider ? "Save" : "Add provider"}
           </Button>
@@ -394,26 +394,22 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
         {!provider && (
           <div className="flex flex-wrap gap-1.5">
             {PRESETS.map((p) => (
-              <button
+              <Button
                 key={p.id}
-                type="button"
-                onClick={() => {
+                size="sm"
+                variant={preset === p.id ? "secondary" : "ghost"}
+                aria-pressed={preset === p.id}
+                onPress={() => {
                   setPreset(p.id);
                   setForm({ ...EMPTY, ...p.form, name: p.label } as Form);
                 }}
-                className={cn(
-                  "h-7 rounded-md px-2.5 text-xs font-medium transition-all",
-                  preset === p.id
-                    ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_0_0_1px_var(--line-2)]"
-                    : "text-muted hover:bg-surface-3 hover:text-ink",
-                )}
               >
                 {p.label}
-              </button>
+              </Button>
             ))}
           </div>
         )}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4">
           <Field label="Name">
             <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
           </Field>
@@ -609,10 +605,9 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
             </Field>
           )}
         </div>
-        <label className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2.5 text-sm shadow-[inset_0_0_0_1px_var(--line)]">
-          <span>Enabled</span>
-          <Switch checked={form.enabled} onChange={(v) => set("enabled", v)} aria-label="Enabled" />
-        </label>
+        <Switch checked={form.enabled} onChange={(v) => set("enabled", v)}>
+          Enabled
+        </Switch>
         {probe.data && (
           <div className={cn("fade-up rounded-lg px-3 py-2 text-xs", probe.data.ok ? "bg-ok-soft text-ok-ink" : "bg-danger-soft text-danger-ink")}>
             {probe.data.message}

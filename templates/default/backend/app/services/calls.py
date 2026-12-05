@@ -1,5 +1,6 @@
 """llm_calls: one row per provider request — the observability source of truth."""
 
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -37,7 +38,7 @@ def record(
     keep = get_settings().log_llm_payloads
     call_id = uid()
     db.execute(
-        "INSERT INTO fstack_llm_calls (id, provider_id, provider_name, provider_kind, model,"
+        "INSERT INTO trans_llm_calls (id, provider_id, provider_name, provider_kind, model,"
         " prompt_key, prompt_version_id, prompt_version, prompt_digest, status, error,"
         " input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, pricing,"
         " latency_ms, source, job_id, user_id, request, response, created_at)"
@@ -72,6 +73,72 @@ def record(
     return call_id
 
 
+# Ids per IN (...) list: well under every driver's limit on bound values.
+CHUNK = 500
+
+
+def _chunks(ids: Iterable[str]) -> list[list[str]]:
+    unique = sorted(set(ids))
+    return [unique[i : i + CHUNK] for i in range(0, len(unique), CHUNK)]
+
+
+def _marks(ids: Sequence[str]) -> str:
+    return ",".join("?" * len(ids))
+
+
+def mark_retried(db: Connection, call_ids: Iterable[str]) -> None:
+    """A later attempt of the run succeeded: its failed attempts were made up for."""
+    for chunk in _chunks(call_ids):
+        db.execute(
+            "UPDATE trans_llm_calls SET retry_succeeded=1"
+            f" WHERE status='error' AND id IN ({_marks(chunk)})",
+            chunk,
+        )
+
+
+JOB_COUNTS = (
+    "calls",
+    "errors",
+    "retried",
+    "input_tokens",
+    "output_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
+)
+
+
+def by_job(db: Connection, job_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """Each job's provider requests, every run of it included (a requeued job keeps its
+    id): calls, errors, `retried` (errors a later attempt of their run made up for),
+    tokens and cost. Cost is None once any call is unpriced, since a partial sum would read
+    as the whole cost. Every job asked for is in the answer, with zeros if it made no call."""
+    totals: dict[str, dict[str, Any]] = {}
+    for chunk in _chunks(job_ids):
+        rows = db.execute(
+            "SELECT job_id, COUNT(*) AS calls,"
+            " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
+            " SUM(retry_succeeded) AS retried,"
+            " SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,"
+            " SUM(cache_read_tokens) AS cache_read_tokens,"
+            " SUM(cache_write_tokens) AS cache_write_tokens, SUM(cost_usd) AS cost_usd,"
+            " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
+            f" FROM trans_llm_calls WHERE job_id IN ({_marks(chunk)}) GROUP BY job_id",
+            chunk,
+        ).fetchall()
+        found = {r["job_id"]: r for r in rows}
+        for job_id in chunk:
+            row = found.get(job_id) or {}
+            counts = {key: int(row.get(key) or 0) for key in JOB_COUNTS}
+            unpriced = int(row.get("unpriced") or 0)
+            totals[job_id] = {
+                **counts,
+                "tokens": counts["input_tokens"] + counts["output_tokens"],
+                "unpriced_calls": unpriced,
+                "cost_usd": None if unpriced else float(row.get("cost_usd") or 0),
+            }
+    return totals
+
+
 def _since(days: int) -> str:
     return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="milliseconds")
 
@@ -84,8 +151,12 @@ def _percentile(values: list[int], q: float) -> int:
     return ordered[index]
 
 
-def summary(db: Connection, days: int = 30) -> dict[str, Any]:
+def summary(db: Connection, days: int = 30, provider_id: str = "") -> dict[str, Any]:
+    """Totals and breakdowns since `days` ago; `provider_id` narrows every figure to the
+    calls made through that provider."""
     since = _since(days)
+    scope = "created_at >= ?" + (" AND provider_id=?" if provider_id else "")
+    params: tuple[Any, ...] = (since, provider_id) if provider_id else (since,)
     totals = db.execute(
         "SELECT COUNT(*) AS calls,"
         " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
@@ -94,15 +165,15 @@ def summary(db: Connection, days: int = 30) -> dict[str, Any]:
         " COALESCE(SUM(cache_read_tokens),0) AS cache_read_tokens,"
         " COALESCE(SUM(cost_usd),0) AS cost_usd,"
         " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
-        " FROM fstack_llm_calls WHERE created_at >= ?",
-        (since,),
+        f" FROM trans_llm_calls WHERE {scope}",
+        params,
     ).fetchone()
     latencies = [
         r["latency_ms"]
         for r in db.execute(
-            "SELECT latency_ms FROM fstack_llm_calls WHERE created_at >= ? AND status='ok'"
+            f"SELECT latency_ms FROM trans_llm_calls WHERE {scope} AND status='ok'"
             " ORDER BY created_at DESC LIMIT 5000",
-            (since,),
+            params,
         ).fetchall()
     ]
     group = (
@@ -112,24 +183,25 @@ def summary(db: Connection, days: int = 30) -> dict[str, Any]:
         " COALESCE(AVG(latency_ms),0) AS avg_latency_ms"
     )
     by_day = db.execute(
-        f"SELECT SUBSTR(created_at, 1, 10) AS day, {group} FROM fstack_llm_calls"
-        " WHERE created_at >= ? GROUP BY SUBSTR(created_at, 1, 10) ORDER BY day",
-        (since,),
+        f"SELECT SUBSTR(created_at, 1, 10) AS day, {group} FROM trans_llm_calls"
+        f" WHERE {scope} GROUP BY SUBSTR(created_at, 1, 10) ORDER BY day",
+        params,
     ).fetchall()
     by_model = db.execute(
-        f"SELECT model, provider_name, {group} FROM fstack_llm_calls WHERE created_at >= ?"
+        f"SELECT model, provider_name, {group} FROM trans_llm_calls WHERE {scope}"
         " GROUP BY model, provider_name ORDER BY cost_usd DESC, calls DESC LIMIT 20",
-        (since,),
+        params,
     ).fetchall()
     by_prompt = db.execute(
-        f"SELECT prompt_key, {group} FROM fstack_llm_calls WHERE created_at >= ?"
+        f"SELECT prompt_key, {group} FROM trans_llm_calls WHERE {scope}"
         " GROUP BY prompt_key ORDER BY cost_usd DESC, calls DESC LIMIT 20",
-        (since,),
+        params,
     ).fetchall()
     calls = int(totals["calls"] or 0)
     return {
         "days": days,
         "since": since,
+        "provider_id": provider_id or None,
         "generated_at": stamp(),
         "totals": {
             "calls": calls,
@@ -179,17 +251,26 @@ def _fill_days(rows: list[dict[str, Any]], days: int) -> list[dict[str, Any]]:
 
 
 def recent(
-    db: Connection, *, limit: int = 50, prompt_key: str = "", status: str = "", before: str = ""
+    db: Connection,
+    *,
+    limit: int = 50,
+    prompt_key: str = "",
+    provider_id: str = "",
+    status: str = "",
+    before: str = "",
 ) -> list[dict[str, Any]]:
     sql = (
-        "SELECT id, provider_name, provider_kind, model, prompt_key, prompt_version,"
+        "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
         " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
-        " cost_usd, latency_ms, source, job_id, created_at FROM fstack_llm_calls WHERE 1=1"
+        " cost_usd, latency_ms, source, job_id, created_at FROM trans_llm_calls WHERE 1=1"
     )
     values: list[Any] = []
     if prompt_key:
         sql += " AND prompt_key=?"
         values.append(prompt_key)
+    if provider_id:
+        sql += " AND provider_id=?"
+        values.append(provider_id)
     if status in ("ok", "error"):
         sql += " AND status=?"
         values.append(status)
@@ -203,11 +284,20 @@ def recent(
 
 def clear(db: Connection) -> int:
     """Delete every recorded call (tokens, cost, payloads). Returns how many."""
-    return db.execute("DELETE FROM fstack_llm_calls").rowcount
+    return db.execute("DELETE FROM trans_llm_calls").rowcount
+
+
+def delete_ids(db: Connection, call_ids: Iterable[str]) -> int:
+    """Delete these calls: for code that removes its own runs (`RunResult.call_ids`) and
+    their usage with them. Returns how many were there."""
+    return sum(
+        db.execute(f"DELETE FROM trans_llm_calls WHERE id IN ({_marks(chunk)})", chunk).rowcount
+        for chunk in _chunks(call_ids)
+    )
 
 
 def detail(db: Connection, call_id: str) -> dict[str, Any] | None:
-    row = db.execute("SELECT * FROM fstack_llm_calls WHERE id=?", (call_id,)).fetchone()
+    row = db.execute("SELECT * FROM trans_llm_calls WHERE id=?", (call_id,)).fetchone()
     if not row:
         return None
     item = dict(row)

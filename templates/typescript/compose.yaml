@@ -2,7 +2,7 @@ services:
   mysql:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?set it to MySQL root's password; make db-up and db-down take it from backend/.env}"
       MYSQL_ROOT_HOST: "%"
       MYSQL_DATABASE: fstack_starter
     ports:

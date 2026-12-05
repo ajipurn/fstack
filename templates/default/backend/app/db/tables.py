@@ -6,21 +6,46 @@ the typed reference services and tests use. Conventions:
 - JSON lives in LONGTEXT (`large_text()`), booleans are Integer 0/1
 - every MySQL table: InnoDB, utf8mb4, utf8mb4_bin
 - optimistic locking with an integer `revision`
-- table names start with `fstack_` (new ones too), so the schema can share a database
-  with other apps; Alembic only sees `fstack_*` tables and keeps its revision in
-  `fstack_alembic_version`. CHECK and foreign key names, which MySQL scopes to the
-  whole database, carry the prefix too; index names are per table and keep the bare
-  name (`ix_jobs_status`), as they were before tables had the prefix.
+- every table name starts with what it holds (new tables too):
+  `master_` reference and configuration data people maintain (providers, prompts, prices),
+  `trans_` records the app produces as work happens (calls, jobs),
+  `sys_` the framework's own machinery (sessions, login attempts, settings, audit log,
+  worker heartbeats, and Alembic's `sys_alembic_version`).
+- the schema can share a database with other apps: migrations and autogenerate only
+  touch the tables defined here, by exact name, never "anything starting with sys_".
+  Another app's table with the same name as one of these would collide.
+- CHECK and foreign key names, which MySQL scopes to the whole database, carry the full
+  table name (`ck_trans_jobs_valid_status`); index, unique and primary key names are per
+  table and drop the category prefix (`ix_jobs_status`). On SQLite, which only the tests
+  use, the CHECK and foreign keys revisions 0001–0003 made keep their fstack_ names.
+- tables a project added under the old rule (`fstack_widgets`) keep working: their index,
+  unique and primary key names drop `fstack_` the same way, as their revisions made them.
+- a module's tables live in `app/db/tables_<m>.py` (app.core.discover), on this `metadata`
+  with MYSQL, ts() and large_text(). This file imports them right after those helpers, so
+  Alembic's autogenerate and the tests see them like these. Their names are plain
+  master_/trans_/sys_ ones like these, with no module infix (`trans_participants`, not
+  `trans_<m>_participants`), so every table shares one namespace: make the module's first
+  revision stop, before it creates anything, when one of its names is already taken
+  (AGENTS.md, Modules, has the lines). They have no foreign keys into these tables (a
+  plain id column), so a revision that renames one of these leaves them alone.
 """
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.mysql import LONGTEXT
 
-PREFIX = "fstack_"
+from app.core.discover import modules
+
+CATEGORIES = ("master_", "trans_", "sys_")
+# Before revision 0004 every table started with this, a project's own ones too.
+LEGACY_PREFIX = "fstack_"
 
 
 def _bare_table(constraint: sa.Constraint, table: sa.Table) -> str:
-    return table.name.removeprefix(PREFIX)
+    """The table's name without its category (or legacy) prefix: `trans_jobs` → `jobs`."""
+    for prefix in (*CATEGORIES, LEGACY_PREFIX):
+        if table.name.startswith(prefix):
+            return table.name.removeprefix(prefix)
+    return table.name
 
 
 metadata = sa.MetaData(
@@ -44,8 +69,12 @@ def ts(name: str, nullable: bool = False) -> sa.Column:
     return sa.Column(name, sa.String(40), nullable=nullable)
 
 
+# Modules' tables (app/db/tables_<m>.py) join this metadata; they need only what is above.
+# A tables_ module imported first works too: this only imports, and gets the one loading.
+modules("app.db", "tables_")
+
 sessions = sa.Table(
-    "fstack_sessions",
+    "sys_sessions",
     metadata,
     sa.Column("token_hash", sa.String(64), primary_key=True),
     # Fingerprint of the access key that opened it: a new key ends old sessions.
@@ -57,7 +86,7 @@ sessions = sa.Table(
 )
 
 login_attempts = sa.Table(
-    "fstack_login_attempts",
+    "sys_login_attempts",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("ip", sa.String(45), nullable=False),
@@ -67,7 +96,7 @@ login_attempts = sa.Table(
 )
 
 audit_events = sa.Table(
-    "fstack_audit_events",
+    "sys_audit_events",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("actor", sa.String(80), nullable=True),  # dashboard | api | NULL (seed)
@@ -82,7 +111,7 @@ audit_events = sa.Table(
 # ── LLM: providers, prompts ───────────────────────────────────────────────────
 
 providers = sa.Table(
-    "fstack_providers",
+    "master_providers",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("name", sa.String(160), nullable=False, unique=True),
@@ -112,7 +141,7 @@ providers = sa.Table(
 )
 
 prompts = sa.Table(
-    "fstack_prompts",
+    "master_prompts",
     metadata,
     sa.Column("key", sa.String(80), primary_key=True),
     sa.Column("name", sa.String(160), nullable=False),
@@ -126,10 +155,10 @@ prompts = sa.Table(
 )
 
 prompt_versions = sa.Table(
-    "fstack_prompt_versions",
+    "master_prompt_versions",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
-    sa.Column("prompt_key", sa.String(80), sa.ForeignKey("fstack_prompts.key"), nullable=False),
+    sa.Column("prompt_key", sa.String(80), sa.ForeignKey("master_prompts.key"), nullable=False),
     sa.Column("version", sa.Integer(), nullable=False),
     sa.Column("status", sa.String(20), nullable=False),  # draft | published | retired
     sa.Column("system", large_text(), nullable=False),
@@ -160,7 +189,7 @@ prompt_versions = sa.Table(
 # ── Observability ────────────────────────────────────────────────────────────
 
 model_prices = sa.Table(
-    "fstack_model_prices",
+    "master_model_prices",
     metadata,
     sa.Column("catalog_id", sa.String(80), primary_key=True),
     sa.Column("model_id", sa.String(200), primary_key=True),
@@ -181,7 +210,7 @@ model_prices = sa.Table(
 )
 
 llm_calls = sa.Table(
-    "fstack_llm_calls",
+    "trans_llm_calls",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("provider_id", sa.String(80), nullable=True),
@@ -205,12 +234,15 @@ llm_calls = sa.Table(
     sa.Column("source", sa.String(20), nullable=False, server_default="api"),  # api|job|dashboard
     sa.Column("job_id", sa.String(80), nullable=True),
     sa.Column("user_id", sa.String(80), nullable=True),
+    # 1 on a failed attempt that a later attempt of the same run made up for.
+    sa.Column("retry_succeeded", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("request", large_text(), nullable=True),  # only with APP_LOG_LLM_PAYLOADS
     sa.Column("response", large_text(), nullable=True),
     ts("created_at"),
     sa.Index("ix_llm_calls_created_at", "created_at"),
     sa.Index("ix_llm_calls_prompt_key", "prompt_key", "created_at"),
     sa.Index("ix_llm_calls_model", "model", "created_at"),
+    sa.Index("ix_llm_calls_job_id", "job_id"),  # a job's calls (calls.by_job)
     sa.CheckConstraint("status IN ('ok','error')", name="valid_status"),
     **MYSQL,
 )
@@ -218,7 +250,7 @@ llm_calls = sa.Table(
 # ── Background jobs (MySQL-leased, no blind replay) ──────────────────────────
 
 jobs = sa.Table(
-    "fstack_jobs",
+    "trans_jobs",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("kind", sa.String(80), nullable=False),
@@ -227,6 +259,10 @@ jobs = sa.Table(
     sa.Column("result", large_text(), nullable=True),
     sa.Column("error", sa.String(1000), nullable=True),
     sa.Column("attempts", sa.Integer(), nullable=False, server_default=sa.text("0")),
+    # Higher runs first; jobs of one priority run oldest first.
+    sa.Column("priority", sa.SmallInteger(), nullable=False, server_default=sa.text("0")),
+    # What its handler last reported, JSON: {"done": 3, "total": 10, "message": "…"}.
+    sa.Column("progress", large_text(), nullable=True),
     sa.Column("lease_token", sa.String(80), nullable=True),
     sa.Column("lease_until", sa.Double(), nullable=True),
     sa.Column("created_by", sa.String(80), nullable=True),
@@ -235,6 +271,7 @@ jobs = sa.Table(
     ts("finished_at", nullable=True),
     sa.Index("ix_jobs_status", "status", "created_at"),
     sa.Index("ix_jobs_lease", "status", "lease_until"),
+    sa.Index("ix_jobs_claim", "status", "priority", "created_at"),
     sa.CheckConstraint(
         "status IN ('queued','running','succeeded','failed','interrupted','cancelled')",
         name="valid_status",
@@ -243,7 +280,7 @@ jobs = sa.Table(
 )
 
 worker_heartbeats = sa.Table(
-    "fstack_worker_heartbeats",
+    "sys_worker_heartbeats",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("host", sa.String(255), nullable=False),
@@ -255,7 +292,7 @@ worker_heartbeats = sa.Table(
 # Workspace-wide preferences set from the dashboard (Configure → Layout): one row per
 # key, the value as JSON. A key with no row reads as its default (services/settings.py).
 settings = sa.Table(
-    "fstack_settings",
+    "sys_settings",
     metadata,
     sa.Column("key", sa.String(80), primary_key=True),
     sa.Column("value", large_text(), nullable=False),

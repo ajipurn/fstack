@@ -1,16 +1,89 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+# Private to Starlette, but FastAPI's router imports the same helper to match paths: the
+# body limit must see the path exactly as routing will.
+from starlette._utils import get_route_path
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.deps import SAFE_METHODS
+from app.api.modules import body_limits, mount
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.migrations import check_schema
+from app.llm import output
+from app.workers import handlers
+
+# The largest request body the API reads; a prompt write (two 100,000-character
+# templates) fits with room to spare. Anything larger is refused before FastAPI buffers
+# and JSON-parses it on the event loop, signed in or not.
+MAX_BODY_BYTES = 1024 * 1024
+# Signing in is the one body anyone may send without the access key (a test holds every
+# other body route to an Actor). A real one is a key of at most 512 characters, so this
+# is ample, and it keeps a body padded with unknown fields to a few thousand validation
+# errors: FastAPI builds every one before the handler below sees them.
+MAX_SIGN_IN_BYTES = 16 * 1024
+SIGN_IN_PATHS = "/api/auth/"
+TOO_LARGE = "Request is too large."
+# A 422 lists at most this many issues, and the detail joins the same ones. This bounds
+# the response, not the errors built before it: the body limits above do that.
+MAX_ISSUES = 20
+
+
+class BodyLimit:
+    """Refuses a request body over MAX_BODY_BYTES (MAX_SIGN_IN_BYTES under
+    /api/auth/, `limits` under their prefix) with 413: at once when its Content-Length
+    says so, else as soon as the bytes received pass the limit.
+
+    The path is the one the router matches on (get_route_path), and a prefix covers
+    every spelling it routes to sign-in, such as a trailing %0A.
+
+    Plain ASGI for the same reason as OriginGuard: the client disconnect still
+    reaches the endpoint."""
+
+    def __init__(self, app: ASGIApp, limits: dict[str, int] | None = None) -> None:
+        self.app = app
+        # A routes module's own MAX_BODY_BYTES, by its router's prefix (app/api/modules.py).
+        self.limits = limits or {}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = get_route_path(scope)
+        limit = MAX_SIGN_IN_BYTES if path.startswith(SIGN_IN_PATHS) else self.limit_for(path)
+        try:
+            declared = int(Headers(scope=scope).get("content-length", ""))
+        except ValueError:
+            declared = 0
+        if declared > limit:
+            refused = JSONResponse({"detail": TOO_LARGE}, status_code=413)
+            await refused(scope, receive, send)
+            return
+
+        received = 0
+
+        async def receive_limited() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    # FastAPI re-raises an HTTPException met while reading the body.
+                    raise HTTPException(status_code=413, detail=TOO_LARGE)
+            return message
+
+        await self.app(scope, receive_limited, send)
+
+    def limit_for(self, path: str) -> int:
+        under = [prefix for prefix in self.limits if f"{path}/".startswith(f"{prefix}/")]
+        return self.limits[max(under, key=len)] if under else MAX_BODY_BYTES
 
 
 class OriginGuard:
@@ -46,6 +119,10 @@ class OriginGuard:
 
 def create_app(database_url: str | None = None) -> FastAPI:
     settings = get_settings()
+    # Modules' job kinds and outputs (app/workers/handlers_<m>.py, app/llm/outputs_<m>.py)
+    # load now: a broken module stops the API as it starts, not its first job or run.
+    handlers.registered()
+    output.registered()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -65,6 +142,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     )
     app.state.database_url = database_url or settings.database_url
 
+    # Added first, so it runs inside OriginGuard and a 413 gets the same headers.
+    app.add_middleware(BodyLimit, limits=body_limits())
     app.add_middleware(OriginGuard)
 
     @app.exception_handler(AppError)
@@ -78,12 +157,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "field": ".".join(str(p) for p in err["loc"] if p not in ("body", "query")),
                 "message": str(err["msg"]).removeprefix("Value error, "),
             }
-            for err in exc.errors()
+            for err in exc.errors()[:MAX_ISSUES]
         ]
         detail = "; ".join(i["message"] for i in issues) or "Invalid request."
         return JSONResponse({"detail": detail, "issues": issues}, status_code=422)
 
     app.include_router(api_router)
+    mount(app)  # modules' routers (app/api/routes/<m>.py), after every route above
     return app
 
 

@@ -12,6 +12,16 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Text utilities on the tokens.css scale: text-2xs 11 · text-xs 12 · text-sm 13 (body) ·
+   text-md 14 · text-lg 16 · text-xl 20. The sizes come from tokens.css (unlayered, so
+   they win over Tailwind's defaults); these only add the two steps Tailwind lacks. */
+@theme {
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-md: 0.875rem;
+  --text-md--line-height: 1.25rem;
+}
+
 @theme inline {
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);

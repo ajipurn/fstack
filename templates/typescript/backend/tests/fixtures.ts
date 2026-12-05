@@ -88,12 +88,10 @@ export class FakeOpenAI {
 // ── shared setup for API tests (providers, settings…) ───────────────────────
 
 import { afterAll, beforeAll } from "bun:test";
-import { fileURLToPath } from "node:url";
-import { drizzle } from "drizzle-orm/mysql2";
-import { migrate } from "drizzle-orm/mysql2/migrator";
 import type { Connection } from "mysql2/promise";
 import { readConfig } from "../src/config";
 import { connectMySQL, ensureDatabase, openDatabase, type Database } from "../src/db";
+import { applyMigrations } from "../src/migrate";
 
 export const ACCESS_KEY = "integration-example-access-key-32-characters";
 export const ORIGIN = "http://localhost:5710";
@@ -127,10 +125,7 @@ export function useTestDatabase(databaseUrl: string | undefined) {
     await ensureDatabase(url.href);
     const connection = await connectMySQL(url.href);
     try {
-      await migrate(drizzle(connection), {
-        migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
-        migrationsTable: "fstack_ts_migrations",
-      });
+      await applyMigrations(connection);
     } finally {
       await connection.end();
     }

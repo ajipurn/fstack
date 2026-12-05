@@ -13,6 +13,6 @@
     "build": "cargo build --release --manifest-path backend/Cargo.toml && bun run --cwd frontend build",
     "check": "bun run check:api && bun run check:web",
     "check:api": "cargo fmt --manifest-path backend/Cargo.toml --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path backend/Cargo.toml",
-    "check:web": "bun run --cwd frontend check && bun run --cwd frontend test && bun run --cwd frontend build"
+    "check:web": "bun run --cwd frontend lint && bun run --cwd frontend test && bun run --cwd frontend build"
   }
 }

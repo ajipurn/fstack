@@ -1,5 +1,5 @@
 //! The agent loop, written to be durable: every model turn and tool call is a step whose
-//! result goes into the run's journal (fstack_rs_agent_steps). Each time a worker picks the
+//! result goes into the run's journal (trans_agent_steps). Each time a worker picks the
 //! run up, it replays the journal from the top: recorded steps return their results at once,
 //! and the first step without a row does its work. So a crash, a restart or a deploy never
 //! asks the model (or bills a turn) twice, and a run can wait days for an approval.
@@ -14,8 +14,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sqlx::MySqlPool;
 
-use crate::llm::{Llm, Reply};
-use crate::tools;
+use crate::llm::{Llm, Reply, Setup};
+use crate::{prompts, tools};
 
 pub const MAX_TURNS: u32 = 8;
 const MAX_TRIES: u32 = 3;
@@ -66,15 +66,29 @@ pub fn approval_step(label: &str) -> String {
     format!("approval {label}")
 }
 
+/// The person's question in the prompt version's user template, as `{{question}}`. A
+/// template without that placeholder is followed by the question.
+pub fn first_message(setup: &Setup, question: &str) -> String {
+    let template = &setup.prompt.user_template;
+    let rendered = prompts::render(template, &HashMap::from([("question", question)]));
+    if setup.prompt.variables.0.iter().any(|name| name == "question") {
+        rendered
+    } else if rendered.trim().is_empty() {
+        question.to_owned()
+    } else {
+        format!("{}\n\n{question}", rendered.trim_end())
+    }
+}
+
 /// Advance the run as far as it goes: to its answer, or to a tool call that needs approval.
-pub async fn advance(llm: &Llm, journal: &mut Journal, question: &str) -> Result<Outcome, StepError> {
+pub async fn advance(llm: &Llm, setup: &Setup, journal: &mut Journal, question: &str) -> Result<Outcome, StepError> {
     let (pool, run_id) = (journal.pool.clone(), journal.run_id.clone());
-    let mut messages = vec![ChatMessage::user(question)];
+    let mut messages = vec![ChatMessage::user(first_message(setup, question))];
 
     for turn in 1..=MAX_TURNS {
         let reply: Reply = journal
             .step(format!("model turn {turn}"), "model", || {
-                llm.reply(&pool, &run_id, messages.clone())
+                llm.reply(&pool, &run_id, setup, messages.clone())
             })
             .await?;
 
@@ -130,11 +144,10 @@ pub struct Journal {
 
 impl Journal {
     pub async fn load(pool: &MySqlPool, run_id: &str, lease: &str) -> sqlx::Result<Self> {
-        let rows: Vec<(String, String)> =
-            sqlx::query_as("SELECT name, output FROM fstack_rs_agent_steps WHERE run_id = ?")
-                .bind(run_id)
-                .fetch_all(pool)
-                .await?;
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, output FROM trans_agent_steps WHERE run_id = ?")
+            .bind(run_id)
+            .fetch_all(pool)
+            .await?;
         Ok(Self {
             pool: pool.clone(),
             run_id: run_id.to_owned(),
@@ -195,8 +208,8 @@ impl Journal {
         started: DateTime<Utc>,
     ) -> Result<(), StepError> {
         let inserted = sqlx::query(
-            "INSERT INTO fstack_rs_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
-             SELECT id, ?, ?, ?, ?, ?, ? FROM fstack_rs_agent_runs WHERE id = ? AND lease_token = ?",
+            "INSERT INTO trans_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
+             SELECT id, ?, ?, ?, ?, ?, ? FROM trans_agent_runs WHERE id = ? AND lease_token = ?",
         )
         .bind(name)
         .bind(kind)

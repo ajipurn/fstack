@@ -11,6 +11,7 @@
     "key": "bun src/cli/key.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/migrate.ts",
+    "db:merge": "bun src/cli/merge-migrations.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun test"
   },

@@ -152,10 +152,18 @@ class RunPrompt(Model):
     provider_id: str = Field(min_length=1, max_length=160)  # id, or the provider's name
     model: str = Field(min_length=1, max_length=200)
     prompt_version_id: str | None = None  # default: the prompt's active version
+    # Parse the reply with this prompt's schema (app/llm/outputs.py) instead of its own:
+    # a replacement prompt standing in for a stage keeps the stage's schema.
+    output: str | None = Field(default=None, min_length=1, max_length=80)
     # None = the model's own default.
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
-    # Extra tries for failures the provider never processed (rate limit, overload).
+    # The cap for the one retry after an answer cut off at max_tokens. None = twice
+    # max_tokens, at most the model's output limit (models.dev); with max_tokens unset
+    # there is no retry unless this is set.
+    truncation_max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    # Extra tries for failures the provider never processed (rate limit, overload, an
+    # endpoint that couldn't be reached).
     retries: int = Field(default=2, ge=0, le=5)
 
 
@@ -175,6 +183,8 @@ class ManualPrice(Model):
 class JobCreate(Model):
     kind: str = Field(min_length=1, max_length=80)
     payload: dict[str, Any] = Field(default_factory=dict)
+    # Higher is claimed first (-100 to 100, checked by the jobs service).
+    priority: int = 0
 
 
 # ── settings ─────────────────────────────────────────────────────────────────

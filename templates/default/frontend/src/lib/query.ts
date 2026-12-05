@@ -9,7 +9,7 @@ export const keys = {
   prompts: ["prompts"] as const,
   prompt: (key: string) => ["prompts", key] as const,
   models: (catalog: string, q: string) => ["models", catalog, q] as const,
-  usage: (days: number) => ["usage", days] as const,
+  usage: (days: number, provider = "") => ["usage", days, provider] as const,
   calls: (filters: Record<string, string>) => ["calls", filters] as const,
   call: (id: string) => ["call", id] as const,
   jobs: ["jobs"] as const,

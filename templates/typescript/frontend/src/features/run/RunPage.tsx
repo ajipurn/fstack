@@ -1,13 +1,29 @@
-import { ArrowRotateLeft, Copy, Play, Square } from "@gravity-ui/icons";
+import { ArrowRotateLeft, Play, Square } from "@gravity-ui/icons";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ms, tokens, usd } from "../../lib/format";
 import { usePrompt, usePrompts, useProviders, useRun } from "../../lib/hooks";
-import { notify } from "../../lib/notify";
 import { play } from "../../lib/sound";
 import type { RunInput } from "../../lib/types";
-import { Button, buttonClass, Chip, Empty, Field, Input, Kbd, ModelPicker, Morph, PageHeader, Panel, Select, Skeleton, Textarea } from "../../ui";
+import {
+  Button,
+  buttonClass,
+  Chip,
+  CopyButton,
+  Disclosure,
+  Empty,
+  Field,
+  Input,
+  Kbd,
+  ModelPicker,
+  Morph,
+  PageHeader,
+  Panel,
+  Select,
+  Skeleton,
+  Textarea,
+} from "../../ui";
 
 /** What to run: everything a RunInput needs except the variables. Unset = model default. */
 export type RunSettings = Omit<RunInput, "variables">;
@@ -118,7 +134,7 @@ export function RunPage() {
   return (
     <>
       <PageHeader title="Run" description="Choose a prompt, a provider and a model, fill its input and run it. Temperature and max output tokens are optional." />
-      <div className="grid items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
         <Panel
           title="Settings"
           actions={settings ? <Chip tone="ok">ready</Chip> : <Chip tone="warn">pick a model</Chip>}
@@ -162,12 +178,8 @@ export function RunPage() {
             />
           </Field>
 
-          <details className="group rounded-lg bg-surface-2 px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
-            <summary className="cursor-pointer list-none text-xs font-medium text-ink-2">
-              <span className="inline-block transition-transform group-open:rotate-90">›</span> Advanced
-              {tuned && <Chip tone="accent" className="ml-2">custom</Chip>}
-            </summary>
-            <div className="mt-3 grid grid-cols-2 gap-3 pb-1">
+          <Disclosure title={<>Advanced{tuned && <Chip tone="accent" className="ml-1">custom</Chip>}</>}>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4">
               <Field label="Temperature">
                 <Input
                   type="number"
@@ -205,7 +217,7 @@ export function RunPage() {
                 provider may have run the request.
               </p>
             </div>
-          </details>
+          </Disclosure>
         </Panel>
 
         <div className="space-y-3">
@@ -225,16 +237,16 @@ export function RunPage() {
             )}
             <div className="flex items-center gap-2">
               {run.isPending ? (
-                <Button variant="danger-soft" className="flex-1" onClick={run.stop}>
+                <Button variant="danger-soft" className="flex-1" onPress={() => run.stop()}>
                   <Square /> Stop <Kbd>Esc</Kbd>
                 </Button>
               ) : (
-                <Button variant="primary" className="flex-1" disabled={!settings} onClick={submit}>
+                <Button variant="primary" className="flex-1" isDisabled={!settings} onPress={submit}>
                   <Play /> Run <Kbd>⌘↵</Kbd>
                 </Button>
               )}
               {run.isError && !run.isPending && (
-                <Button onClick={run.retry}>
+                <Button onPress={() => run.retry()}>
                   <ArrowRotateLeft /> Retry
                 </Button>
               )}
@@ -258,26 +270,13 @@ function Output({ run }: { run: ReturnType<typeof useRun> }) {
           {result && (
             <>
               <Chip>v{result.prompt_version}</Chip>
-              <span className="mono truncate text-[11px] text-muted">{result.model}</span>
+              <span className="mono truncate text-2xs text-muted">{result.model}</span>
               {result.attempts > 1 && <Chip tone="warn">{result.attempts} attempts</Chip>}
             </>
           )}
         </span>
       }
-      actions={
-        result && (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              void navigator.clipboard.writeText(text);
-              notify.success("Copied");
-            }}
-          >
-            <Copy /> Copy
-          </Button>
-        )
-      }
+      actions={result && <CopyButton text={text} label="Copy" size="sm" />}
       footer={
         <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
           <span>
@@ -307,7 +306,7 @@ function Output({ run }: { run: ReturnType<typeof useRun> }) {
         ) : run.isError ? (
           <div className="code !bg-danger-soft !text-danger-ink fade-up">{errorMessage(run.error)}</div>
         ) : result ? (
-          <pre key={result.call_ids[0]} className="code fade-up !bg-transparent !p-0 !shadow-none text-[13px] text-ink">
+          <pre key={result.call_ids[0]} className="code fade-up !bg-transparent !p-0 !shadow-none text-sm text-ink">
             {text}
           </pre>
         ) : (

@@ -8,5 +8,7 @@ dist/
 *.egg-info/
 templates/*/backend/.env
 templates/*/backend/.data/
+# scripts/overlay.py: overlay templates rendered on their base, to run and check
+/.overlays/
 # Claude Code: share launch.json/settings.json, keep personal settings local
 **/.claude/settings.local.json

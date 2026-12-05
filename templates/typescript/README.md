@@ -1,6 +1,6 @@
 # Fstack Starter
 
-Bun · Hono · Drizzle · MySQL · Effect · React 19 · Vite · TanStack Query · Base UI · Tailwind v4.
+Bun · Hono · Drizzle · MySQL · Effect · React 19 · Vite · TanStack Query · React Aria · Tailwind v4.
 
 ## Run it
 
@@ -13,16 +13,25 @@ make worker     # background jobs, in another terminal
 
 `make <task>` wraps the `bun run` scripts in `package.json` (macOS/Linux); on Windows run
 them directly (`bun run seed`, `bun run dev`, `bun run worker`). `make help` lists every
-task. Requires Bun and MySQL 8.
+task; the one script without a task is `bun run db:merge`, which some updates ask for (see
+[Updating from fstack](#updating-from-fstack)). Requires Bun and MySQL 8.
 
 If a MySQL already listens on 127.0.0.1:3306, `make db-up` starts nothing and the project
 uses it; otherwise it starts the Compose service in `compose.yaml`. For a MySQL elsewhere,
 point `APP_DATABASE_URL` at it and skip `db-up`. The app connects as root and `make seed`
 creates the project's database. It can also share a database that already has other
-tables: every table here starts with `fstack_ts_`, Drizzle keeps its migrations in
-`fstack_ts_migrations`, and migrations never touch tables without the prefix. `fstack new`
-fills in root's password from `DB_ROOT_PASSWORD` (export it once in `~/.zshrc`, or `setx`
-it on Windows), else `root`; the Compose MySQL gets the same.
+tables: migrations only touch the tables they name, drizzle-kit only sees the tables
+`backend/src/schema.ts` defines, by exact name, and the migration history is
+`sys_migrations`, so another app's tables are left alone. Another app's table with the same
+name as one of these (`master_prompts`, `trans_jobs`, `sys_sessions`, `sys_migrations`…)
+would collide, so two fstack projects, of any template, can't share one database. `fstack
+new` puts root's password in `APP_DATABASE_URL`: `DB_ROOT_PASSWORD` if you export it (once
+in `~/.zshrc`, or `setx` it on Windows) for a MySQL you already run, else one you type or one
+it generates. `make db-up` and `make db-down` give the Compose MySQL that password
+(`DB_ROOT_PASSWORD` wins when set), never a default like `root`. In a fresh clone, copy
+`backend/.env.example` to `backend/.env` and put a password after `root:` in
+`APP_DATABASE_URL`: `make db-up` refuses to start MySQL without one. On Windows, set
+`DB_ROOT_PASSWORD` to it and run `docker compose up -d --wait mysql`.
 
 Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
 
@@ -56,7 +65,7 @@ const result = await runPrompt(deps, "summarize", { text: body, audience: "the b
   userId: customerId,
 });
 result.data      // typed JSON if the prompt is listed in src/llm/outputs.ts, else null (see result.text)
-result.cost_usd  // from models.dev rates, frozen on the fstack_ts_llm_calls row
+result.cost_usd  // from models.dev rates, frozen on the trans_llm_calls row
 ```
 
 `temperature` and `maxTokens` are optional; left out, each model keeps its own default
@@ -106,7 +115,7 @@ it if you want it again. Cancelling a job stops its run before the next request.
 
 ## Observability
 
-`fstack_ts_llm_calls` holds one row per provider request: tokens (input incl. cache
+`trans_llm_calls` holds one row per provider request: tokens (input incl. cache
 read/write, output), `cost_usd`, the rate snapshot used, latency, status and prompt
 version. Prices come from [models.dev](https://models.dev) (`make prices`), only for the
 catalogs in use: OpenAI, Anthropic, Google, Bedrock and Workers AI, plus each provider's
@@ -123,7 +132,40 @@ deletes every recorded call (prompts, providers and prices stay).
   integration tests. They create a temporary database each run and use fake providers.
 - Edit `backend/src/schema.ts`, then `make revision m=add_widgets` writes a migration to
   `backend/drizzle`. Review the SQL, then apply it with `make migrate`. Never edit a
-  migration that has been applied.
+  migration that has been applied. `make migrate` applies every migration the database
+  hasn't had, in the journal's order, and records each in `sys_migrations`.
+- Tables are named for what they hold, and their keys take the same prefix: `master_` for
+  reference and configuration data people maintain (`master_providers`, `master_prompts`,
+  `master_model_prices`), `trans_` for records the app produces as it works
+  (`trans_llm_calls`, `trans_jobs`), `sys_` for the framework's own machinery
+  (`sys_sessions`, `sys_settings`, `sys_audit_events`, `sys_migrations`…).
+
+## Updating from fstack
+
+After `fstack update`, run `make migrate`. A project made before the master_/trans_/sys_
+names gets them from `backend/drizzle/0002_table_names.sql`: it renames the tables and
+their keys, keeping every row, and moves the migration history from `fstack_ts_migrations`
+to `sys_migrations` in the same step. If it stops partway, fix the cause and run
+`make migrate` again: it finishes what's left. Back the database up first and stop the API
+and the worker: there is no way back but that backup, and an older build's `migrate` must
+never run against the renamed database (it would create a second, empty set of
+`fstack_ts_*` tables). `0002_table_names` runs as a stored procedure, so it can check each
+step: the database user that runs `make migrate` needs the CREATE ROUTINE and ALTER ROUTINE
+privileges for it (root has them), and a MySQL-compatible server without stored procedures
+can't run it.
+
+If the project has migrations of its own, the update leaves conflicts in
+`backend/drizzle/meta/_journal.json` and `meta/0002_snapshot.json`: both sides added a
+`0002`. Resolve the other files first (`schema.ts` above all), then run
+`bun run db:merge`. It keeps your journal entries and snapshots, puts fstack's new
+migrations after yours, and writes the snapshot the next `make revision` diffs against;
+`make revision` should then report no schema changes. A new database runs your migrations
+before fstack's, as your existing databases did, and `make migrate` gives existing
+databases fstack's migrations whatever their dates (`drizzle-kit check` warns that fstack's
+entry is older than yours: drizzle's own migrator would skip it, `make migrate` doesn't).
+Leave your applied migrations as they are: they still say `fstack_ts_…`, and run before the
+rename. Your own `fstack_ts_*` tables keep their names and keep working; rename them in a
+migration of your own when you like.
 
 ## Layout
 

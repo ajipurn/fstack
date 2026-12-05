@@ -22,7 +22,7 @@ def test_nav_position_is_saved_for_the_workspace(client: TestClient, database: s
     }
     assert client.put("/api/settings", json={"nav_position": "top"}).status_code == 200
     with transaction(database, write=False) as db:
-        rows = db.execute("SELECT `key`, updated_by FROM fstack_settings").fetchall()
+        rows = db.execute("SELECT `key`, updated_by FROM sys_settings").fetchall()
         events = audit.recent(db, "setting:nav_position")
     assert [(r["key"], r["updated_by"]) for r in rows] == [("nav_position", "dashboard")]
     assert [e["action"] for e in events] == ["setting.updated", "setting.updated"]

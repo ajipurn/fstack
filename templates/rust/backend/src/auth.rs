@@ -12,6 +12,9 @@ use chrono::{DateTime, TimeDelta, Utc};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use sqlx::Connection;
+use sqlx::mysql::MySql;
+use sqlx::pool::PoolConnection;
 use subtle::ConstantTimeEq;
 
 use crate::AppState;
@@ -47,34 +50,39 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
     }
 
     let now = Utc::now();
-    let window = window_start(now);
     let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     let key = &state.config.access_key;
 
-    // The counter lives in MySQL, so the limit holds across API processes.
-    let mut tx = state.pool.begin().await?;
-    sqlx::query("DELETE FROM fstack_rs_login_attempts WHERE window_start < ?")
-        .bind(window)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("INSERT INTO fstack_rs_login_attempts (window_start, failures) VALUES (?, 0) ON DUPLICATE KEY UPDATE failures = failures")
-        .bind(window)
-        .execute(&mut *tx)
-        .await?;
-    let failures: u32 =
-        sqlx::query_scalar("SELECT failures FROM fstack_rs_login_attempts WHERE window_start = ? FOR UPDATE")
-            .bind(window)
-            .fetch_one(&mut *tx)
-            .await?;
-    if failures >= MAX_FAILURES {
-        tx.commit().await?;
-        return Err(ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many attempts. Try again later.",
-        ));
-    }
+    // The key is checked before the limit, and the right key never touches the counter:
+    // failures from anyone (who may share the user's address) must not lock the user out.
+    // Guessing is held off by the key itself (`fstack new` writes 256 random bits;
+    // config.rs requires 32+ bytes), and the bearer path never limited it anyway.
     if !equal(&body.key, key) {
-        sqlx::query("UPDATE fstack_rs_login_attempts SET failures = failures + 1 WHERE window_start = ?")
+        let window = window_start(now);
+        // The counter lives in MySQL, so the limit holds across API processes.
+        let mut conn = read_committed(&state).await?;
+        let mut tx = conn.begin().await?;
+        sqlx::query("DELETE FROM sys_login_attempts WHERE window_start < ?")
+            .bind(window)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("INSERT INTO sys_login_attempts (window_start, failures) VALUES (?, 0) ON DUPLICATE KEY UPDATE failures = failures")
+            .bind(window)
+            .execute(&mut *tx)
+            .await?;
+        let failures: u32 =
+            sqlx::query_scalar("SELECT failures FROM sys_login_attempts WHERE window_start = ? FOR UPDATE")
+                .bind(window)
+                .fetch_one(&mut *tx)
+                .await?;
+        if failures >= MAX_FAILURES {
+            tx.commit().await?;
+            return Err(ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many attempts. Try again later.",
+            ));
+        }
+        sqlx::query("UPDATE sys_login_attempts SET failures = failures + 1 WHERE window_start = ?")
             .bind(window)
             .execute(&mut *tx)
             .await?;
@@ -82,17 +90,19 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "That access key is not valid."));
     }
 
-    sqlx::query("DELETE FROM fstack_rs_sessions WHERE expires_at < ?")
+    let mut conn = read_committed(&state).await?;
+    let mut tx = conn.begin().await?;
+    sqlx::query("DELETE FROM sys_sessions WHERE expires_at < ?")
         .bind(now)
         .execute(&mut *tx)
         .await?;
     if let Some(previous) = cookie(&headers, SESSION_COOKIE) {
-        sqlx::query("DELETE FROM fstack_rs_sessions WHERE id = ?")
+        sqlx::query("DELETE FROM sys_sessions WHERE id = ?")
             .bind(mac(key, "session", previous))
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("INSERT INTO fstack_rs_sessions (id, expires_at) VALUES (?, ?)")
+    sqlx::query("INSERT INTO sys_sessions (id, expires_at) VALUES (?, ?)")
         .bind(mac(key, "session", &token))
         .bind(now + TimeDelta::days(SESSION_DAYS))
         .execute(&mut *tx)
@@ -114,13 +124,24 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
     Ok(([(header::SET_COOKIE, set_cookie)], Json(actor)).into_response())
 }
 
+/// A connection whose next transaction runs at READ COMMITTED, as the TypeScript template's
+/// sign-in does. At MySQL's default REPEATABLE READ the range DELETEs in `login` take gap
+/// locks, and sign-ins at the same moment deadlock (error 1213) instead of waiting their turn.
+async fn read_committed(state: &AppState) -> sqlx::Result<PoolConnection<MySql>> {
+    let mut conn = state.pool.acquire().await?;
+    sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        .execute(&mut *conn)
+        .await?;
+    Ok(conn)
+}
+
 pub async fn me(Extension(actor): Extension<Actor>) -> Json<Actor> {
     Json(actor)
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     if let Some(token) = cookie(&headers, SESSION_COOKIE) {
-        sqlx::query("DELETE FROM fstack_rs_sessions WHERE id = ?")
+        sqlx::query("DELETE FROM sys_sessions WHERE id = ?")
             .bind(mac(&state.config.access_key, "session", token))
             .execute(&state.pool)
             .await?;
@@ -134,6 +155,17 @@ pub async fn require_actor(State(state): State<AppState>, mut request: Request, 
     let actor = authenticate(&state, request.headers(), request.method()).await?;
     request.extensions_mut().insert(actor);
     Ok(next.run(request).await)
+}
+
+/// The actor behind a request, or `None` when it carries no credentials or ones that aren't
+/// valid (a wrong key, an expired session, a write without its CSRF token): for routes anyone
+/// may call that tell a signed-in caller more. A database error still fails the request.
+pub async fn optional_actor(state: &AppState, headers: &HeaderMap, method: &Method) -> ApiResult<Option<Actor>> {
+    match authenticate(state, headers, method).await {
+        Ok(actor) => Ok(Some(actor)),
+        Err(error) if error.status == StatusCode::SERVICE_UNAVAILABLE => Err(error),
+        Err(_) => Ok(None),
+    }
 }
 
 async fn authenticate(state: &AppState, headers: &HeaderMap, method: &Method) -> ApiResult<Actor> {
@@ -157,7 +189,7 @@ async fn authenticate(state: &AppState, headers: &HeaderMap, method: &Method) ->
 
     let signed_out = || ApiError::new(StatusCode::UNAUTHORIZED, "Please sign in.");
     let token = cookie(headers, SESSION_COOKIE).ok_or_else(signed_out)?;
-    let session: Option<i64> = sqlx::query_scalar("SELECT 1 FROM fstack_rs_sessions WHERE id = ? AND expires_at > ?")
+    let session: Option<i64> = sqlx::query_scalar("SELECT 1 FROM sys_sessions WHERE id = ? AND expires_at > ?")
         .bind(mac(key, "session", token))
         .bind(Utc::now())
         .fetch_optional(&state.pool)

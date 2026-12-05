@@ -59,6 +59,6 @@ export default defineConfig({
     proxy: { "/api": { target: API, changeOrigin: false, timeout: 0, proxyTimeout: 0 } },
   },
   preview: { host: "127.0.0.1", port: 5710 },
-  // react-dom + Base UI + motion (notch-toast) ≈ 275 KB gzip; pages are split per route.
+  // react-dom + react-aria-components + motion (notch-toast) ≈ 285 KB gzip; pages are split per route.
   build: { chunkSizeWarningLimit: 1000 },
 });

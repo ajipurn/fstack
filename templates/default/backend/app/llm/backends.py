@@ -5,7 +5,9 @@ billed), so every SDK client is rebuilt with retries off and our timeout.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -111,6 +113,133 @@ def build_model(spec: ModelSpec) -> BaseAIModel:
     raise ValueError(f"Unsupported provider kind: {spec.kind}")
 
 
+# Why a model stopped, in one vocabulary for every provider: `stop` (finished), `length`
+# (cut off at the output cap or the context window), `content_filter` (the provider withheld
+# or cut the answer), `tool_calls`. Any other reason is passed on lowercased.
+STOP, LENGTH, FILTERED, TOOL_CALLS = "stop", "length", "content_filter", "tool_calls"
+_FINISH = {
+    # OpenAI Chat Completions and OpenAI-compatible servers
+    "stop": STOP,
+    "length": LENGTH,
+    "content_filter": FILTERED,
+    "tool_calls": TOOL_CALLS,
+    "function_call": TOOL_CALLS,
+    # OpenAI Responses (`incomplete_details.reason`)
+    "max_output_tokens": LENGTH,
+    # Anthropic Messages, Bedrock Converse, Gemini (MAX_TOKENS)
+    "end_turn": STOP,
+    "stop_sequence": STOP,
+    "max_tokens": LENGTH,
+    "model_context_window_exceeded": LENGTH,
+    "tool_use": TOOL_CALLS,
+    "refusal": FILTERED,
+    "guardrail_intervened": FILTERED,
+    "content_filtered": FILTERED,
+    # Gemini
+    "safety": FILTERED,
+    "recitation": FILTERED,
+    "blocklist": FILTERED,
+    "prohibited_content": FILTERED,
+    "spii": FILTERED,
+}
+
+
+def finish_reason(raw: object) -> str | None:
+    """A provider's stop reason in the shared vocabulary; None when it gave none."""
+    name = getattr(raw, "name", raw)  # Gemini answers with an enum
+    if not isinstance(name, str) or not name:
+        return None
+    return _FINISH.get(name.lower(), name.lower())
+
+
+def _chat_finish(response: Any) -> object:
+    choices = getattr(response, "choices", None) or []
+    return getattr(choices[0], "finish_reason", None) if choices else None
+
+
+def _responses_finish(response: Any) -> object:
+    status = getattr(response, "status", None)
+    if status == "incomplete":
+        return getattr(getattr(response, "incomplete_details", None), "reason", None) or status
+    return STOP if status == "completed" else status
+
+
+def _anthropic_finish(response: Any) -> object:
+    return getattr(response, "stop_reason", None)
+
+
+def _bedrock_finish(response: Any) -> object:
+    return response.get("stopReason") if isinstance(response, dict) else None
+
+
+def _google_finish(response: Any) -> object:
+    candidates = getattr(response, "candidates", None) or []
+    if candidates:
+        return getattr(candidates[0], "finish_reason", None)
+    blocked = getattr(getattr(response, "prompt_feedback", None), "block_reason", None)
+    return FILTERED if blocked else None
+
+
+@dataclass
+class Reply:
+    """What llmfy reads past in the provider's answer, noted as the answer arrives."""
+
+    finish_reason: str | None = None
+
+
+# The Reply of the call this thread (or asyncio task) is making: a wrapped SDK method
+# reports to it, so a client shared between calls or threads can't mix their answers up.
+_reply: ContextVar[Reply | None] = ContextVar("reply", default=None)
+_WATCHED = "_fstack_watched"
+
+
+@contextmanager
+def watch(model: BaseAIModel, spec: ModelSpec) -> Iterator[Reply]:
+    """Note why the model stopped while `model` answers inside this block. llmfy keeps only
+    the text of an answer, so the SDK method it sends through is wrapped, once per client.
+    A model without a client we know (a test's fake) leaves the reason unknown."""
+    reply = Reply()
+    _wrap(getattr(model, "client", None), spec)
+    token = _reply.set(reply)
+    try:
+        yield reply
+    finally:
+        _reply.reset(token)
+
+
+def _wrap(client: Any, spec: ModelSpec) -> None:
+    try:
+        if spec.kind == "openai" and spec.protocol == "responses":
+            owner, name, read = client.responses, "create", _responses_finish
+        elif spec.kind == "openai":
+            owner, name, read = client.chat.completions, "create", _chat_finish
+        elif spec.kind == "anthropic":
+            owner, name, read = client.messages, "create", _anthropic_finish
+        elif spec.kind == "bedrock":
+            owner, name, read = client, "converse", _bedrock_finish
+        elif spec.kind == "google":
+            owner, name, read = client.models, "generate_content", _google_finish
+        else:
+            return
+        send = getattr(owner, name)
+    except AttributeError:
+        return
+    if getattr(send, _WATCHED, False):
+        return
+
+    def sent(*args: Any, **kwargs: Any) -> Any:
+        response = send(*args, **kwargs)
+        if (reply := _reply.get()) is not None:
+            try:
+                reply.finish_reason = finish_reason(read(response))
+            except Exception:  # noqa: BLE001 — an unfamiliar shape must not fail a billed answer
+                reply.finish_reason = None
+        return response
+
+    setattr(sent, _WATCHED, True)
+    setattr(owner, name, sent)
+
+
 def _openai(spec: ModelSpec) -> BaseAIModel:
     key = spec.secret.get("api_key") or "not-needed"  # local servers (Ollama, vLLM) accept any key
     base_url = spec.base_url or None
@@ -178,11 +307,43 @@ def _aws_client(spec: ModelSpec, service: str) -> Any:
     )
 
 
+class _BedrockModel(llmfy.BedrockConverseModel):
+    """llmfy 0.11 reads every `reasoningContent` block as `reasoningText`, but Converse also
+    sends reasoning as `redactedContent` (OpenAI's models on Bedrock, e.g. gpt-oss and
+    gpt-6-luna, encrypt it): llmfy then raised `KeyError: 'reasoningText'` on an answer
+    the provider had already billed. Reasoning is never used here, so blocks without
+    readable reasoning text are dropped before llmfy parses the reply."""
+
+    def _BedrockConverseModel__parse_response(self, response: dict[str, Any]) -> Any:
+        return super()._BedrockConverseModel__parse_response(readable(response))  # type: ignore[misc]
+
+
+def readable(response: dict[str, Any]) -> dict[str, Any]:
+    """A Converse response without the reasoning blocks llmfy can't read."""
+    message = (response.get("output") or {}).get("message") or {}
+    content = message.get("content")
+    if not isinstance(content, list):
+        return response
+    kept = [block for block in content if not _unreadable_reasoning(block)]
+    if len(kept) == len(content):
+        return response
+    output = {**response["output"], "message": {**message, "content": kept}}
+    return {**response, "output": output}
+
+
+def _unreadable_reasoning(block: object) -> bool:
+    reasoning = block.get("reasoningContent") if isinstance(block, dict) else None
+    if reasoning is None:
+        return False
+    text = reasoning.get("reasoningText") if isinstance(reasoning, dict) else None
+    return not (isinstance(text, dict) and "text" in text)
+
+
 def _bedrock(spec: ModelSpec) -> BaseAIModel:
     access = spec.secret.get("aws_access_key_id") or None
     secret = spec.secret.get("aws_secret_access_key") or None
     region = spec.region or "us-east-1"
-    model: Any = llmfy.BedrockConverseModel(
+    model: Any = _BedrockModel(
         model=spec.model,
         # Newer Claude models reject temperature + top_p together.
         config=llmfy.BedrockConverseConfig(

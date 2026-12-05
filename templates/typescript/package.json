@@ -16,6 +16,7 @@
     "prices": "bun run --cwd backend prices",
     "db:generate": "bun run --cwd backend db:generate",
     "db:migrate": "bun run --cwd backend db:migrate",
+    "db:merge": "bun run --cwd backend db:merge",
     "test": "bun run --cwd backend test && bun run --cwd frontend test",
     "lint": "bun run --cwd backend typecheck && bun run --cwd frontend lint",
     "build": "bun run --cwd frontend build",

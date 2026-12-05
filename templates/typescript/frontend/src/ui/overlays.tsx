@@ -1,16 +1,51 @@
-import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import { Xmark } from "@gravity-ui/icons";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { Drawer as Vaul } from "vaul";
+import { useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import {
+  Dialog as AriaDialog,
+  Focusable,
+  Heading,
+  Menu as AriaMenu,
+  MenuItem,
+  MenuTrigger,
+  Modal,
+  ModalOverlay,
+  Popover,
+  Separator,
+  Tooltip as AriaTooltip,
+  TooltipTrigger,
+} from "react-aria-components";
 import { cues } from "../lib/sound";
 import { Button } from "./Button";
 import { cn } from "./cn";
 import { ScrollArea } from "./ScrollArea";
 
 // ── Dialog ──────────────────────────────────────────────────────────────────
+
+function Head({ title, description, descriptionId, children }: { title: ReactNode; description?: ReactNode; descriptionId: string; children?: ReactNode }) {
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <Heading slot="title" className="dialog-title">
+          {title}
+        </Heading>
+        {description && (
+          <p id={descriptionId} className="dialog-desc">
+            {description}
+          </p>
+        )}
+      </div>
+      {children}
+    </>
+  );
+}
+
+function CloseButton() {
+  return (
+    <Button slot="close" variant="ghost" size="sm" icon aria-label="Close">
+      <Xmark />
+    </Button>
+  );
+}
 
 export function Dialog({
   open,
@@ -29,28 +64,25 @@ export function Dialog({
   width?: string;
   children: ReactNode;
 }) {
+  const descriptionId = useId();
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="dialog-backdrop" />
-        <BaseDialog.Popup className="dialog-popup" style={{ "--dialog-w": width } as CSSProperties}>
-          <div className="dialog-head flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <BaseDialog.Title className="dialog-title">{title}</BaseDialog.Title>
-              {description && <BaseDialog.Description className="dialog-desc">{description}</BaseDialog.Description>}
-            </div>
-            <BaseDialog.Close className="btn btn-ghost btn-icon btn-sm -mr-1.5 -mt-1" aria-label="Close" {...cues.press}>
-              <Xmark />
-            </BaseDialog.Close>
+    <ModalOverlay isOpen={open} onOpenChange={onOpenChange} isDismissable className="dialog-backdrop">
+      <Modal className="dialog-popup" style={{ "--dialog-w": width } as CSSProperties}>
+        <AriaDialog className="dialog" aria-describedby={description ? descriptionId : undefined}>
+          <div className="dialog-head">
+            <Head title={title} description={description} descriptionId={descriptionId}>
+              <CloseButton />
+            </Head>
           </div>
           <ScrollArea className="dialog-body">{children}</ScrollArea>
           {footer && <div className="dialog-foot">{footer}</div>}
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+        </AriaDialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
 
+/** Asks before something irreversible. Escape cancels; a click outside doesn't. */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -70,31 +102,29 @@ export function ConfirmDialog({
   pending?: boolean;
   onConfirm: () => void;
 }) {
+  const descriptionId = useId();
   return (
-    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="dialog-backdrop" />
-        <AlertDialog.Popup className="dialog-popup" style={{ "--dialog-w": "25rem" } as CSSProperties}>
+    <ModalOverlay isOpen={open} onOpenChange={onOpenChange} className="dialog-backdrop">
+      <Modal className="dialog-popup" style={{ "--dialog-w": "25rem" } as CSSProperties}>
+        <AriaDialog role="alertdialog" className="dialog" aria-describedby={description ? descriptionId : undefined}>
           <div className="dialog-head pb-5">
-            <AlertDialog.Title className="dialog-title">{title}</AlertDialog.Title>
-            {description && <AlertDialog.Description className="dialog-desc">{description}</AlertDialog.Description>}
+            <Head title={title} description={description} descriptionId={descriptionId} />
           </div>
           <div className="dialog-foot">
-            <AlertDialog.Close className="btn btn-secondary" {...cues.press}>
-              Cancel
-            </AlertDialog.Close>
-            <Button variant={destructive ? "danger" : "primary"} pending={pending} onClick={onConfirm}>
+            <Button slot="close">Cancel</Button>
+            <Button variant={destructive ? "danger" : "primary"} pending={pending} onPress={onConfirm}>
               {confirmLabel}
             </Button>
           </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+        </AriaDialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
 
-// ── Drawer (vaul) ───────────────────────────────────────────────────────────
+// ── Drawer ──────────────────────────────────────────────────────────────────
 
+/** A sheet from the right edge for details. */
 export function Drawer({
   open,
   onOpenChange,
@@ -112,29 +142,21 @@ export function Drawer({
   width?: string;
   children: ReactNode;
 }) {
+  const descriptionId = useId();
   return (
-    <Vaul.Root open={open} onOpenChange={onOpenChange} direction="right">
-      <Vaul.Portal>
-        <Vaul.Overlay className="drawer-overlay" />
-        <Vaul.Content className="drawer-content" style={{ "--drawer-w": width } as CSSProperties}>
-          <div className="flex items-start gap-3 px-5 pb-3 pt-4 shadow-[inset_0_-1px_0_var(--line)]">
-            <div className="min-w-0 flex-1">
-              <Vaul.Title className="dialog-title truncate">{title}</Vaul.Title>
-              <Vaul.Description className={cn("dialog-desc", !description && "sr-only")}>
-                {description ?? "Details"}
-              </Vaul.Description>
-            </div>
-            {actions}
-            <Vaul.Close className="btn btn-ghost btn-icon btn-sm -mr-1.5" aria-label="Close" {...cues.press}>
-              <Xmark />
-            </Vaul.Close>
+    <ModalOverlay isOpen={open} onOpenChange={onOpenChange} isDismissable className="drawer-overlay">
+      <Modal className="drawer-content" style={{ "--drawer-w": width } as CSSProperties}>
+        <AriaDialog className="dialog" aria-describedby={description ? descriptionId : undefined}>
+          <div className="dialog-head drawer-head">
+            <Head title={title} description={description} descriptionId={descriptionId}>
+              {actions}
+              <CloseButton />
+            </Head>
           </div>
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="px-5 py-4">{children}</div>
-          </ScrollArea>
-        </Vaul.Content>
-      </Vaul.Portal>
-    </Vaul.Root>
+          <ScrollArea className="dialog-body">{children}</ScrollArea>
+        </AriaDialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
 
@@ -142,9 +164,9 @@ export function Drawer({
 
 export type MenuEntry =
   | { label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode }
-  | { separator: true }
-  | { heading: ReactNode };
+  | { separator: true };
 
+/** `trigger` must be a react-aria pressable: `Button` or `PlainButton` from ui. */
 export function Menu({
   trigger,
   items,
@@ -155,55 +177,43 @@ export function Menu({
   trigger: ReactElement;
   items: MenuEntry[];
   align?: "start" | "center" | "end";
-  side?: "top" | "bottom" | "left" | "right";
+  side?: "top" | "bottom";
   header?: ReactNode;
 }) {
   return (
-    <BaseMenu.Root>
-      <BaseMenu.Trigger render={trigger} />
-      <BaseMenu.Portal>
-        <BaseMenu.Positioner sideOffset={6} side={side} align={align} className="z-[70]">
-          <BaseMenu.Popup className="popup min-w-[13rem]">
-            {header}
-            {items.map((item, index) => {
-              if ("separator" in item) return <BaseMenu.Separator key={index} className="menu-sep" />;
-              if ("heading" in item)
-                return (
-                  <div key={index} className="menu-label">
-                    {item.heading}
-                  </div>
-                );
-              return (
-                <BaseMenu.Item
-                  key={index}
-                  className={cn("menu-item", item.danger && "menu-item-danger")}
-                  disabled={item.disabled}
-                  onClick={item.onSelect}
-                  {...cues.hover}
-                >
-                  {item.icon}
-                  <span className="flex-1">{item.label}</span>
-                  {item.hint}
-                </BaseMenu.Item>
-              );
-            })}
-          </BaseMenu.Popup>
-        </BaseMenu.Positioner>
-      </BaseMenu.Portal>
-    </BaseMenu.Root>
+    <MenuTrigger>
+      {trigger}
+      <Popover placement={align === "center" ? side : `${side} ${align}`} offset={6} className="popup min-w-[13rem]">
+        {header}
+        <AriaMenu className="outline-none">
+          {items.map((item, index) =>
+            "separator" in item ? (
+              <Separator key={index} className="menu-sep" />
+            ) : (
+              <MenuItem
+                key={index}
+                className={cn("menu-item", item.danger && "menu-item-danger")}
+                isDisabled={item.disabled}
+                onAction={item.onSelect}
+                textValue={typeof item.label === "string" ? item.label : undefined}
+                {...cues.hover}
+              >
+                {item.icon}
+                <span className="flex-1">{item.label}</span>
+                {item.hint}
+              </MenuItem>
+            ),
+          )}
+        </AriaMenu>
+      </Popover>
+    </MenuTrigger>
   );
 }
 
 // ── Tooltip ─────────────────────────────────────────────────────────────────
 
-export function TooltipProvider({ children }: { children: ReactNode }) {
-  return (
-    <BaseTooltip.Provider delay={350} closeDelay={60}>
-      {children}
-    </BaseTooltip.Provider>
-  );
-}
-
+/** `children` must be focusable: a ui `Button`, or any element (wrapped in react-aria's
+ *  Focusable, so give it a tabIndex and a role or label). */
 export function Tooltip({
   content,
   side = "top",
@@ -214,13 +224,14 @@ export function Tooltip({
   children: ReactElement;
 }) {
   return (
-    <BaseTooltip.Root>
-      <BaseTooltip.Trigger render={children} />
-      <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} sideOffset={6} className="z-[80]">
-          <BaseTooltip.Popup className="tooltip">{content}</BaseTooltip.Popup>
-        </BaseTooltip.Positioner>
-      </BaseTooltip.Portal>
-    </BaseTooltip.Root>
+    <TooltipTrigger delay={350} closeDelay={60}>
+      {children}
+      <AriaTooltip placement={side} offset={6} className="tooltip">
+        {content}
+      </AriaTooltip>
+    </TooltipTrigger>
   );
 }
+
+/** For a plain element (a status pill) that should show a tooltip. */
+export { Focusable };

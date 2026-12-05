@@ -1,4 +1,4 @@
-// fstack_ts_llm_calls: one row per provider request, the observability source of truth.
+// trans_llm_calls: one row per provider request, the observability source of truth.
 import { randomUUID } from "node:crypto";
 import { and, avg, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import type { Database, Executor } from "../db";

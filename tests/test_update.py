@@ -125,6 +125,24 @@ def test_update_prints_the_hints_the_template_declares(repo, tmp_path, capsys):
     assert "setup" not in out  # declared hints replace the default template's
 
 
+@pytest.mark.parametrize("helper", [True, False])
+def test_update_says_how_to_merge_alembic_heads(repo, tmp_path, capsys, helper):
+    versions = cli.MIGRATIONS
+    template_commit(repo, {f"{versions}0001_base.py": "revision = '0001'\n"})
+    project = new_project(tmp_path)
+    commit(project, "own revision", {f"{versions}abc_own.py": "revision = 'abc'\n"})
+    template_commit(
+        repo,
+        {f"{versions}0002_more.py": "revision = '0002'\n", **({cli.MERGE_HEADS: "# merge\n"} if helper else {})},
+    )
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert ("python -m app.cli.merge_heads" in out) is helper
+    assert ("alembic merge heads" in out) is not helper
+
+
 def test_update_hints_need_a_list_of_paths(repo, capsys):
     template_commit(repo, {cli.MANIFEST: TEMPLATE[cli.MANIFEST] + 'update = [{ paths = "x", run = "y" }]\n'})
     with pytest.raises(cli.FstackError, match="list of path globs"):
@@ -149,6 +167,31 @@ def test_adopts_a_project_made_before_fstack_json(repo, tmp_path):
     assert config.startswith("setting_0 = 'here'\n") and config.endswith("added = 'Legacy App'\n")
     assert cli.Answers.from_meta(meta(project)) == answers
     assert meta(project)["commit"] == head
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_refuses_a_title_with_control_characters_from_the_scaffold_commit(repo, tmp_path, capsys, dry_run):
+    # A cloned repo's AppShell.tsx could otherwise write escape sequences to the terminal:
+    # clear lines, hide output, set the clipboard (OSC 52).
+    title = "Legacy App\x1b]52;c;ZWNobyBoaQ==\x07\x1b[2K"
+    project, _ = legacy_project(tmp_path, repo, "chore: scaffold legacy-app from fstack 0.0.9", title)
+    template_commit(repo, {"README.md": "# Fstack Starter\n\nv2\n"})
+
+    assert cli.main(["update", str(project), *(["--dry-run"] if dry_run else [])]) == 1
+    out, err = capsys.readouterr()
+    assert "\x1b" not in out + err and "\x07" not in out + err
+    assert "has control characters" in err and "Legacy App\\x1b]52;c;ZWNobyBoaQ==\\x07\\x1b[2K" in err
+    assert git(project, "status", "--porcelain") == ""
+
+
+def test_update_escapes_what_it_prints_from_the_project(repo, tmp_path, capsys):
+    project = new_project(tmp_path)
+    commit(project, "hand edit", {".fstack.json": json.dumps(meta(project) | {"fstack": "0.1\x1b[8m"})})
+    template_commit(repo, {"README.md": "# Fstack Starter\n\nv2\n"})
+
+    assert cli.main(["update", str(project), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "fstack 0.1\\x1b[8m (scaffold " in out
 
 
 def test_from_rev_adopts_a_project_without_a_scaffold_commit(repo, tmp_path, capsys):
@@ -276,14 +319,22 @@ def test_title_with_backslashes_renders_literally(repo, tmp_path):
 
 @pytest.mark.parametrize(
     ("field", "value", "message"),
-    [("accent", "red", "isn't a hex color"), ("pm", "npm", "must be one of"), ("api_port", 0, "isn't a port")],
+    [
+        ("accent", "red", "isn't a hex color"),
+        ("pm", "npm", "must be one of"),
+        ("api_port", 0, "isn't a port"),
+        ("title", "Demo\x1b[8m App", "has control characters"),
+        ("title", "Demo\nApp", "has control characters"),
+        ("title", "Demo\u202eppA", "has control characters"),  # a bidi override
+    ],
 )
 def test_rejects_a_malformed_fstack_json(repo, tmp_path, capsys, field, value, message):
     project = new_project(tmp_path)
     commit(project, "hand edit", {".fstack.json": json.dumps(meta(project) | {field: value})})
 
     assert cli.main(["update", str(project)]) == 1
-    assert message in capsys.readouterr().err
+    out, err = capsys.readouterr()
+    assert message in err and "\x1b" not in out + err
 
 
 def test_template_rename_carries_project_edits(repo, tmp_path):
@@ -445,6 +496,40 @@ def test_follows_symlinks_inside_the_project(repo, tmp_path):
 
 
 @posix_only
+@pytest.mark.parametrize("target", ["ignored", "outside", "git"])
+def test_refuses_to_read_through_symlinks_to_untracked_files(repo, tmp_path, capsys, monkeypatch, target):
+    # A cloned project can make a path the template moves a link to a secret: the move
+    # would copy the secret into a new project file, for the next commit to publish.
+    project = new_project(tmp_path)
+    commit(project, "ignore the secret", {".gitignore": "secret.env\n"})
+    secret = {
+        "ignored": project / "secret.env",
+        "outside": tmp_path / "outside" / "credentials",
+        "git": project / ".git" / "config",
+    }[target]
+    if target != "git":
+        secret.parent.mkdir(exist_ok=True)
+        secret.write_text("APP_ACCESS_KEY=made-up-test-key\n", encoding="utf-8", newline="\n")
+    (project / "frontend/src/page.tsx").unlink()
+    (project / "frontend/src/page.tsx").symlink_to(secret)
+    commit(project, "point page.tsx at the secret")
+    template_commit(repo, {"frontend/src/page.tsx": None, "frontend/src/pages/home.tsx": PAGE + "export const moved = 1;\n"})
+    entry = cli._entry
+
+    def guarded(path: Path):
+        if path.resolve() == secret.resolve():
+            pytest.fail(f"read {path}, which leads to {secret}")
+        return entry(path)
+
+    monkeypatch.setattr(cli, "_entry", guarded)
+
+    assert cli.main(["update", str(project)]) == 1
+    assert "refusing to follow it" in capsys.readouterr().err
+    assert not (project / "frontend/src/pages").exists()
+    assert git(project, "status", "--porcelain") == ""  # nothing written in the project
+
+
+@posix_only
 def test_new_force_follows_symlinks_inside_the_folder(repo, tmp_path):
     dest = tmp_path / "demo"
     (dest / "docs").mkdir(parents=True)
@@ -456,13 +541,16 @@ def test_new_force_follows_symlinks_inside_the_folder(repo, tmp_path):
 
 
 @posix_only
-@pytest.mark.parametrize("link", ["Makefile", ".fstack.json"])
+@pytest.mark.parametrize("link", ["Makefile", ".fstack.json", "backend/.env"])
 def test_new_force_refuses_symlinks_that_lead_outside_the_folder(repo, tmp_path, capsys, link):
+    template_commit(repo, {"backend/.env.example": "APP_ACCESS_KEY=\nAPP_ENCRYPTION_KEY=\n"})  # so `new` writes .env
     dest, outside = tmp_path / "demo", tmp_path / "outside"
-    dest.mkdir()
+    (dest / link).parent.mkdir(parents=True, exist_ok=True)
     outside.mkdir()
-    (dest / link).symlink_to(outside / "created")
+    (dest / link).symlink_to(outside / "created")  # dangling: following it would create the file there
 
     assert cli.main(["new", "Demo App", "--dir", str(dest), "--no-install", "--no-git", "--force"]) == 1
     assert "leads outside the project" in capsys.readouterr().err
     assert not any(outside.iterdir())
+    if link != ".fstack.json":  # refused before the first file is written
+        assert not (dest / "README.md").exists() and not (dest / cli.META).exists()

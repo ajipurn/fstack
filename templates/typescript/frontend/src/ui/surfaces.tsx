@@ -1,4 +1,16 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
+import { ChevronRight } from "@gravity-ui/icons";
+import {
+  Button as AriaButton,
+  ComboBoxContext,
+  Disclosure as AriaDisclosure,
+  DisclosurePanel,
+  InputContext,
+  Provider,
+  SelectContext,
+  TextAreaContext,
+} from "react-aria-components";
+import { cues } from "../lib/sound";
 import { cn } from "./cn";
 
 export function Panel({
@@ -157,30 +169,73 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
 }
 
+/** Label, control, hint. The label and hint reach react-aria controls inside (Input,
+ *  Textarea, Select, ModelPicker) through their contexts: no ids to wire by hand. */
 export function Field({
   label,
   hint,
   error,
-  htmlFor,
   className,
   children,
 }: {
   label?: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
-  htmlFor?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const labelId = label ? `${id}-label` : undefined;
+  const help = error ?? hint;
+  const describedBy = help ? `${id}-help` : undefined;
+  const labelled = { "aria-labelledby": labelId, "aria-describedby": describedBy };
+  return (
+    <div className={className}>
+      {label && (
+        <label className="label" id={labelId} htmlFor={id}>
+          {label}
+        </label>
+      )}
+      <Provider
+        values={[
+          [InputContext, { id, "aria-describedby": describedBy }],
+          [TextAreaContext, { id, "aria-describedby": describedBy }],
+          [SelectContext, labelled],
+          [ComboBoxContext, labelled],
+        ]}
+      >
+        {children}
+      </Provider>
+      {help && (
+        <p id={describedBy} className={cn("hint", !!error && "hint-error")}>
+          {help}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A titled section that folds (e.g. "Advanced" settings). Closed by default. */
+export function Disclosure({
+  title,
+  defaultOpen,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  defaultOpen?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={className}>
-      {label && (
-        <label className="label" htmlFor={htmlFor}>
-          {label}
-        </label>
-      )}
-      {children}
-      {error ? <p className="hint hint-error">{error}</p> : hint ? <p className="hint">{hint}</p> : null}
-    </div>
+    <AriaDisclosure defaultExpanded={defaultOpen} className={cn("disclosure", className)}>
+      <AriaButton slot="trigger" className="disclosure-trigger" {...cues.press}>
+        <ChevronRight aria-hidden="true" />
+        {title}
+      </AriaButton>
+      <DisclosurePanel className="disclosure-panel">
+        <div>{children}</div>
+      </DisclosurePanel>
+    </AriaDisclosure>
   );
 }

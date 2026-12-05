@@ -6,14 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
-import { migrate } from "drizzle-orm/mysql2/migrator";
 import { createApp } from "../src/app";
 import { readConfig } from "../src/config";
 import { auditEvent, loginResult, promptDetail, promptSummary, promptVersion, runResult } from "../src/contracts";
 import { encrypt, hint } from "../src/crypto";
 import { connectMySQL, ensureDatabase, openDatabase, stamp } from "../src/db";
 import { placeholders } from "../src/llm/templates";
+import { applyMigrations } from "../src/migrate";
 import { digest, parsePromptFile, syncFiles } from "../src/services/prompts";
 import { calls, promptVersions, providers } from "../src/schema";
 import { FakeOpenAI, PROVIDER_KEY } from "./fixtures";
@@ -74,10 +73,7 @@ beforeAll(async () => {
   created = await ensureDatabase(url.href);
   const connection = await connectMySQL(url.href);
   try {
-    await migrate(drizzle(connection), {
-      migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
-      migrationsTable: "fstack_ts_migrations",
-    });
+    await applyMigrations(connection);
   } finally {
     await connection.end();
   }

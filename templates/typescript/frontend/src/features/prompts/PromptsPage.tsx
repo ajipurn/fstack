@@ -15,7 +15,7 @@ export function PromptsPage() {
         title="Prompts"
         description="Versioned instructions. Drafts autosave, published versions are immutable and fingerprinted, and every call records the exact version it used."
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="primary" onPress={() => setCreating(true)}>
             <Plus /> New prompt
           </Button>
         }
@@ -27,7 +27,7 @@ export function PromptsPage() {
             <Skeleton className="h-8" />
           </div>
         ) : !prompts.data?.length ? (
-          <Empty icon={<FileText />} title="No prompts yet" action={<Button onClick={() => setCreating(true)}>Create prompt</Button>}>
+          <Empty icon={<FileText />} title="No prompts yet" action={<Button onPress={() => setCreating(true)}>Create prompt</Button>}>
             Add one here, or drop a Markdown file in backend/prompts and seed it: bun run seed.
           </Empty>
         ) : (
@@ -84,11 +84,11 @@ function CreatePromptDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       width="36rem"
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onPress={() => onOpenChange(false)}>Cancel</Button>
           <Button
             variant="primary"
             pending={create.isPending}
-            onClick={() =>
+            onPress={() =>
               create.mutate(form, {
                 onSuccess: (prompt) => {
                   onOpenChange(false);
@@ -102,7 +102,7 @@ function CreatePromptDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         <Field label="Name">
           <Input
             value={form.name}

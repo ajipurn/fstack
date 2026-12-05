@@ -1,4 +1,4 @@
-description = "Rust (Axum, SQLx/MySQL, genai) agent API and a Svelte dashboard"
+description = "Rust (Axum, SQLx/MySQL, genai) agent API and a React dashboard"
 answers = ["api_port", "web_port", "accent"]
 install = [
   { dir = ".", run = "bun install" },
@@ -15,4 +15,5 @@ update = [
   { paths = ["backend/Cargo.toml"], run = "cargo fetch --manifest-path backend/Cargo.toml", comment = "dependencies changed: refresh Cargo.lock" },
   { paths = ["package.json", "frontend/package.json"], run = "bun install", comment = "dependencies changed: refresh the lockfile" },
   { paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", comment = "new migrations from the template" },
+  { paths = ["backend/prompts/*.md"], run = "bun run db:migrate", comment = "changed prompt files: a new prompt, or a draft to publish in Configure → Prompts" },
 ]

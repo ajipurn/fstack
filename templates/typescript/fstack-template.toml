@@ -10,5 +10,6 @@ next = [
 # Printed after `fstack update` when it touched a file matching one of `paths`.
 update = [
   { paths = ["package.json", "backend/package.json", "frontend/package.json"], run = "bun install", comment = "dependencies changed: refresh the lockfile" },
+  { paths = ["backend/drizzle/meta/_journal.json"], run = "bun run db:merge", comment = "the template's new migrations after your own (resolves drizzle/meta)" },
   { paths = ["backend/drizzle/*.sql"], run = "bun run db:migrate", comment = "migrations changed in the template" },
 ]

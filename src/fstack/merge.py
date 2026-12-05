@@ -161,13 +161,24 @@ def plan(
 def resolve(root: Path, rel: str, *, follow: bool = True) -> Path:
     """Where `rel` really is under `root`, symlinks resolved (all but the last component
     when not `follow`ing, so it names the link itself). A project's symlinks may come from
-    a cloned repo: refuse one that leads outside `root`, or into its .git."""
+    a cloned repo: refuse one that leads outside `root`, or into its .git, or doesn't resolve."""
     path = root / rel
     real = Path(os.path.realpath(path)) if follow else Path(os.path.realpath(path.parent), path.name)
     top = root.resolve()
     if top not in real.parents or real.name in ("", ".", "..") or _in_git_dir(top, real):
         raise RuntimeError(f"{rel} leads outside the project (to {real}): refusing to follow it")
+    if _unresolved(top, real if follow else real.parent):
+        raise RuntimeError(f"{rel} goes through a symlink that doesn't resolve (a loop?): refusing to follow it")
     return real
+
+
+def _unresolved(top: Path, real: Path) -> bool:
+    """Whether realpath left a symlink (or `..`) in `real` below `top`, which the OS would
+    still follow. It leaves a link it can't resolve, a loop, as it is, and older Python 3.12
+    releases stop there and keep the rest of the path unresolved, `..` collapsed by text:
+    `x -> loop/../out` comes back as <top>/out, inside on paper while `out` leads anywhere."""
+    parts = real.relative_to(top).parts
+    return ".." in parts or any(os.path.islink(top.joinpath(*parts[: i + 1])) for i in range(len(parts)))
 
 
 def _in_git_dir(top: Path, real: Path) -> bool:

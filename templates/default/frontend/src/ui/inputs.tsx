@@ -1,27 +1,56 @@
-import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
-import { Select as BaseSelect } from "@base-ui/react/select";
-import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import { Check, ChevronDown } from "@gravity-ui/icons";
+import { Check, ChevronDown, Magnifier, Xmark } from "@gravity-ui/icons";
 import type { ComponentProps, ReactNode } from "react";
+import {
+  Button as AriaButton,
+  ComboBox,
+  Input as AriaInput,
+  ListBox,
+  ListBoxItem,
+  ListLayout,
+  Popover,
+  SearchField as AriaSearchField,
+  Select as AriaSelect,
+  SelectValue,
+  Switch as AriaSwitch,
+  Text,
+  TextArea as AriaTextArea,
+  ToggleButton,
+  ToggleButtonGroup,
+  Virtualizer,
+  type Key,
+} from "react-aria-components";
 import { cues } from "../lib/sound";
 import { cn } from "./cn";
 import { ScrollArea } from "./ScrollArea";
 
-// React 19: `ref` is a regular prop, so these stay plain functions.
-export function Input({ className, invalid, ...props }: ComponentProps<"input"> & { invalid?: boolean }) {
-  return <input className={cn("control", className)} aria-invalid={invalid || undefined} {...props} />;
+// Inside a <Field>, these pick up its label and hint through react-aria's contexts.
+
+export function Input({ className, invalid, ...props }: Omit<ComponentProps<typeof AriaInput>, "className"> & { className?: string; invalid?: boolean }) {
+  return <AriaInput className={cn("control", className)} aria-invalid={invalid || undefined} {...props} />;
 }
 
-export function Textarea({ className, invalid, ...props }: ComponentProps<"textarea"> & { invalid?: boolean }) {
-  return <textarea className={cn("control", className)} aria-invalid={invalid || undefined} {...props} />;
+export function Textarea({
+  className,
+  invalid,
+  ...props
+}: Omit<ComponentProps<typeof AriaTextArea>, "className"> & { className?: string; invalid?: boolean }) {
+  return <AriaTextArea className={cn("control", className)} aria-invalid={invalid || undefined} {...props} />;
 }
 
 export type Option<V extends string = string> = {
   value: V;
   label: ReactNode;
+  /** Typed to jump to the option; defaults to the label when it is a string. */
+  text?: string;
   description?: ReactNode;
   disabled?: boolean;
 };
+
+const selectedIcon = (
+  <span className="menu-check" aria-hidden="true">
+    <Check />
+  </span>
+);
 
 export function Select<V extends string = string>({
   value,
@@ -31,7 +60,6 @@ export function Select<V extends string = string>({
   disabled,
   size,
   className,
-  id,
   "aria-label": ariaLabel,
 }: {
   value: V | "" | null;
@@ -41,84 +69,76 @@ export function Select<V extends string = string>({
   disabled?: boolean;
   size?: "sm";
   className?: string;
-  id?: string;
   "aria-label"?: string;
 }) {
-  const items = options.map((o) => ({ value: o.value, label: o.label }));
   return (
-    <BaseSelect.Root
-      items={items}
+    <AriaSelect
+      className={cn("select", className)}
       value={value || null}
-      disabled={disabled}
-      onValueChange={(next) => {
-        if (typeof next === "string") onChange(next as V);
+      onChange={(next: Key | null) => {
+        if (next !== null) onChange(String(next) as V);
       }}
+      isDisabled={disabled}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
     >
-      <BaseSelect.Trigger
-        id={id}
-        aria-label={ariaLabel}
-        className={cn("control justify-between text-left", size === "sm" && "control-sm", className)}
-        {...cues.press}
-      >
-        <BaseSelect.Value placeholder={placeholder} className="min-w-0 flex-1 truncate data-[placeholder]:text-faint" />
-        <BaseSelect.Icon className="shrink-0 text-muted [&_svg]:size-3.5">
-          <ChevronDown />
-        </BaseSelect.Icon>
-      </BaseSelect.Trigger>
-      <BaseSelect.Portal>
-        <BaseSelect.Positioner alignItemWithTrigger={false} sideOffset={6} className="z-[90]">
-          <BaseSelect.Popup className="popup w-[var(--anchor-width)] min-w-[12rem]">
-            <ScrollArea className="max-h-[min(20rem,var(--available-height))]">
-              <BaseSelect.List>
-                {options.map((option) => (
-                  <BaseSelect.Item
-                    key={option.value}
-                    value={option.value}
-                    disabled={option.disabled}
-                    className="menu-item justify-between"
-                    {...cues.hover}
-                  >
-                    <span className="min-w-0">
-                      <BaseSelect.ItemText className="block truncate">{option.label}</BaseSelect.ItemText>
-                      {option.description && (
-                        <span className="block truncate text-xs text-muted">{option.description}</span>
-                      )}
-                    </span>
-                    <BaseSelect.ItemIndicator className="shrink-0 text-ink [&_svg]:size-3.5">
-                      <Check />
-                    </BaseSelect.ItemIndicator>
-                  </BaseSelect.Item>
-                ))}
-              </BaseSelect.List>
-            </ScrollArea>
-          </BaseSelect.Popup>
-        </BaseSelect.Positioner>
-      </BaseSelect.Portal>
-    </BaseSelect.Root>
+      <AriaButton className={cn("control justify-between text-left", size === "sm" && "control-sm")} {...cues.press}>
+        {/* Only the label: the option's description and check stay in the list. */}
+        <SelectValue className="min-w-0 flex-1 truncate data-[placeholder]:text-faint">
+          {({ isPlaceholder }) => (isPlaceholder ? placeholder : options.find((option) => option.value === value)?.label)}
+        </SelectValue>
+        <ChevronDown aria-hidden="true" />
+      </AriaButton>
+      <Popover offset={6} className="popup popup-match">
+        <ScrollArea className="max-h-80 min-h-0">
+          <ListBox className="listbox" items={options.map((option) => ({ ...option, id: option.value }))}>
+            {(option) => (
+              <ListBoxItem
+                id={option.value}
+                textValue={option.text ?? (typeof option.label === "string" ? option.label : option.value)}
+                isDisabled={option.disabled}
+                className="menu-item"
+                {...cues.hover}
+              >
+                <span className="min-w-0 flex-1">
+                  <Text slot="label" className="block truncate">
+                    {option.label}
+                  </Text>
+                  {option.description && (
+                    <Text slot="description" className="block truncate text-xs text-muted">
+                      {option.description}
+                    </Text>
+                  )}
+                </span>
+                {selectedIcon}
+              </ListBoxItem>
+            )}
+          </ListBox>
+        </ScrollArea>
+      </Popover>
+    </AriaSelect>
   );
 }
 
-/** Searchable pick from a provider's model list (often hundreds). When the provider
- * listed nothing, a plain field so a model id can still be typed. */
+/** Searchable pick from a provider's model list (often hundreds, so the list is
+ * virtualized). When the provider listed nothing, a plain field so a model id can
+ * still be typed. */
 export function ModelPicker({
   models,
   value,
   onChange,
   disabled,
-  id,
   "aria-label": ariaLabel,
 }: {
   models: string[];
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
-  id?: string;
   "aria-label"?: string;
 }) {
   if (!models.length) {
     return (
       <Input
-        id={id}
         aria-label={ariaLabel}
         className="mono"
         value={value}
@@ -128,100 +148,144 @@ export function ModelPicker({
       />
     );
   }
-  // Keep a bound model visible even if the provider stopped listing it.
-  const items = value && !models.includes(value) ? [value, ...models] : models;
+  // Keep a bound model visible even if the provider stopped listing it. `defaultItems`, not
+  // `items`: the ComboBox filters these as the user types (`items` would be filtered by us).
+  const items = (value && !models.includes(value) ? [value, ...models] : models).map((id) => ({ id }));
   return (
-    <BaseCombobox.Root
-      items={items}
+    <ComboBox
+      className="relative"
+      defaultItems={items}
       value={value || null}
-      disabled={disabled}
-      limit={200}
-      onValueChange={(next) => {
-        if (typeof next === "string") onChange(next);
+      onChange={(next: Key | null) => {
+        if (next !== null) onChange(String(next));
       }}
+      isDisabled={disabled}
+      aria-label={ariaLabel}
     >
-      <div className="relative">
-        <BaseCombobox.Input id={id} aria-label={ariaLabel} placeholder="Search models…" className="control mono pr-8" />
-        <BaseCombobox.Trigger
-          aria-label="Show models"
-          className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted [&_svg]:size-3.5"
-        >
-          <ChevronDown />
-        </BaseCombobox.Trigger>
-      </div>
-      <BaseCombobox.Portal>
-        <BaseCombobox.Positioner sideOffset={6} className="z-[90]">
-          <BaseCombobox.Popup className="popup w-[var(--anchor-width)] min-w-[12rem]">
-            <BaseCombobox.Empty className="px-3 py-2 text-xs text-muted empty:hidden">No matching model</BaseCombobox.Empty>
-            <ScrollArea className="max-h-[min(20rem,var(--available-height))]">
-              <BaseCombobox.List>
-                {(item: string) => (
-                  <BaseCombobox.Item key={item} value={item} className="menu-item justify-between" {...cues.hover}>
-                    <span className="mono min-w-0 truncate text-xs">{item}</span>
-                    <BaseCombobox.ItemIndicator className="shrink-0 text-ink [&_svg]:size-3.5">
-                      <Check />
-                    </BaseCombobox.ItemIndicator>
-                  </BaseCombobox.Item>
-                )}
-              </BaseCombobox.List>
-            </ScrollArea>
-          </BaseCombobox.Popup>
-        </BaseCombobox.Positioner>
-      </BaseCombobox.Portal>
-    </BaseCombobox.Root>
+      <AriaInput placeholder="Search models…" className="control mono pr-8" />
+      <AriaButton
+        aria-label="Show models"
+        className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted outline-none [&_svg]:size-3.5"
+      >
+        <ChevronDown />
+      </AriaButton>
+      <Popover offset={6} className="popup popup-match">
+        <Virtualizer layout={ListLayout} layoutOptions={{ rowHeight: 32 }}>
+          <ListBox
+            className="listbox listbox-virtual"
+            renderEmptyState={() => <div className="px-2 py-1.5 text-xs text-muted">No matching model</div>}
+          >
+            {(item: { id: string }) => (
+              <ListBoxItem id={item.id} textValue={item.id} className="menu-item" {...cues.hover}>
+                <span className="mono min-w-0 flex-1 truncate text-xs">{item.id}</span>
+                {selectedIcon}
+              </ListBoxItem>
+            )}
+          </ListBox>
+        </Virtualizer>
+      </Popover>
+    </ComboBox>
   );
 }
 
+/** A search box: magnifier, Escape or × to clear. */
+export function SearchField({
+  value,
+  onChange,
+  placeholder = "Search",
+  size,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  size?: "sm";
+  className?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <AriaSearchField
+      value={value}
+      onChange={onChange}
+      aria-label={ariaLabel ?? placeholder}
+      className={cn("control group", size === "sm" && "control-sm", className)}
+    >
+      <Magnifier aria-hidden="true" />
+      <AriaInput className="control-inner [&::-webkit-search-cancel-button]:hidden" placeholder={placeholder} />
+      <AriaButton className="grid place-items-center text-muted outline-none group-data-[empty]:hidden data-[hovered]:text-ink">
+        <Xmark />
+      </AriaButton>
+    </AriaSearchField>
+  );
+}
+
+/** A switch; with `children` it becomes a labelled row (label left, switch right). */
 export function Switch({
   checked,
   onChange,
   disabled,
+  children,
   "aria-label": ariaLabel,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  children?: ReactNode;
   "aria-label"?: string;
 }) {
   return (
-    <BaseSwitch.Root
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={disabled}
+    <AriaSwitch
+      isSelected={checked}
+      onChange={onChange}
+      isDisabled={disabled}
       aria-label={ariaLabel}
-      className="switch"
+      className={cn("switch-field", children !== undefined && "switch-row")}
       {...cues.toggle}
     >
-      <BaseSwitch.Thumb className="switch-thumb" />
-    </BaseSwitch.Root>
+      {children !== undefined && <span className="min-w-0">{children}</span>}
+      <span className="switch" aria-hidden="true">
+        <span className="switch-thumb" />
+      </span>
+    </AriaSwitch>
   );
 }
 
+/** One choice from a few, as a row of toggle buttons. md matches a control's height (32), sm 28. */
 export function Segmented<V extends string>({
   value,
   onChange,
   options,
+  size,
   "aria-label": ariaLabel,
 }: {
   value: V;
   onChange: (value: V) => void;
   options: { value: V; label: ReactNode }[];
+  size?: "sm";
   "aria-label"?: string;
 }) {
   return (
-    <div className="segmented" role="group" aria-label={ariaLabel}>
+    <ToggleButtonGroup
+      className={cn("segmented", size === "sm" && "segmented-sm")}
+      aria-label={ariaLabel}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[value]}
+      onSelectionChange={(keys) => {
+        const [next] = keys;
+        if (next !== undefined) onChange(String(next) as V);
+      }}
+    >
       {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          className="segmented-item"
-          aria-pressed={option.value === value}
-          onClick={() => onChange(option.value)}
-          {...cues.toggle}
-        >
+        <ToggleButton key={option.value} id={option.value} className="segmented-item" {...cues.toggle}>
           {option.label}
-        </button>
+        </ToggleButton>
       ))}
-    </div>
+    </ToggleButtonGroup>
   );
 }
+
+/** Unstyled radios (react-aria): arrow keys move and choose. Style each Radio as a card
+ *  with `data-selected` / `data-focus-visible` (Configure → Layout). */
+export { Radio, RadioGroup } from "react-aria-components";

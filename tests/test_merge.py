@@ -179,6 +179,53 @@ def test_apply_refuses_paths_that_leave_the_project(linked, tmp_path, change):
     assert (linked / "old").is_symlink() and (linked / "scripts").is_symlink()
 
 
+def _forbid_open(monkeypatch) -> None:
+    """Fail the test if anything opens a file to write from here on."""
+
+    def fail(path, *args, **kwargs):
+        pytest.fail(f"opened {path}")
+
+    monkeypatch.setattr(os, "open", fail)
+
+
+@posix_only
+@pytest.mark.parametrize("via", ["old", "scripts", "hooks"])
+def test_apply_refuses_links_realpath_left_unresolved(linked, tmp_path, monkeypatch, via):
+    # Older Python 3.12 realpath stops at a symlink loop and keeps the rest of the path as
+    # it is, `..` collapsed by text: x -> loop/../old comes back as <project>/old/new,
+    # inside on paper, while `old` leads outside (or, for `hooks`, into .git).
+    (linked / "loop").symlink_to("loop")
+    (linked / "x").symlink_to(Path("loop", "..", via))
+    realpath, stopped = os.path.realpath, os.path.abspath(linked / "loop" / ".." / via / "new")
+
+    def old_realpath(path, **kwargs):
+        return stopped if os.fspath(path) == os.fspath(linked / "x" / "new") else realpath(path, **kwargs)
+
+    before = _files(tmp_path)
+    monkeypatch.setattr(os.path, "realpath", old_realpath)
+    _forbid_open(monkeypatch)
+    with pytest.raises(RuntimeError, match="doesn't resolve"):
+        apply([Change("x/new", "added", b"evil")], linked)
+    assert _files(tmp_path) == before
+
+
+@posix_only
+@pytest.mark.parametrize(
+    "change",
+    [Change("loop/new", "added", b"x"), Change("self", "updated", b"x"), Change("loop/f", "removed")],
+    ids=lambda c: f"{c.kind} {c.path}",
+)
+def test_apply_refuses_symlink_loops(tmp_path, monkeypatch, change):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "loop").symlink_to("loop")
+    (root / "self").symlink_to("self")
+    _forbid_open(monkeypatch)
+    with pytest.raises(RuntimeError, match="doesn't resolve"):
+        apply([Change("first", "added", b"x"), change], root)
+    assert sorted(p.name for p in root.iterdir()) == ["loop", "self"]  # not even `first`
+
+
 @posix_only
 def test_apply_follows_symlinks_inside_the_project(tmp_path):
     (tmp_path / "docs").mkdir()

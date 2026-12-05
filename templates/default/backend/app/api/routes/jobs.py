@@ -14,7 +14,7 @@ def list_jobs(db: DB, _: Actor):
 
 @router.post("", status_code=202)
 def create_job(body: JobCreate, db: DB, actor: Actor):
-    return jobs.submit(db, actor, body.kind, body.payload)
+    return jobs.submit(db, actor, body.kind, body.payload, priority=body.priority)
 
 
 @router.get("/{job_id}")
@@ -29,4 +29,12 @@ def cancel_job(job_id: str, db: DB, _: Actor):
 
 @router.post("/{job_id}/retry", status_code=202)
 def retry_job(job_id: str, db: DB, actor: Actor):
+    """A new job with the same payload and priority."""
     return jobs.retry(db, actor, job_id)
+
+
+@router.post("/{job_id}/requeue", status_code=202)
+def requeue_job(job_id: str, db: DB, _: Actor):
+    """The same job queued again: its id, calls and attempt count carry on. 409 while a
+    job cancelled as it ran is still `stopping`."""
+    return jobs.requeue(db, job_id)

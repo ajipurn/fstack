@@ -1,4 +1,9 @@
-/** Same-origin JSON client. The Vite proxy (dev) / reverse proxy (prod) serves /api. */
+/**
+ * Same-origin JSON client. The Vite proxy (dev) / reverse proxy (prod) serves /api.
+ * A body is sent as JSON, but a Blob (a File the user picked) goes as it is, as its own
+ * type: `upload(path, file)`. The API reads such a raw body itself, so it needs no
+ * multipart parser.
+ */
 
 export const SIGNED_OUT = "app:signed-out";
 
@@ -29,8 +34,16 @@ function detailOf(payload: unknown, status: number): string {
   return `Request failed (${status}).`;
 }
 
+function failure(path: string, status: number, payload: unknown): ApiError {
+  if (status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
+  const issues = (payload as { issues?: Issue[] } | null)?.issues ?? [];
+  return new ApiError(status, detailOf(payload, status), issues);
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
+  const blob = init.body instanceof Blob ? init.body : null;
+  const type = blob ? blob.type || "application/octet-stream" : "application/json";
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -39,10 +52,10 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       signal: init.signal,
       headers: {
         Accept: "application/json",
-        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(init.body !== undefined ? { "Content-Type": type } : {}),
         ...(method !== "GET" ? { "X-CSRF-Token": csrf } : {}),
       },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.body === undefined ? undefined : (blob ?? JSON.stringify(init.body)),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
@@ -59,18 +72,49 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       throw new ApiError(response.status, "The API returned something that isn’t JSON. Check the dev proxy.");
     }
   }
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
-    const issues = (payload as { issues?: Issue[] } | null)?.issues ?? [];
-    throw new ApiError(response.status, detailOf(payload, response.status), issues);
-  }
+  if (!response.ok) throw failure(path, response.status, payload);
   return payload as T;
+}
+
+/**
+ * A file from the API (an export, `GET /api{path}` with the session cookie): its body and
+ * headers. Errors arrive as JSON and reject like `api`'s. An HTML page without a
+ * `Content-Disposition` is the SPA's index.html (the path isn't proxied), not a file.
+ */
+export async function getFile(path: string, signal?: AbortSignal): Promise<{ blob: Blob; headers: Headers }> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { credentials: "same-origin", signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(0, detailOf(null, 0));
+  }
+  if (!response.ok) {
+    let payload: unknown = null;
+    try {
+      payload = JSON.parse(await response.text());
+    } catch {
+      // Not JSON: the status says enough.
+    }
+    throw failure(path, response.status, payload);
+  }
+  if (response.headers.get("Content-Type")?.startsWith("text/html") && !response.headers.has("Content-Disposition")) {
+    throw new ApiError(response.status, "The API returned a web page instead of a file. Check the dev proxy.");
+  }
+  return { blob: await response.blob(), headers: response.headers };
 }
 
 export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { signal });
 export const post = <T>(path: string, body?: unknown, signal?: AbortSignal) => api<T>(path, { method: "POST", body: body ?? {}, signal });
 export const put = <T>(path: string, body: unknown) => api<T>(path, { method: "PUT", body });
 export const del = <T = void>(path: string) => api<T>(path, { method: "DELETE" });
+/**
+ * POST a file's bytes as the body, typed by the file (`application/octet-stream` if it has
+ * none). The API caps it like any body, at 1 MiB (`MAX_BODY_BYTES`, backend/app/main.py),
+ * unless the routes module it goes to sets a `MAX_BODY_BYTES` of its own
+ * (backend/app/api/modules.py).
+ */
+export const upload = <T>(path: string, file: Blob, signal?: AbortSignal) => api<T>(path, { method: "POST", body: file, signal });
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";

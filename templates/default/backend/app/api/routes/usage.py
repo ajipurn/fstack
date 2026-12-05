@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Query
 
 from app.api.deps import DB, Actor
@@ -8,8 +10,9 @@ router = APIRouter(prefix="/api/usage", tags=["usage"])
 
 
 @router.get("/summary")
-def summary(db: DB, _: Actor, days: int = Query(default=30, ge=1, le=365)):
-    return calls.summary(db, days)
+def summary(db: DB, _: Actor, days: int = Query(default=30, ge=1, le=365), provider: str = ""):
+    """`provider` (a provider id) narrows every figure to the calls made through it."""
+    return calls.summary(db, days, provider_id=provider)
 
 
 @router.get("/calls")
@@ -18,10 +21,20 @@ def recent_calls(
     _: Actor,
     limit: int = Query(default=50, ge=1, le=200),
     prompt: str = "",
+    provider: str = "",
     status: str = "",
     before: str = "",
 ):
-    return calls.recent(db, limit=limit, prompt_key=prompt, status=status, before=before)
+    return calls.recent(
+        db, limit=limit, prompt_key=prompt, provider_id=provider, status=status, before=before
+    )
+
+
+@router.get("/jobs")
+def job_usage(db: DB, _: Actor, ids: Annotated[list[str], Query(alias="id", max_length=200)]):
+    """Calls, errors, tokens and cost per job (`?id=…&id=…`), every run of a job included.
+    `cost_usd` is null when any of a job's calls is unpriced."""
+    return calls.by_job(db, ids)
 
 
 @router.delete("/calls")

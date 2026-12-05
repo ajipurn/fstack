@@ -1,6 +1,6 @@
 # Fstack Starter
 
-FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · Base UI · Tailwind v4.
+FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · React Aria · Tailwind v4.
 
 ## Run it
 
@@ -20,12 +20,20 @@ own from `compose.yaml`. If a MySQL already listens on 127.0.0.1:3306 (`DB_PORT`
 another runtime or a server you run, `db-up` starts nothing and the project uses it; for
 one elsewhere, point `APP_DATABASE_URL` at it. The app connects as root (`APP_DATABASE_URL`) and `uv run tasks.py seed`
 creates the project's database. It can also share a database that already has other
-tables: every table here starts with `fstack_`, Alembic keeps its revision in
-`fstack_alembic_version`, and migrations never touch tables without the prefix. `fstack new` fills in root's password from
-`DB_ROOT_PASSWORD` (export it once in `~/.zshrc`, or `setx` it on Windows), else `root`; a container `db-up`
-creates gets the same. Force a runtime with `DB_RUNTIME=docker` in the environment; use a
-container with another name via `DB_CONTAINER=…`. `db-down` on Apple container
-stops the shared container for every project.
+tables: migrations only touch the tables `backend/app/db/tables.py` defines, by exact name,
+and Alembic keeps its revision in `sys_alembic_version`, so another app's tables and its
+`alembic_version` are left alone. Another app's table with the same name as one of these
+(`master_prompts`, `trans_jobs`, `sys_sessions`…) would collide, so two fstack projects,
+of any template, can't share one database. `fstack new` puts root's password in
+`APP_DATABASE_URL`: `DB_ROOT_PASSWORD` if you export it (once in `~/.zshrc`, or `setx` it on
+Windows) for a MySQL you already run, else one you type or one it generates. A MySQL
+`db-up` creates gets that password (`DB_ROOT_PASSWORD` wins when set), never a default like
+`root`. In a fresh clone, copy `backend/.env.example` to `backend/.env` and put a password
+after `root:` in `APP_DATABASE_URL`: `db-up` refuses to create MySQL without one. The Apple
+container is shared: before you create another project, export `DB_ROOT_PASSWORD` with the
+password from the first one's `backend/.env`. Force a runtime with `DB_RUNTIME=docker` in
+the environment; use a container with another name via `DB_CONTAINER=…`. `db-down` on Apple
+container stops the shared container for every project.
 
 Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
 
@@ -34,8 +42,8 @@ Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
    Microsoft Foundry (resource + key; OpenAI v1 for GPT, DeepSeek, Grok… or Claude).
    Adding one tests it and loads its model list. Foundry can't list a resource's
    deployments for an API key: type their names, and pick a deployment name on a run.
-2. **Prompts**: a new project has none. Create one here, or add `backend/prompts/<key>.md`
-   and run `uv run tasks.py seed`.
+2. **Prompts**: create one here, or add `backend/prompts/<key>.md` and run
+   `uv run tasks.py seed`.
 3. **Run**: pick a prompt, a provider and a model (temperature and max output tokens
    optional). This page is the project's own: add its inputs and output in
    `frontend/src/features/run/RunPage.tsx` and run with `useRun()`. **Usage** shows
@@ -54,17 +62,44 @@ result = runs.run_prompt(
     user_id=customer_id,
 )
 result.data        # typed JSON if the prompt is listed in app.llm.outputs, else text
-result.cost_usd    # from models.dev rates, frozen on the fstack_llm_calls row
+result.cost_usd    # from models.dev rates, frozen on the trans_llm_calls row
 ```
 
 `temperature` and `max_tokens` are optional; left out, each model keeps its own default
-(Anthropic requires max_tokens, so it gets the model's output limit from models.dev).
-`retries` (default 2) re-sends failures the provider never processed — rate limits,
-overload, refused connections — with exponential backoff; timeouts are never retried.
+(Anthropic requires max_tokens, so it gets the model's output limit from models.dev). A
+model that refuses `temperature` is asked again without it, and remembered.
+`retries` (default 2) re-sends failures the provider never processed — overload (after 1,
+2, 4 s…), a rate limit (5, 10, 20, 40 s… or the provider's Retry-After, up to 120 s) and
+an endpoint that couldn't be reached (5, 10, 20 s…); a run waits 180 s at most in all, and
+timeouts are never retried. Requests to one model share a per-process allowance
+(`APP_LLM_MAX_IN_FLIGHT`, default 32) that halves on a rate limit and grows back as
+requests succeed.
+An answer the provider cut off at max_tokens, filtered or empty is never returned. An
+empty one is asked once more; a cut-off one too, at `truncation_max_tokens` (default
+twice `max_tokens`, at most the model's output limit). With `max_tokens` unset, or
+already at the model's limit, a cut-off answer fails at once unless a larger
+`truncation_max_tokens` is set.
+For JSON prompts, `validate_output=` checks what a schema can't (every id answered once,
+quotes found word for word: `app.llm.output.check_ids` / `check_quotes`) and shares the one
+correction round-trip; `output="summarize"` reads another prompt's reply with that schema.
 In the dashboard, `useRun()` gives `stop()` (no new request or retry starts; one already
 sent finishes and is recorded) and `retry()`; jobs have cancel and retry too.
 List a prompt in `backend/app/llm/outputs.py` only if code needs typed JSON back. Long work:
 `jobs.enqueue(db, "llm.run", {"prompt_key": …, "provider_id": …, "model": …, "variables": {…}})`.
+
+## Background jobs
+
+A handler in `backend/app/workers/handlers.py` gets the payload and a context. It reports
+`ctx.progress(done, total, "message")`, shown on **Overview** while it runs; raising
+`Cancelled` (`app.core.exceptions`) ends the job as cancelled; writing its own rows, it
+records success in that transaction with `ctx.finish(db, result)`, so a job cancelled
+meanwhile saves nothing. `jobs.enqueue(…, priority=5)`: higher runs first, then the oldest.
+**Run again** on Overview (`jobs.requeue`, `POST /api/jobs/{id}/requeue`) queues a failed,
+interrupted or cancelled job as itself — same id, its calls kept, attempts counted — so a
+handler can skip what it already did; a job cancelled while it ran waits until that run
+has stopped. `jobs.retry` (`POST /api/jobs/{id}/retry`) makes a new job instead.
+`calls.by_job(db, ids)` (or `GET /api/usage/jobs?id=…`) totals each job's calls, errors,
+tokens and cost, which is null once any call is unpriced.
 
 ## Access
 
@@ -88,12 +123,21 @@ back on the next `uv run tasks.py seed`.
 
 ## Observability
 
-`fstack_llm_calls` holds one row per provider request: tokens (input incl. cache read/write,
+`trans_llm_calls` holds one row per provider request: tokens (input incl. cache read/write,
 output), `cost_usd`, the rate snapshot used, latency, status and prompt version.
 Prices come from [models.dev](https://models.dev) (`uv run tasks.py prices`), only for the
 catalogs in use: OpenAI, Anthropic, Google, Bedrock and Workers AI, plus each provider's
 pricing catalog, which loads when the provider is saved. Manual overrides survive syncs. Set `APP_LOG_LLM_PAYLOADS=true` to keep rendered prompts and outputs.
-**Usage → Clear usage** deletes every recorded call (prompts, providers and prices stay).
+**Usage** narrows to one provider; **Clear usage** deletes every recorded call (prompts,
+providers and prices stay), and `calls.delete_ids(db, result.call_ids)` only a run's own.
+
+## Updating from fstack
+
+After `fstack update`, run `uv run tasks.py migrate`. If the update brought migrations and
+the project has its own, Alembic has two heads: join them with
+`uv run python -m app.cli.merge_heads` in `backend/` first. It writes the merge so that a
+new database runs your revisions before fstack's new ones, as your existing databases did;
+leave your applied revisions as they are.
 
 ## Layout
 

@@ -24,13 +24,12 @@ export function SignIn() {
               <div className="mb-4">
                 <BrandMark size="lg" />
               </div>
-              <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Sign in to {APP_NAME}</h1>
+              <h1 className="text-lg font-semibold tracking-[-0.01em]">Sign in to {APP_NAME}</h1>
               <p className="mt-1 text-sm text-muted">Enter the access key for this workspace.</p>
             </div>
-            <form onSubmit={submit} className="space-y-3.5">
-              <Field label="Access key" htmlFor="access-key" error={signIn.isError ? errorMessage(signIn.error) : undefined}>
+            <form onSubmit={submit} className="space-y-5">
+              <Field label="Access key" error={signIn.isError ? errorMessage(signIn.error) : undefined}>
                 <Input
-                  id="access-key"
                   type="password"
                   autoComplete="current-password"
                   autoFocus
@@ -40,7 +39,7 @@ export function SignIn() {
                   onChange={(e) => setKey(e.target.value)}
                 />
               </Field>
-              <Button type="submit" variant="primary" block pending={signIn.isPending} className="!mt-5">
+              <Button type="submit" variant="primary" block pending={signIn.isPending}>
                 Continue
               </Button>
             </form>

@@ -33,7 +33,7 @@ export function UsagePage() {
         description="Every model request with tokens, cost and latency. Prices come from models.dev and are frozen on each call."
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setClearing(true)}>
+            <Button variant="ghost" onPress={() => setClearing(true)}>
               <TrashBin /> Clear usage
             </Button>
             <Segmented aria-label="Range" value={days} onChange={setDays} options={[...RANGES]} />
@@ -73,6 +73,7 @@ export function UsagePage() {
         title="Daily"
         actions={
           <Segmented
+            size="sm"
             aria-label="Metric"
             value={metric}
             onChange={setMetric}
@@ -88,7 +89,7 @@ export function UsagePage() {
         <DailyChart data={data} metric={metric} />
       </Panel>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Breakdown
           title="By model"
           rows={(data?.by_model ?? []).map((r) => ({ key: `${r.provider_name}/${r.model}`, label: r.model, sub: r.provider_name, ...r }))}
@@ -101,7 +102,7 @@ export function UsagePage() {
           title="Requests"
           actions={
             <>
-              <div className="w-40">
+              <div className="w-44">
                 <Select
                   size="sm"
                   aria-label="Prompt"
@@ -111,6 +112,7 @@ export function UsagePage() {
                 />
               </div>
               <Segmented
+                size="sm"
                 aria-label="Status"
                 value={status || "all"}
                 onChange={(v) => setStatus(v === "all" ? "" : (v as "ok" | "error"))}

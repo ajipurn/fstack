@@ -5,7 +5,25 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ago, dateTime } from "../../lib/format";
 import { useActivate, useDeletePrompt, useDiscardDraft, usePrompt, usePublish, useStartDraft } from "../../lib/hooks";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
-import { Button, buttonClass, Chip, cn, ConfirmDialog, Dialog, Field, Input, PageHeader, Panel, Segmented, Select, Skeleton, Spinner, Switch, Textarea } from "../../ui";
+import {
+  Button,
+  buttonClass,
+  Chip,
+  cn,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  Input,
+  PageHeader,
+  Panel,
+  PlainButton,
+  Segmented,
+  Select,
+  Skeleton,
+  Spinner,
+  Switch,
+  Textarea,
+} from "../../ui";
 import { useDraft, type SaveState } from "./useDraft";
 
 export function PromptDetailPage() {
@@ -33,10 +51,10 @@ export function PromptDetailPage() {
         actions={
           <div className="flex items-center gap-2">
             {p.structured && <Chip tone="info">JSON output</Chip>}
-            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
+            <Button variant="ghost" onPress={() => setDeleting(true)}>
               <TrashBin /> Delete
             </Button>
-            <Link to={`/run?prompt=${encodeURIComponent(p.key)}`} className={buttonClass({ size: "sm" })}>
+            <Link to={`/run?prompt=${encodeURIComponent(p.key)}`} className={buttonClass({})}>
               <Play /> Run
             </Link>
           </div>
@@ -52,7 +70,7 @@ export function PromptDetailPage() {
         pending={remove.isPending}
         onConfirm={() => remove.mutate(undefined, { onSuccess: () => navigate("/prompts") })}
       />
-      <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <VersionList prompt={p} current={current} onSelect={setSelected} />
         {current ? (
           current.status === "draft" ? (
@@ -75,12 +93,12 @@ function VersionList({ prompt, current, onSelect }: { prompt: PromptDetail; curr
           const isCurrent = v.id === current?.id;
           return (
             <li key={v.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(v.id)}
+              <PlainButton
+                onPress={() => onSelect(v.id)}
+                aria-current={isCurrent || undefined}
                 className={cn(
-                  "flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors",
-                  isCurrent ? "bg-surface-3" : "hover:bg-surface-2",
+                  "flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left outline-none transition-colors data-[focus-visible]:[box-shadow:var(--focus-ring)]",
+                  isCurrent ? "bg-surface-3" : "data-[hovered]:bg-surface-2",
                 )}
               >
                 <span
@@ -96,12 +114,12 @@ function VersionList({ prompt, current, onSelect }: { prompt: PromptDetail; curr
                     {active && <Chip tone="ok">active</Chip>}
                   </span>
                   <span className="block truncate text-xs text-muted">{v.note || (v.source === "file" ? "from file" : "—")}</span>
-                  <span className="block text-[11px] text-faint">
+                  <span className="block text-2xs text-faint">
                     {ago(v.published_at ?? v.created_at)}
                     {v.call_count > 0 && ` · ${v.call_count} calls`}
                   </span>
                 </span>
-              </button>
+              </PlainButton>
             </li>
           );
         })}
@@ -146,13 +164,14 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
       title={
         <span className="flex items-center gap-2">
           v{version.version}
-          <span className="mono text-[11px] text-faint">{version.digest.slice(0, 12)}</span>
+          <span className="mono text-2xs text-faint">{version.digest.slice(0, 12)}</span>
         </span>
       }
       actions={
         <div className="flex items-center gap-1.5">
           {others.length > 0 && (
             <Segmented
+              size="sm"
               aria-label="View"
               value={mode}
               onChange={setMode}
@@ -163,12 +182,12 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
             />
           )}
           {!hasDraft && (
-            <Button size="sm" pending={startDraft.isPending} onClick={() => startDraft.mutate(version.id, { onSuccess: onDraft })}>
+            <Button size="sm" pending={startDraft.isPending} onPress={() => startDraft.mutate(version.id, { onSuccess: onDraft })}>
               <PencilToSquare /> Edit as new draft
             </Button>
           )}
           {!isActive && (
-            <Button size="sm" variant="primary" pending={activate.isPending} onClick={() => activate.mutate(version.id)}>
+            <Button size="sm" variant="primary" pending={activate.isPending} onPress={() => activate.mutate(version.id)}>
               <CircleCheck /> Activate
             </Button>
           )}
@@ -191,6 +210,7 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
             <div className="w-44">
               <Select
                 size="sm"
+                aria-label="Version to compare with"
                 value={against}
                 onChange={setAgainst}
                 options={others.map((v) => ({ value: v.id, label: `v${v.version} · ${v.status}` }))}
@@ -279,19 +299,19 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
     <Panel
       title={
         <span className="flex items-center gap-2">
-          Draft v{draft.version} <span className="text-[11px] font-normal">{SAVE_LABEL[state]}</span>
+          Draft v{draft.version} <span className="text-2xs font-normal">{SAVE_LABEL[state]}</span>
         </span>
       }
       actions={
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="danger-soft" onClick={() => setDiscarding(true)}>
+          <Button size="sm" variant="danger-soft" onPress={() => setDiscarding(true)}>
             <TrashBin /> Discard
           </Button>
           <Button
             size="sm"
             variant="primary"
-            disabled={!fields.user_template.trim()}
-            onClick={async () => {
+            isDisabled={!fields.user_template.trim()}
+            onPress={async () => {
               await flush().catch(() => {});
               setPublishing(true);
             }}
@@ -349,11 +369,11 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
         width="28rem"
         footer={
           <>
-            <Button onClick={() => setPublishing(false)}>Cancel</Button>
+            <Button onPress={() => setPublishing(false)}>Cancel</Button>
             <Button
               variant="primary"
               pending={publish.isPending}
-              onClick={async () => {
+              onPress={async () => {
                 await flush().catch(() => {}); // the note may still be autosaving
                 publish.mutate(
                   { revision: revision.current, note: fields.note, activate: activateNow },
@@ -370,13 +390,10 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
           <Field label="Change note" hint="Shown in the version history.">
             <Input autoFocus value={fields.note} placeholder="Tighter instructions for dates" onChange={(e) => change({ note: e.target.value })} />
           </Field>
-          <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm shadow-[inset_0_0_0_1px_var(--line)]">
-            <span>
-              <span className="block font-medium">Activate immediately</span>
-              <span className="block text-xs text-muted">Runs of “{prompt.key}” use this version from now on.</span>
-            </span>
-            <Switch checked={activateNow} onChange={setActivateNow} aria-label="Activate immediately" />
-          </label>
+          <Switch checked={activateNow} onChange={setActivateNow}>
+            <span className="block font-medium">Activate immediately</span>
+            <span className="block text-xs text-muted">Runs of “{prompt.key}” use this version from now on.</span>
+          </Switch>
         </div>
       </Dialog>
       <ConfirmDialog

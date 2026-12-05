@@ -18,9 +18,10 @@ import { useHealth, useSettings } from "../lib/hooks";
 import { useMediaQuery } from "../lib/media";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { Dot, Menu, Tooltip } from "../ui";
+import { Dot, Focusable, Menu, PlainButton, Tooltip } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
+import { withModuleTabs } from "./modules";
 import { NavTabs, type Tab } from "./NavTabs";
 import { useSignOut } from "./session";
 
@@ -31,6 +32,9 @@ const TABS: Tab[] = [
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
   { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },
 ];
+
+// Modules' tabs (./modules.ts) go just before Settings; TABS keep their order.
+const NAV = withModuleTabs(TABS);
 
 const ENVIRONMENT: Record<string, string> = { production: "Production", development: "Development", test: "Test" };
 
@@ -51,18 +55,18 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
       align={inSidebar ? "start" : "end"}
       trigger={
         inSidebar ? (
-          <button type="button" className="account-card" aria-label="Account">
+          <PlainButton className="account-card" aria-label="Account">
             {avatar}
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-sm font-medium text-ink">Access key</span>
-              <span className="block truncate text-[11px] text-muted">Signed in</span>
+              <span className="block truncate text-2xs text-muted">Signed in</span>
             </span>
             <ChevronsExpandVertical className="account-card-chevron" width={14} height={14} />
-          </button>
+          </PlainButton>
         ) : (
-          <button type="button" className="account-trigger" aria-label="Account">
+          <PlainButton className="account-trigger" aria-label="Account">
             {avatar}
-          </button>
+          </PlainButton>
         )
       }
       header={
@@ -100,10 +104,10 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
 }
 
 /**
- * Whether a background worker is running (`/api/health`): a dot and a label, or only the dot
- * when `compact` (the sidebar's foot). The counts live in the tooltip.
+ * Whether a background worker is running (`/api/health`): a pill with a dot in the header, a
+ * row like a nav item's in the sidebar's foot. The counts live in the tooltip.
  */
-function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boolean }) {
+function WorkerStatus({ side, inSidebar }: { side: "bottom" | "top"; inSidebar?: boolean }) {
   const worker = useHealth().data?.worker;
   if (!worker) return null;
   const detail = worker.online
@@ -111,15 +115,21 @@ function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boo
     : "Offline. Start it with uv run tasks.py worker";
   return (
     <Tooltip content={detail} side={side}>
-      <span
-        className="worker-status"
-        data-compact={compact ? "" : undefined}
-        tabIndex={0}
-        aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
-      >
-        <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
-        {!compact && "Worker"}
-      </span>
+      <Focusable>
+        <span
+          className="worker-status"
+          data-in-sidebar={inSidebar ? "" : undefined}
+          tabIndex={0}
+          role="img"
+          aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
+        >
+          <span className="worker-status-dot">
+            <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
+          </span>
+          Worker
+          {inSidebar && <span className="worker-status-note">{worker.online ? "online" : "offline"}</span>}
+        </span>
+      </Focusable>
     </Tooltip>
   );
 }
@@ -138,7 +148,7 @@ function Header() {
           <WorkerStatus side="bottom" />
           <AccountMenu />
         </div>
-        <NavTabs tabs={TABS} />
+        <NavTabs tabs={NAV} />
       </div>
     </header>
   );
@@ -154,16 +164,16 @@ function Sidebar() {
         <BrandMark size="md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink">{APP_NAME}</span>
-          <span className="flex items-center gap-1.5 text-[11px] text-muted">
+          <span className="flex items-center gap-1.5 text-2xs text-muted">
             <Dot tone={health.isError ? "danger" : environment ? "ok" : "neutral"} />
             <span className="truncate">{environment ? (ENVIRONMENT[environment] ?? environment) : "Connecting…"}</span>
           </span>
         </span>
       </a>
-      <NavTabs tabs={TABS} orientation="vertical" />
+      <NavTabs tabs={NAV} orientation="vertical" />
       <div className="sidebar-foot">
+        <WorkerStatus side="top" inSidebar />
         <AccountMenu inSidebar />
-        <WorkerStatus side="top" compact />
       </div>
     </aside>
   );

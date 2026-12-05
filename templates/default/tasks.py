@@ -11,7 +11,9 @@
     API_PORT, WEB_PORT   dev ports
     PM                   bun or pnpm (default: frontend/package.json's packageManager)
     DB_RUNTIME           container (Apple, macOS) or docker; empty = whichever runs
-    DB_CONTAINER, DB_IMAGE, DB_PORT, DB_ROOT_PASSWORD
+    DB_ROOT_PASSWORD     root's password for the MySQL db-up creates; empty = the one
+                         in backend/.env's APP_DATABASE_URL
+    DB_CONTAINER, DB_IMAGE, DB_PORT
                          the shared Apple container, when db-up first creates it
 """
 
@@ -29,6 +31,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 BACKEND = ROOT / "backend"
@@ -84,12 +87,14 @@ def sh(*cmd: str, cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
         sys.exit(code)
 
 
-def quiet(*cmd: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
+def quiet(
+    *cmd: str, cwd: Path = ROOT, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     exe = shutil.which(cmd[0])
     if exe is None:
         return subprocess.CompletedProcess(cmd, 127, "", "")
     return subprocess.run(
-        [exe, *cmd[1:]], check=False, cwd=cwd, env=_env(), capture_output=True, text=True
+        [exe, *cmd[1:]], check=False, cwd=cwd, env=_env(env), capture_output=True, text=True
     )
 
 
@@ -154,6 +159,30 @@ DB_IMAGE = os.environ.get("DB_IMAGE") or "mysql:8.4"
 DB_PORT = os.environ.get("DB_PORT") or "3306"
 
 
+def root_password() -> str:
+    """Root's password for a MySQL that db-up creates: $DB_ROOT_PASSWORD, else the one
+    `fstack new` put in backend/.env's APP_DATABASE_URL. Never a well-known default."""
+    if password := os.environ.get("DB_ROOT_PASSWORD"):
+        return password
+    try:
+        env = (BACKEND / ".env").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        env = ""
+    if urls := re.findall(r"^APP_DATABASE_URL=(.*)$", env, re.MULTILINE):
+        try:
+            url = urlsplit(urls[-1].strip().strip("\"'"))
+        except ValueError:
+            pass
+        else:
+            if unquote(url.username or "") == "root" and url.password:
+                return unquote(url.password)
+    sys.exit(
+        "DB_ROOT_PASSWORD isn't set and APP_DATABASE_URL in backend/.env has no password for"
+        " root: put MySQL root's password there (after `root:`) or export DB_ROOT_PASSWORD,"
+        " then run this again"
+    )
+
+
 def _apple_running() -> bool:
     return bool(
         re.search(r"^status +running", quiet("container", "system", "status").stdout, re.MULTILINE)
@@ -185,16 +214,18 @@ def _container_up() -> None:
         print("starting Apple container services")
         sh("container", "system", "start")
     if quiet("container", "inspect", DB_NAME).returncode != 0:
+        password = root_password()
         volume = f"{DB_NAME}_data"
         if quiet("container", "volume", "inspect", volume).returncode != 0:
             quiet("container", "volume", "create", volume)
         print(f"creating {DB_NAME} ({DB_IMAGE}) on 127.0.0.1:{DB_PORT}")
-        password = os.environ.get("DB_ROOT_PASSWORD") or "root"
+        # `-e NAME` takes the value from our environment: not on a command line others can see.
         created = quiet(
             "container", "run", "-d", "--progress", "none", "--name", DB_NAME,
             "-p", f"127.0.0.1:{DB_PORT}:3306", "-v", f"{volume}:/var/lib/mysql",
-            "-e", f"MYSQL_ROOT_PASSWORD={password}", DB_IMAGE,
+            "-e", "MYSQL_ROOT_PASSWORD", DB_IMAGE,
             "--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin",
+            env={"MYSQL_ROOT_PASSWORD": password},
         )  # fmt: skip
         if created.returncode:
             sys.exit(created.stderr.strip() or f"couldn't create {DB_NAME}")
@@ -253,7 +284,8 @@ def db_up(_: list[str]) -> None:
     if db_runtime() == "container":
         _container_up()
     else:
-        sh("docker", "compose", "up", "-d", "--wait", "mysql")
+        env = {"DB_ROOT_PASSWORD": root_password()}
+        sh("docker", "compose", "up", "-d", "--wait", "mysql", env=env)
 
 
 @task("db-down")
@@ -261,8 +293,8 @@ def db_down(_: list[str]) -> None:
     """Stop MySQL (Apple container: the shared one, for every project)"""
     if db_runtime() == "container":
         _container_down()
-    else:
-        sh("docker", "compose", "down")
+    else:  # compose.yaml doesn't load without the password, even to stop it
+        sh("docker", "compose", "down", env={"DB_ROOT_PASSWORD": root_password()})
 
 
 @task("migrate")
@@ -347,7 +379,7 @@ def dev(_: list[str]) -> None:
 
 @task("test")
 def test(_: list[str]) -> None:
-    """Backend tests (SQLite) + frontend tests"""
+    """Backend tests (SQLite; MySQL too with TEST_DATABASE_URL) + frontend tests"""
     sh("uv", "run", "pytest", "-q", cwd=BACKEND)
     sh(pm(), "run", "test", cwd=FRONTEND)
 

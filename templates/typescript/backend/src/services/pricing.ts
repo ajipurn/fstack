@@ -1,6 +1,6 @@
 // Model prices from models.dev (USD per 1M tokens) and per-call cost.
 //
-// `fstack_ts_model_prices` holds only the catalogs in use: the first-party ones (the fallback
+// `master_model_prices` holds only the catalogs in use: the first-party ones (the fallback
 // for gateways and "best match" providers) plus each provider's own. `make prices` (or the
 // Models page) refreshes them; saving a provider loads its catalog when it isn't there yet.
 // Rows with source = manual are yours and never overwritten. Cost is computed once, at call
@@ -53,23 +53,45 @@ export async function findRates(db: Executor, catalogId: string, model: string):
 }
 
 type Prices = { input: number | null; output: number | null; cache_read: number | null; cache_write: number | null };
+const PRICE_KEYS = ["input", "output", "cache_read", "cache_write"] as const;
 
-/** The rates for this many input tokens: the largest context tier below them, if any. */
+const rate = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+const limit = (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 ? value as number : null);
+const object = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null);
+// USD per 1M tokens. A manual price (contracts.ts) allows the same; no model costs near it,
+// and a bound keeps each cost, and the usage summary's SUM of them, finite.
+const MAX_RATE = 100_000;
+/** A price per 1M tokens: what `rate` accepts, up to MAX_RATE. */
+const usdRate = (value: unknown) => {
+  const accepted = rate(value);
+  return accepted !== null && accepted <= MAX_RATE ? accepted : null;
+};
+
+/**
+ * The rates for this many input tokens: the largest context tier below them, if any. A tier's
+ * size or rate that isn't a finite non-negative number is ignored (a stored row may predate
+ * the sync's checks).
+ */
 function tier(rates: Rates, inputTokens: number): Prices {
-  let chosen: Prices = { input: rates.input, output: rates.output, cache_read: rates.cache_read, cache_write: rates.cache_write };
+  const chosen: Prices = {
+    input: usdRate(rates.input), output: usdRate(rates.output),
+    cache_read: usdRate(rates.cache_read), cache_write: usdRate(rates.cache_write),
+  };
   let best = 0;
-  for (const entry of rates.tiers) {
-    const size = Number((entry.tier as { size?: unknown } | undefined)?.size ?? 0) || 0;
-    if (inputTokens > size && size > best) {
-      best = size;
-      const pick = (key: keyof Prices) => (key in entry ? (entry[key] as number | null) : chosen[key]);
-      chosen = { input: pick("input"), output: pick("output"), cache_read: pick("cache_read"), cache_write: pick("cache_write") };
+  for (const value of Array.isArray(rates.tiers) ? rates.tiers : []) {
+    const entry = object(value);
+    const size = rate(object(entry?.tier)?.size);
+    if (!entry || size === null || inputTokens <= size || size <= best) continue;
+    best = size;
+    for (const key of PRICE_KEYS) {
+      const price = usdRate(entry[key]);
+      if (price !== null) chosen[key] = price;
     }
   }
   return chosen;
 }
 
-/** USD for one call. Cache tokens bill at their own rate (the input rate if unknown). */
+/** USD for one call, null = unpriced. Cache tokens bill at their own rate (the input rate if unknown). */
 export function costUsd(rates: Rates | null, usage: Usage): number | null {
   if (!rates || rates.input === null || rates.output === null) return null;
   const price = tier(rates, usage.input_tokens);
@@ -79,7 +101,8 @@ export function costUsd(rates: Rates | null, usage: Usage): number | null {
   const uncached = Math.max(0, usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens);
   const total = (uncached * price.input + usage.cache_read_tokens * read + usage.cache_write_tokens * write +
     usage.output_tokens * price.output) / 1_000_000;
-  return Number(total.toFixed(10));
+  // Unpriced rather than Infinity: MySQL refuses it, and JSON can't carry it.
+  return Number.isFinite(total) ? Number(total.toFixed(10)) : null;
 }
 
 // ── models.dev sync ──────────────────────────────────────────────────────────
@@ -99,9 +122,23 @@ export async function fetchCatalog(url: string, send: ProviderFetch = fetch): Pr
   return data as ModelsDev;
 }
 
-const rate = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
-const limit = (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 ? value as number : null);
-const object = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null);
+/**
+ * A models.dev context tier, checked like the base rates: kept only with a whole-number
+ * `tier.size` and at least one rate, and with only the rates `usdRate` accepts.
+ */
+function priceTier(value: unknown): PriceTier | null {
+  const entry = object(value);
+  const bounds = object(entry?.tier);
+  const size = limit(bounds?.size);
+  if (!entry || !bounds || size === null) return null;
+  const prices: PriceTier = {};
+  for (const key of PRICE_KEYS) {
+    const price = usdRate(entry[key]);
+    if (price !== null) prices[key] = price;
+  }
+  if (!Object.keys(prices).length) return null;
+  return { ...prices, tier: typeof bounds.type === "string" ? { type: bounds.type.slice(0, 40), size } : { size } };
+}
 
 /** First-party catalogs (findRates falls back to them) and every provider's own. */
 export async function catalogsInUse(db: Executor) {
@@ -133,15 +170,16 @@ export function catalogRows(data: ModelsDev, catalogs?: ReadonlySet<string>): Ne
       if (!model) continue;
       const cost = object(model.cost) ?? {};
       const limits = object(model.limit) ?? {};
-      const tiers = (Array.isArray(cost.tiers) ? cost.tiers : []).filter((entry): entry is PriceTier => Boolean(object(entry)));
+      const tiers = (Array.isArray(cost.tiers) ? cost.tiers : []).map(priceTier)
+        .filter((entry): entry is PriceTier => entry !== null);
       rows.push({
         catalog_id: catalogId.slice(0, 80),
         model_id: modelId.slice(0, 200),
         name: String(model.name || modelId).slice(0, 200),
-        input: rate(cost.input),
-        output: rate(cost.output),
-        cache_read: rate(cost.cache_read),
-        cache_write: rate(cost.cache_write),
+        input: usdRate(cost.input),
+        output: usdRate(cost.output),
+        cache_read: usdRate(cost.cache_read),
+        cache_write: usdRate(cost.cache_write),
         tiers: tiers.length ? tiers : null,
         context_limit: limit(limits.context),
         output_limit: limit(limits.output),

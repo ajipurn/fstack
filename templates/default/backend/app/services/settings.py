@@ -1,7 +1,7 @@
 """Workspace settings: preferences the dashboard sets for everyone (Configure → Layout).
 
 Each key has a default here; a key with no row reads as its default, so a new setting
-needs no migration. Values are JSON in `fstack_settings`.
+needs no migration. Values are JSON in `sys_settings`.
 """
 
 from typing import Any
@@ -17,7 +17,7 @@ DEFAULTS: dict[str, Any] = {
 
 
 def get_all(db: Connection) -> dict[str, Any]:
-    rows = db.execute("SELECT `key`, value FROM fstack_settings").fetchall()
+    rows = db.execute("SELECT `key`, value FROM sys_settings").fetchall()
     stored = {row["key"]: loads(row["value"]) for row in rows if row["key"] in DEFAULTS}
     return {**DEFAULTS, **{k: v for k, v in stored.items() if v is not None}}
 
@@ -38,12 +38,12 @@ def update(db: Connection, actor: dict[str, Any], body: SettingsUpdate) -> dict[
 
 def _put(db: Connection, actor: dict[str, Any], key: str, value: Any) -> None:
     now, by = stamp(), actor.get("id")
-    sql = "UPDATE fstack_settings SET value=?, updated_at=?, updated_by=? WHERE `key`=?"
+    sql = "UPDATE sys_settings SET value=?, updated_at=?, updated_by=? WHERE `key`=?"
     if db.execute(sql, (dumps(value), now, by, key)).rowcount:
         return
     try:
         db.execute(
-            "INSERT INTO fstack_settings (`key`, value, updated_at, updated_by) VALUES (?,?,?,?)",
+            "INSERT INTO sys_settings (`key`, value, updated_at, updated_by) VALUES (?,?,?,?)",
             (key, dumps(value), now, by),
         )
     except IntegrityError:  # another request inserted it first: ours is the later write
