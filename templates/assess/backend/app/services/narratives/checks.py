@@ -11,6 +11,8 @@ prompts.
 - The items the model says it used (`used_items`): offered to this section, describing
   only key actions whose mark the list allows (selection.ALLOWED), each used once, and every
   key action covered.
+
+Spec: docs/narratives.md §10.
 """
 
 import re

@@ -26,6 +26,8 @@ the whole numbered lists its section may draw from, and reports which items it u
 (a rating is its level's label and interpretation), name no participant (the paragraph
 says "they"; the report adds the name), and spell out what is missing ("none") instead of
 leaving it out. A key action without an activity phrase is named by its name (flagged).
+
+Spec: docs/narratives.md §8 and §9.
 """
 
 from collections.abc import Mapping, Sequence

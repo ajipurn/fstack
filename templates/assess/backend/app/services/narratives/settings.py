@@ -4,6 +4,8 @@ narrative is written in.
 The prompts' instructions are English; the payload names the output language, so a
 change makes every paragraph written in the other one stale (its payload differs). A run
 pins the language it was queued with. A key without a row reads as its default.
+
+Spec: docs/narratives.md §15.
 """
 
 from typing import Any

@@ -4,6 +4,8 @@
 Runs are queued, retried and cancelled through /api/narratives/runs, which writes the run
 row the job's payload names. A job submitted another way finds no run of its own and fails
 with a message saying so.
+
+Spec: docs/narratives.md §11.
 """
 
 from typing import Any

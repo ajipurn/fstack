@@ -14,6 +14,8 @@ still holds its lease: once it was cancelled or lost, nothing more is saved. A p
 whose inputs can't be written from is skipped with the reason; one whose call failed is
 marked failed with the reason. Retry runs the same job again (`jobs.requeue`, so its calls
 stay on it): only the failed participants, and those a stopped run never reached.
+
+Spec: docs/narratives.md §11.
 """
 
 import time

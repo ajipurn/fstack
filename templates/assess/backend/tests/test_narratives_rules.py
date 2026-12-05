@@ -1,6 +1,9 @@
 """Report narratives, the pure parts (app/services/narratives): the ranking rule, what each
 paragraph is written from and its exact model input, the digests, the overall category and
-the checks on generated text."""
+the checks on generated text; and the spec (docs/narratives.md) the code cites."""
+
+import re
+from pathlib import Path
 
 import pytest
 
@@ -394,3 +397,34 @@ def test_the_prompts_answer_typed_json() -> None:
     assert schema["properties"]["paragraphs"]["minItems"] == 3
     assert schema["properties"]["paragraphs"]["maxItems"] == 3
     assert set(checks.FORBIDDEN) == set(selection.LANGUAGES)
+
+
+# ── the spec ─────────────────────────────────────────────────────────────────
+
+PROJECT = Path(__file__).resolve().parents[2]
+SPEC = PROJECT / "docs" / "narratives.md"
+CITE = re.compile(r"§(\d+)(?:\.(\d+))?")
+
+
+def test_the_code_cites_sections_the_spec_has() -> None:
+    """Every §n or §n.m that the code (on a line naming docs/narratives.md) or the spec
+    itself cites is a section, or a numbered rule of one, of docs/narratives.md."""
+    spec = SPEC.read_text(encoding="utf-8")
+    rules: dict[str, set[str]] = {}
+    for part in re.split(r"^(?=## \d+\. )", spec, flags=re.MULTILINE)[1:]:
+        number = part.split(".", 1)[0].removeprefix("## ")
+        rules[number] = set(re.findall(r"^(\d+)\. ", part, re.MULTILINE))
+    assert list(rules) == [str(n) for n in range(1, len(rules) + 1)]
+    cited = [(SPEC.name, CITE.findall(spec))]
+    for path in sorted((PROJECT / "backend" / "app").rglob("*.py")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        found = [c for line in lines if "docs/narratives.md" in line for c in CITE.findall(line)]
+        cited.append((path.name, found))
+    assert sum(len(found) for _, found in cited[1:]) >= 15  # the services cite it
+    wrong = [
+        f"{name}: §{section}{'.' + rule if rule else ''}"
+        for name, found in cited
+        for section, rule in found
+        if section not in rules or (rule and rule not in rules[section])
+    ]
+    assert wrong == []

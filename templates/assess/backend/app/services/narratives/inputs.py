@@ -5,6 +5,8 @@ A participant is skipped, with the reason, when their level has no library, ther
 rating levels, or none of their competencies is rated. Unrated competencies and unmarked
 key actions are not a reason to skip: the plan flags them, and they are left out of what
 the model reads.
+
+Spec: docs/narratives.md §8.1.
 """
 
 from collections.abc import Mapping, Sequence

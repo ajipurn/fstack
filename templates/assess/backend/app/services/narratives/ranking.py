@@ -16,6 +16,8 @@ the narratives written under the old one then show as stale.
   `decided_by`: the first sort key that told it from the next candidate in the ranking of its
   role (one without a role: of the strengths, else of development), `order` when only
   framework order did, None when no candidate followed it.
+
+Spec: docs/narratives.md §7.
 """
 
 from collections.abc import Callable, Sequence

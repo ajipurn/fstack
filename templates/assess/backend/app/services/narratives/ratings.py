@@ -20,6 +20,8 @@ cell, a participant on two rows, or a code their level doesn't have refuses the 
 import with a 422 naming the rows. Deleting an import deletes the rows it still holds.
 Each participant's `input_digest` covers their level, ratings, notes, marks and scores;
 their `revision` grows when it changes.
+
+Spec: docs/narratives.md §6.
 """
 
 import hashlib

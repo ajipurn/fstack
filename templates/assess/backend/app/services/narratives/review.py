@@ -7,6 +7,8 @@ back. One narrative per participant is approved, the one the report uses: approv
 withdraws the participant's other. Every change bumps the narrative's `revision`, and a
 change made against an older revision is refused (409), so two reviewers never overwrite
 each other. Who did it is the reviewer's name the dashboard sends.
+
+Spec: docs/narratives.md §13.
 """
 
 from collections import defaultdict

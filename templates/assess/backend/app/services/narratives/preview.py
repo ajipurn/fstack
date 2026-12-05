@@ -9,6 +9,8 @@ still current.
   scores) differs from today's, and a paragraph when its model input would differ now
   (the library's items, activity phrases, rating labels, the note, the output language).
   Approving a stale narrative needs `acknowledge_stale`.
+
+Spec: docs/narratives.md §8.8, §12 and §13.
 """
 
 from collections import defaultdict

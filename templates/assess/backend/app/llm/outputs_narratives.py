@@ -3,6 +3,8 @@
 A paragraph names the library items it was written from (`used_items`), then the text;
 checks.py holds what a schema can't (items offered, marks, coverage, codes, digits, words).
 The executive summary is exactly three paragraphs.
+
+Spec: docs/narratives.md §10.
 """
 
 import builtins

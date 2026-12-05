@@ -12,6 +12,8 @@ inputs changed since. A reviewer's text is exported in place of the generated on
   cell is a string, never a formula or a link; the header row is frozen and filtered.
 - JSON: a list, one entry per participant, with their sections and each paragraph's
   points.
+
+Spec: docs/narratives.md §14.
 """
 
 from collections.abc import Sequence

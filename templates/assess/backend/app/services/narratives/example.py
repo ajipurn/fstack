@@ -4,6 +4,8 @@ actions), its library, five rating levels and six fictitious participants with r
 It is what the sample workbooks hold (GET /api/narratives/samples/<kind>) and what
 `python -m app.cli.narrative_example` loads, through the same imports as an upload. Replace
 it with your own framework: nothing else reads it.
+
+Spec: docs/narratives.md §17.
 """
 
 from app.services.narratives import workbook

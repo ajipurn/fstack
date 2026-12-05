@@ -13,6 +13,8 @@ more is a 413 before it is read). Reading one:
 
 Problems are 422s naming the sheet and row, at most MAX_ISSUES of them in the message.
 Written workbooks (samples, exports) keep every string a string: never a formula or a link.
+
+Spec: docs/narratives.md §2.
 """
 
 import math

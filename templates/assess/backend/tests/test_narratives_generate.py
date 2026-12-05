@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from app.cli import narrative_example
 from app.db.session import transaction
 from app.services import jobs, prompts
 from app.services.narratives import example, export, library, participants, ratings
@@ -194,6 +195,49 @@ def test_the_plan_shows_the_ranking_sections_and_issues(ready: dict[str, Any]) -
     assert [p["digest"] for p in preview["paragraphs"]] == [s["digest"] for s in found["sections"]]
     sent = json.dumps([p["payload"] for p in preview["paragraphs"]])
     assert "Finley" not in sent and "finley" not in sent and "P-006" not in sent
+
+
+def test_the_example_shows_each_rule(api: TestClient) -> None:
+    """The example the demo loads (docs/narratives.md §17): what each fictitious
+    participant's plan shows."""
+    narrative_example.main()
+    found = {}
+    for person in ok(api.get("/api/narratives/participants")):
+        body = ok(api.get(f"/api/narratives/participants/{person['id']}/narrative"))
+        decided = {row["code"]: row["decided_by"] for row in body["ranking"]["order"]}
+        found[person["ref"]] = (
+            [(code, decided[code]) for code in body["ranking"]["strengths"]],
+            body["ranking"]["developments"],
+            [s["section"] for s in body["skipped"]],
+            body["category"]["label"],
+            body["calls"],
+        )
+    assert found == {
+        "P-001": ([("PLAN", "rating"), ("TEAM", None)], ["SOLVE"], [], "Proficient", 8),
+        "P-002": ([("TEAM", "rating"), ("SOLVE", "rating")], ["PLAN"], [], "Proficient", 8),
+        "P-003": (
+            [("SOLVE", "rating"), ("PLAN", "mean_score")],
+            [],
+            ["development", "advice"],
+            "Proficient",
+            6,
+        ),
+        "P-004": ([("PLAN", "rating"), ("SOLVE", "rating")], ["TEAM"], [], "Proficient", 8),
+        "P-005": (
+            [("TEAM", "plus"), ("SOLVE", "rating")],
+            [],
+            ["development", "advice"],
+            "Strong",
+            6,
+        ),
+        "P-006": (
+            [("TEAM", "rating"), ("PLAN", None)],
+            [],
+            ["development", "advice"],
+            "Proficient",
+            5,
+        ),
+    }
 
 
 def test_a_participant_without_ratings_is_skipped_with_the_reason(ready: dict[str, Any]) -> None:

@@ -22,6 +22,8 @@ that participants still have ratings for. A dry run checks and reports the same,
 nothing. The report says what was added, changed or removed, and which key actions have no
 activity phrase. Each competency's `library_digest` covers its three lists: a paragraph
 written from other items is stale.
+
+Spec: docs/narratives.md §3.
 """
 
 import hashlib

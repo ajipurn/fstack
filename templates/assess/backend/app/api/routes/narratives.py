@@ -6,6 +6,8 @@ the file's name and the reviewer's in the query: at most MAX_BODY_BYTES (a 413 b
 read in the endpoint after `Actor`, so a caller without the access key never gets a body
 parsed. The JSON bodies here are read the same way: this router's limit is larger than the
 app's. Parsing a workbook takes a while, so it runs off the event loop.
+
+Spec: docs/narratives.md (the services cite it by section).
 """
 
 from typing import Annotated, Literal

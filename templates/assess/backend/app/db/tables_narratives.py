@@ -18,6 +18,8 @@ Participants, the ratings imported for them and the narratives generated from th
 - Foreign keys only between these tables: jobs, providers and prompts are plain ids.
 - `sys_narrative_settings` (revision 1002) holds the module's workspace settings, the output
   language today, a key and its JSON value like the core's sys_settings.
+
+Spec: docs/narratives.md §1.
 """
 
 import sqlalchemy as sa
