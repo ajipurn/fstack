@@ -373,6 +373,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
   `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
   recreate the volume with `docker compose down -v` (its data is lost).
+- **The dashboard fits a phone and keeps the console clean**, as in the default template:
+  grids that set their columns only from a breakpoint up get `grid-cols-1` below it, so a
+  long prompt no longer widens the page past a 375 px screen; the prompt comparison's
+  version `Select` has an `aria-label`; the router has a `HydrateFallback` component
+  instead of `hydrateFallbackElement: null`, which React Router warned about.
 
 ### Template (rust)
 

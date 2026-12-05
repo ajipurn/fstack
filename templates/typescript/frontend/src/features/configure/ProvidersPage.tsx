@@ -195,7 +195,7 @@ export function ProvidersPage() {
           </Empty>
         </Panel>
       ) : (
-        <div className="stagger grid gap-3 xl:grid-cols-2">
+        <div className="stagger grid grid-cols-1 gap-3 xl:grid-cols-2">
           {providers.data.map((p) => (
             <ProviderCard key={p.id} provider={p} onEdit={() => setEditing(p)} />
           ))}

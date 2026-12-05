@@ -134,7 +134,7 @@ export function RunPage() {
   return (
     <>
       <PageHeader title="Run" description="Choose a prompt, a provider and a model, fill its input and run it. Temperature and max output tokens are optional." />
-      <div className="grid items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
         <Panel
           title="Settings"
           actions={settings ? <Chip tone="ok">ready</Chip> : <Chip tone="warn">pick a model</Chip>}
