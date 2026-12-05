@@ -25,7 +25,7 @@ export function UsagePage() {
     <>
       <PageHeader
         title="Usage"
-        description="Every model request with tokens, cost and latency. Calls are priced with APP_LLM_INPUT_RATE and APP_LLM_OUTPUT_RATE from backend/.env."
+        description="Every model request with tokens, cost and latency. Calls are priced when they're made, with the rates in Configure → Models & pricing."
         actions={<Segmented aria-label="Range" value={days} onChange={setDays} options={[...RANGES]} />}
       />
 

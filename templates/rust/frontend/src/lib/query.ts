@@ -9,6 +9,10 @@ export const keys = {
   agent: ["agent"] as const,
   runs: ["runs"] as const,
   run: (id: string) => ["runs", id] as const,
+  providers: ["providers"] as const,
+  prompts: ["prompts"] as const,
+  prompt: (key: string) => ["prompts", key] as const,
+  models: (catalog: string, q: string) => ["models", catalog, q] as const,
   usage: (days: number) => ["usage", days] as const,
   calls: (filters: Record<string, string>) => ["calls", filters] as const,
 };

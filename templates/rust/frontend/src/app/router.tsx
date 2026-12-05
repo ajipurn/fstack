@@ -15,7 +15,11 @@ export const router = createBrowserRouter([
         path: "configure",
         lazy: async () => ({ Component: (await import("../features/configure/ConfigureLayout")).ConfigureLayout }),
         children: [
-          { index: true, element: <Navigate to="layout" replace /> },
+          { index: true, element: <Navigate to="providers" replace /> },
+          { path: "providers", lazy: async () => ({ Component: (await import("../features/configure/ProvidersPage")).ProvidersPage }) },
+          { path: "models", lazy: async () => ({ Component: (await import("../features/configure/ModelsPage")).ModelsPage }) },
+          { path: "prompts", lazy: async () => ({ Component: (await import("../features/prompts/PromptsPage")).PromptsPage }) },
+          { path: "prompts/:key", lazy: async () => ({ Component: (await import("../features/prompts/PromptDetailPage")).PromptDetailPage }) },
           { path: "layout", lazy: async () => ({ Component: (await import("../features/configure/LayoutPage")).LayoutPage }) },
         ],
       },

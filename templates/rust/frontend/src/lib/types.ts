@@ -15,8 +15,17 @@ export type Health = {
   worker?: { online: boolean; workers: number; queued: number; running: number };
 };
 
-/** The model from backend/.env; `model` is null until APP_LLM_MODEL is set. */
-export type Agent = { model: string | null; provider: string };
+/**
+ * What new runs use (backend/src/setup.rs): a provider from Configure → Providers, one of its
+ * models, and the active version of the `agent` prompt. `problem` says what to set up first.
+ */
+export type Agent = {
+  provider_id: string | null;
+  provider: string | null;
+  model: string | null;
+  prompt: { key: string; version: number; digest: string } | null;
+  problem: string | null;
+};
 
 export type RunStatus = "queued" | "running" | "waiting" | "completed" | "failed";
 
@@ -44,6 +53,10 @@ export type Run = RunSummary & {
   /** While waiting: what the tool call a person has to approve would do. */
   awaiting: string | null;
   turns: number;
+  /** What it was queued with; null for runs from before providers were set in the dashboard. */
+  provider: string | null;
+  model: string | null;
+  prompt_version: number | null;
   steps: Step[];
   usage: { calls: number; input_tokens: number; output_tokens: number; cost_usd: number | null };
 };
@@ -66,7 +79,7 @@ export type ModelUsage = {
 export type UsageSummary = {
   calls: number;
   errors: number;
-  /** Successful calls without a price: APP_LLM_INPUT_RATE / OUTPUT_RATE aren't set. */
+  /** Successful calls without a price: Configure → Models & pricing has none for the model. */
   unpriced: number;
   input_tokens: number;
   output_tokens: number;
@@ -94,3 +107,94 @@ export type Call = {
 export type NavPosition = "top" | "side";
 /** Configure → Layout, the same for everyone who signs in. */
 export type WorkspaceSettings = { nav_position: NavPosition };
+
+// ── Configure: backend/src/providers.rs, pricing.rs, prompts.rs ─────────────
+
+/** "openai" also covers every OpenAI-compatible URL (Workers AI, Foundry, Bedrock Mantle…). */
+export type ProviderKind = "openai" | "anthropic" | "bedrock" | "google";
+
+/** A provider as the API shows it: never the key, only whether one is set and a hint. */
+export type Provider = {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  protocol: "chat" | "responses";
+  base_url: string;
+  region: string;
+  /** The models.dev catalog its prices come from. */
+  catalog_id: string;
+  models: string[];
+  enabled: boolean;
+  revision: number;
+  secret_configured: boolean;
+  secret_hint: string;
+  last_tested_at: string | null;
+  last_test_ok: boolean | null;
+  last_test_ms: number | null;
+  last_test_message: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A connection test loads the provider's model list (no tokens spent). */
+export type ProbeResult = { ok: boolean; latency_ms: number; message: string; models?: string[] };
+
+/** USD per million tokens, from models.dev or set by hand. */
+export type CatalogModel = {
+  catalog_id: string;
+  model_id: string;
+  name: string;
+  input: number | null;
+  output: number | null;
+  cache_read: number | null;
+  cache_write: number | null;
+  tiers: Record<string, unknown>[];
+  context_limit: number | null;
+  output_limit: number | null;
+  reasoning: boolean;
+  source: "models.dev" | "manual";
+  updated_at: string;
+};
+
+export type ModelsResponse = {
+  summary: { models: number; catalogs: number; updated_at: string | null };
+  catalogs: { catalog_id: string; models: number }[];
+  models: CatalogModel[];
+};
+
+export type SyncResult = { models: number; catalogs: number; manual_kept: number };
+
+export type PromptVersion = {
+  id: string;
+  prompt_key: string;
+  version: number;
+  status: "draft" | "published" | "retired";
+  system: string;
+  user_template: string;
+  variables: string[];
+  note: string;
+  source: "ui" | "file";
+  digest: string;
+  revision: number;
+  created_by: string | null;
+  created_at: string;
+  published_at: string | null;
+  call_count: number;
+};
+
+export type PromptSummary = {
+  key: string;
+  name: string;
+  description: string;
+  active_version_id: string | null;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  active_version: number | null;
+  active_digest: string | null;
+  published_count: number;
+  has_draft: boolean;
+};
+
+/** Newest version first. */
+export type PromptDetail = PromptSummary & { versions: PromptVersion[] };

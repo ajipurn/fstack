@@ -42,6 +42,12 @@ export function RunPage() {
           <span className="flex flex-wrap items-center gap-2">
             <RunStatusChip status={r.status} />
             <span>Asked {ago(r.created_at)}</span>
+            {r.provider && r.model && (
+              <span>
+                {r.provider} · <span className="mono">{r.model}</span>
+                {r.prompt_version !== null && ` · prompt v${r.prompt_version}`}
+              </span>
+            )}
             <span className="mono text-xs text-faint">{r.id}</span>
             <CopyButton text={r.id} size="xs" tooltip="Copy run id" />
           </span>

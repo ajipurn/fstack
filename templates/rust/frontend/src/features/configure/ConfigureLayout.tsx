@@ -1,9 +1,13 @@
-import { LayoutSideContentLeft } from "@gravity-ui/icons";
+import { FileText, LayoutSideContentLeft, PlugConnection, TagDollar } from "@gravity-ui/icons";
 import { NavLink, Outlet } from "react-router";
 import { cues } from "../../lib/sound";
 
-// The model is set in backend/.env (APP_LLM_*); what the dashboard configures goes here.
-const ITEMS = [{ to: "layout", label: "Layout", icon: <LayoutSideContentLeft /> }];
+const ITEMS = [
+  { to: "providers", label: "Providers", icon: <PlugConnection /> },
+  { to: "models", label: "Models & pricing", icon: <TagDollar /> },
+  { to: "prompts", label: "Prompts", icon: <FileText /> },
+  { to: "layout", label: "Layout", icon: <LayoutSideContentLeft /> },
+];
 
 export function ConfigureLayout() {
   return (
