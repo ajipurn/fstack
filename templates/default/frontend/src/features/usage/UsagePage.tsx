@@ -37,7 +37,7 @@ export function UsagePage() {
         title="Usage"
         description="Every model request with tokens, cost and latency. Prices come from models.dev and are frozen on each call."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onPress={() => setClearing(true)}>
               <TrashBin /> Clear usage
             </Button>
