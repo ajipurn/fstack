@@ -375,7 +375,7 @@ def test_the_roster_adds_and_updates_by_ref(api: TestClient) -> None:
         "Participants": [["Ref", "Email", "Name", "Level"], ["P-4", None, "Di Four", "Senior"]]
     }
     detail = refused(upload(api, ROSTER_IMPORT, xlsx(moved)))
-    assert "P-4 has ratings for level Lead: delete their ratings import" in detail
+    assert "P-4 has ratings or instrument results for level Lead: delete those imports" in detail
 
 
 def test_a_participant_is_added_by_hand(loaded: TestClient) -> None:

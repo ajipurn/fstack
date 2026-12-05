@@ -142,8 +142,8 @@ def import_roster(
         before = stored.get(row.ref)
         if before and before["level"] != level and before["id"] in rated:
             issues.add(
-                f"{where}: {row.ref} has ratings for level {before['level']}: delete their"
-                f" ratings import before moving them to {level}"
+                f"{where}: {row.ref} has ratings or instrument results for level"
+                f" {before['level']}: delete those imports before moving them to {level}"
             )
             continue
         wanted.append(row)
@@ -227,12 +227,13 @@ def _all(db: Connection) -> list[dict[str, Any]]:
 
 
 def _rated(db: Connection) -> set[str]:
-    """Participants with any rating or mark."""
+    """Participants with any rating, mark or instrument result."""
     return {
         row["participant_id"]
         for row in db.execute(
             "SELECT participant_id FROM trans_competency_ratings"
             " UNION SELECT participant_id FROM trans_key_action_marks"
+            " UNION SELECT participant_id FROM trans_instrument_results"
         ).fetchall()
     }
 

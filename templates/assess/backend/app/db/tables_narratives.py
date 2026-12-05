@@ -136,6 +136,8 @@ rating_imports = sa.Table(
     sa.Column("imported_by", sa.String(160), nullable=False),
     ts("imported_at"),
     sa.Column("summary", large_text(), nullable=False),  # JSON: what the import found
+    # `ratings`: a ratings workbook; `integration`: the one row integration writes under.
+    sa.Column("kind", sa.String(20), nullable=False, server_default="ratings"),
     sa.Index("ix_rating_imports_imported_at", "imported_at"),
     **MYSQL,
 )

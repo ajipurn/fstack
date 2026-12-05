@@ -2,14 +2,16 @@
 and marks (selection.ParticipantInput).
 
 A participant is skipped, with the reason, when their level has no library, there are no
-rating levels, none of their competencies is rated, or an assessor's note names them. The
+rating levels, none of their competencies is rated, or an assessor's note names them. When
+the ratings come from integration, one whose integration is still pending is skipped too
+(what it waits for is the reason), and a provisional one is flagged in the plan. The
 competency summary sends a note as it was written (it isn't redacted), so a note holding
 the participant's full name, email or ref, in any case, would put it in front of the
 model: they are skipped until the note is rewritten. Unrated competencies and unmarked
 key actions are not a reason to skip: the plan flags them, and they are left out of what
 the model reads.
 
-Spec: docs/narratives.md §8.1.
+Spec: docs/narratives.md §8.1; docs/integration.md §8.
 """
 
 import re
@@ -73,11 +75,30 @@ def read(db: Connection, level: str, participant_ids: Sequence[str] | None = Non
                 row["mark"],
                 score,
             )
+    gates = _integration(db, ids)
     found = {
-        row["id"]: build(lib, scale, row, ratings.get(row["id"], {}), marks.get(row["id"], {}))
+        row["id"]: build(
+            lib,
+            scale,
+            row,
+            ratings.get(row["id"], {}),
+            marks.get(row["id"], {}),
+            integration=gates.get(row["id"]) if gates is not None else None,
+            integrated=gates is not None,
+        )
         for row in rows
     }
     return Inputs(level, lib, scale, found)
+
+
+def _integration(db: Connection, ids: Sequence[str]) -> dict[str, dict[str, Any]] | None:
+    """Each participant's integration status and reasons, when ratings come from
+    integration; None when they come from ratings workbooks."""
+    from app.services.integration import compute, config  # integration builds on this module
+
+    if config.rating_source(db) != "integration":
+        return None
+    return compute.state(db, ids)
 
 
 def _batches(ids: Sequence[str]) -> list[list[str]]:
@@ -91,8 +112,13 @@ def build(
     row: Mapping[str, Any],
     ratings: Mapping[str, tuple[int | None, str | None]],
     marks: Mapping[str, tuple[str, float | None]],
+    *,
+    integration: Mapping[str, Any] | None = None,
+    integrated: bool = False,
 ) -> ParticipantInput:
-    """One participant's inputs from their stored rows. Pure."""
+    """One participant's inputs from their stored rows. Pure. `integrated`: the ratings come
+    from integration, whose status and reasons for them are `integration` (None: they have
+    no instrument results)."""
 
     def skipped(reason: str) -> ParticipantInput:
         return ParticipantInput(
@@ -103,6 +129,11 @@ def build(
         return skipped(f"The {row['level']} level has no library: import it first.")
     if not scale:
         return skipped("There are no rating levels: set them in Configure first.")
+    if integrated and integration is None:
+        return skipped("They have no instrument results yet.")
+    if integrated and integration and integration["status"] == "pending":
+        why = " ".join(integration.get("reasons") or ()) or "Integration is pending."
+        return skipped(f"Waiting for instrument results: {why}")
     labels = {level.score: level for level in scale}
     found: dict[str, Rating] = {}
     for competency in lib.competencies:
@@ -150,6 +181,7 @@ def build(
         levels.category(scale, mean),
         mean,
         None,
+        provisional=bool(integration and integration["status"] == "provisional"),
     )
 
 

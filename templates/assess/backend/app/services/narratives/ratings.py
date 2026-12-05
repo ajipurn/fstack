@@ -30,7 +30,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.core.exceptions import NotFound, Unprocessable
+from app.core.exceptions import Conflict, NotFound, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection
 from app.services import audit
@@ -245,6 +245,13 @@ def import_workbook(
     db: Connection, actor: dict[str, Any], content: bytes, *, filename: str, by: str
 ) -> dict[str, Any]:
     """Import a ratings workbook (see the module's docstring). Returns its report."""
+    from app.services.integration import config  # integration builds on this module
+
+    if config.rating_source(db) == "integration":
+        raise Conflict(
+            "Ratings come from integrating instrument results (Configure → Instruments): import"
+            " instrument results instead, or switch the rating source back to imported ratings."
+        )
     sheets = workbook.read(content, LABEL, (SHEET,))
     catalog = library.catalog(db)
     if not catalog.competencies:
@@ -415,7 +422,8 @@ def refresh(db: Connection, participant_ids: Sequence[str], now: str | None = No
 
 
 def imports(db: Connection) -> list[dict[str, Any]]:
-    """Every ratings import, newest first, with how many participants still have its rows."""
+    """Every ratings workbook import, newest first, with how many participants still have
+    its rows (integration's row isn't one)."""
     holding = {
         row["import_id"]: row["participants"]
         for row in db.execute(
@@ -437,7 +445,7 @@ def imports(db: Connection) -> list[dict[str, Any]]:
         }
         for row in db.execute(
             "SELECT id, source_file, source_sha256, imported_by, imported_at, summary"
-            " FROM trans_rating_imports ORDER BY imported_at DESC, id"
+            " FROM trans_rating_imports WHERE kind='ratings' ORDER BY imported_at DESC, id"
         ).fetchall()
     ]
 
@@ -447,10 +455,15 @@ def delete_import(
 ) -> dict[str, Any]:
     """Delete an import and the ratings and marks it still holds. `by` is who did it."""
     found = db.execute(
-        "SELECT id, source_file FROM trans_rating_imports WHERE id=?", (import_id,)
+        "SELECT id, source_file, kind FROM trans_rating_imports WHERE id=?", (import_id,)
     ).fetchone()
     if found is None:
         raise NotFound("No such ratings import.")
+    if found["kind"] != "ratings":
+        raise Conflict(
+            "Integration holds these ratings: they change with the instrument results, or go"
+            " when the rating source is switched back to imported ratings."
+        )
     affected = [
         row["participant_id"]
         for row in db.execute(

@@ -478,8 +478,19 @@ def replace(
             issues.add(
                 f"{level} {code}: participants have marks for it, so the workbook can't drop it"
             )
+        for code in _rated(
+            db,
+            level,
+            "trans_instrument_results",
+            "target_code",
+            [*dropped["competencies"], *dropped["key_actions"]],
+        ):
+            issues.add(
+                f"{level} {code}: participants have instrument results for it, so the workbook"
+                " can't drop it"
+            )
         reports.append(report)
-        plans.append((level, wanted))
+        plans.append((level, wanted, dropped))
     if parsed.rating_levels is not None:
         for problem in levels.problems(db, parsed.rating_levels):
             issues.add(problem)
@@ -499,8 +510,19 @@ def replace(
     if dry_run:
         return result
     now = stamp()
-    for (level, wanted), report in zip(plans, reports, strict=True):
+    from app.services.integration import compute  # integration builds on this module
+
+    for (level, wanted, dropped), report in zip(plans, reports, strict=True):
         _write(db, level, wanted, (source_file, source_sha256, by, now))
+        for scope, codes in (
+            ("competency", dropped["competencies"]),
+            ("key_action", dropped["key_actions"]),
+        ):
+            db.executemany(
+                "DELETE FROM master_integration_weights WHERE level=? AND scope=? AND code=?",
+                [(level, scope, code) for code in codes],
+            )
+        compute.refresh(db, level=level, by=by)
         audit.record(
             db,
             actor,

@@ -167,6 +167,13 @@ def problems(db: Connection, levels: Sequence[RatingLevel]) -> list[str]:
             f"Ratings still use the score {', '.join(map(str, used))}: keep a level for it,"
             " or delete those ratings imports first"
         )
+    lookup = db.execute("SELECT DISTINCT rating FROM master_rating_lookup").fetchall()
+    kept = {level.score for level in levels}
+    if dropped := sorted(row["rating"] for row in lookup if row["rating"] not in kept):
+        found.append(
+            f"The rating lookup uses the score {', '.join(map(str, dropped))}: keep a level for"
+            " it, or change the lookup first (Configure → Rating lookup)"
+        )
     return found
 
 

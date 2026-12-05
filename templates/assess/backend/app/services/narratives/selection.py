@@ -124,6 +124,7 @@ class ParticipantInput:
     category: RatingLevel | None  # the overall category: the band holding the mean rating
     mean: float | None
     skip: str | None  # why nothing can be written for them
+    provisional: bool = False  # integration left an optional instrument out somewhere
 
 
 @dataclass(frozen=True)
@@ -308,6 +309,8 @@ def plan(
     issues += [f"activity_fallback:{code}" for code in used]
     if found.category is None and found.mean is not None:
         issues.append("no_category")
+    if found.provisional:
+        issues.append("provisional")
     return Plan(tuple(units), tuple(skipped), tuple(issues))
 
 
