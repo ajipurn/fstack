@@ -39,7 +39,7 @@ export function Tabs<V extends string>({
       selectedKey={value}
       onSelectionChange={(key) => onChange(String(key) as V)}
       orientation={orientation}
-      className={cn(vertical ? "grid gap-x-8 gap-y-4 md:grid-cols-[12rem_minmax(0,1fr)]" : "flex flex-col gap-4", className)}
+      className={cn(vertical ? "grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-[12rem_minmax(0,1fr)]" : "flex flex-col gap-4", className)}
     >
       <div className={cn("flex min-w-0 gap-2", vertical ? "flex-col md:self-start" : "flex-wrap items-center justify-between")}>
         <TabList

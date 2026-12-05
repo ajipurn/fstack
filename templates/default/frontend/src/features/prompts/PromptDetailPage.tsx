@@ -70,7 +70,7 @@ export function PromptDetailPage() {
         pending={remove.isPending}
         onConfirm={() => remove.mutate(undefined, { onSuccess: () => navigate("/prompts") })}
       />
-      <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <VersionList prompt={p} current={current} onSelect={setSelected} />
         {current ? (
           current.status === "draft" ? (
@@ -210,6 +210,7 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
             <div className="w-44">
               <Select
                 size="sm"
+                aria-label="Version to compare with"
                 value={against}
                 onChange={setAgainst}
                 options={others.map((v) => ({ value: v.id, label: `v${v.version} · ${v.status}` }))}

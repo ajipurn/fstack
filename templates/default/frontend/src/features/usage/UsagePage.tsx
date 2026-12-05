@@ -102,7 +102,7 @@ export function UsagePage() {
         <DailyChart data={data} metric={metric} />
       </Panel>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Breakdown
           title="By model"
           rows={(data?.by_model ?? []).map((r) => ({ key: `${r.provider_name}/${r.model}`, label: r.model, sub: r.provider_name, ...r }))}

@@ -81,14 +81,14 @@ export function LayoutPage() {
       <PageHeader title="Layout" description="How the dashboard is arranged. It applies to everyone who signs in to this workspace." />
       <SectionHeader title="Navigation" meta="Below 768px the sidebar folds into the header" />
       {current === undefined ? (
-        <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+        <div className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
           <Skeleton className="h-64 rounded-[15px]" />
           <Skeleton className="h-64 rounded-[15px]" />
         </div>
       ) : (
         <RadioGroup
           aria-label="Navigation"
-          className="grid max-w-3xl gap-4 sm:grid-cols-2"
+          className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2"
           value={current}
           onChange={(value) => value !== current && save.mutate({ nav_position: value as NavPosition })}
         >

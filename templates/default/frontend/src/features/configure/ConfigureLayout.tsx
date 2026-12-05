@@ -15,7 +15,7 @@ const NAV_ITEMS = [...ITEMS, ...MODULE_CONFIGURE];
 
 export function ConfigureLayout() {
   return (
-    <div className="grid gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
       <aside className="md:sticky md:top-[calc(var(--shell-top)+1.75rem)] md:self-start">
         <div className="mb-2 px-2 text-xs font-medium text-muted">Configure</div>
         <nav className="subnav">
