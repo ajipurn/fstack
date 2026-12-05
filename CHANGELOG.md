@@ -233,6 +233,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   as a websocket, fails the test. If you meant a route of your own to be open, add it to
   the test's expected answers. Once a websocket or mount has its own access test, add it
   to the test's `skip` set.
+- **Bedrock answers that carry encrypted reasoning come through**: OpenAI's models on Bedrock
+  (gpt-oss, GPT-6 luna) send their reasoning as `redactedContent`, which llmfy 0.11 read as
+  `reasoningText` and failed with `KeyError: 'reasoningText'` on an answer already billed.
+  `app/llm/backends.py` drops reasoning blocks without readable text before llmfy parses
+  the reply.
 
 ### Template (typescript)
 

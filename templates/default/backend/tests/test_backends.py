@@ -228,6 +228,53 @@ def test_every_backend_says_why_the_model_stopped(
     assert completion.text == '{"a":' and completion.usage.output_tokens == 50
 
 
+@pytest.mark.parametrize(
+    "reasoning",
+    [
+        {"redactedContent": b"opaque"},  # OpenAI's models on Bedrock (gpt-oss, gpt-6-luna)
+        {"reasoningText": {"text": "Let me think.", "signature": "sig"}},  # Claude, Nova
+    ],
+)
+def test_bedrock_answers_with_reasoning_come_through(
+    monkeypatch: pytest.MonkeyPatch, reasoning: dict
+) -> None:
+    answer = bedrock_answer("end_turn")
+    answer["output"]["message"]["content"] = [
+        {"reasoningContent": reasoning},
+        {"text": '{"a": 1}'},
+    ]
+    bedrock_answering(monkeypatch, answer)
+
+    completion = complete(spec("bedrock"), "system", "hi")
+    assert completion.text == '{"a": 1}'
+    assert completion.finish_reason == "stop"
+
+
+def test_only_unreadable_reasoning_is_dropped() -> None:
+    text = {"text": "answer"}
+    readable_reasoning = {"reasoningContent": {"reasoningText": {"text": "why"}}}
+    response = {
+        "output": {
+            "message": {
+                "content": [
+                    {"reasoningContent": {"redactedContent": b"x"}},
+                    {"reasoningContent": {"reasoningText": {"signature": "only"}}},
+                    readable_reasoning,
+                    text,
+                ]
+            }
+        },
+        "stopReason": "end_turn",
+    }
+    kept = backends.readable(response)["output"]["message"]["content"]
+    assert kept == [readable_reasoning, text]
+    assert response["output"]["message"]["content"][0] == {
+        "reasoningContent": {"redactedContent": b"x"}
+    }  # the caller's response is left as it was
+    plain = {"output": {"message": {"content": [text]}}}
+    assert backends.readable(plain) is plain
+
+
 def test_a_model_without_a_client_leaves_the_reason_unknown() -> None:
     class Fake:  # a project test's stand-in for an llmfy model
         pass

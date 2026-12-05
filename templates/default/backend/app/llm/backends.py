@@ -307,11 +307,43 @@ def _aws_client(spec: ModelSpec, service: str) -> Any:
     )
 
 
+class _BedrockModel(llmfy.BedrockConverseModel):
+    """llmfy 0.11 reads every `reasoningContent` block as `reasoningText`, but Converse also
+    sends reasoning as `redactedContent` (OpenAI's models on Bedrock, e.g. gpt-oss and
+    gpt-6-luna, encrypt it): llmfy then raised `KeyError: 'reasoningText'` on an answer
+    the provider had already billed. Reasoning is never used here, so blocks without
+    readable reasoning text are dropped before llmfy parses the reply."""
+
+    def _BedrockConverseModel__parse_response(self, response: dict[str, Any]) -> Any:
+        return super()._BedrockConverseModel__parse_response(readable(response))  # type: ignore[misc]
+
+
+def readable(response: dict[str, Any]) -> dict[str, Any]:
+    """A Converse response without the reasoning blocks llmfy can't read."""
+    message = (response.get("output") or {}).get("message") or {}
+    content = message.get("content")
+    if not isinstance(content, list):
+        return response
+    kept = [block for block in content if not _unreadable_reasoning(block)]
+    if len(kept) == len(content):
+        return response
+    output = {**response["output"], "message": {**message, "content": kept}}
+    return {**response, "output": output}
+
+
+def _unreadable_reasoning(block: object) -> bool:
+    reasoning = block.get("reasoningContent") if isinstance(block, dict) else None
+    if reasoning is None:
+        return False
+    text = reasoning.get("reasoningText") if isinstance(reasoning, dict) else None
+    return not (isinstance(text, dict) and "text" in text)
+
+
 def _bedrock(spec: ModelSpec) -> BaseAIModel:
     access = spec.secret.get("aws_access_key_id") or None
     secret = spec.secret.get("aws_secret_access_key") or None
     region = spec.region or "us-east-1"
-    model: Any = llmfy.BedrockConverseModel(
+    model: Any = _BedrockModel(
         model=spec.model,
         # Newer Claude models reject temperature + top_p together.
         config=llmfy.BedrockConverseConfig(
