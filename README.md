@@ -411,6 +411,19 @@ The password in `APP_DATABASE_URL` (`backend/.env`) isn't your MySQL root passwo
 there, and export `DB_ROOT_PASSWORD` so the next project gets the right one.
 </details>
 
+## Why "fstack"?
+
+The *f* doesn't stand for one thing. It means whatever you read into it:
+
+- **fullstack.** The default template is a whole app, database to dashboard.
+- **faststack.** One command takes you from nothing to a project that runs.
+- **foryoustack.** The template is a starting point. Your edits stay yours through every
+  update.
+- **fstack, like fsociety.** You know what the f means there. It's what you mutter when
+  the fifth project has drifted from the template again, and fstack is there to stop that.
+
+Pick your own. fstack works the same whichever one you mean.
+
 ## Contributing
 
 Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
