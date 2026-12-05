@@ -1,3 +1,5 @@
+pub mod configure;
+
 use std::collections::HashMap;
 
 use axum::Json;
@@ -11,8 +13,8 @@ use sqlx::MySqlPool;
 use crate::AppState;
 use crate::agent::{Decision, approval_step};
 use crate::auth;
-use crate::db;
 use crate::error::{ApiError, ApiResult, Body};
+use crate::{db, setup};
 
 const MAX_QUESTION: usize = 2000;
 
@@ -47,22 +49,28 @@ pub async fn health(State(state): State<AppState>, method: Method, headers: Head
 
 // ── agent ────────────────────────────────────────────────────────────────────
 
-#[derive(Serialize)]
-pub struct AgentInfo {
-    model: Option<String>,
-    provider: String,
+/// The provider, model and prompt version new runs use, or what to set up first.
+pub async fn agent(State(state): State<AppState>) -> ApiResult<Json<setup::Info>> {
+    Ok(Json(setup::info(&mut *state.pool.acquire().await?).await?))
 }
 
-pub async fn agent(State(state): State<AppState>) -> Json<AgentInfo> {
-    Json(AgentInfo {
-        model: state.llm.model().map(str::to_owned),
-        provider: state.llm.provider().to_owned(),
-    })
+/// Choose the provider and model new runs use, for the whole workspace.
+pub async fn choose_agent_model(
+    State(state): State<AppState>,
+    Body(body): Body<setup::ChoiceInput>,
+) -> ApiResult<Json<setup::Info>> {
+    Ok(Json(setup::choose(&mut *state.pool.acquire().await?, body).await?))
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NewRun {
     question: String,
+    /// A provider (id or name) and model other than the agent's, for this run only.
+    #[serde(default)]
+    provider: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
 }
 
 pub async fn create_run(
@@ -76,14 +84,25 @@ pub async fn create_run(
             format!("Ask a question of 1 to {MAX_QUESTION} characters."),
         ));
     }
+    let resolved = setup::resolve(
+        &mut *state.pool.acquire().await?,
+        body.provider.as_deref(),
+        body.model.as_deref(),
+    )
+    .await?
+    .map_err(ApiError::unprocessable)?;
 
     let id = db::new_id();
     let now = Utc::now();
     sqlx::query(
-        "INSERT INTO trans_agent_runs (id, question, status, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?)",
+        "INSERT INTO trans_agent_runs (id, question, status, provider_id, model, prompt_version_id, created_at, updated_at) \
+         VALUES (?, ?, 'queued', ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(question)
+    .bind(&resolved.provider.id)
+    .bind(&resolved.model)
+    .bind(&resolved.prompt.id)
     .bind(now)
     .bind(now)
     .execute(&state.pool)
@@ -120,6 +139,10 @@ pub struct Run {
     error: Option<String>,
     awaiting: Option<String>,
     turns: u32,
+    /// What it was queued with; NULL for runs from before providers were configured here.
+    provider: Option<String>,
+    model: Option<String>,
+    prompt_version: Option<u32>,
     created_at: DateTime<Utc>,
     finished_at: Option<DateTime<Utc>>,
 }
@@ -159,8 +182,10 @@ pub struct RunDetail {
 
 pub async fn show_run(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<RunDetail>> {
     let run: Run = sqlx::query_as(
-        "SELECT id, question, status, answer, error, awaiting, turns, created_at, finished_at \
-         FROM trans_agent_runs WHERE id = ?",
+        "SELECT r.id, r.question, r.status, r.answer, r.error, r.awaiting, r.turns, p.name AS provider, r.model, \
+         v.version AS prompt_version, r.created_at, r.finished_at FROM trans_agent_runs r \
+         LEFT JOIN master_providers p ON p.id = r.provider_id \
+         LEFT JOIN master_prompt_versions v ON v.id = r.prompt_version_id WHERE r.id = ?",
     )
     .bind(&id)
     .fetch_optional(&state.pool)

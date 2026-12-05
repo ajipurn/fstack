@@ -14,8 +14,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sqlx::MySqlPool;
 
-use crate::llm::{Llm, Reply};
-use crate::tools;
+use crate::llm::{Llm, Reply, Setup};
+use crate::{prompts, tools};
 
 pub const MAX_TURNS: u32 = 8;
 const MAX_TRIES: u32 = 3;
@@ -66,15 +66,29 @@ pub fn approval_step(label: &str) -> String {
     format!("approval {label}")
 }
 
+/// The person's question in the prompt version's user template, as `{{question}}`. A
+/// template without that placeholder is followed by the question.
+pub fn first_message(setup: &Setup, question: &str) -> String {
+    let template = &setup.prompt.user_template;
+    let rendered = prompts::render(template, &HashMap::from([("question", question)]));
+    if setup.prompt.variables.0.iter().any(|name| name == "question") {
+        rendered
+    } else if rendered.trim().is_empty() {
+        question.to_owned()
+    } else {
+        format!("{}\n\n{question}", rendered.trim_end())
+    }
+}
+
 /// Advance the run as far as it goes: to its answer, or to a tool call that needs approval.
-pub async fn advance(llm: &Llm, journal: &mut Journal, question: &str) -> Result<Outcome, StepError> {
+pub async fn advance(llm: &Llm, setup: &Setup, journal: &mut Journal, question: &str) -> Result<Outcome, StepError> {
     let (pool, run_id) = (journal.pool.clone(), journal.run_id.clone());
-    let mut messages = vec![ChatMessage::user(question)];
+    let mut messages = vec![ChatMessage::user(first_message(setup, question))];
 
     for turn in 1..=MAX_TURNS {
         let reply: Reply = journal
             .step(format!("model turn {turn}"), "model", || {
-                llm.reply(&pool, &run_id, messages.clone())
+                llm.reply(&pool, &run_id, setup, messages.clone())
             })
             .await?;
 

@@ -8,8 +8,8 @@ use sqlx::MySqlPool;
 
 use crate::AppState;
 use crate::agent::{self, Journal, Outcome, StepError};
-use crate::db;
 use crate::llm::truncate;
+use crate::{db, setup};
 
 /// A run whose lease runs out (its worker crashed or was stopped) is picked up again.
 const LEASE: TimeDelta = TimeDelta::seconds(45);
@@ -19,6 +19,10 @@ const POLL: Duration = Duration::from_secs(1);
 struct Claimed {
     id: String,
     question: String,
+    /// The provider, model and prompt version it was queued with (NULL for older runs).
+    provider_id: Option<String>,
+    model: Option<String>,
+    prompt_version_id: Option<String>,
     lease: String,
 }
 
@@ -46,15 +50,16 @@ async fn work(state: AppState) {
 async fn claim(pool: &MySqlPool) -> sqlx::Result<Option<Claimed>> {
     let now = Utc::now();
     let mut tx = pool.begin().await?;
-    let run: Option<(String, String)> = sqlx::query_as(
-        "SELECT id, question FROM trans_agent_runs \
+    type Row = (String, String, Option<String>, Option<String>, Option<String>);
+    let run: Option<Row> = sqlx::query_as(
+        "SELECT id, question, provider_id, model, prompt_version_id FROM trans_agent_runs \
          WHERE status = 'queued' OR (status = 'running' AND leased_until < ?) \
          ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
     )
     .bind(now)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((id, question)) = run else {
+    let Some((id, question, provider_id, model, prompt_version_id)) = run else {
         tx.rollback().await?;
         return Ok(None);
     };
@@ -70,20 +75,49 @@ async fn claim(pool: &MySqlPool) -> sqlx::Result<Option<Claimed>> {
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Some(Claimed { id, question, lease }))
+    Ok(Some(Claimed {
+        id,
+        question,
+        provider_id,
+        model,
+        prompt_version_id,
+        lease,
+    }))
 }
 
 async fn advance(state: &AppState, run: Claimed) {
     let heartbeat = tokio::spawn(renew(state.pool.clone(), run.id.clone(), run.lease.clone()));
-    let outcome = match Journal::load(&state.pool, &run.id, &run.lease).await {
-        Ok(mut journal) => agent::advance(&state.llm, &mut journal, &run.question).await,
-        Err(error) => Err(error.into()),
+    let outcome = match load(state, &run).await {
+        Ok((setup, mut journal)) => agent::advance(&state.llm, &setup, &mut journal, &run.question).await,
+        Err(error) => Err(error),
     };
     heartbeat.abort();
 
     if let Err(error) = finish(&state.pool, &run, outcome).await {
         tracing::warn!(run = %run.id, %error, "couldn't save how far the run got; its lease will run out and it resumes");
     }
+}
+
+/// The run's provider (its key decrypted), model, prompt version and journal.
+async fn load(state: &AppState, run: &Claimed) -> Result<(crate::llm::Setup, Journal), StepError> {
+    let mut conn = state.pool.acquire().await?;
+    let setup = setup::for_run(
+        &mut conn,
+        &state.cipher,
+        run.provider_id.as_deref(),
+        run.model.as_deref(),
+        run.prompt_version_id.as_deref(),
+    )
+    .await
+    // A database hiccup is tried again; a key that won't decrypt fails the run.
+    .map_err(|error| match error.status {
+        axum::http::StatusCode::SERVICE_UNAVAILABLE => StepError::Retry(error.detail),
+        _ => StepError::Fatal(error.detail),
+    })?
+    .map_err(StepError::Fatal)?;
+    drop(conn);
+    let journal = Journal::load(&state.pool, &run.id, &run.lease).await?;
+    Ok((setup, journal))
 }
 
 async fn finish(pool: &MySqlPool, run: &Claimed, outcome: Result<Outcome, StepError>) -> sqlx::Result<()> {

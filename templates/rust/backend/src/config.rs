@@ -27,15 +27,21 @@ pub struct Config {
     pub access_key: String,
     pub allowed_origins: Vec<String>,
     pub agent_workers: usize,
+    /// APP_ENCRYPTION_KEY: 32 bytes for the provider keys (AES-256-GCM). Required in
+    /// production; elsewhere a key file in backend/.data stands in (crypto.rs).
+    pub encryption_key: Option<[u8; 32]>,
+    /// Where the model prices come from (Configure → Models & pricing).
+    pub models_dev_url: String,
+    /// APP_LLM_*: the model configuration from before Configure → Providers. `migrate` turns
+    /// it into a provider when there is none (seed.rs); runs no longer read it.
     pub llm: LlmConfig,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct LlmConfig {
-    /// None until APP_LLM_MODEL is set: runs then fail at their first step.
     pub model: Option<String>,
     pub api_key: Option<String>,
-    /// An OpenAI-compatible endpoint for every model, instead of the provider genai picks.
+    /// An OpenAI-compatible endpoint, instead of the provider genai picks from the model's name.
     pub base_url: Option<String>,
     pub rates: Rates,
 }
@@ -105,6 +111,25 @@ impl Config {
             }
         };
 
+        let encryption_key = match get("APP_ENCRYPTION_KEY").map(|raw| crate::crypto::parse_key(&raw)) {
+            None => None,
+            Some(Some(key)) => Some(key),
+            Some(None) => {
+                problems.push("APP_ENCRYPTION_KEY must be 32 bytes, written as hex, base64url or base64".into());
+                None
+            }
+        };
+        if encryption_key.is_none() && environment == Environment::Production {
+            problems.push(
+                "APP_ENCRYPTION_KEY is required in production (32 random bytes, e.g. `openssl rand -hex 32`)".into(),
+            );
+        }
+
+        let models_dev_url = get("APP_MODELS_DEV_URL").unwrap_or_else(|| "https://models.dev/api.json".into());
+        if !(models_dev_url.starts_with("https://") || models_dev_url.starts_with("http://")) {
+            problems.push("APP_MODELS_DEV_URL must be an http(s) URL".into());
+        }
+
         let base_url = get("APP_LLM_BASE_URL").map(|url| url.trim_end_matches('/').to_owned());
         if let Some(url) = &base_url
             && (!(url.starts_with("http://") || url.starts_with("https://")) || url.contains('@') || url.contains('?'))
@@ -143,6 +168,8 @@ impl Config {
                 .filter(|origin| !origin.is_empty())
                 .collect(),
             agent_workers,
+            encryption_key,
+            models_dev_url,
             llm: LlmConfig {
                 model: get("APP_LLM_MODEL"),
                 api_key: get("APP_LLM_API_KEY"),
@@ -180,6 +207,8 @@ mod tests {
         assert_eq!(config.port, 8710);
         assert_eq!(config.agent_workers, 2);
         assert_eq!(config.llm.model, None);
+        assert_eq!(config.encryption_key, None);
+        assert_eq!(config.models_dev_url, "https://models.dev/api.json");
         assert_eq!(
             config.allowed_origins,
             ["http://127.0.0.1:5710", "http://localhost:5710"]
@@ -202,6 +231,16 @@ mod tests {
         ])
         .unwrap_err();
         assert_eq!(error.0.len(), 3, "{error}");
+    }
+
+    #[test]
+    fn production_needs_an_encryption_key() {
+        let error = config(&[("APP_ENVIRONMENT", "production")]).unwrap_err();
+        assert!(error.to_string().contains("APP_ENCRYPTION_KEY"), "{error}");
+        let key = "ab".repeat(32);
+        let production = config(&[("APP_ENVIRONMENT", "production"), ("APP_ENCRYPTION_KEY", &key)]).unwrap();
+        assert_eq!(production.encryption_key, Some([0xab; 32]));
+        assert!(config(&[("APP_ENCRYPTION_KEY", "short")]).is_err());
     }
 
     #[test]

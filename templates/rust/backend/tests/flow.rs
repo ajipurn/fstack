@@ -1,6 +1,6 @@
-//! The API and the agent workers against a real MySQL and a scripted model. Runs when
-//! TEST_DATABASE_URL points at a MySQL server whose user may create databases; each run
-//! uses (and drops) a database of its own.
+//! The API and the agent workers against a real MySQL, a scripted model and a scripted
+//! models.dev. Runs when TEST_DATABASE_URL points at a MySQL server whose user may create
+//! databases; each run uses (and drops) a database of its own.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use app::auth::SESSION_COOKIE;
 use app::config::Config;
-use app::{AppState, db, router, worker};
+use app::{AppState, db, router, seed, worker};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, Request, StatusCode, header};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
@@ -23,6 +23,9 @@ use tower::ServiceExt;
 
 const KEY: &str = "test-access-key-that-is-long-enough-1234";
 const BEARER: &str = "Bearer test-access-key-that-is-long-enough-1234";
+/// The key of the provider added in the dashboard: the scripted model refuses mock-large
+/// without it, so a run that gets an answer proves it was decrypted and sent.
+const PROVIDER_KEY: &str = "sk-mock-provider-secret-9876";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_agent_answers_asks_for_approval_and_records_usage() {
@@ -38,10 +41,13 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     db::migrate(&url).await.expect("the test database migrates");
 
     let model = Model::start().await;
+    // A project from before Configure → Providers: its model is APP_LLM_* in backend/.env.
     let config = Config::from_vars(|name| {
         let value = match name {
             "APP_ACCESS_KEY" => KEY.to_owned(),
             "APP_DATABASE_URL" => url.clone(),
+            "APP_ENCRYPTION_KEY" => "ab".repeat(32),
+            "APP_MODELS_DEV_URL" => format!("{}/models.dev.json", model.root),
             "APP_LLM_MODEL" => "mock-model".into(),
             "APP_LLM_BASE_URL" => model.url.clone(),
             "APP_LLM_INPUT_RATE" => "1".into(),
@@ -52,6 +58,7 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     })
     .unwrap();
     let state = AppState::new(db::connect(&url).await.unwrap(), config).unwrap();
+    migrate_seeds_the_agent_from_the_old_settings(&state).await;
     worker::spawn(&state);
     let api = Api {
         app: router(state.clone()),
@@ -65,6 +72,11 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     usage_counts_every_model_call(&api).await;
     health_reports_the_workers(&api, &state).await;
     settings_are_shared_by_the_workspace(&api).await;
+    providers_are_added_tested_and_chosen_in_the_dashboard(&api, &state, &model).await;
+    prompts_are_versioned_and_runs_use_the_active_one(&api, &state).await;
+    prices_sync_from_models_dev_and_keep_manual_ones(&api).await;
+    a_run_can_name_another_provider_and_model(&api).await;
+    removing_the_agents_provider_says_what_to_do(&api).await;
 
     state.pool.close().await;
     let (status, _, _) = api.call("GET", "/api/health", None, &[]).await;
@@ -334,6 +346,315 @@ async fn settings_are_shared_by_the_workspace(api: &Api) {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "settings need a signed-in actor");
 }
 
+async fn migrate_seeds_the_agent_from_the_old_settings(state: &AppState) {
+    let prompts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("prompts");
+    let run = || seed::run(&state.pool, &state.config, &state.cipher, state.llm.http(), &prompts);
+    let report = run().await.unwrap();
+    assert_eq!(report[0], "prompt agent: created v1", "{report:?}");
+    assert!(report[1].starts_with("provider: created \"127.0.0.1:"), "{report:?}");
+
+    let report = run().await.unwrap();
+    assert_eq!(
+        report,
+        [
+            "prompts: up to date",
+            "provider: providers exist, so APP_LLM_* in backend/.env is unused: remove it"
+        ],
+        "a second migrate changes nothing"
+    );
+    let (catalogs, manual): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(DISTINCT catalog_id), CAST(SUM(source = 'manual') AS SIGNED) FROM master_model_prices",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (catalogs, manual),
+        (2, 1),
+        "models.dev's catalogs in use, and APP_LLM_*_RATE as a manual price"
+    );
+}
+
+async fn providers_are_added_tested_and_chosen_in_the_dashboard(api: &Api, state: &AppState, model: &Model) {
+    let (status, providers, _) = api.call("GET", "/api/providers", None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(providers.as_array().unwrap().len(), 1, "the one APP_LLM_* made");
+    assert_eq!(providers[0]["models"], json!(["mock-model"]));
+
+    let body =
+        json!({ "name": "Mock", "kind": "openai", "base_url": format!("{}/", model.url), "api_key": PROVIDER_KEY });
+    let (status, created, _) = api
+        .call("POST", "/api/providers", Some(body.clone()), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["base_url"], model.url, "the trailing slash goes");
+    assert_eq!(
+        (&created["secret_configured"], &created["secret_hint"]),
+        (&json!(true), &json!("sk-••••9876"))
+    );
+    assert!(created.get("api_key").is_none() && created.get("encrypted_secret").is_none());
+    let id = created["id"].as_str().unwrap().to_owned();
+    let stored: String = sqlx::query_scalar("SELECT encrypted_secret FROM master_providers WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains(PROVIDER_KEY), "the key is encrypted at rest");
+
+    let (status, _, _) = api.call("POST", "/api/providers", Some(body), &api.bearer()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "names are unique");
+
+    // A connection test with the stored key loads the model list, and the provider keeps it.
+    let probe = json!({ "name": "Mock", "kind": "openai", "base_url": model.url, "provider_id": id });
+    let (status, tested, _) = api
+        .call("POST", "/api/providers/probe", Some(probe), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tested["ok"], true, "{tested}");
+    assert_eq!(
+        tested["models"],
+        json!(["mock-large", "mock-model"]),
+        "embedding models are left out"
+    );
+    let wrong = json!({ "name": "Mock", "kind": "openai", "base_url": model.url, "api_key": "sk-wrong-key-000" });
+    let (_, failed, _) = api
+        .call("POST", "/api/providers/probe", Some(wrong), &api.bearer())
+        .await;
+    assert_eq!(failed["ok"], false);
+    assert!(!failed["message"].as_str().unwrap().contains("sk-wrong"), "{failed}");
+
+    let (_, providers, _) = api.call("GET", "/api/providers", None, &api.bearer()).await;
+    let mock = providers
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (&mock["last_test_ok"], &mock["models"]),
+        (&json!(true), &tested["models"])
+    );
+    assert_eq!(mock["revision"], 1, "a test is no edit");
+
+    // Edits name the revision they loaded, and a stored key never follows a new URL.
+    let path = format!("/api/providers/{id}");
+    let edit = |revision: i64, base_url: &str| json!({ "name": "Mock", "kind": "openai", "base_url": base_url, "models": mock["models"], "revision": revision });
+    let (status, _, _) = api.call("PUT", &path, Some(edit(7, &model.url)), &api.bearer()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _, _) = api
+        .call("PUT", &path, Some(edit(1, "https://elsewhere.test/v1")), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, saved, _) = api.call("PUT", &path, Some(edit(1, &model.url)), &api.bearer()).await;
+    assert_eq!((status, &saved["revision"]), (StatusCode::OK, &json!(2)));
+    assert_eq!(saved["secret_hint"], "sk-••••9876", "a blank key keeps the stored one");
+
+    let choice = json!({ "provider_id": id, "model": "mock-large" });
+    let (status, agent, _) = api.call("PUT", "/api/agent", Some(choice), &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (&agent["provider"], &agent["model"], &agent["problem"]),
+        (&json!("Mock"), &json!("mock-large"), &Value::Null)
+    );
+    assert_eq!(agent["prompt"]["version"], 1);
+
+    let run = api.finished(&api.ask("Hello?").await).await;
+    assert_eq!(run["status"], "completed", "{run}");
+    assert_eq!(
+        (&run["provider"], &run["model"]),
+        (&json!("Mock"), &json!("mock-large"))
+    );
+    let (_, calls, _) = api.call("GET", "/api/usage/calls?limit=1", None, &api.bearer()).await;
+    assert_eq!(
+        (&calls[0]["provider"], &calls[0]["model"]),
+        (&json!("Mock"), &json!("mock-large"))
+    );
+    assert!(
+        (calls[0]["cost_usd"].as_f64().unwrap() - (42.0 * 3.0 + 7.0 * 15.0) / 1e6).abs() < 1e-12,
+        "priced from models.dev: {calls}"
+    );
+}
+
+async fn prompts_are_versioned_and_runs_use_the_active_one(api: &Api, state: &AppState) {
+    let (status, prompts, _) = api.call("GET", "/api/prompts", None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(prompts.as_array().unwrap().len(), 1);
+    assert_eq!(
+        (
+            &prompts[0]["key"],
+            &prompts[0]["active_version"],
+            &prompts[0]["has_draft"]
+        ),
+        (&json!("agent"), &json!(1), &json!(false))
+    );
+
+    let (status, prompt, _) = api
+        .call("POST", "/api/prompts/agent/draft", Some(json!({})), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let draft = prompt["versions"][0].clone();
+    assert_eq!((&draft["version"], &draft["status"]), (&json!(2), &json!("draft")));
+    let (status, _, _) = api
+        .call("POST", "/api/prompts/agent/draft", Some(json!({})), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "one draft at a time");
+
+    let system = "Answer like a pirate.";
+    let save = |revision: &Value| json!({ "system": system, "user_template": "{{question}}", "note": "Pirate", "revision": revision });
+    let (status, saved, _) = api
+        .call(
+            "PUT",
+            "/api/prompts/agent/draft",
+            Some(save(&draft["revision"])),
+            &api.bearer(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = api
+        .call(
+            "PUT",
+            "/api/prompts/agent/draft",
+            Some(save(&draft["revision"])),
+            &api.bearer(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "a stale autosave doesn't overwrite");
+    let bad = json!({ "system": "{{Name}}", "user_template": "x", "revision": saved["revision"] });
+    let (status, _, _) = api
+        .call("PUT", "/api/prompts/agent/draft", Some(bad), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let publish = json!({ "revision": saved["revision"], "note": "", "activate": true });
+    let (status, prompt, _) = api
+        .call("POST", "/api/prompts/agent/draft/publish", Some(publish), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{prompt}");
+    let v2 = prompt["versions"][0].clone();
+    assert_eq!((&v2["status"], &v2["note"]), (&json!("published"), &json!("Pirate")));
+    assert_eq!(prompt["active_version_id"], v2["id"]);
+    assert_eq!(v2["digest"].as_str().unwrap().len(), 64);
+
+    let run = api.finished(&api.ask("Hello?").await).await;
+    assert!(run["answer"].as_str().unwrap().starts_with("Arr"), "{run}");
+    assert_eq!(run["prompt_version"], 2);
+    let version: Option<u32> =
+        sqlx::query_scalar("SELECT prompt_version FROM trans_llm_calls ORDER BY created_at DESC LIMIT 1")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(version, Some(2), "each call records its prompt version");
+
+    // Rolling back is activating v1 again.
+    let v1 = prompt["versions"][1]["id"].clone();
+    let (status, prompt, _) = api
+        .call(
+            "POST",
+            "/api/prompts/agent/activate",
+            Some(json!({ "version_id": v1 })),
+            &api.bearer(),
+        )
+        .await;
+    assert_eq!((status, &prompt["active_version"]), (StatusCode::OK, &json!(1)));
+    let run = api.finished(&api.ask("Hello?").await).await;
+    assert_eq!(run["answer"], "Hello from the mock model.");
+
+    // Publishing the same text again is refused.
+    let (_, prompt, _) = api
+        .call(
+            "POST",
+            "/api/prompts/agent/draft",
+            Some(json!({ "from_version_id": v2["id"] })),
+            &api.bearer(),
+        )
+        .await;
+    let again = json!({ "revision": prompt["versions"][0]["revision"], "activate": true });
+    let (status, refused, _) = api
+        .call("POST", "/api/prompts/agent/draft/publish", Some(again), &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["detail"], "Identical to v2. Activate that version instead.");
+    let (status, _, _) = api
+        .call("DELETE", "/api/prompts/agent/draft", None, &api.bearer())
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let new = json!({ "key": "summarize", "name": "Summarize", "user_template": "{{text}}" });
+    let (status, created, _) = api.call("POST", "/api/prompts", Some(new.clone()), &api.bearer()).await;
+    assert_eq!(
+        (status, &created["versions"][0]["variables"]),
+        (StatusCode::CREATED, &json!(["text"]))
+    );
+    let (status, _, _) = api.call("POST", "/api/prompts", Some(new), &api.bearer()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _, _) = api.call("DELETE", "/api/prompts/summarize", None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+async fn prices_sync_from_models_dev_and_keep_manual_ones(api: &Api) {
+    let manual = json!({ "catalog_id": "openai", "model_id": "mock-large", "input": 0.5, "output": 1 });
+    let (status, _, _) = api.call("PUT", "/api/models/manual", Some(manual), &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, synced, _) = api.call("POST", "/api/models/sync", None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+    assert_eq!(synced["manual_kept"], 2);
+
+    let (status, listing, _) = api.call("GET", "/api/models?q=MOCK-LARGE", None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::OK);
+    let models = listing["models"].as_array().unwrap();
+    assert_eq!(models.len(), 1, "{listing}");
+    assert_eq!(
+        (&models[0]["source"], &models[0]["input"]),
+        (&json!("manual"), &json!(0.5))
+    );
+    assert_eq!(listing["summary"]["catalogs"], 2);
+}
+
+async fn a_run_can_name_another_provider_and_model(api: &Api) {
+    let (_, providers, _) = api.call("GET", "/api/providers", None, &api.bearer()).await;
+    let bootstrap = providers
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] != "Mock")
+        .unwrap();
+    let body = json!({ "question": "Hello?", "provider": bootstrap["name"], "model": "mock-model" });
+    let (status, created, _) = api.call("POST", "/api/agent/runs", Some(body), &api.bearer()).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let run = api.finished(created["id"].as_str().unwrap()).await;
+    assert_eq!(
+        (&run["status"], &run["model"]),
+        (&json!("completed"), &json!("mock-model"))
+    );
+
+    let body = json!({ "question": "Hello?", "provider": "Nobody" });
+    let (status, refused, _) = api.call("POST", "/api/agent/runs", Some(body), &api.bearer()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused["detail"], "There is no provider \"Nobody\".");
+}
+
+async fn removing_the_agents_provider_says_what_to_do(api: &Api) {
+    let (_, agent, _) = api.call("GET", "/api/agent", None, &api.bearer()).await;
+    let path = format!("/api/providers/{}", agent["provider_id"].as_str().unwrap());
+    let (status, _, _) = api.call("DELETE", &path, None, &api.bearer()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, agent, _) = api.call("GET", "/api/agent", None, &api.bearer()).await;
+    assert_eq!(
+        agent["problem"],
+        "Pick the agent's provider and model on the Agent page."
+    );
+    let (status, _, _) = api
+        .call(
+            "POST",
+            "/api/agent/runs",
+            Some(json!({ "question": "Hello?" })),
+            &api.bearer(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
 /// The `name=value` pair of the session cookie a sign-in sets.
 fn session_cookie(headers: &HeaderMap) -> String {
     let set_cookie = headers[header::SET_COOKIE].to_str().unwrap();
@@ -420,8 +741,10 @@ impl Api {
     }
 }
 
-/// An OpenAI-compatible Chat Completions endpoint with scripted answers.
+/// An OpenAI-compatible endpoint (chat completions and the model list) with scripted
+/// answers, and a models.dev catalog.
 struct Model {
+    root: String,
     url: String,
     calls: Arc<AtomicUsize>,
 }
@@ -431,17 +754,62 @@ impl Model {
         let calls = Arc::new(AtomicUsize::new(0));
         let app = Router::new()
             .route("/v1/chat/completions", post(complete))
+            .route("/v1/models", get(list_models))
+            .route("/models.dev.json", get(models_dev))
             .with_state(calls.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let root = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        Self { url, calls }
+        Self {
+            url: format!("{root}/v1"),
+            root,
+            calls,
+        }
     }
 }
 
-async fn complete(State(calls): State<Arc<AtomicUsize>>, Json(request): Json<Value>) -> Json<Value> {
+fn authorized(headers: &HeaderMap) -> bool {
+    headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok()) == Some(&format!("Bearer {PROVIDER_KEY}"))
+}
+
+async fn list_models(headers: HeaderMap) -> (StatusCode, Json<Value>) {
+    if !authorized(&headers) {
+        let error = json!({ "error": { "message": "Incorrect API key provided" } });
+        return (StatusCode::UNAUTHORIZED, Json(error));
+    }
+    let models = json!({ "object": "list", "data": [
+        { "id": "mock-model" }, { "id": "mock-large" }, { "id": "text-embedding-mock" }
+    ] });
+    (StatusCode::OK, Json(models))
+}
+
+async fn models_dev() -> Json<Value> {
+    Json(json!({
+        "openai": { "models": {
+            "mock-large": { "name": "Mock Large", "cost": { "input": 3, "output": 15 }, "limit": { "context": 200000 } },
+            "mock-model": { "name": "Mock", "cost": { "input": 9, "output": 9 } }
+        } },
+        "anthropic": { "models": { "claude-mock": { "cost": { "input": 1, "output": 5 } } } },
+        "somebody-else": { "models": { "other": { "cost": { "input": 1, "output": 1 } } } }
+    }))
+}
+
+async fn complete(
+    State(calls): State<Arc<AtomicUsize>>,
+    headers: HeaderMap,
+    Json(request): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    if request["model"] == "mock-large" && !authorized(&headers) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": { "message": "no key" } })),
+        );
+    }
     calls.fetch_add(1, Ordering::SeqCst);
     let messages = request["messages"].as_array().cloned().unwrap_or_default();
+    let pirate = messages
+        .iter()
+        .any(|message| message["role"] != "user" && message["content"].to_string().contains("pirate"));
     let results: Vec<String> = messages
         .iter()
         .filter(|message| message["role"] == "tool")
@@ -459,6 +827,8 @@ async fn complete(State(calls): State<Arc<AtomicUsize>>, Json(request): Json<Val
         tool_calls(&[("save_note", json!({ "text": "Remember the launch" }))])
     } else if question.contains("usage") {
         tool_calls(&[("current_time", json!({})), ("usage_summary", json!({}))])
+    } else if pirate {
+        json!({ "role": "assistant", "content": "Arr, hello from the mock model." })
     } else {
         json!({ "role": "assistant", "content": "Hello from the mock model." })
     };
@@ -467,13 +837,14 @@ async fn complete(State(calls): State<Arc<AtomicUsize>>, Json(request): Json<Val
     } else {
         "stop"
     };
-    Json(json!({
+    let answer = json!({
         "id": "chatcmpl-mock",
         "object": "chat.completion",
         "model": request["model"],
         "choices": [{ "index": 0, "message": message, "finish_reason": finish }],
         "usage": { "prompt_tokens": 42, "completion_tokens": 7, "total_tokens": 49 }
-    }))
+    });
+    (StatusCode::OK, Json(answer))
 }
 
 fn tool_calls(calls: &[(&str, Value)]) -> Value {
