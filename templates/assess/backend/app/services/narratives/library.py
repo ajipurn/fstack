@@ -614,6 +614,20 @@ def _write(db: Connection, level: str, wanted: Level, source: tuple[str, str, st
     )
 
 
+def unchanged(report: dict[str, Any]) -> bool:
+    """Whether importing what a dry run's `report` describes would change nothing stored."""
+    rating = report["rating_levels"]
+    return not (rating and rating["changed"]) and all(
+        not entry["new"]
+        and all(c["status"] == "unchanged" for c in entry["competencies"])
+        and not entry["key_actions"]["added"]
+        and not entry["key_actions"]["changed"]
+        and not entry["removed"]["competencies"]
+        and not entry["removed"]["key_actions"]
+        for entry in report["levels"]
+    )
+
+
 def describe(report: dict[str, Any]) -> list[str]:
     """An import report as lines, for the CLIs."""
     lines = []

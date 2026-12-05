@@ -833,9 +833,14 @@ def test_the_example_loads_once(api: TestClient, capsys: pytest.CaptureFixture[s
     assert "Operations Lead: 3 competencies (added PLAN, TEAM, SOLVE)" in out
     assert "participants: 6 added, 0 updated, 0 unchanged" in out
     assert "ratings: 6 participants, 46 key action marks" in out
+    stamps = "SELECT code, source_sha256, imported_at FROM master_competencies ORDER BY code"
+    stamped = rows(api, stamps)
     narrative_example.main()
     out = capsys.readouterr().out
     assert "(unchanged PLAN, TEAM, SOLVE)" in out and "6 unchanged" in out
+    assert "Dry run" not in out
+    assert rows(api, stamps) == stamped
+    assert len(audit(api, "narrative.library_imported")) == 1
     assert "ratings: 6 example participants have theirs already" in out
     assert len(ok(api.get(IMPORTS))) == 1
     assert {row["revision"] for row in by_ref(api).values()} == {2}

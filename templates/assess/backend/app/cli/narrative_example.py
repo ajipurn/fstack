@@ -24,11 +24,16 @@ def main() -> None:
     check_schema()
     print("narrative example")
     try:
+        sample = example.library_workbook()  # its bytes differ on every build
         with transaction() as db:
             report = library.import_workbook(
-                db, ACTOR, example.library_workbook(), filename=example.FILES["library"], by=BY
+                db, ACTOR, sample, filename=example.FILES["library"], by=BY, dry_run=True
             )
-        for line in library.describe(report):
+            if not library.unchanged(report):
+                report = library.import_workbook(
+                    db, ACTOR, sample, filename=example.FILES["library"], by=BY
+                )
+        for line in library.describe({**report, "dry_run": False}):
             say(line)
         with transaction() as db:
             roster = participants.import_workbook(
