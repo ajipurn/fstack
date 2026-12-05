@@ -463,6 +463,40 @@ def test_follows_symlinks_inside_the_project(repo, tmp_path):
 
 
 @posix_only
+@pytest.mark.parametrize("target", ["ignored", "outside", "git"])
+def test_refuses_to_read_through_symlinks_to_untracked_files(repo, tmp_path, capsys, monkeypatch, target):
+    # A cloned project can make a path the template moves a link to a secret: the move
+    # would copy the secret into a new project file, for the next commit to publish.
+    project = new_project(tmp_path)
+    commit(project, "ignore the secret", {".gitignore": "secret.env\n"})
+    secret = {
+        "ignored": project / "secret.env",
+        "outside": tmp_path / "outside" / "credentials",
+        "git": project / ".git" / "config",
+    }[target]
+    if target != "git":
+        secret.parent.mkdir(exist_ok=True)
+        secret.write_text("APP_ACCESS_KEY=made-up-test-key\n", encoding="utf-8", newline="\n")
+    (project / "frontend/src/page.tsx").unlink()
+    (project / "frontend/src/page.tsx").symlink_to(secret)
+    commit(project, "point page.tsx at the secret")
+    template_commit(repo, {"frontend/src/page.tsx": None, "frontend/src/pages/home.tsx": PAGE + "export const moved = 1;\n"})
+    entry = cli._entry
+
+    def guarded(path: Path):
+        if path.resolve() == secret.resolve():
+            pytest.fail(f"read {path}, which leads to {secret}")
+        return entry(path)
+
+    monkeypatch.setattr(cli, "_entry", guarded)
+
+    assert cli.main(["update", str(project)]) == 1
+    assert "refusing to follow it" in capsys.readouterr().err
+    assert not (project / "frontend/src/pages").exists()
+    assert git(project, "status", "--porcelain") == ""  # nothing written in the project
+
+
+@posix_only
 def test_new_force_follows_symlinks_inside_the_folder(repo, tmp_path):
     dest = tmp_path / "demo"
     (dest / "docs").mkdir(parents=True)

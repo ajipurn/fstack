@@ -827,6 +827,20 @@ def _short(rev: str | None) -> str:
     return f" ({rev[:7]})" if rev else ""
 
 
+def _tracked_entry(root: Path, rel: str, tracked: set[str]) -> merge.Entry:
+    """The project's file at tracked path `rel`. A cloned repo's symlink may point anywhere:
+    follow one only to a file git tracks in the project, or an update could copy what it
+    points to (outside the project, in .git, an ignored .env) into a project file."""
+    try:
+        real = merge.resolve(root, rel)
+    except RuntimeError as exc:
+        raise FstackError(str(exc)) from exc
+    target = real.relative_to(root.resolve()).as_posix()
+    if target not in tracked:
+        raise FstackError(f"{rel} leads to {target}, which git doesn't track: refusing to follow it")
+    return _entry(real)
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     root = Path(args.path).expanduser().resolve()
     return update(root, dry_run=args.dry_run, from_rev=args.from_rev, allow_dirty=args.allow_dirty)
@@ -859,7 +873,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     new_label = f"fstack {__version__}{_short(source.commit)}"
     tracked = set(_git_z(root, "ls-files", "-z"))
     present = {p for p in base.keys() | new.keys() if (root / p).is_file()}
-    ours = {p: _entry(root / p) for p in present & tracked}
+    ours = {p: _tracked_entry(root, p, tracked) for p in present & tracked}
     try:
         changes = merge.plan(base, new, ours, ("project", base_label, new_label), untracked=present - tracked)
     except RuntimeError as exc:
