@@ -16,6 +16,8 @@ Participants, the ratings imported for them and the narratives generated from th
   narrative keeps its paragraphs with the payload as sent, and each paragraph its points
   (library items) with the key actions behind them.
 - Foreign keys only between these tables: jobs, providers and prompts are plain ids.
+- `sys_narrative_settings` (revision 1002) holds the module's workspace settings, the output
+  language today, a key and its JSON value like the core's sys_settings.
 """
 
 import sqlalchemy as sa
@@ -317,5 +319,19 @@ narrative_point_actions = sa.Table(
     sa.Column("point_no", sa.Integer(), primary_key=True),
     sa.Column("key_action_code", sa.String(40), primary_key=True),
     sa.Column("activity", sa.String(255), nullable=False),  # as the payload named it
+    **MYSQL,
+)
+
+# ── settings ─────────────────────────────────────────────────────────────────
+
+# Revision 1002. Key → JSON value; a key with no row reads as its default
+# (services/narratives/settings.py).
+narrative_settings = sa.Table(
+    "sys_narrative_settings",
+    metadata,
+    sa.Column("key", sa.String(80), primary_key=True),
+    sa.Column("value", large_text(), nullable=False),
+    sa.Column("updated_by", sa.String(160), nullable=False),
+    ts("updated_at"),
     **MYSQL,
 )

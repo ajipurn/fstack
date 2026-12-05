@@ -124,6 +124,27 @@ def stored(db: Connection) -> list[dict[str, Any]]:
     ]
 
 
+def load(db: Connection) -> tuple[RatingLevel, ...]:
+    """The stored levels, in score order."""
+    return tuple(
+        RatingLevel(
+            row["score"],
+            row["label"],
+            row["interpretation"],
+            float(row["band_start"]),
+            float(row["band_end"]),
+        )
+        for row in stored(db)
+    )
+
+
+def category(levels: Sequence[RatingLevel], mean: float) -> RatingLevel | None:
+    """The overall category: the level whose band holds `mean`. Where two bands meet, the
+    one that starts there (the lower bound decides); None in a gap or out of every band."""
+    found = [level for level in levels if level.band_start <= mean <= level.band_end]
+    return max(found, key=lambda level: level.band_start, default=None)
+
+
 def scores(db: Connection) -> set[int]:
     return {row["score"] for row in db.execute("SELECT score FROM master_rating_levels").fetchall()}
 
