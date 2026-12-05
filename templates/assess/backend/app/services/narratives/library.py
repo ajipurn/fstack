@@ -112,7 +112,7 @@ class Catalog:
 
 
 def read(content: bytes) -> Parsed:
-    return parse(workbook.read(content, LABEL))
+    return parse(workbook.read(content, LABEL, (*SHEETS, levels.SHEET)))
 
 
 def parse(sheets: Mapping[str, Sheet]) -> Parsed:

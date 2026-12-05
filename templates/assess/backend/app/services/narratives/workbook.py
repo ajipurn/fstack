@@ -8,7 +8,14 @@ more is a 413 before it is read). Reading one:
   openpyxl inflates anything;
 - openpyxl read-only, values only (data_only: a formula reads as its cached result, never
   as a formula), without external links;
-- at most MAX_ROWS rows that hold something, and MAX_COLUMNS columns, a sheet;
+- only the sheets the import reads (the first when none of them is there);
+- rows as the file holds them: the dimension the file declares is ignored, so a stray
+  formatted cell far down or right costs nothing; a row number past Excel's last row
+  (MAX_ROW_NUMBER) is refused, and so is a sheet whose rows span more than MAX_CELLS
+  cells, empty ones included (rows formatted far to the right: openpyxl builds each one
+  out to its last cell);
+- at most MAX_ROWS rows that hold something, and MAX_COLUMNS columns (the rest of a row is
+  not read), a sheet;
 - a header row in the first HEADER_ROWS rows, with the required columns, each once.
 
 Problems are 422s naming the sheet and row, at most MAX_ISSUES of them in the message.
@@ -36,6 +43,8 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_UNPACKED_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 10_000
 MAX_COLUMNS = 1_000
+MAX_ROW_NUMBER = 1_048_576  # Excel's last row
+MAX_CELLS = 20_000_000  # a sheet's rows, each as wide as its last cell
 HEADER_ROWS = 10
 MAX_ISSUES = 20
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -86,29 +95,50 @@ class Sheet:
     rows: tuple[tuple[int, tuple[Any, ...]], ...]  # (row number, values): rows that hold something
 
 
-def read(content: bytes, label: str) -> dict[str, Sheet]:
-    """Every worksheet of an uploaded .xlsx, by title. `label` names the file in messages."""
+def read(content: bytes, what: str, titles: Sequence[str]) -> dict[str, Sheet]:
+    """The worksheets of an uploaded .xlsx titled one of `titles` (in any case and spacing),
+    or its first when none is, by title. `what` names the file in messages."""
     if len(content) > MAX_FILE_BYTES:
-        raise TooLarge(f"The {label} must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
+        raise TooLarge(f"The {what} must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
     try:
         with ZipFile(BytesIO(content)) as archive:
             unpacked = sum(entry.file_size for entry in archive.infolist())
         if unpacked > MAX_UNPACKED_BYTES:
-            raise Unprocessable(f"The {label} is too large once unpacked.")
+            raise Unprocessable(f"The {what} is too large once unpacked.")
         workbook = load_workbook(BytesIO(content), read_only=True, data_only=True, keep_links=False)
     except _BROKEN as exc:
-        raise Unprocessable(f"Upload the {label} as an .xlsx workbook.") from exc
+        raise Unprocessable(f"Upload the {what} as an .xlsx workbook.") from exc
+    wanted = {label(title) for title in titles}
+    chosen = [sheet for sheet in workbook.worksheets if label(sheet.title) in wanted]
     try:
-        return {sheet.title: _sheet(sheet, label) for sheet in workbook.worksheets}
+        return {sheet.title: _sheet(sheet, what) for sheet in chosen or workbook.worksheets[:1]}
     except _BROKEN as exc:
-        raise Unprocessable(f"The {label} can't be read: save it again as .xlsx.") from exc
+        raise Unprocessable(f"The {what} can't be read: save it again as .xlsx.") from exc
     finally:
         workbook.close()
 
 
 def _sheet(sheet: Any, label: str) -> Sheet:
+    """The rows that hold something. Without the declared dimension, openpyxl gives a row
+    missing from the file as an empty one and a row only as wide as its last cell, instead
+    of padding every row to the dimension."""
+    sheet.reset_dimensions()
     rows = []
-    for number, values in enumerate(sheet.iter_rows(values_only=True, max_col=MAX_COLUMNS), 1):
+    cells = 0
+    for number, found in enumerate(sheet.iter_rows(values_only=True), 1):
+        if number > MAX_ROW_NUMBER:
+            raise Unprocessable(
+                f"Sheet {sheet.title} of the {label} has a row past row {MAX_ROW_NUMBER:,}."
+            )
+        cells += len(found)
+        if cells > MAX_CELLS:
+            raise Unprocessable(
+                f"Sheet {sheet.title} of the {label} is too large to read: delete its empty"
+                " rows and columns."
+            )
+        values = list(found[:MAX_COLUMNS])
+        while values and values[-1] is None:
+            values.pop()
         if any(text(value) for value in values):
             if len(rows) == MAX_ROWS:
                 raise Unprocessable(

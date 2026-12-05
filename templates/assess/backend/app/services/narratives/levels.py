@@ -232,7 +232,7 @@ def import_workbook(
     db: Connection, actor: dict[str, Any], content: bytes, *, filename: str, by: str
 ) -> dict[str, Any]:
     """The levels on a workbook's Rating levels sheet (the library workbook's will do)."""
-    sheet = workbook.find(workbook.read(content, LABEL), SHEET)
+    sheet = workbook.find(workbook.read(content, LABEL, (SHEET,)), SHEET)
     if sheet is None:
         raise Unprocessable(f"The {LABEL} needs a sheet named {SHEET}.")
     issues = Issues()

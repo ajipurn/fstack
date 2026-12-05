@@ -46,7 +46,12 @@ core's `sys_settings` key `narrative_language` (§15).
    inflates anything (422).
 3. openpyxl opens it read-only and values only: a formula reads as its cached value, never
    as a formula. External links are not loaded.
-4. A sheet has at most 10,000 rows that hold something and 1,000 columns.
+4. Only the sheets the import reads are parsed (the first sheet when none of them is
+   there). A sheet has at most 10,000 rows that hold something; past 1,000 columns a row
+   isn't read. Rows are read as the file holds them, not padded out to the size the file
+   declares, so a stray formatted cell far down or to the right costs nothing. A row past
+   Excel's last (1,048,576), or rows that span more than 20 million cells in all, empty
+   ones included, refuse the workbook (422).
 5. A sheet's header is in its first 10 rows, with the required columns, each once.
 6. An import checks every row before it writes anything. Its problems are one 422 that
    names each sheet and row (the message shows 20 at most).

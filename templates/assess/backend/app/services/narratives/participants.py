@@ -70,7 +70,7 @@ def entry(ref: str, email: str | None, name: str, level: str) -> Entry:
 
 
 def read(content: bytes) -> list[tuple[str, Entry]]:
-    return parse(workbook.read(content, LABEL))
+    return parse(workbook.read(content, LABEL, (SHEET,)))
 
 
 def parse(sheets: Mapping[str, Sheet]) -> list[tuple[str, Entry]]:

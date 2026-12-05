@@ -245,7 +245,7 @@ def import_workbook(
     db: Connection, actor: dict[str, Any], content: bytes, *, filename: str, by: str
 ) -> dict[str, Any]:
     """Import a ratings workbook (see the module's docstring). Returns its report."""
-    sheets = workbook.read(content, LABEL)
+    sheets = workbook.read(content, LABEL, (SHEET,))
     catalog = library.catalog(db)
     if not catalog.competencies:
         raise Unprocessable("Import the library first: ratings are matched to its codes.")

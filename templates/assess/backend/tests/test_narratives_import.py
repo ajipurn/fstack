@@ -2,12 +2,14 @@
 participants, their ratings, the upload guards and the samples."""
 
 import io
+import time
 import zipfile
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 
 from app.cli import narrative_example, narrative_library
 from app.db.session import transaction
@@ -658,6 +660,88 @@ def test_more_than_10_000_rows_are_refused(loaded: TestClient) -> None:
     book.save(out)
     detail = refused(upload(loaded, ROSTER_IMPORT, out.getvalue()))
     assert detail == "Sheet Participants of the roster workbook has more than 10,000 rows."
+
+
+def roster_with_stray_cells() -> bytes:
+    """A small roster whose only oddity is two formatted, empty cells: one on Excel's last
+    row, one in its last column (real exports have them). The declared dimension is then
+    A1:XFD1048576."""
+    book = load_workbook(io.BytesIO(xlsx(ROSTER)))
+    sheet = book["Participants"]
+    sheet["A1048576"].font = Font(bold=True)
+    sheet["XFD2"].font = Font(bold=True)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def test_stray_formatted_cells_cost_nothing(loaded: TestClient) -> None:
+    content = roster_with_stray_cells()
+    assert len(content) < 10_000
+    started = time.monotonic()
+    report = ok(upload(loaded, ROSTER_IMPORT, content))
+    assert time.monotonic() - started < 5  # it padded each row to 1,000 values, ~30 s
+    assert report["rows"] == 3 and report["unchanged"] == 3
+
+
+def test_a_row_past_excels_last_is_refused(loaded: TestClient) -> None:
+    source = zipfile.ZipFile(io.BytesIO(roster_with_stray_cells()))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for entry in source.infolist():
+            data = source.read(entry)
+            if entry.filename.startswith("xl/worksheets/"):
+                data = data.replace(b"1048576", b"99999999999")
+            archive.writestr(entry, data)
+    detail = refused(upload(loaded, ROSTER_IMPORT, out.getvalue()))
+    assert detail == "Sheet Participants of the roster workbook has a row past row 1,048,576."
+
+
+def test_rows_formatted_far_to_the_right_are_refused(loaded: TestClient) -> None:
+    book = load_workbook(io.BytesIO(xlsx(ROSTER)))
+    sheet = book["Participants"]
+    for number in range(5, 1300):  # openpyxl would build each row 16,384 cells wide
+        sheet.cell(number, 16384).font = Font(bold=True)
+    out = io.BytesIO()
+    book.save(out)
+    started = time.monotonic()
+    detail = refused(upload(loaded, ROSTER_IMPORT, out.getvalue()))
+    assert time.monotonic() - started < 5
+    assert detail == (
+        "Sheet Participants of the roster workbook is too large to read: delete its empty rows"
+        " and columns."
+    )
+
+
+def test_an_import_reads_only_its_own_sheets(
+    loaded: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read: list[str] = []
+    original = workbook._sheet
+
+    def spy(sheet, what: str):
+        read.append(sheet.title)
+        return original(sheet, what)
+
+    monkeypatch.setattr(workbook, "_sheet", spy)
+    filler = {f"Extra {n}": [[f"row {r}"] for r in range(50)] for n in range(20)}
+    sheets = library_sheets()
+    ok(upload(loaded, LIBRARY, xlsx({**filler, **sheets}), dry_run=True))
+    assert sorted(read) == sorted(sheets)
+    read.clear()
+    ratings = load_workbook(io.BytesIO(ratings_book(["P-1", None, None, 2])))
+    for title, rows in filler.items():
+        extra = ratings.create_sheet(title)
+        for row in rows:
+            extra.append(row)
+    out = io.BytesIO()
+    ratings.save(out)
+    assert ok(upload(loaded, RATINGS, out.getvalue()))["ratings"] == 1
+    assert read == ["Ratings"]
+    read.clear()
+    roster = {"Notes": [["Not a roster"]], "People": ROSTER["Participants"]}
+    refused(upload(loaded, ROSTER_IMPORT, xlsx(roster)))  # neither is Participants: the first
+    assert read == ["Notes"]
 
 
 def test_formulas_read_as_their_values_never_as_formulas(loaded: TestClient) -> None:
