@@ -16,7 +16,7 @@ import { applyMigrations } from "../src/migrate";
 import { findRates, loadMissingCatalogs, searchModels, setManualPrice, syncCatalog, listCatalogs } from "../src/services/pricing";
 import { digest } from "../src/services/prompts";
 import { resolve, run, runPrompt } from "../src/services/runs";
-import { calls, modelPrices, prompts, promptVersions, providers } from "../src/schema";
+import { calls, loginAttempts, modelPrices, prompts, promptVersions, providers } from "../src/schema";
 import { FakeOpenAI, GATEWAY, MODELS_DEV, PROVIDER_KEY } from "./fixtures";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -179,6 +179,22 @@ test.skipIf(!databaseUrl)("signs in, runs a prompt, prices it, and serves usage"
   expect((await app.request("/api/usage/calls/" + randomUUID(), { headers })).status).toBe(404);
   expect((await post("/api/auth/logout", {}, headers)).status).toBe(204);
   expect((await app.request("/api/auth/me", { headers })).status).toBe(401);
+});
+
+test.skipIf(!databaseUrl)("failed sign-ins are limited, but never refuse the right key", async () => {
+  const app = createApp(db(), config, new FakeOpenAI().send);
+  const login = (key: string) => app.request("/api/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }),
+  });
+  await db().delete(loginAttempts);
+  try {
+    for (let i = 0; i < 10; i++) expect((await login("wrong-example-key")).status).toBe(401);
+    expect((await login("wrong-example-key")).status).toBe(429);
+    expect((await login(accessKey)).status).toBe(200);
+    expect((await login("wrong-example-key")).status).toBe(429);
+  } finally {
+    await db().delete(loginAttempts);
+  }
 });
 
 test.skipIf(!databaseUrl)("unset temperature and max tokens use the model's defaults", async () => {

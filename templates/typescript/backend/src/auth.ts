@@ -40,14 +40,17 @@ export function createAuth(db: Database, config: Config) {
     const window = new Date(Math.floor(now / WINDOW_MS) * WINDOW_MS).toISOString();
     const token = randomBytes(32).toString("base64url");
     const result = await db.transaction(async (tx) => {
-      await tx.delete(loginAttempts).where(lt(loginAttempts.window, window));
-      // Sharing the counter in MySQL makes the limit atomic across API processes.
-      await tx.insert(loginAttempts).values({ window, failures: 0 }).onDuplicateKeyUpdate({
-        set: { failures: sql`${loginAttempts.failures}` },
-      });
-      const [attempt] = await tx.select().from(loginAttempts).where(eq(loginAttempts.window, window)).for("update");
-      if (attempt.failures >= 10) return "limited";
+      // The key is checked before the limit, and the right key never touches the counter:
+      // failures from anyone (who may share the user's address) must not lock the user out.
+      // Guessing is held off by the key itself (32+ characters, see config.ts).
       if (!equal(key, config.accessKey)) {
+        await tx.delete(loginAttempts).where(lt(loginAttempts.window, window));
+        // Sharing the counter in MySQL makes the limit atomic across API processes.
+        await tx.insert(loginAttempts).values({ window, failures: 0 }).onDuplicateKeyUpdate({
+          set: { failures: sql`${loginAttempts.failures}` },
+        });
+        const [attempt] = await tx.select().from(loginAttempts).where(eq(loginAttempts.window, window)).for("update");
+        if (attempt.failures >= 10) return "limited";
         await tx.update(loginAttempts).set({ failures: attempt.failures + 1 }).where(eq(loginAttempts.window, window));
         return "invalid";
       }

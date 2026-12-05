@@ -88,6 +88,9 @@ or template changes a project has to act on (a migration, a new dependency, a
     puts the template's after them; then `make migrate`.
   - Raw SQL of your own that names fstack's tables needs the new names. Your own
     `fstack_ts_*` tables keep their names and keep working.
+- **The right access key always signs in.** Sign-in compares the key before it looks at
+  the failure count, so other people's wrong keys can no longer lock everyone out of the
+  dashboard. Wrong keys are still limited to 10 per 15 minutes.
 
 ### Template (rust)
 
