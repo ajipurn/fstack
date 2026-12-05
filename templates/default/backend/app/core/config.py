@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     log_llm_payloads: bool = False
     models_dev_url: str = "https://models.dev/api.json"
     llm_timeout_seconds: float = Field(default=120, gt=0)
+    # Requests in flight to one provider model from this process, at most. Below it, each
+    # model's allowance halves on a rate limit and grows back on success (app/llm/throttle.py).
+    llm_max_in_flight: int = Field(default=32, ge=1, le=1024)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
 
     @field_validator("allowed_origins", mode="before")

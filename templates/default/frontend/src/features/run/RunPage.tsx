@@ -201,7 +201,7 @@ export function RunPage() {
                   onChange={(e) => update({ maxTokens: e.target.value })}
                 />
               </Field>
-              <Field label="Retries" hint="Rate limits and overload only">
+              <Field label="Retries" hint="Rate limits, overload, unreachable">
                 <Input
                   type="number"
                   min={0}

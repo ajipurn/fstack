@@ -86,8 +86,11 @@ class FakeOpenAI:
 
     def __init__(self) -> None:
         self.replies: list[str] = []
+        self.finishes: list[str] = []  # finish_reason of each reply; "stop" once used up
         self.requests: list[dict] = []
-        self.failures: list[int] = []  # HTTP statuses to answer with before succeeding
+        # Answered before succeeding: an HTTP status, a whole response, or an exception the
+        # transport raises (httpx.ConnectError = the endpoint can't be reached).
+        self.failures: list[int | httpx.Response | Exception] = []
         self.usage = {"prompt_tokens": 1200, "completion_tokens": 300, "total_tokens": 1500}
 
     catalog = ("gpt-test-mini", "text-embedding-test", "gpt-test-large")
@@ -99,9 +102,15 @@ class FakeOpenAI:
         body = json.loads(request.content)
         self.requests.append(body)
         if self.failures:
+            failure = self.failures.pop(0)
+            if isinstance(failure, Exception):
+                raise failure
+            if isinstance(failure, httpx.Response):
+                return failure
             error = {"error": {"message": "simulated failure", "type": "test"}}
-            return httpx.Response(self.failures.pop(0), json=error)
+            return httpx.Response(failure, json=error)
         content = self.replies.pop(0) if self.replies else "OK"
+        finish = self.finishes.pop(0) if self.finishes else "stop"
         return httpx.Response(
             200,
             json={
@@ -112,7 +121,7 @@ class FakeOpenAI:
                 "choices": [
                     {
                         "index": 0,
-                        "finish_reason": "stop",
+                        "finish_reason": finish,
                         "message": {"role": "assistant", "content": content},
                     }
                 ],

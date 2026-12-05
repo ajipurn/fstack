@@ -12,6 +12,15 @@ Add a prompt in the dashboard (Prompts → Create) or as `prompts/<key>.md` foll
         key_points: list[str] = Field(description="3-5 bullet points", max_length=8)
 
     OUTPUTS = {"summarize": Summary}
+
+Variants of a prompt (`summarize_brief`, `summarize_formal`) can share its schema by key
+prefix, so new ones are written in the dashboard without code. Add FAMILIES next to
+OUTPUTS (a key's own OUTPUTS entry wins, then its longest prefix):
+
+    FAMILIES = {"summarize_": Summary}
+
+A run can also name the schema itself: `run_prompt("draft_b", ..., output="summarize")`
+parses a replacement prompt's reply with the schema of the stage it stands in for.
 """
 
 from pydantic import BaseModel

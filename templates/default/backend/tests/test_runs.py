@@ -174,6 +174,7 @@ def test_rate_limits_are_retried_with_backoff(
     client: TestClient, fake_openai: FakeOpenAI, monkeypatch
 ) -> None:
     monkeypatch.setattr(runs, "BACKOFF_SECONDS", (0, 0, 0, 0, 0))
+    monkeypatch.setattr(runs, "RATE_LIMIT_BACKOFF_SECONDS", (0, 0, 0, 0))
     provider = add_provider(client)
     fake_openai.failures = [429, 503]
     result = run(client, provider["id"], "rewrite", {"text": "hi", "tone": "calm"}).json()
@@ -213,7 +214,7 @@ def test_stop_ends_a_run_before_its_next_attempt(
 
     from app.core.exceptions import Cancelled
 
-    monkeypatch.setattr(runs, "BACKOFF_SECONDS", (30, 30, 30, 30, 30))
+    monkeypatch.setattr(runs, "RATE_LIMIT_BACKOFF_SECONDS", (30, 30, 30, 30))
     add_provider(client)
     fake_openai.failures = [429, 429]
     with pytest.raises(Cancelled):

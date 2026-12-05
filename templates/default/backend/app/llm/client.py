@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from llmfy import LLMfy, llmfy_usage_tracker
 
 from app.llm.backends import (
+    LENGTH,
     ModelSpec,
     Usage,
     build_model,
@@ -15,8 +16,16 @@ from app.llm.backends import (
     model_ids,
     secret_values,
     usage_from,
+    watch,
 )
-from app.llm.errors import public_message, retryable
+from app.llm.errors import (
+    public_message,
+    rate_limited,
+    rejects_temperature,
+    retry_after,
+    retryable,
+    unreachable,
+)
 from app.llm.templates import normalize, placeholders
 
 
@@ -25,19 +34,40 @@ class Completion:
     text: str
     usage: Usage
     latency_ms: int
+    # Why the model stopped (backends.finish_reason): stop, length, content_filter,
+    # tool_calls or the provider's own word; None when the provider didn't say.
+    finish_reason: str | None = None
+
+    @property
+    def truncated(self) -> bool:
+        """Cut off at max_tokens (or the context window), as the provider itself reports."""
+        return self.finish_reason == LENGTH
 
 
 class CallFailed(Exception):
     """Carries a safe message plus whatever usage the provider reported."""
 
     def __init__(
-        self, message: str, usage: Usage, latency_ms: int, *, retryable: bool = False
+        self,
+        message: str,
+        usage: Usage,
+        latency_ms: int,
+        *,
+        retryable: bool = False,
+        rate_limited: bool = False,
+        unreachable: bool = False,
+        retry_after: float | None = None,
+        rejects_temperature: bool = False,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.usage = usage
         self.latency_ms = latency_ms
         self.retryable = retryable  # safe to try again: the provider never processed it
+        self.rate_limited = rate_limited  # a 429: slow down, wait longer
+        self.unreachable = unreachable  # no connection at all (DNS, refused): wait longer
+        self.retry_after = retry_after  # seconds the provider asked to wait, if it said
+        self.rejects_temperature = rejects_temperature  # send it again without temperature
 
 
 @dataclass(frozen=True)
@@ -78,7 +108,7 @@ def complete(
         agent = LLMfy(model, system_message=system or None, input_variables=used or None)
         # llmfy warns for models missing from its bundled price list; we price
         # calls ourselves from models.dev, so those warnings are noise.
-        with warnings.catch_warnings():
+        with warnings.catch_warnings(), watch(model, spec) as reply:
             warnings.simplefilter("ignore")
             with llmfy_usage_tracker() as tracker:
                 try:
@@ -88,6 +118,15 @@ def complete(
         text = (result.result.content or "").strip()
     except Exception as exc:  # noqa: BLE001 — every failure becomes a recorded CallFailed
         elapsed = round((time.monotonic() - started) * 1000)
-        message = public_message(exc, secret_values(spec.secret))
-        raise CallFailed(message, usage, elapsed, retryable=retryable(exc)) from exc
-    return Completion(text, usage, round((time.monotonic() - started) * 1000))
+        raise CallFailed(
+            public_message(exc, secret_values(spec.secret)),
+            usage,
+            elapsed,
+            retryable=retryable(exc),
+            rate_limited=rate_limited(exc),
+            unreachable=unreachable(exc),
+            retry_after=retry_after(exc),
+            rejects_temperature=spec.temperature is not None and rejects_temperature(exc),
+        ) from exc
+    elapsed = round((time.monotonic() - started) * 1000)
+    return Completion(text, usage, elapsed, reply.finish_reason)

@@ -61,9 +61,22 @@ result.cost_usd    # from models.dev rates, frozen on the trans_llm_calls row
 ```
 
 `temperature` and `max_tokens` are optional; left out, each model keeps its own default
-(Anthropic requires max_tokens, so it gets the model's output limit from models.dev).
-`retries` (default 2) re-sends failures the provider never processed — rate limits,
-overload, refused connections — with exponential backoff; timeouts are never retried.
+(Anthropic requires max_tokens, so it gets the model's output limit from models.dev). A
+model that refuses `temperature` is asked again without it, and remembered.
+`retries` (default 2) re-sends failures the provider never processed — overload (after 1,
+2, 4 s…), a rate limit (5, 10, 20, 40 s… or the provider's Retry-After, up to 120 s) and
+an endpoint that couldn't be reached (5, 10, 20 s…); a run waits 180 s at most in all, and
+timeouts are never retried. Requests to one model share a per-process allowance
+(`APP_LLM_MAX_IN_FLIGHT`, default 32) that halves on a rate limit and grows back as
+requests succeed.
+An answer the provider cut off at max_tokens, filtered or empty is never returned. An
+empty one is asked once more; a cut-off one too, at `truncation_max_tokens` (default
+twice `max_tokens`, at most the model's output limit). With `max_tokens` unset, or
+already at the model's limit, a cut-off answer fails at once unless a larger
+`truncation_max_tokens` is set.
+For JSON prompts, `validate_output=` checks what a schema can't (every id answered once,
+quotes found word for word: `app.llm.output.check_ids` / `check_quotes`) and shares the one
+correction round-trip; `output="summarize"` reads another prompt's reply with that schema.
 In the dashboard, `useRun()` gives `stop()` (no new request or retry starts; one already
 sent finishes and is recorded) and `retry()`; jobs have cancel and retry too.
 List a prompt in `backend/app/llm/outputs.py` only if code needs typed JSON back. Long work:

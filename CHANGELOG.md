@@ -62,6 +62,44 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Sign-in takes a body of at most 16 KiB, and a 422 lists at most 20 issues**, so a login
   padded with thousands of unknown fields can't make the API build and send a validation
   error for each one.
+- **Runs check their output, retry cut-off answers and share a per-model throttle.**
+  - `run_prompt(..., validate_output=fn)` checks parsed JSON beyond its schema: raise
+    `OutputInvalid` naming the items at fault (`app.llm.output.check_ids` / `check_quotes`
+    cover exact id coverage and verbatim quotes) and the one correction round-trip tells the
+    model which.
+  - `output="<key>"` parses a replacement prompt with that key's schema. An optional
+    `FAMILIES = {prefix: Model}` in `app/llm/outputs.py` gives every key with that prefix
+    one schema (its own `OUTPUTS` entry wins, then the longest prefix); `outputs.py` itself
+    only gains docstring lines, so a project's own `OUTPUTS` merges cleanly.
+  - `Completion.finish_reason` comes from every backend (OpenAI chat and compatible servers,
+    Responses, Anthropic, Bedrock, Gemini), also when a project shares one SDK client
+    between calls. A cut-off answer (judged by its finish reason), a filtered one or an
+    empty one is recorded as an error and never returned. An empty one is asked once more; a
+    cut-off one too, at `truncation_max_tokens` (twice `max_tokens` by default, at most the
+    models.dev output limit). Neither retry spends the correction. With `max_tokens` unset
+    or already at the model's limit, a cut-off answer fails at once unless a larger
+    `truncation_max_tokens` is set.
+  - JSON is read from the first complete object, so a stray `]`/`}` after it no longer
+    fails, and a reply nested too deep is corrected instead of crashing the run.
+  - A model that refuses `temperature` is asked again without it, and that is remembered for
+    the process.
+  - An endpoint that was never reached is retried (5/10/20 s…); OpenAI's
+    `insufficient_quota` 429 no longer is.
+  - Requests to one provider model share an AIMD throttle (`app/llm/throttle.py`) that
+    halves on a 429. `retries` still bounds every retry; rate limits wait 5/10/20/40/60 s or
+    the provider's Retry-After (at most 120 s), and a run's waits add up to 180 s at most
+    (`runs.MAX_WAIT_SECONDS`).
+  - Projects must act:
+    - A process now sends at most 32 requests at once to one provider model: raise
+      `APP_LLM_MAX_IN_FLIGHT` if a project runs more in parallel.
+    - Tests that zero `runs.BACKOFF_SECONDS` to skip waits also zero
+      `runs.RATE_LIMIT_BACKOFF_SECONDS` (and `runs.UNREACHABLE_BACKOFF_SECONDS` for
+      connection errors), or they sleep about 5 s per retried 429.
+    - A cut-off, filtered or empty answer now raises (422 cut off, 502 empty or filtered)
+      where its text used to be returned: raise `max_tokens` (or set
+      `truncation_max_tokens`) where partial text was used.
+    - Code that read `runs.OUTPUTS` uses `runs.output_for(key)` (or
+      `app.llm.outputs.OUTPUTS`).
 
 ### Template (typescript)
 

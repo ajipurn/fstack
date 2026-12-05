@@ -40,8 +40,8 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `actor: Actor` — `{"id": "dashboard"}` (cookie session) or `{"id": "api"}` (bearer key).
 - New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider
-  never processed (rate limit, overload, connection refused; `app/llm/errors.py`), never a
-  timeout — it may already be billed. Jobs that lose their lease become `interrupted`.
+  never processed (rate limit, overload, an endpoint never reached; `app/llm/errors.py`),
+  never a timeout — it may already be billed. Jobs that lose their lease become `interrupted`.
 - Runs can be stopped: `runs.run(..., stop=callable)`; the API stops a run when its client
   disconnects, the worker when its job is cancelled. Keep long loops checking `stop()`.
 
@@ -51,9 +51,29 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `runs.run_prompt("summarize", {"text": ...}, provider="OpenAI", model="gpt-5.4-mini")`.
   Never import an SDK outside `app/llm/`.
 - Temperature and max tokens are optional; unset = the model's own default (never invent one).
+  A model that refuses `temperature` is asked once more without it, and that provider's
+  model goes without it for the rest of the process.
 - A prompt that must return typed JSON is listed in `app/llm/outputs.py` (prompt key →
-  pydantic model); the run validates it and allows one correction round-trip.
+  pydantic model, or a key prefix in `FAMILIES` for variants); the run validates it and
+  allows one correction round-trip. Checks a schema can't express go in
+  `validate_output=` (`output.check_ids`, `output.check_quotes`, or your own): raise
+  `OutputInvalid` naming the items at fault and the correction tells the model which.
+  `output="<key>"` parses a replacement prompt with that key's schema.
+- A run never returns an answer the provider cut off (its finish reason, not a token
+  count), filtered or empty: the call is recorded as an error. A filtered answer fails at
+  once. An empty one is asked once more, and a cut-off one too at `truncation_max_tokens`
+  (default twice `max_tokens`, at most the model's models.dev output limit; with
+  `max_tokens` unset only when `truncation_max_tokens` is set), without spending the
+  correction.
+- Requests to one provider model share a per-process throttle (`app/llm/throttle.py`,
+  ceiling `APP_LLM_MAX_IN_FLIGHT`): a 429 halves it, successes grow it back, and a run
+  waits for a slot. `retries` bounds every kind of retry; each waits on its own schedule
+  (`runs.py`): overload 1/2/4 s…, rate limits 5/10/20/40 s… or the provider's Retry-After
+  (≤ 120 s), an endpoint that couldn't be reached 5/10/20 s…; a run's waits add up to
+  `MAX_WAIT_SECONDS` (180 s) at most. Tests that skip the waits zero all three schedules.
 - Only `app/llm/backends.py` knows SDK specifics (llmfy models, timeouts, retries off).
+  `backends.watch` reads each answer's finish reason from the SDK call llmfy makes, so
+  it works with a client built per call (as shipped) or shared between calls.
 - Prompts are versioned: draft → published (immutable, SHA-256 digest) → active pointer.
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
 - Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate

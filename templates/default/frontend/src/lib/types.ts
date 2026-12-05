@@ -79,9 +79,13 @@ export type RunInput = {
   provider_id: string;
   model: string;
   prompt_version_id?: string;
+  /** Parse the reply with this prompt's output schema instead of its own. */
+  output?: string;
   temperature?: number;
   max_tokens?: number;
-  /** Extra tries for failures the provider never processed (rate limit, overload). Default 2. */
+  /** Cap for the one retry after an answer cut off at max_tokens. Default: twice it, at most the model's limit (no retry when max_tokens is unset). */
+  truncation_max_tokens?: number;
+  /** Extra tries for failures the provider never processed (rate limit, overload, unreachable). Default 2. */
   retries?: number;
 };
 
