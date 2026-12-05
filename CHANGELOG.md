@@ -16,8 +16,6 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **`fstack update` refuses a path that goes through a symlink it can't resolve**, such as
   a loop. On older Python 3.12 releases, whose `os.path.realpath` stops at a loop, such a
   path could pass the check that keeps writes inside the project.
-- CI starts MySQL for the default project on Linux, so its MySQL tests run there too
-  (concurrent job claims, revision 0005).
 - **Templates can extend another.** A template whose `fstack-template.toml` says
   `extends = "default"` is an overlay that holds only what it adds:
   - `fstack new -t <overlay>` renders the base, then the overlay's files.
@@ -279,12 +277,48 @@ or template changes a project has to act on (a migration, a new dependency, a
   `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
   recreate the volume with `docker compose down -v` (its data is lost).
 
+### Template (assess)
+
+- **A new template: report narratives from ratings.** `fstack new my-app -t assess` makes
+  the default template's app plus a `narratives` module:
+  - Imports from workbooks (at most 5 MB each, checked row by row before anything is
+    written): a competency library per level (competencies, key actions with their activity
+    phrases, and each competency's numbered strengths, development and advice items),
+    rating levels, a participant roster, and each participant's competency ratings and key
+    action marks (`+`, `/`, `-`). Ratings match participants by email, else by ref; the
+    report lists the rows that matched nobody, and an import can be taken back.
+  - A plan per participant without a model call: which competencies each section writes
+    about and why (versioned rules), what is missing, and the exact model input of each
+    paragraph.
+  - Runs in the worker (job `narrative.generate`), one model call per paragraph with a
+    pinned provider, model and published prompt versions: strengths, development areas,
+    advice, a summary per competency and an executive summary, in English or Indonesian.
+    Each answer is checked (only the library items offered, every key action covered, no
+    framework codes or numbers, no forbidden terms) and corrected once, or the participant
+    fails and can be retried. The model never sees the participant's name or id.
+  - Review: edit a paragraph or restore the generated one, approve one narrative per
+    participant, and see which ones went stale since; export the approved or latest as
+    XLSX or JSON.
+  - Dashboard: **Participants** (imports, coverage, runs, a participant's narrative) and
+    Configure → Narrative library and Rating levels.
+  - `uv run --directory backend python -m app.cli.narrative_example` loads a neutral
+    example framework and six fictitious participants. `docs/narratives.md` in the project
+    is the spec of the rules.
+
+  It's an overlay on the default template (`extends = "default"`): it holds only what it
+  adds, so `fstack update` brings the default template's changes into its projects as well
+  as its own. It adds `openpyxl` and `xlsxwriter` to the backend, the five `narrative_*`
+  prompts and Alembic revisions from `1001` on, above the default template's. Start a
+  project from it with `fstack new -t assess`: switching an existing project's template by
+  editing `.fstack.json` isn't supported.
+
 ### Template (typescript)
 
-- **The same UI kit and size scale as the default template**: React Aria Components instead
-  of Base UI and vaul, with the same changes for project code (`onPress`/`isDisabled`,
-  react-aria triggers for menus and tooltips, `Field` without `htmlFor`, no drag on the
-  Drawer).
+- **The UI kit is built on React Aria Components** instead of Base UI and vaul, with the
+  default template's size scale and the same changes for project code
+  (`onPress`/`isDisabled`, react-aria triggers for menus and tooltips, `Field` without
+  `htmlFor`, no drag on the Drawer). The default template's newer pieces (`Table`,
+  `Pagination`, `Checkbox`, `ActionBar`, `Tabs`, `Progress` and `SaveBar`) aren't in it yet.
 - **Tables are named for what they hold** instead of `fstack_ts_`, as in the default
   template: `master_providers`, `master_prompts`, `master_prompt_versions`,
   `master_model_prices`, `trans_llm_calls`, `trans_jobs`, `sys_sessions`,

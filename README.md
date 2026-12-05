@@ -10,7 +10,8 @@
 ![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555.svg)
 
 [Quick start](#quick-start) · [How updates work](#how-updates-work) ·
-[The default template](#the-default-template) · [TypeScript template](#typescript-template) · [Rust template](#rust-template) · [Your own templates](#your-own-templates) ·
+[The default template](#the-default-template) · [Assess template](#assess-template) · [TypeScript template](#typescript-template) ·
+[Rust template](#rust-template) · [Your own templates](#your-own-templates) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -249,6 +250,36 @@ production FastAPI + React dashboards.
 </td></tr>
 </table>
 
+## Assess template
+
+`fstack new my-app -t assess` is the default template plus **report narratives from
+ratings**. Import a competency library and each participant's competency ratings and key
+action marks from workbooks. A model then writes the participant's paragraphs, one call
+each: strengths, development areas, advice and a summary per competency, drawn from the
+library's expert-written items, and an executive summary. Each answer is checked before
+it's kept (only the items it was offered, every key action covered, no framework codes or
+numbers), and the model never sees who the participant is. You review, edit and approve
+the paragraphs, and export them as XLSX or JSON.
+
+```bash
+fstack new my-app -t assess
+cd my-app
+uv run tasks.py db-up
+uv run tasks.py seed       # the default template's seed, plus the narrative prompts
+uv run --directory backend python -m app.cli.narrative_example   # optional: an example framework, six fictitious participants
+uv run tasks.py dev
+uv run tasks.py worker     # in another terminal: it writes the narratives
+```
+
+Add a provider in Configure → Providers, then open **Participants**, pick some and generate
+their narratives. The project's README walks through the workflow, and its
+`docs/narratives.md` is the spec of the rules.
+
+It's an **overlay** on the default template: it holds only what it adds, and a project gets
+both. `fstack update` brings the default template's fixes into the project as well as the
+assess template's own. Switching an existing project to another template by editing
+`.fstack.json` isn't supported: start from `fstack new -t assess`.
+
 ## TypeScript template
 
 `fstack new my-app -t typescript` scaffolds the default template's app on a **Bun + Hono**
@@ -320,6 +351,7 @@ fstack checkout, uncommitted changes included, run make in the checkout:
 ```bash
 make try T=typescript        # a project in ~/fstack-try/try-typescript, its database ready
 make try-dev T=typescript    # its API and dashboard
+make try T=assess            # an overlay, rendered on its base as fstack new does
 make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it)
 make retry T=typescript      # delete the trial project and its database, make them again
 ```
