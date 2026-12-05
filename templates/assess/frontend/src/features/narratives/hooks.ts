@@ -145,6 +145,7 @@ export function useImportRatingLevels() {
 
 export function useSaveRatingLevels() {
   return useMutation({
+    meta: { silent: true }, // the save bar shows why
     mutationFn: (body: { levels: Omit<RatingLevel, "updated_by" | "updated_at">[]; reviewer: string }) =>
       put<RatingLevelsResult>(`${BASE}/rating-levels`, body),
     onSuccess: (result) => {
@@ -255,6 +256,7 @@ const onConflict = (error: Error) => {
 
 export function useEditParagraph() {
   return useMutation({
+    meta: { silent: true }, // the edit dialog shows why
     mutationFn: ({ id, section, slot, ...body }: { id: string; section: SectionKey; slot: number; text: string | null; revision: number; reviewer: string }) =>
       put<{ id: string; revision: number }>(`${BASE}/narratives/${encodeURIComponent(id)}/paragraphs/${section}/${slot}`, body),
     onSuccess: (_result, { text }) => {
@@ -345,7 +347,7 @@ export async function postFile(path: string, body: unknown, fallback: string): P
   return filename;
 }
 
-/** The approved (or latest) narratives of a level's participants, as a file. */
+/** The approved (or latest) narratives of a level's participants (or of some of them), as a file. */
 export function useExport() {
   return useMutation({
     mutationFn: (body: ExportRequest) => postFile(`${BASE}/export`, body, `narratives.${body.format}`),

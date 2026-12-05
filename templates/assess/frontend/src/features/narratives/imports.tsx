@@ -192,6 +192,21 @@ const UNMATCHED: TableColumn<Unmatched>[] = [
   { id: "ref", header: "Ref", cell: (row) => row.ref ?? <span className="text-faint">—</span> },
 ];
 
+/** A ratings import's rows that matched nobody (`total` of them; the API keeps the first few). */
+export function UnmatchedRows({ rows, total }: { rows: Unmatched[]; total: number }) {
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-medium text-muted">
+        {count(total)} {total === 1 ? "row matches" : "rows match"} no participant
+        {total > rows.length && ` (the first ${count(rows.length)} shown)`}
+      </h3>
+      <div className="max-h-56 overflow-auto rounded-md border border-line">
+        <Table aria-label="Rows that match no participant" columns={UNMATCHED} rows={rows} rowKey={(row) => String(row.row)} />
+      </div>
+    </div>
+  );
+}
+
 export function RatingsResult({ report }: { report: RatingsReport }) {
   const columns = report.columns;
   return (
@@ -217,13 +232,7 @@ export function RatingsResult({ report }: { report: RatingsReport }) {
       />
       {report.unmatched_count > 0 && (
         <div className="space-y-2">
-          <h3 className="text-xs font-medium text-muted">
-            {count(report.unmatched_count)} {report.unmatched_count === 1 ? "row matches" : "rows match"} no participant
-            {report.unmatched_count > report.unmatched.length && ` (the first ${count(report.unmatched.length)} shown)`}
-          </h3>
-          <div className="max-h-56 overflow-auto rounded-md border border-line">
-            <Table aria-label="Rows that match no participant" columns={UNMATCHED} rows={report.unmatched} rowKey={(row) => String(row.row)} />
-          </div>
+          <UnmatchedRows rows={report.unmatched} total={report.unmatched_count} />
           <p className="text-xs text-muted">Add them to the roster (or fix their email or ref) and import the workbook again.</p>
         </div>
       )}
@@ -411,7 +420,8 @@ export function RatingLevelsImportDialog({ open, onOpenChange, reviewer }: Dialo
 
 export function AddParticipantDialog({ open, onOpenChange, reviewer, levels, level }: DialogProps & { levels: string[]; level: string }) {
   const add = useAddParticipant();
-  const empty = { ref: "", email: "", name: "", level };
+  // No level of its own until one is picked: it follows the board's (the dialog stays mounted).
+  const empty = { ref: "", email: "", name: "", level: "" };
   const [form, setForm] = useState(empty);
   const chosenLevel = form.level || level || levels[0] || "";
   const close = (next: boolean) => {

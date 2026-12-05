@@ -4,6 +4,7 @@ import type { Tone } from "../../ui";
 import type {
   Coverage,
   DecidedBy,
+  ExportRequest,
   ListName,
   Mark,
   Narrative,
@@ -111,6 +112,14 @@ export function narrativeStatus(summary: Summary | undefined): NarrativeStatus {
   }
   return { kind: "none", stale: false, running, newer: false, label: "Not generated", tone: "neutral", hint: "No narrative yet." };
 }
+
+/** What the board's Download menus offer: the approved or latest narratives, as XLSX or JSON. */
+export const DOWNLOADS: { label: string; request: Pick<ExportRequest, "version" | "format"> }[] = [
+  { label: "Approved narratives (XLSX)", request: { version: "approved", format: "xlsx" } },
+  { label: "Approved narratives (JSON)", request: { version: "approved", format: "json" } },
+  { label: "Latest drafts (XLSX)", request: { version: "latest", format: "xlsx" } },
+  { label: "Latest drafts (JSON)", request: { version: "latest", format: "json" } },
+];
 
 export type StatusFilter = "all" | StatusKind | "stale";
 export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [

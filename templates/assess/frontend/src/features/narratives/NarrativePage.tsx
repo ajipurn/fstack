@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRotateLeft, ChevronRight, Code, PencilToLine, Play, Xmark } from "@gravity-ui/icons";
+import { ArrowDownToLine, ArrowLeft, ArrowRotateLeft, ChevronDown, ChevronRight, Code, PencilToLine, Play, TriangleExclamation, Xmark } from "@gravity-ui/icons";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../../lib/api";
@@ -14,6 +14,7 @@ import {
   Dialog,
   Disclosure,
   Empty,
+  Menu,
   PageHeader,
   Segmented,
   Skeleton,
@@ -21,13 +22,13 @@ import {
   Textarea,
   Tooltip,
 } from "../../ui";
-import { useApproval, useEditParagraph, useNarrative, useNarrativeSettings, usePayloads, useRunAction } from "./hooks";
+import { useApproval, useEditParagraph, useExport, useNarrative, useNarrativeSettings, usePayloads, useRunAction } from "./hooks";
 import { Facts, MarkDot, Problems } from "./parts";
 import { useAsReviewer, type As } from "./reviewer";
 import { ReviewerButton, ReviewerDialog } from "./ReviewerDialog";
 import { GenerateDialog } from "./runs";
 import { DECIDED, issueText, LIST_TITLE, moved, SECTIONS, shownNarrative, slots, type Slot } from "./status";
-import type { Narrative, NarrativeView, RankRow, Ranking } from "./types";
+import type { ExportRequest, Narrative, NarrativeView, RankRow, Ranking } from "./types";
 
 /** A participant's narrative: what it is written from, each section's paragraphs, review and approval. */
 export function NarrativePage() {
@@ -67,8 +68,10 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
   const { reviewer, as, change, dialog } = useAsReviewer();
   const settings = useNarrativeSettings();
   const runAction = useRunAction();
+  const exporter = useExport();
   const [which, setWhich] = useState<"latest" | "approved">("latest");
   const [generating, setGenerating] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [preview, setPreview] = useState<{ section?: string; slot?: number } | null>(null);
   const { latest, approved } = view.narratives;
   const two = !!latest && !!approved && latest.id !== approved.id;
@@ -79,6 +82,12 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
   const language = settings.data?.languages.find((entry) => entry.code === view.language)?.name ?? view.language;
   const running = view.active_runs;
   const person = view.participant;
+  // Cancelling stops a run for everyone in it: say so when it writes others too.
+  const others = running.reduce((sum, run) => sum + Math.max(0, run.participants - 1), 0);
+  const cancel = () => as((name) => running.forEach((run) => runAction.mutate({ id: run.id, action: "cancel", reviewer: name }, { onSuccess: () => setCancelling(false) })));
+  const download = (request: Pick<ExportRequest, "version" | "format">) =>
+    exporter.mutate({ level: view.level, participant_ids: [person.id], ...request });
+  const stored = !!(latest || approved);
 
   return (
     <>
@@ -97,12 +106,23 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
                 <Code /> Model input
               </Button>
             )}
+            {stored && (
+              <Menu
+                trigger={
+                  <Button pending={exporter.isPending}>
+                    <ArrowDownToLine /> Download <ChevronDown />
+                  </Button>
+                }
+                items={[
+                  { label: "In the report (JSON)", disabled: !approved, onSelect: () => download({ version: "approved", format: "json" }) },
+                  { label: "In the report (XLSX)", disabled: !approved, onSelect: () => download({ version: "approved", format: "xlsx" }) },
+                  { label: "Latest draft (JSON)", disabled: !latest, onSelect: () => download({ version: "latest", format: "json" }) },
+                  { label: "Latest draft (XLSX)", disabled: !latest, onSelect: () => download({ version: "latest", format: "xlsx" }) },
+                ]}
+              />
+            )}
             {running.length > 0 ? (
-              <Button
-                variant="ghost"
-                pending={runAction.isPending}
-                onPress={() => as((name) => running.forEach((run) => runAction.mutate({ id: run.id, action: "cancel", reviewer: name })))}
-              >
+              <Button variant="ghost" pending={runAction.isPending} onPress={() => (others ? setCancelling(true) : cancel())}>
                 <Xmark /> Cancel the run
               </Button>
             ) : (
@@ -114,14 +134,23 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
         }
       />
 
-      {view.skip ? (
-        <Card role="status" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <span className="text-ink-2">{view.skip}</span>
-          <Link to="/participants" className={buttonClass({ size: "sm" })}>
-            Back to participants
-          </Link>
+      {view.skip && (
+        <Card role="status" className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3", stored && "mb-4")}>
+          <span className="flex min-w-0 items-start gap-2 text-ink-2">
+            <TriangleExclamation className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden="true" />
+            <span>
+              {view.skip}
+              {stored && " Nothing can be generated for them until then; what was written before is below."}
+            </span>
+          </span>
+          {!stored && (
+            <Link to="/participants" className={buttonClass({ size: "sm" })}>
+              Back to participants
+            </Link>
+          )}
         </Card>
-      ) : (
+      )}
+      {(!view.skip || stored) && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="min-w-0 space-y-3">
             {running.length > 0 && (
@@ -154,7 +183,7 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
                       <span className="text-xs text-faint">{section.rule}</span>
                     </div>
                     {list.length === 0 ? (
-                      <p className="text-sm text-muted">{skipped.get(section.key) ?? "Nothing planned for this section."}</p>
+                      <p className="text-sm text-muted">{view.skip ? "Nothing written for this section." : (skipped.get(section.key) ?? "Nothing planned for this section.")}</p>
                     ) : (
                       <div className="space-y-7">
                         {list.map((slot) => (
@@ -163,6 +192,7 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
                             slot={slot}
                             row={rows.get(slot.unit?.competency_code ?? slot.paragraph?.competency_code ?? "")}
                             narrative={narrative}
+                            planned={!view.skip}
                             as={as}
                             onPreview={() => setPreview({ section: slot.section, slot: slot.slot })}
                           />
@@ -177,10 +207,21 @@ function NarrativeBody({ view }: { view: NarrativeView }) {
           <aside className="space-y-4 lg:sticky lg:top-[calc(var(--shell-top)+1.75rem)]">
             <ReportCard view={view} as={as} onRetry={(runId) => as((name) => runAction.mutate({ id: runId, action: "retry", reviewer: name }))} retrying={runAction.isPending} />
             {view.ranking && <SelectionCard view={view} ranking={view.ranking} />}
-            <PlanCard view={view} />
+            {!view.skip && <PlanCard view={view} />}
           </aside>
         </div>
       )}
+
+      <ConfirmDialog
+        open={cancelling}
+        onOpenChange={setCancelling}
+        title="Stop the run for everyone in it?"
+        description={`The run writes ${count(others)} other ${others === 1 ? "participant" : "participants"} too, and cancelling stops it for all of them. Narratives already written are kept; Retry writes the rest later.`}
+        confirmLabel="Stop the run"
+        destructive
+        pending={runAction.isPending}
+        onConfirm={cancel}
+      />
 
       <GenerateDialog
         open={generating}
@@ -204,7 +245,22 @@ function RatingChip({ row }: { row: RankRow | undefined }) {
   return <Chip tone={row.role === "strength" ? "ok" : row.role === "development" ? "danger" : "neutral"}>{row.rating_label}</Chip>;
 }
 
-function SlotView({ slot, row, narrative, as, onPreview }: { slot: Slot; row: RankRow | undefined; narrative: Narrative | null; as: As; onPreview: () => void }) {
+function SlotView({
+  slot,
+  row,
+  narrative,
+  planned,
+  as,
+  onPreview,
+}: {
+  slot: Slot;
+  row: RankRow | undefined;
+  narrative: Narrative | null;
+  /** Whether there is a plan today (no skip) to hold the paragraph against. */
+  planned: boolean;
+  as: As;
+  onPreview: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const paragraph = slot.paragraph;
   const unit = slot.unit;
@@ -222,7 +278,7 @@ function SlotView({ slot, row, narrative, as, onPreview }: { slot: Slot; row: Ra
         )}
         {shifted && <Chip tone="danger">today’s plan picks {unit?.competency_name}</Chip>}
         {!shifted && paragraph?.stale && <Chip tone="warn">inputs changed</Chip>}
-        {!unit && paragraph && <Chip tone="warn">not in today’s plan</Chip>}
+        {planned && !unit && paragraph && <Chip tone="warn">not in today’s plan</Chip>}
         <span className="ml-auto flex items-center gap-0.5">
           {paragraph && narrative && (
             <Button size="xs" variant="ghost" onPress={() => as(() => setEditing(true))}>
@@ -455,7 +511,7 @@ function Marks({ row }: { row: RankRow }) {
     [row.minus, "-", "text-danger-ink"],
   ] as const;
   return (
-    <span className="inline-flex gap-2 tabular-nums" aria-label={`${row.plus} plus, ${row.slash} slash, ${row.minus} minus, ${row.unmarked} not marked`}>
+    <span role="img" className="inline-flex gap-2 tabular-nums" aria-label={`${row.plus} plus, ${row.slash} slash, ${row.minus} minus, ${row.unmarked} not marked`}>
       {parts.map(([n, mark, tone]) => (
         <span key={mark} className={cn(n ? tone : "text-faint")}>
           {n}

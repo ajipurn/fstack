@@ -284,7 +284,7 @@ def test_a_run_is_refused_until_it_can_run(ready: dict[str, Any]) -> None:
 
 
 def test_one_run_per_level_is_queued_or_running(ready: dict[str, Any]) -> None:
-    first = ok(queue(ready, "P-001"))
+    first = ok(queue(ready, "P-001", "P-002"))
     assert first["status"] == "queued" and first["created_by"] == REVIEWER
     assert set(first["prompts"]) == {
         "strengths",
@@ -296,7 +296,8 @@ def test_one_run_per_level_is_queued_or_running(ready: dict[str, Any]) -> None:
     assert first["prompts"]["strengths"]["key"] == "narrative_strengths"
     assert (first["language"], first["concurrency"]) == ("en", 1)
     assert "already queued or running" in refused(queue(ready, "P-006"), 409)
-    assert plan(ready, "P-001")["active_runs"][0]["id"] == first["id"]
+    [active] = plan(ready, "P-001")["active_runs"]
+    assert (active["id"], active["participants"]) == (first["id"], 2)  # Cancel stops both
     ok(ready["api"].post(f"{RUNS}/{first['id']}/cancel", json={"reviewer": REVIEWER}))
     assert ok(queue(ready, "P-006"))["status"] == "queued"
     assert [row["by"] for row in audit(ready, "narrative.run_queued")] == [REVIEWER, REVIEWER]

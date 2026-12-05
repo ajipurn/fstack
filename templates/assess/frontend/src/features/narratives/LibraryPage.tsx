@@ -92,7 +92,9 @@ function LanguagePanel({ as }: { as: As }) {
   const data = settings.data;
   return (
     <Panel title="Output language" className="mb-6" bodyClassName="p-4">
-      {!data ? (
+      {settings.isError ? (
+        <Problems error={settings.error} title="Can't read the output language" />
+      ) : !data ? (
         <Skeleton className="h-8 w-60" />
       ) : (
         <Field

@@ -279,6 +279,8 @@ model.
    the participants still `failed` or `queued`, with the pinned prompts and model.
    Overview's Run again does the same.
 7. **Cancel**: a queued run never starts, and a running one saves no more participants.
+   It stops the run for everyone in it; a participant's page says how many others that
+   is before it cancels.
 8. A run's cost is its job's calls (`calls.by_job`).
 9. To regenerate a participant, queue a run for them. The new narrative becomes the
    latest; an approval stays where it was until the new one is approved (§13).
@@ -318,6 +320,9 @@ model.
 5. One narrative per participant is approved: approving one withdraws the participant's
    other approval, which the audit log records as a withdrawal (`replaced_by`) and the
    approval as `replaced`. Withdrawing returns it to draft.
+6. A participant who would now be skipped (§8.1) keeps their stored narratives: their
+   page still shows them, stale, and they can be withdrawn. Nothing new is generated for
+   them.
 
 ## 14. Export (`export.py`)
 

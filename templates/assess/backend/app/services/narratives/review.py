@@ -128,10 +128,12 @@ def latest(db: Connection, participant_id: str) -> dict[str, dict[str, Any] | No
 
 
 def active_runs(db: Connection, participant_id: str) -> list[dict[str, Any]]:
-    """Runs still to write this participant."""
+    """Runs still to write this participant, with how many participants each one writes
+    (cancelling one stops it for all of them)."""
     return db.execute(
-        "SELECT r.id, r.level, r.model, r.created_at, j.id AS job_id, j.status"
-        " FROM trans_narrative_run_participants p"
+        "SELECT r.id, r.level, r.model, r.created_at, j.id AS job_id, j.status,"
+        " (SELECT COUNT(*) FROM trans_narrative_run_participants q WHERE q.run_id=r.id)"
+        " AS participants FROM trans_narrative_run_participants p"
         " JOIN trans_narrative_runs r ON r.id=p.run_id JOIN trans_jobs j ON j.id=r.job_id"
         " WHERE p.participant_id=? AND p.status='queued' AND j.status IN ('queued','running')"
         " ORDER BY r.created_at",

@@ -1,14 +1,16 @@
 import { ArrowDownToLine, BookOpen, ChevronDown, FileArrowUp, Persons, Play, Plus, TrashBin } from "@gravity-ui/icons";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ago, count, dateTime } from "../../lib/format";
+import { count } from "../../lib/format";
 import { usePageSize } from "../../lib/pageSize";
+import { sortRows, type Sort, type SortValue } from "../../lib/sortRows";
 import {
   ActionBar,
   Button,
   buttonClass,
   Chip,
   ConfirmDialog,
+  Dialog,
   Empty,
   Menu,
   PageHeader,
@@ -20,16 +22,18 @@ import {
   Skeleton,
   Table,
   Tabs,
+  type MenuEntry,
   type TableColumn,
 } from "../../ui";
 import { useDeleteRatingImport, useExport, useLibrary, useParticipants, useRatingImports, useSummaries } from "./hooks";
-import { AddParticipantDialog, RatingsImportDialog, RosterImportDialog } from "./imports";
-import { HintChip, Problems } from "./parts";
+import { AddParticipantDialog, RatingsImportDialog, RosterImportDialog, UnmatchedRows } from "./imports";
+import { HintChip, Problems, When } from "./parts";
 import { useAsReviewer, type As } from "./reviewer";
 import { ReviewerButton, ReviewerDialog } from "./ReviewerDialog";
 import { ActiveRuns, GenerateDialog, RunDrawer, RunsTable } from "./runs";
 import {
   coverageState,
+  DOWNLOADS,
   filterCounts,
   matches,
   narrativeStatus,
@@ -45,6 +49,14 @@ import type { Participant, RatingImport, Summaries } from "./types";
 
 type Tab = "participants" | "imports" | "runs";
 type Open = "roster" | "ratings" | "add" | "generate" | null;
+
+/** The board's sortable columns, sorted here over every page (the table sees one page). */
+const SORT_VALUES: Record<string, (row: Participant, statuses: Map<string, NarrativeStatus>) => SortValue> = {
+  participant: (row) => row.ref,
+  coverage: (row) => row.coverage.competencies.rated + row.coverage.key_actions.marked,
+  ratings: (row) => row.ratings_import?.imported_at ?? "",
+  narrative: (row, statuses) => statuses.get(row.id)?.kind ?? "",
+};
 
 /**
  * The participants board: the roster of one level with each participant's coverage and
@@ -62,6 +74,7 @@ export function ParticipantsPage() {
   const [text, setText] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = usePageSize("narratives");
+  const [sort, setSort] = useState<Sort | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<Open>(null);
   const [runId, setRunId] = useState<string | null>(null);
@@ -81,14 +94,19 @@ export function ParticipantsPage() {
   };
 
   const rows = useMemo(() => participants.data ?? [], [participants.data]);
+  // Until the statuses arrive (or when they can't be read), nobody is "Not generated".
+  const known = !!summaries.data;
   const statuses = useMemo(() => new Map(rows.map((row) => [row.id, narrativeStatus(summaries.data?.[row.id])])), [rows, summaries.data]);
   const counts = filterCounts([...statuses.values()]);
-  const shown = search(rows, text).filter((row) => matches(statuses.get(row.id)!, filter));
-  const paged = pageRows(shown, page, size);
+  const shown = search(rows, text).filter((row) => !known || matches(statuses.get(row.id)!, filter));
+  const value = sort ? SORT_VALUES[sort.column] : undefined;
+  const sorted = sort && value ? sortRows(shown, (row) => value(row, statuses), sort.direction) : shown;
+  const paged = pageRows(sorted, page, size);
   const chosen = rows.filter((row) => selected.has(row.id)).map((row) => row.id);
   const canWrite = writable(chosen, summaries.data);
 
-  const exportApproved = (ids?: string[]) => exporter.mutate({ level, participant_ids: ids, version: "approved", format: "xlsx" });
+  const downloads = (ids?: string[]): MenuEntry[] =>
+    DOWNLOADS.map(({ label, request }) => ({ label, onSelect: () => exporter.mutate({ level, participant_ids: ids, ...request }) }));
 
   if (library.isPending) return <Skeleton className="h-96" />;
   if (library.isError) return <Problems error={library.error} title="Can't read the library" />;
@@ -133,9 +151,14 @@ export function ParticipantsPage() {
             <Button onPress={() => as(() => setOpen("add"))}>
               <Plus /> Add
             </Button>
-            <Button variant="primary" pending={exporter.isPending} isDisabled={!rows.length} onPress={() => exportApproved()}>
-              <ArrowDownToLine /> Approved XLSX
-            </Button>
+            <Menu
+              trigger={
+                <Button variant="primary" pending={exporter.isPending} isDisabled={!rows.length}>
+                  <ArrowDownToLine /> Download <ChevronDown />
+                </Button>
+              }
+              items={downloads()}
+            />
           </>
         }
       />
@@ -179,7 +202,7 @@ export function ParticipantsPage() {
                   set({ status: value === "all" ? "" : value });
                   setPage(1);
                 }}
-                options={STATUS_FILTERS.map((f) => ({ value: f.value, label: `${f.label} ${count(counts[f.value])}` }))}
+                options={STATUS_FILTERS.map((f) => ({ value: f.value, label: known ? `${f.label} ${count(counts[f.value])}` : f.label }))}
               />
               <SearchField
                 size="sm"
@@ -203,6 +226,11 @@ export function ParticipantsPage() {
               ) : undefined
             }
           >
+            {summaries.isError && (
+              <div className="p-3">
+                <Problems error={summaries.error} title="Can't read the narrative statuses" />
+              </div>
+            )}
             {participants.isError ? (
               <Problems error={participants.error} title="Can't read the participants" />
             ) : (
@@ -211,6 +239,12 @@ export function ParticipantsPage() {
                 loading={participants.isPending}
                 statuses={statuses}
                 summaries={summaries.data}
+                summariesPending={summaries.isPending}
+                sort={sort}
+                onSortChange={(next) => {
+                  setSort(next);
+                  setPage(1);
+                }}
                 selected={selected}
                 onSelectedChange={setSelected}
                 onOpen={(row) => navigate(`/participants/${encodeURIComponent(row.id)}`)}
@@ -245,9 +279,15 @@ export function ParticipantsPage() {
       </Tabs>
 
       <ActionBar count={chosen.length} onClear={() => setSelected(new Set())} label="Selected participants">
-        <Button size="sm" variant="ghost" pending={exporter.isPending} onPress={() => exportApproved(chosen)}>
-          <ArrowDownToLine /> Approved XLSX
-        </Button>
+        <Menu
+          side="top"
+          trigger={
+            <Button size="sm" variant="ghost" pending={exporter.isPending}>
+              <ArrowDownToLine /> Download <ChevronDown />
+            </Button>
+          }
+          items={downloads(chosen)}
+        />
         <Button size="sm" variant="primary" isDisabled={!canWrite.length} onPress={() => as(() => setOpen("generate"))}>
           <Play /> Generate {canWrite.length !== chosen.length ? `${count(canWrite.length)} of ${count(chosen.length)}` : ""}
         </Button>
@@ -277,6 +317,9 @@ function ParticipantsTable({
   loading,
   statuses,
   summaries,
+  summariesPending,
+  sort,
+  onSortChange,
   selected,
   onSelectedChange,
   onOpen,
@@ -286,6 +329,10 @@ function ParticipantsTable({
   loading: boolean;
   statuses: Map<string, NarrativeStatus>;
   summaries: Summaries | undefined;
+  summariesPending: boolean;
+  /** The rows arrive sorted over every page (SORT_VALUES): the headers only say how. */
+  sort: Sort | null;
+  onSortChange: (sort: Sort) => void;
   selected: Set<string>;
   onSelectedChange: (selected: Set<string>) => void;
   onOpen: (row: Participant) => void;
@@ -295,7 +342,7 @@ function ParticipantsTable({
     {
       id: "participant",
       header: "Participant",
-      sortValue: (row) => row.ref,
+      sortable: true,
       cell: (row) => (
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{row.name}</div>
@@ -309,7 +356,7 @@ function ParticipantsTable({
     {
       id: "coverage",
       header: "Coverage",
-      sortValue: (row) => row.coverage.competencies.rated + row.coverage.key_actions.marked,
+      sortable: true,
       cell: (row) => {
         const state = coverageState(row.coverage);
         return <HintChip tone={state.tone} label={state.label} hint={state.hint} outline={!state.complete && state.tone === "neutral"} />;
@@ -318,15 +365,15 @@ function ParticipantsTable({
     {
       id: "ratings",
       header: "Ratings from",
-      sortValue: (row) => row.ratings_import?.imported_at ?? "",
+      sortable: true,
       cell: (row) =>
         row.ratings_import ? (
           <div className="min-w-0 text-xs">
             <div className="truncate text-ink-2" title={row.ratings_import.source_file}>
               {row.ratings_import.source_file}
             </div>
-            <div className="text-muted" title={dateTime(row.ratings_import.imported_at)}>
-              {row.ratings_import.imported_by} · {ago(row.ratings_import.imported_at)}
+            <div className="text-muted">
+              {row.ratings_import.imported_by} · <When at={row.ratings_import.imported_at} />
             </div>
           </div>
         ) : (
@@ -336,8 +383,9 @@ function ParticipantsTable({
     {
       id: "narrative",
       header: "Narrative",
-      sortValue: (row) => statuses.get(row.id)?.kind ?? "",
+      sortable: true,
       cell: (row) => {
+        if (!summaries) return summariesPending ? <Skeleton className="h-5 w-24 rounded-full" /> : <span className="text-faint">—</span>;
         const status = statuses.get(row.id) ?? narrativeStatus(undefined);
         const summary = summaries?.[row.id];
         return (
@@ -357,6 +405,8 @@ function ParticipantsTable({
       columns={columns}
       rows={rows}
       loading={loading}
+      sort={sort}
+      onSortChange={onSortChange}
       selected={selected}
       onSelectedChange={onSelectedChange}
       onRowAction={onOpen}
@@ -372,6 +422,7 @@ function ImportsPanel({ as, onImport }: { as: As; onImport: () => void }) {
   const imports = useRatingImports();
   const remove = useDeleteRatingImport();
   const [deleting, setDeleting] = useState<RatingImport | null>(null);
+  const [unmatched, setUnmatched] = useState<RatingImport | null>(null);
   const columns: TableColumn<RatingImport>[] = [
     {
       id: "file",
@@ -387,15 +438,17 @@ function ImportsPanel({ as, onImport }: { as: As; onImport: () => void }) {
       id: "matched",
       header: "Rows",
       cell: (row) => {
-        const unmatched = row.summary.unmatched_count ?? 0;
+        const missed = row.summary.unmatched_count ?? 0;
         return (
           <span className="text-xs text-ink-2">
             {count(row.summary.matched ?? 0)} matched
-            {unmatched > 0 && (
-              <span className="text-warn-ink" title={(row.summary.unmatched ?? []).map((u) => `row ${u.row}: ${u.email ?? u.ref ?? "—"}`).join("\n")}>
-                {" "}
-                · {count(unmatched)} unmatched
-              </span>
+            {missed > 0 && (
+              <>
+                {" · "}
+                <Button size="xs" variant="ghost" className="text-warn-ink" onPress={() => setUnmatched(row)}>
+                  {count(missed)} unmatched
+                </Button>
+              </>
             )}
           </span>
         );
@@ -417,8 +470,8 @@ function ImportsPanel({ as, onImport }: { as: As; onImport: () => void }) {
       sortValue: (row) => row.imported_at,
       firstSort: "descending",
       cell: (row) => (
-        <span className="text-muted" title={dateTime(row.imported_at)}>
-          {ago(row.imported_at)}
+        <span className="text-muted">
+          <When at={row.imported_at} />
         </span>
       ),
     },
@@ -465,6 +518,15 @@ function ImportsPanel({ as, onImport }: { as: As; onImport: () => void }) {
         pending={remove.isPending}
         onConfirm={() => deleting && as((reviewer) => remove.mutate({ id: deleting.id, reviewer }, { onSuccess: () => setDeleting(null) }))}
       />
+      <Dialog
+        open={!!unmatched}
+        onOpenChange={(next) => !next && setUnmatched(null)}
+        width="36rem"
+        title={`Rows of ${unmatched?.source_file ?? "the import"} that match no participant`}
+        description="Add them to the roster (or fix their email or ref) and import the workbook again."
+      >
+        {unmatched && <UnmatchedRows rows={unmatched.summary.unmatched ?? []} total={unmatched.summary.unmatched_count ?? 0} />}
+      </Dialog>
     </Panel>
   );
 }

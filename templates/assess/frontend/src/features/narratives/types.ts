@@ -234,7 +234,8 @@ export type Narrative = {
   stale?: boolean;
 };
 
-export type RunRef = { id: string; level: string; model: string; created_at: string; job_id: string; status: string };
+/** A run still to write the participant; `participants`: how many it writes in all. */
+export type RunRef = { id: string; level: string; model: string; created_at: string; job_id: string; status: string; participants: number };
 
 export type LastProblem = {
   run_id: string;

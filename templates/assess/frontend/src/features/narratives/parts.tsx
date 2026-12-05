@@ -2,6 +2,7 @@ import { ArrowDownToLine, FileArrowUp, TriangleExclamation } from "@gravity-ui/i
 import { useRef, useState, type ReactNode } from "react";
 import { errorMessage } from "../../lib/api";
 import { downloadFile } from "../../lib/download";
+import { ago, dateTime } from "../../lib/format";
 import { notify } from "../../lib/notify";
 import { Button, Chip, cn, Focusable, Tooltip, type ButtonProps, type Tone } from "../../ui";
 import { sampleUrl } from "./hooks";
@@ -129,12 +130,27 @@ export function RunChip({ run }: { run: Pick<Run, "status" | "stopping"> }) {
   return <Chip tone={run.stopping ? "warn" : RUN_TONE[run.status]}>{run.stopping ? "stopping" : run.status}</Chip>;
 }
 
-/** A chip whose hint shows on hover and on focus (keyboard users reach it too). */
+/** A time as "3 hours ago", the exact time on hover and for screen readers. */
+export function When({ at }: { at: string }) {
+  const exact = dateTime(at);
+  return (
+    <time dateTime={at} title={exact}>
+      {ago(at)}
+      <span className="sr-only"> ({exact})</span>
+    </time>
+  );
+}
+
+/**
+ * A chip whose hint shows on hover and on focus (keyboard users reach it too). `Focusable`
+ * sets no `data-focus-visible`, so the ring is the browser's `:focus-visible` (a grid's arrow
+ * keys move focus by script after a key press, which counts).
+ */
 export function HintChip({ tone, label, hint, outline }: { tone: Tone; label: string; hint: string; outline?: boolean }) {
   return (
     <Tooltip content={hint}>
       <Focusable>
-        <span role="img" tabIndex={0} aria-label={`${label}. ${hint}`} className="inline-flex rounded-full outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent">
+        <span role="img" tabIndex={0} aria-label={`${label}. ${hint}`} className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent">
           <Chip tone={tone} outline={outline}>
             {label}
           </Chip>

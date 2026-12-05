@@ -11,7 +11,8 @@ import { ReviewerButton, ReviewerDialog } from "./ReviewerDialog";
 
 const FIELDS: { key: keyof Omit<Draft, "key">; label: string; className: string; type?: string }[] = [
   { key: "score", label: "Score", className: "w-20", type: "number" },
-  { key: "label", label: "Label", className: "w-44" },
+  // A label such as "Needs significant development" shows whole at a desktop width.
+  { key: "label", label: "Label", className: "w-[32%] min-w-[15rem]" },
   { key: "interpretation", label: "Interpretation", className: "min-w-[16rem]" },
   { key: "band_start", label: "Band from", className: "w-24", type: "number" },
   { key: "band_end", label: "Band to", className: "w-24", type: "number" },

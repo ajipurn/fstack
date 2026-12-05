@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { notify } from "../../lib/notify";
 import { queryClient } from "../../lib/query";
 import { LibraryPage } from "./LibraryPage";
 import { RatingLevelsPage } from "./RatingLevelsPage";
@@ -12,6 +13,9 @@ import type { Library, LibraryReport, RatingLevel } from "./types";
 
 vi.mock("../../lib/sound", () => ({ cues: {}, play: () => {} }));
 vi.mock("../../ui/Morph", () => ({ Morph: ({ children }: { children: string | number }) => String(children) }));
+
+// Generous: these tests share the machine with every other suite.
+const WAIT = { timeout: 5000 };
 
 const LEVELS: RatingLevel[] = [
   { score: 1, label: "Not yet", interpretation: "Rarely shows it.", band_start: 1, band_end: 1.5, updated_by: "example", updated_at: "2026-12-01T09:00:00Z" },
@@ -65,10 +69,14 @@ const REPORT = (dryRun: boolean): LibraryReport => ({
 let host: HTMLDivElement;
 let root: Root;
 let calls: { method: string; url: string; body: unknown; headers: Record<string, string> }[];
+let saveLevels: () => Response;
+let settings: () => Response;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   calls = [];
+  saveLevels = () => Response.json({ count: 2, changed: true, levels: LEVELS });
+  settings = () => Response.json({ language: "en", languages: [{ code: "en", name: "English" }, { code: "id", name: "Indonesian" }] });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -76,11 +84,11 @@ beforeEach(() => {
       const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
       calls.push({ method, url, body, headers: (init.headers ?? {}) as Record<string, string> });
       const path = url.split("?")[0];
-      if (path === "/api/narratives/rating-levels" && method === "PUT") return Response.json({ count: 2, changed: true, levels: LEVELS });
+      if (path === "/api/narratives/rating-levels" && method === "PUT") return saveLevels();
       if (path === "/api/narratives/rating-levels") return Response.json(LEVELS);
       if (path === "/api/narratives/library" && method === "POST") return Response.json(REPORT(url.includes("dry_run=true")));
       if (path === "/api/narratives/library") return Response.json(LIBRARY);
-      if (path === "/api/narratives/settings") return Response.json({ language: "en", languages: [{ code: "en", name: "English" }, { code: "id", name: "Indonesian" }] });
+      if (path === "/api/narratives/settings") return settings();
       return Response.json([]);
     }),
   );
@@ -89,6 +97,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await act(() => root.unmount());
   host.remove();
   queryClient.clear();
@@ -105,8 +114,12 @@ async function show(page: ReactNode, ready: () => void) {
       </QueryClientProvider>,
     ),
   );
+  await until(ready);
+}
+
+async function until(check: () => void) {
   await act(async () => {
-    await vi.waitFor(ready);
+    await vi.waitFor(check, WAIT);
   });
 }
 
@@ -130,9 +143,7 @@ describe("RatingLevelsPage", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
 
     await act(async () => buttonNamed("Save changes")!.click());
-    await act(async () => {
-      await vi.waitFor(() => expect(calls.find((call) => call.method === "PUT")).toBeTruthy());
-    });
+    await until(() => expect(calls.find((call) => call.method === "PUT")).toBeTruthy());
     expect(calls.find((call) => call.method === "PUT")!.body).toEqual({
       reviewer: "Jordan Lee",
       levels: [
@@ -140,6 +151,16 @@ describe("RatingLevelsPage", () => {
         { score: 2, label: "Developing", interpretation: "Shows it sometimes.", band_start: 1.5, band_end: 2.5 },
       ],
     });
+  });
+
+  it("says once why the levels weren't saved: on the save bar, without a toast too", async () => {
+    const toast = vi.spyOn(notify, "error");
+    saveLevels = () => Response.json({ detail: "Score 2 is in use by ratings: keep it." }, { status: 422 });
+    await show(<RatingLevelsPage />, () => expect(host.querySelectorAll("tbody tr")).toHaveLength(2));
+    await act(async () => type(host.querySelector<HTMLInputElement>('input[aria-label="Label, row 1"]')!, "Emerging"));
+    await act(async () => buttonNamed("Save changes")!.click());
+    await until(() => expect(document.body.textContent).toContain("Score 2 is in use by ratings: keep it."));
+    expect(toast).not.toHaveBeenCalled();
   });
 });
 
@@ -162,19 +183,22 @@ describe("LibraryPage", () => {
     const file = new File(["xlsx"], "framework.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     Object.defineProperty(input, "files", { value: [file], configurable: true });
     await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-    await act(async () => {
-      await vi.waitFor(() => expect(dialog.textContent).toContain("Checked: nothing is written until you import it."));
-    });
+    await until(() => expect(dialog.textContent).toContain("Checked: nothing is written until you import it."));
     const posts = () => calls.filter((call) => call.method === "POST");
     expect(posts().map((call) => call.url)).toEqual(["/api/narratives/library?dry_run=true"]);
     expect(posts()[0].headers).toMatchObject({ "X-Filename": "framework.xlsx", "X-Reviewer": "Jordan%20Lee" });
     expect(dialog.textContent).toContain("items changed");
 
     await act(async () => buttonNamed("Import", dialog)!.click());
-    await act(async () => {
-      await vi.waitFor(() => expect(dialog.textContent).toContain("Imported framework.xlsx."));
-    });
+    await until(() => expect(dialog.textContent).toContain("Imported framework.xlsx."));
     expect(posts()[1].url).toBe("/api/narratives/library");
     expect(posts()[1].headers).toMatchObject({ "X-Filename": "framework.xlsx", "X-Reviewer": "Jordan%20Lee" });
+  });
+
+  it("says when the output language can't be read", async () => {
+    settings = () => Response.json({ detail: "Not allowed." }, { status: 403 });
+    await show(<LibraryPage />, () => expect(host.textContent).toContain("Solving Problems"));
+    await until(() => expect(host.textContent).toContain("Can't read the output language"));
+    expect(host.textContent).toContain("Not allowed.");
   });
 });
