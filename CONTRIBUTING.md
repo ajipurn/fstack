@@ -85,6 +85,10 @@ uv run templates/default/tasks.py dev
 
 `.claude/launch.json` has `template-api` and `template-web` for Claude Code previews.
 
+To try a template the way a project gets it, rendered from this checkout with uncommitted
+changes included, use `make try T=<template>` (see
+[Try a template before it's released](README.md#try-a-template-before-its-released)).
+
 The other templates run from their folder the same way: `bun install`, then
 `bun run seed` (TypeScript) or `bun run db:migrate` (Rust), and `bun run dev`, in
 `templates/typescript` or `templates/rust`; the TypeScript template's worker is

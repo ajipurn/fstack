@@ -311,6 +311,24 @@ It takes the repo's committed files and puts the starter tokens back in place of
 project's name (every spelling), ports and accent. It flags anything that looks like a
 secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-repo).
 
+## Try a template before it's released
+
+The installed `fstack` renders the templates of its release. To try the templates in an
+fstack checkout, uncommitted changes included, run make in the checkout:
+
+```bash
+make try T=typescript        # a project in ~/fstack-try/try-typescript, its database ready
+make try-dev T=typescript    # its API and dashboard
+make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it)
+make retry T=typescript      # delete the trial project and its database, make them again
+```
+
+`T` is the template (`default` if left out), `TRY` the folder trial projects go in
+(`~/fstack-try`) and `NAME` the project's name (`try-<T>`, with the database `try_<t>`).
+`make try` and `make try-dev` print the dashboard's address and the access key to sign in
+with (`make try-key` prints it again and copies it). `make try-clean` deletes a trial
+project's folder and `make try-drop` its database. `make help` lists every task.
+
 ## Upgrading fstack
 
 ```bash
