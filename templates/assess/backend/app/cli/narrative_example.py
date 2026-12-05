@@ -1,6 +1,8 @@
 """Load the example (app/services/narratives/example.py): the "Operations Lead" library and
 rating levels, six fictitious participants and their ratings, through the same imports as
-the dashboard's uploads. Running it again changes nothing that is already there.
+the dashboard's uploads. Running it again changes nothing that is already there. While
+integration computes the ratings (the rating source, docs/integration.md §8), the ratings
+workbook isn't imported.
 
     uv run python -m app.cli.narrative_example
 """
@@ -10,6 +12,7 @@ import sys
 from app.core.exceptions import AppError
 from app.db.migrations import check_schema
 from app.db.session import transaction
+from app.services.integration import config
 from app.services.narratives import example, library, participants, ratings
 
 ACTOR = {"id": "cli"}
@@ -45,6 +48,9 @@ def main() -> None:
         )
         refs = {ref for ref, _, _ in example.PARTICIPANTS}
         with transaction() as db:
+            if config.rating_source(db) == "integration":
+                say("ratings: integration computes them (the rating source), so none are imported")
+                return
             rated = [
                 row
                 for row in participants.listing(db, example.LEVEL)

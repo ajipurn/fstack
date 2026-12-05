@@ -5,7 +5,7 @@ A level without a row in master_integration_settings has DEFAULTS and revision 0
 rating source is the core's `sys_settings` key `rating_source`: `import` (ratings come from
 ratings workbooks, as without integration) or `integration`.
 
-Spec: docs/integration.md §2–§5.
+Spec: docs/integration.md §2–§4, §8.
 """
 
 from collections.abc import Mapping

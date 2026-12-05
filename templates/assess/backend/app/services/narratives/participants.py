@@ -7,9 +7,10 @@ Participants, else the first: Ref, Email, Name, Level; a sample: GET
 /api/narratives/samples/roster) or are added one at a time.
 
 A roster import adds the refs it doesn't know and updates the others; participants it
-doesn't list stay. A participant with ratings keeps their level: move one by deleting their
-ratings import first. The list shows each participant's coverage: how many of their level's
-competencies have a rating and key actions a mark, and which import those came from.
+doesn't list stay. A participant with ratings or instrument results keeps their level: move
+one by deleting those imports first. The list shows each participant's coverage: how many
+of their level's competencies have a rating and key actions a mark, and which import those
+came from (`integration` when integration published them).
 
 Spec: docs/narratives.md §5.
 """

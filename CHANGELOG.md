@@ -325,6 +325,31 @@ or template changes a project has to act on (a migration, a new dependency, a
   prompts and Alembic revisions from `1001` on, above the default template's. Start a
   project from it with `fstack new -t assess`: switching an existing project's template by
   editing `.fstack.json` isn't supported.
+- **Ratings computed from several instruments (`integration`).** Instead of importing final
+  ratings, a project can compute them:
+  - Configure → **Instruments**: each gives a key action (or a competency, for all its key
+    actions) a colour, a level with its colour bands, or a score from −1 to 1, and is
+    required or optional.
+  - Configure → **Weights**, per level: a default set and custom sets per competency and per
+    key action, each kept at 100% by its sliders, with the colour value and the neutral
+    band.
+  - Configure → **Rating lookup**: the rating for a competency's red, yellow and green key
+    actions, which can be filled from a rule.
+  - Instrument results come from a workbook with a sheet per instrument: a value, or why
+    there is none (`not rated`, `not assessed`, `flagged`), with an optional note. They
+    match participants by email, else by ref, and an import can be taken back.
+  - Rule `integration@1` scores each key action as the weighted mean of its instruments'
+    points and colours it with the neutral band. A missing required result keeps it
+    pending; a missing optional one is left out (provisional). It runs again whenever an
+    input or a parameter changes, and stores the digest of the parameters it used.
+  - With the rating source set to integration, the results become the ratings and marks the
+    narratives read: ratings workbooks are refused, a pending participant is skipped with
+    what it waits for, and a narrative goes stale when its marks, scores or ratings change.
+  - Each participant's page has a **Ratings** tab with every instrument's share of each key
+    action; the results export as XLSX.
+  - `uv run --directory backend python -m app.cli.integration_example` loads neutral
+    example instruments, weights and results. `docs/integration.md` is the spec. Revision
+    `1002` adds the tables.
 
 ### Template (typescript)
 

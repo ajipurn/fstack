@@ -18,12 +18,13 @@ level, by a competency or a key action: a ratings workbook names its columns by 
 
 An import replaces the levels it has and leaves the others alone. It is refused whole when
 a row is wrong (a 422 naming the rows), and when it would drop a competency or key action
-that participants still have ratings for. A dry run checks and reports the same, writing
-nothing. The report says what was added, changed or removed, and which key actions have no
-activity phrase. Each competency's `library_digest` covers its three lists: a paragraph
-written from other items is stale.
+that participants still have ratings, marks or instrument results for. A dry run checks and
+reports the same, writing nothing. The report says what was added, changed or removed, and
+which key actions have no activity phrase. Each competency's `library_digest` covers its
+three lists: a paragraph written from other items is stale. An import removes the
+integration weight sets of the codes it drops and recomputes the level's integration.
 
-Spec: docs/narratives.md §3.
+Spec: docs/narratives.md §3; docs/integration.md §7.6.
 """
 
 import hashlib

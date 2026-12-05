@@ -6,10 +6,10 @@ is the level whose band holds the mean of their ratings, the lower bound decidin
 bands meet. Bands may leave gaps but never overlap.
 
 They come from the library workbook's optional Rating levels sheet, a workbook of their own
-with that sheet, or Configure → Rating levels. A score that ratings still use can't be
-taken away.
+with that sheet, or Configure → Rating levels. A score that ratings or the integration
+rating lookup still use can't be taken away.
 
-Spec: docs/narratives.md §4.
+Spec: docs/narratives.md §4; docs/integration.md §4.
 """
 
 from collections.abc import Sequence

@@ -6,7 +6,8 @@ A set gives each instrument a weight per mille; it sums to 1000 (100.0%). An ins
 leaves out, or gives 0, doesn't assess the key actions that use the set. A key action uses
 its own set, else its competency's, else the default set. A save replaces every set of the
 level, and names the revision it was made from: an older one is a 409 (someone saved in
-between). Every participant of the level is recomputed after a save.
+between). A save that changes nothing writes nothing. Every participant of the level is
+recomputed after a save.
 
 Spec: docs/integration.md §3.
 """
@@ -120,6 +121,15 @@ def save(
     issues.raise_any()
 
     before = public(db, level)
+    wanted = {
+        "colour_value": colour_value,
+        "neutral_band": neutral_band,
+        "default": dict(default) if default is not None else None,
+        "competencies": {code: dict(found) for code, found in competencies.items()},
+        "key_actions": {code: dict(found) for code, found in key_actions.items()},
+    }
+    if all(before[key] == value for key, value in wanted.items()):
+        return before  # nothing to save: no new revision, no audit row
     db.execute("DELETE FROM master_integration_weights WHERE level=?", (level,))
     rows = [("default", "", default)] if default is not None else []
     rows += [("competency", code, found) for code, found in competencies.items()]

@@ -21,7 +21,11 @@ import with a 422 naming the rows. Deleting an import deletes the rows it still 
 Each participant's `input_digest` covers their level, ratings, notes, marks and scores;
 their `revision` grows when it changes.
 
-Spec: docs/narratives.md §6.
+While the rating source is integration, integration writes the ratings and marks under its
+own trans_rating_imports row (`kind` integration): a ratings workbook is refused (409), and
+that row is neither listed nor deleted here.
+
+Spec: docs/narratives.md §6; docs/integration.md §8.
 """
 
 import hashlib

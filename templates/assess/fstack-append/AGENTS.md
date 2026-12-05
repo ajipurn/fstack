@@ -97,3 +97,86 @@ first), so the template has one head again; if you have revisions of your own, r
 `uv run python -m app.cli.merge_heads` in `backend/` after that update.
 
 Spec: `docs/narratives.md`.
+
+## Integration
+
+The template's second module, `integration`, computes each participant's key action marks
+and competency ratings from the results of several assessment instruments, and gives them to
+the narratives in place of a ratings workbook when the workspace's rating source is
+`integration`. **`docs/integration.md` is its spec**, numbered by section like the
+narratives'; the service docstrings cite it.
+
+Domain:
+
+- **Instruments** (`master_instruments`): a code, a name, a scope (`key_action`, or
+  `competency`: one result that every key action of the competency gets), a kind (`colour`;
+  `level`, with its range and where its colours change; or `score`, from −1 to 1) and
+  whether it is required.
+- **A level's parameters and weights** (`master_integration_settings`,
+  `master_integration_weights`): the rule, the colour value and the neutral band, and
+  weight sets per mille that sum to 1000: the level's default set and custom sets for a
+  competency or a key action (a key action uses its own, else its competency's, else the
+  default). An instrument at 0 doesn't assess the key action. A save names the revision it
+  was loaded at; an older one is a 409.
+- **Rating lookup** (`master_rating_lookup`): the rating (a rating level's score) for each
+  number of key actions and how many are red, yellow and green. Fill adds combinations from
+  the rule in `rules.suggested`.
+- **Instrument results** (`trans_instrument_imports`, `trans_instrument_results`): per
+  participant, instrument and key action (or competency) a value, a colour or the reason
+  there is none (`not_rated`, `not_assessed`, `flagged`), with a note. A workbook has a
+  sheet per instrument; an import replaces each matched participant's results of that
+  instrument, and deleting it deletes the rows it still holds.
+- **What was computed** (`trans_integration_participants`, `…_key_actions`,
+  `…_competencies`): statuses (`final`, `provisional`, `pending`; a competency may be
+  `no_lookup`), scores, colours, ratings, each instrument's contribution, and the
+  parameters' and inputs' digests.
+- **Rating source** (the core's `sys_settings` key `rating_source`): `import` (the default:
+  ratings workbooks) or `integration`. In `integration`, the outcomes are published to the
+  narratives' `trans_competency_ratings` and `trans_key_action_marks` under the
+  `trans_rating_imports` row `integration` (`kind` integration), and ratings workbooks are
+  refused (409).
+
+Rules:
+
+- **Rules are versioned**, as in the narratives: `rules.py` is pure. To change how a score or
+  a rating is computed, add a rule to `RULES` and point the level at it
+  (`master_integration_settings.rule`); never change what `integration@1` means.
+- A required instrument's missing result (no row, or a reason) keeps the key action
+  pending; an optional one's is left out, its weight spread over the others, and makes it
+  provisional. The narratives skip a pending participant, saying what it waits for, and flag
+  a provisional one (`provisional`).
+- **Recompute in the transaction that changed the inputs** (`compute.refresh`): an import or
+  a deleted one, the instruments, a level's weights, the lookup, a library import. Nothing
+  runs in the background, so what is stored is never behind its inputs. Publishing
+  (`compute.publish`) recomputes the narratives' input digests, so a narrative goes stale
+  only when a rating, mark or score it read changed; the parameters' digest stays on
+  integration's rows.
+- Integration builds on the narratives' library, rating levels, participants and
+  `workbook.py`. The narratives call into integration only through `integration.config` and
+  `integration.compute`, imported inside the function that needs them (at module level it
+  would be a cycle); a few of their guards read integration's tables directly.
+- Uploads, the reviewer and attribution work as in the narratives (`api/routes/integration.py`
+  reuses their header and body helpers); audit actions are `integration.*`. An automated
+  assessor adds its results with `results.write`, one import per run.
+
+Code map:
+
+- Backend: `app/db/tables_integration.py`; `app/services/integration/` (`rules`, pure;
+  `config` reads the configuration and the rating source; `instruments`, `weights`,
+  `lookup` and `results` write; `compute` recomputes and publishes; `source` switches the
+  rating source; `overview` and `export` read; `example`); `app/api/routes/integration.py`
+  with `app/schemas/integration.py`; `app/cli/integration_example.py`; revision 1002,
+  `alembic/versions/20261205_1002_integration.py` (its tables and
+  `trans_rating_imports.kind`).
+- Frontend: `frontend/src/features/integration/` (Configure → Instruments, Weights and
+  Rating lookup; the results imports, statuses and each participant's breakdown sit on the
+  narratives' participants board and participant page).
+- Tests: `backend/tests/test_integration_*.py`, with their workbooks and setup in
+  `tests/integration_workbooks.py`.
+
+The example (`services/integration/example.py`: three instruments on the narratives
+example's level, its weights and lookup, and results that show each status) loads with
+`uv run python -m app.cli.integration_example` in `backend/`, loading the narratives example
+first when it is missing; it switches the rating source to `integration`.
+
+Spec: `docs/integration.md`.

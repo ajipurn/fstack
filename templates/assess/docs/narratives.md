@@ -35,7 +35,9 @@ and ratings are `trans_participants`, `trans_rating_imports`, `trans_competency_
 `trans_key_action_marks`; the narratives are `trans_narrative_runs`,
 `trans_narrative_run_participants`, `trans_narratives`, `trans_narrative_paragraphs`,
 `trans_narrative_points` and `trans_narrative_point_actions`; the output language is the
-core's `sys_settings` key `narrative_language` (§15).
+core's `sys_settings` key `narrative_language` (§15). Ratings and marks may also be computed
+from instrument results instead of imported: that is integration, whose spec is
+[integration.md](integration.md).
 
 ## 2. Workbook uploads (`workbook.py`)
 
@@ -75,8 +77,9 @@ core's `sys_settings` key `narrative_language` (§15).
    report lists such key actions.
 5. An import replaces the levels the workbook has and leaves the others alone. A level
    keeps the spelling it was first imported with.
-6. An import never drops a competency or key action that participants have ratings or
-   marks for: it is refused whole.
+6. An import never drops a competency or key action that participants have ratings, marks
+   or instrument results for: it is refused whole. It removes the integration weight sets
+   of the ones it drops (integration.md §7.6).
 7. A dry run checks and reports the same, and writes nothing. The report says, per level,
    which competencies were added, changed, unchanged or removed, and whose items changed.
 8. A competency's `library_digest` is the SHA-256 of its three lists. A paragraph written
@@ -97,7 +100,7 @@ core's `sys_settings` key `narrative_language` (§15).
    executive summary's payload says "none".
 5. The levels come from the library workbook's Rating levels sheet, from a workbook with
    that sheet, or from Configure → Rating levels. Replacing them never drops a score that
-   ratings use.
+   ratings or the integration rating lookup (integration.md §4) use.
 
 ## 5. Participants (`participants.py`)
 
@@ -110,12 +113,13 @@ core's `sys_settings` key `narrative_language` (§15).
 4. Within one roster, emails may move between the participants it lists. A ref or email
    twice in the file, an email that an unlisted participant holds, or a level with no
    library refuses the import.
-5. A participant with ratings keeps their level. To move one, delete their ratings import
-   first.
+5. A participant with ratings or instrument results keeps their level. To move one, delete
+   their ratings imports and instrument results imports first (integration.md §5); while
+   integration publishes the ratings, deleting their instrument results takes those too.
 6. Adding one participant by hand refuses a ref or email already taken (409).
 7. The participant list shows each one's coverage: how many of their level's competencies
    are rated and key actions marked, which codes are missing, and which ratings import the
-   rows came from.
+   rows came from (`integration` when integration published them).
 
 ## 6. Ratings (`ratings.py`)
 
@@ -141,6 +145,12 @@ core's `sys_settings` key `narrative_language` (§15).
 11. Each participant's `input_digest` covers their level, ratings, notes, marks and
     scores. It is recalculated after every import or delete, and their `revision` grows
     when it changes.
+12. Ratings workbooks are the workspace's rating source until it is switched to
+    integration (integration.md §8). Then integration writes every participant's ratings
+    and marks, under the one `trans_rating_imports` row `integration` (`kind` integration,
+    where a workbook's import is `kind` ratings), and a ratings workbook is refused (409).
+    That row isn't listed with the imports, and deleting it is refused (409). Switching back
+    deletes what integration wrote; the workbook imports stay listed, holding no one.
 
 ## 7. Ranking (`ranking.py`, rule `ranking@1`)
 
@@ -173,7 +183,10 @@ model.
    no rating levels, none of their competencies is rated, a rating matches no rating
    level, or an assessor's note names them (§9.3) (`inputs.py`). An unrated competency or
    unmarked key action is no reason to skip: the plan flags it (`unrated`,
-   `unmarked:<code>`) and it is left out of the payloads.
+   `unmarked:<code>`) and it is left out of the payloads. While ratings come from
+   integration (integration.md §8.5), a participant without instrument results is skipped,
+   and so is one whose integration is pending, with what it waits for; a provisional one is
+   flagged `provisional`.
 2. A narrative has five sections, in report order (`SECTIONS`). Each is written one unit
    at a time, and a unit is one model call:
 
@@ -203,7 +216,8 @@ model.
 8. The plan (`preview.py`, no model call) shows the ranking with `decided_by`, the overall
    category, each unit's competency, key actions and payload digest, the sections left
    out and why, what it flags, and how many calls a run takes. Its flags are `unrated`,
-   `strengths_short`, `unmarked:<code>`, `activity_fallback:<code>` and `no_category`.
+   `strengths_short`, `unmarked:<code>`, `activity_fallback:<code>`, `no_category` and
+   `provisional` (integration left an optional instrument's missing result out).
    The preview shows each unit's exact payload.
 9. The selection rule is versioned like the ranking (§7.6): to change what a section is
    written from, bump `selection.RULE`, and the narratives written under the old one go
@@ -297,7 +311,8 @@ model.
 
 1. A narrative's **inputs changed** when its `source_digest` differs from today's, or the
    participant would now be skipped. `source_digest` covers the level, both rules, the
-   ratings, and the marks with their scores.
+   ratings, and the marks with their scores. With ratings from integration, a change of
+   its weights or parameters counts only through those (integration.md §7.5).
 2. A **paragraph is stale** when its narrative's inputs changed, or when the payload of the
    unit at its section and slot would differ now, or no such unit is left. Such a change
    can come from the library's items, an activity phrase, a rating label or
@@ -367,15 +382,17 @@ model.
    `narrative.ratings_import_deleted`, `narrative.settings_updated`,
    `narrative.run_queued`, `narrative.run_retried`, `narrative.run_cancelled`,
    `narrative.paragraph_edited`, `narrative.paragraph_restored`, `narrative.approved` and
-   `narrative.approval_withdrawn`.
+   `narrative.approval_withdrawn`. Integration's are `integration.*` (integration.md §1).
 3. A ratings import's audit row holds counts, never the emails that matched nobody.
 
 ## 17. The example (`example.py`)
 
 A neutral, fictitious framework to try everything with. `uv run python -m
 app.cli.narrative_example` (in `backend/`) loads it through the same imports as an upload;
-running it again changes nothing. `GET /api/narratives/samples/{library|roster|ratings}`
-gives the same data as workbooks to start your own from.
+running it again changes nothing, and while ratings come from integration it imports none
+(integration.md §8.6; integration's own example, §11, builds on this one).
+`GET /api/narratives/samples/{library|roster|ratings}` gives the same data as workbooks to
+start your own from.
 
 - Level **Operations Lead**: competencies PLAN (Planning the Work), TEAM (Working with the
   Team) and SOLVE (Solving Problems), eight key actions (SOLVE-2 has no activity phrase),
@@ -392,7 +409,6 @@ gives the same data as workbooks to start your own from.
 ## 18. Not in this version
 
 - Mapping key actions to library items ahead of time, and comparing two ways of writing.
-- Importing scores computed elsewhere.
 - Picking strengths by hand, audience profiles, and a section that reads another's text.
 - Must-contain terms, overlap checks, and approving a paragraph that fails its checks.
 - Redacting assessor notes, and staleness from a new prompt version.

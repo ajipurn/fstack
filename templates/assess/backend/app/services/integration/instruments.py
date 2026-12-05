@@ -114,8 +114,8 @@ def replace(
             continue
         if (old.scope, old.kind) != (item.scope, item.kind):
             issues.add(f"{code} has results: its scope and kind stay as they are while it does")
-        elif item.kind == "level":
-            low, high = held[code]
+        elif item.kind == "level" and held[code] is not None:
+            low, high = held[code]  # type: ignore[misc]
             if low < item.level_min or high > item.level_max:  # type: ignore[operator]
                 issues.add(f"{code} has results from {low:g} to {high:g}: its range must hold them")
     issues.raise_any()
@@ -158,12 +158,12 @@ def replace(
     return public(db)
 
 
-def _held(db: Connection) -> dict[str, tuple[float, float]]:
-    """Instruments with results: their lowest and highest value (0, 0 without values)."""
+def _held(db: Connection) -> dict[str, tuple[float, float] | None]:
+    """Instruments with results: their lowest and highest value (None when every result is
+    a reason, with no value)."""
     return {
         row["instrument_code"]: (
-            float(row["low"]) if row["low"] is not None else 0.0,
-            float(row["high"]) if row["high"] is not None else 0.0,
+            None if row["low"] is None else (float(row["low"]), float(row["high"]))
         )
         for row in db.execute(
             "SELECT instrument_code, MIN(value) AS low, MAX(value) AS high"

@@ -1,17 +1,21 @@
-"""Report narratives' tables (a module of app/db/tables.py; revision 1001 creates them).
+"""Report narratives' tables (a module of app/db/tables.py; revision 1001 creates them, and
+1002 adds trans_rating_imports.kind).
 
 The library people maintain is `master_`: competencies and their key actions per level, the
 numbered sentences of each competency's strengths, development and advice lists, and the
 rating levels (label, interpretation and the band of mean ratings each one covers).
-Participants, the ratings imported for them and the narratives generated from those are
-`trans_`.
+Participants, their ratings (imported, or computed by integration) and the narratives
+generated from those are `trans_`.
 
 - `level` partitions the library: a framework per job level, say. A workspace with one level
   uses one value. Codes are the framework's own (`PLAN`, `PLAN-1`), unique within a level,
   and are how a ratings workbook names its columns.
-- A participant's ratings and marks all come from one import (`import_id`): a ratings import
-  replaces every row of each participant it matches, and deleting an import deletes its
-  rows. `input_digest` hashes them; `revision` grows when it changes.
+- Ratings and marks belong to a trans_rating_imports row (`import_id`) whose `kind` says what
+  wrote them. `ratings`: a ratings workbook, which replaces every row of each participant it
+  matches; deleting the import deletes its rows. `integration`: the one row integration
+  publishes its computed ratings under while it is the rating source (tables_integration.py,
+  docs/integration.md §7–§8). `input_digest` hashes a participant's ratings and marks;
+  `revision` grows when it changes.
 - A narrative run pins its provider, model, prompt versions and rules; each participant's
   narrative keeps its paragraphs with the payload as sent, and each paragraph its points
   (library items) with the key actions behind them.
