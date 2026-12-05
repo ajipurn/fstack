@@ -75,6 +75,13 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Sign-in takes a body of at most 16 KiB, and a 422 lists at most 20 issues**, so a login
   padded with thousands of unknown fields can't make the API build and send a validation
   error for each one.
+- **The development MySQL never gets a well-known root password.** `compose.yaml` requires
+  `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
+  `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
+  `backend/.env`, and stop without one. `backend/.env.example` leaves root's password empty:
+  a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
+  `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
+  recreate the volume with `docker compose down -v` (its data is lost).
 
 ### Template (typescript)
 
@@ -108,6 +115,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   the failure count, so other people's wrong keys can no longer lock everyone out of the
   dashboard. Past 10 wrong keys in 15 minutes a wrong key still gets 429; the key itself
   (256 random bits from `fstack new`) is what stops guessing.
+- **The development MySQL never gets a well-known root password.** `compose.yaml` requires
+  `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
+  `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
+  `backend/.env`, and stop without one. `backend/.env.example` leaves root's password empty:
+  a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
+  `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
+  recreate the volume with `docker compose down -v` (its data is lost).
 
 ### Template (rust)
 
@@ -142,6 +156,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   lock everyone out of the dashboard. Past 10 wrong keys in 15 minutes a wrong key still
   gets 429; the key itself (256 random bits from `fstack new`) is what stops guessing.
   Sign-in runs at READ COMMITTED, so sign-ins at the same moment no longer deadlock.
+- **The development MySQL never gets a well-known root password.** `compose.yaml` requires
+  `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
+  `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
+  `backend/.env`, and stop without one. `backend/.env.example` leaves root's password empty:
+  a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
+  `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
+  recreate the volume with `docker compose down -v` (its data is lost).
 
 ## 0.6.0 — 2026-12-04
 

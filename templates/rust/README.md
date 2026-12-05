@@ -14,10 +14,15 @@ run those directly (`bun run db:migrate`, `bun run dev`).
 
 1. `make setup` if dependencies haven't been installed. fstack writes `backend/.env` with a
    fresh `APP_ACCESS_KEY` when it creates the project.
-2. `make db-up` starts MySQL with Docker Compose, using the `DB_ROOT_PASSWORD` you
-   scaffolded with (or `root`). If a MySQL already listens on 127.0.0.1:3306, it leaves
-   Compose alone and the project uses that one. For a MySQL elsewhere, point
-   `APP_DATABASE_URL` at it and skip this step.
+2. `make db-up` starts MySQL with Docker Compose, with root's password from
+   `APP_DATABASE_URL` in `backend/.env` (`DB_ROOT_PASSWORD` wins when set), never a default
+   like `root`. `fstack new` put there the `DB_ROOT_PASSWORD` you exported, or one you typed
+   or it generated. In a fresh clone, copy `backend/.env.example` to `backend/.env` and put
+   a password after `root:` there: `make db-up` refuses to start MySQL without one. On
+   Windows, set `DB_ROOT_PASSWORD` to that password and run
+   `docker compose up -d --wait mysql`. If a MySQL already listens on 127.0.0.1:3306,
+   `make db-up` leaves Compose alone and the project uses that one. For a MySQL elsewhere,
+   point `APP_DATABASE_URL` at it and skip this step.
 3. `make migrate` creates the database if it's missing and applies the migrations.
 4. Set `APP_LLM_MODEL` and `APP_LLM_API_KEY` in `backend/.env`. genai picks the provider from
    the model's name (`gpt-5.4-mini`, `claude-sonnet-4-6`, `gemini-3-flash`, …). For Ollama,
