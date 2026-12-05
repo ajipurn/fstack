@@ -6,6 +6,7 @@ fstack is a Python CLI (`src/fstack/`, no dependencies) and the templates it shi
 - [Set up](#set-up)
 - [Making a change](#making-a-change)
 - [Working on a template](#working-on-a-template)
+- [Overlay templates](#overlay-templates)
 - [Add a template from a repo](#add-a-template-from-a-repo)
 - [Releasing](#releasing)
 
@@ -62,8 +63,9 @@ checked out.
 
 ## Working on a template
 
-Each `templates/<name>/` is a runnable project named "Fstack Starter". `fstack new`
-rewrites these starter tokens, so keep them intact:
+Each `templates/<name>/` is a runnable project named "Fstack Starter", or an
+[overlay](#overlay-templates) on one. `fstack new` rewrites these starter tokens, so keep
+them intact:
 
 | Token | Becomes the project's |
 |---|---|
@@ -103,6 +105,98 @@ update = [{ paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", co
 
 A new template, in any stack, is a new folder with that file, and the folder's name is the
 template's name. `fstack template add` writes both.
+
+## Overlay templates
+
+An overlay is a template made of what it adds to another one. `extends` in its manifest
+names that base, and a project made from it gets both. Because the base renders first,
+`fstack update` brings the base's fixes into the overlay's projects too.
+
+```toml
+description = "The default template plus reports"   # its own, shown by `fstack doctor`
+extends = "default"   # a template in the same fstack, which doesn't itself extend one
+next = [["uv run tasks.py worker", "runs the background jobs"]]   # printed after the base's
+
+[deps]
+python = ["openpyxl>=3.1.5,<4"]   # added to the base's backend/pyproject.toml
+```
+
+What the manifest means:
+
+- **One level.** The base can't extend anything, and a template can't extend itself.
+- **No `answers`.** An overlay asks what its base asks, and `.fstack.json` looks the same as
+  for the base (with `template` set to the overlay).
+- **`install`, `next` and `update` add to the base's.** The base's entries come first,
+  then the overlay's. When the base declares no `update` hints (the default template
+  doesn't), `fstack update` still prints its built-in `uv run tasks.py setup` hint after
+  `backend/pyproject.toml` or `frontend/package.json` changed, whatever the overlay
+  declares.
+- **`[deps] python`** lists requirements to add to the base's `backend/pyproject.toml`.
+  They go just before the closing `]` of `[project].dependencies`, followed by a
+  `# ^ from the <overlay> template.` comment line. The base's changes land above the
+  overlay's lines, the overlay's own between them and the comment, and a project's
+  `uv add` below the comment, so updates merge without conflicts (unless the project
+  changed an overlay line, such as its pin, and the overlay changes it too). A package the
+  base already lists is skipped (the base's pin wins), and `uv run pytest` tells you to
+  drop it from `[deps]`. The base's last dependency needs a trailing comma and the `]` a
+  line of its own, as `uv` writes them. `[deps] js` isn't supported yet.
+- **`fstack-append/<path>`** is appended to the base's `<path>` after one blank line (an
+  empty `<path>` becomes the fragment alone). It's how an overlay adds a section to
+  `AGENTS.md` or `README.md` without replacing them. The folder itself never reaches
+  projects. A fragment ends the file, where projects add their own sections too, so a
+  change at the end of a fragment can conflict with them, as any template change can.
+
+How it renders:
+
+- **Don't replace a base file.** An overlay file at a base file's path wins whole (bytes
+  and x bit), so the base's later fixes to it never arrive. `uv run pytest` fails on such
+  a file. A change to a base file belongs in `templates/<base>/`, behind a hook the
+  overlay can use. As a last resort, list the path under `[overrides]` with the sha256 of
+  the base's file (`"backend/app/x.py" = "sha256:…"`; the test prints it, and only the
+  tests read it). When the base's file changes, the test fails again until the change is
+  ported into the overlay's copy and the pin is updated.
+- **Composition is part of the update contract.** Later updates re-render a project's old
+  base with today's fstack, from the manifests as they were at that revision. What an
+  existing key does must never change, so new behaviour needs a new key. A golden test in
+  `tests/test_overlay.py` pins how files are composed.
+- **Names are permanent.** Renaming an overlay's folder strands its projects. Switching a
+  project to another template by editing `.fstack.json` isn't supported either.
+- `fstack template add` from an overlay's project writes a flattened, standalone
+  template: no `extends`, the base's `install` and both `next` lists. It no longer gets
+  the base's updates.
+
+Alembic revisions share `backend/alembic/versions/`, so ids are split by template:
+
+- **0001–0999** for the default template and **1001–1999** for an overlay of it, four
+  digits each. `alembic revision --rev-id 1002 -m …` takes the id. Other templates, and
+  overlays of them, keep the ids they have; the one-head check still applies.
+- **Joins.** When the default template adds a revision, every overlay with revisions adds,
+  in the same commit, an empty join revision with the next id in its range. Its
+  `down_revision` is the tuple of both heads, such as
+  `<date>_1003_after_0005.py` with `down_revision = ("1002", "0005")`. Without it, the
+  overlay's projects get two heads. `uv run pytest` checks each template has exactly one
+  head and names the join file to add. When the overlay changes its schema in that commit
+  anyway, its real revision can follow both heads instead.
+- **Never edit a revision that has shipped.** Databases have already run it, so changing
+  its `down_revision` (or anything else) corrupts them. Add a new revision instead.
+
+An overlay folder doesn't run on its own. `scripts/overlay.py` renders it on its base into
+the git-ignored `.overlays/<name>/`, with the starter tokens kept:
+
+```bash
+uv run scripts/overlay.py reports            # once, into .overlays/reports
+uv run scripts/overlay.py reports --watch    # and again whenever either template changes
+```
+
+Run it there as you run `templates/default`, with a `backend/.env` that uses a database of
+its own. Edit `templates/`, not `.overlays/`. A file you changed in `.overlays/` is left
+as it is and listed until `--force`, and so are files only there, such as a revision
+`alembic revision` just wrote: move them into `templates/<name>/`. The script copies the
+base's lockfiles once and never touches `.venv`, `node_modules`, `.data` or `.env`.
+
+A change to the default template that touches what an overlay builds on has to keep the
+overlay's projects working too: render one with `fstack new demo -t <overlay>` and run its
+`uv run tasks.py check`.
 
 ## Add a template from a repo
 

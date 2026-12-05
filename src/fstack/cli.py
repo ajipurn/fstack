@@ -6,7 +6,10 @@ Usage:
     fstack doctor
 
 Each template under ``templates/<name>/`` is a runnable project called
-"fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it).
+"fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it), or an
+overlay (``extends`` in that file) rendered on top of one: its files win, its
+``fstack-append/<path>`` files are appended to the base's ``<path>`` and its
+``[deps] python`` join the base's ``backend/pyproject.toml``.
 Scaffolding copies one, renames the starter tokens, writes a ``.env`` with fresh
 secrets when it has a backend, installs dependencies and makes the first commit.
 It also writes ``.fstack.json`` (fstack version + commit + template + the answers),
@@ -34,7 +37,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
@@ -47,6 +50,8 @@ TEMPLATES = "templates"  # templates/<name>/ in fstack's repo, fstack/templates/
 DEFAULT_TEMPLATE = "default"  # the original FastAPI + React template
 LEGACY_DIR = "template"  # where `default` lived before there were several templates
 MANIFEST = "fstack-template.toml"  # in each template; never copied into projects
+APPEND_DIR = "fstack-append"  # in an overlay: fstack-append/<path> is appended to the base's <path>
+PYPROJECT = "backend/pyproject.toml"  # where an overlay's [deps] python go
 
 
 def templates_root() -> Path:
@@ -193,13 +198,34 @@ class Template:
     next: tuple[tuple[str, str], ...]  # (command, comment) printed at the end
     # (path globs, command, comment): printed after `fstack update` touched a matching file
     update: tuple[tuple[tuple[str, ...], str, str], ...] = ()
+    # An overlay's base (`extends`). asks/install/next/update are then the base's, followed
+    # by the overlay's own install/next/update.
+    base: Template | None = None
+    python: tuple[str, ...] = ()  # [deps] python: added to the base's backend/pyproject.toml
+
+    @property
+    def layers(self) -> tuple[Template, ...]:
+        """The templates a project of this one is rendered from, base first."""
+        return (self.base, self) if self.base else (self,)
 
 
 def template_names(root: Path) -> list[str]:
     return sorted(p.parent.name for p in root.glob(f"*/{MANIFEST}"))
 
 
-def load_template(root: Path, name: str) -> Template:
+# A PEP 508 requirement in [deps] python: a package name, then extras, versions or markers.
+REQUIREMENT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?:[ \[<>=!~;@(][^\"\\\x00-\x1f\x7f]*)?")
+
+
+def package_name(requirement: str) -> str:
+    """The package a PEP 508 requirement names, normalised (PEP 503): `Foo_Bar[x]>=1` → foo-bar."""
+    match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", requirement)
+    return re.sub(r"[-_.]+", "-", match.group(1) if match else requirement.strip()).lower()
+
+
+def load_template(root: Path, name: str, *, base_of: str | None = None) -> Template:
+    """Template `name`, from its manifest. An overlay (`extends`) comes with its base. `base_of`:
+    the manifest of the overlay this one is loaded for, which it can't extend (one level)."""
     path = root / name
     if not SLUG.fullmatch(name) or not (path / MANIFEST).is_file():
         known = ", ".join(template_names(root)) or "none"
@@ -207,15 +233,57 @@ def load_template(root: Path, name: str) -> Template:
     where = f"{TEMPLATES}/{name}/{MANIFEST}"
     try:
         spec = tomllib.loads((path / MANIFEST).read_text(encoding="utf-8"))
+        parent = spec.get("extends")
+        if parent is not None:
+            if not isinstance(parent, str) or not SLUG.fullmatch(parent):
+                raise ValueError(f"extends {parent!r} isn't a template name")
+            if parent == name:
+                raise ValueError("a template can't extend itself")
+            if "answers" in spec:
+                raise ValueError("an overlay asks what its base asks: remove `answers`")
+        python = _python_deps(spec.get("deps"), overlay=parent is not None)
         asks = tuple(spec.get("answers", []))
         if unknown := sorted(set(asks) - ANSWER_FLAGS.keys()):
             raise ValueError(f"unknown answers {unknown}")
         install = tuple((str(s["dir"]), str(s["run"])) for s in spec.get("install", []))
         steps = tuple((str(cmd), str(comment)) for cmd, comment in spec.get("next", []))
         hints = tuple(_update_hint(hint) for hint in spec.get("update", []))
-        return Template(name, path, str(spec.get("description", "")), asks, install, steps, hints)
+        description = str(spec.get("description", ""))
     except (tomllib.TOMLDecodeError, KeyError, TypeError, ValueError) as exc:
         raise FstackError(f"{where} is malformed: {exc}") from exc
+    if parent is None:
+        return Template(name, path, description, asks, install, steps, hints)
+    if base_of is not None:
+        raise FstackError(f"{base_of} is malformed: extends {name}, which extends {parent}: one level only")
+    if not (root / parent / MANIFEST).is_file():
+        raise FstackError(f"{where} extends {parent!r}, which this fstack doesn't have")
+    base = load_template(root, parent, base_of=where)
+    # An overlay asks what its base asks; lists concatenate, so the base's steps keep flowing in.
+    return Template(
+        name, path, description, base.asks, base.install + install, base.next + steps, base.update + hints, base, python
+    )
+
+
+def _python_deps(deps: object, *, overlay: bool) -> tuple[str, ...]:
+    """[deps] python: requirements an overlay adds to its base's backend/pyproject.toml."""
+    if deps is None:
+        return ()
+    if not overlay:
+        raise ValueError("[deps] is for overlays (`extends`): list dependencies in backend/pyproject.toml")
+    if not isinstance(deps, dict):
+        raise ValueError("[deps] must be a table")
+    if unknown := sorted(set(deps) - {"python"}):
+        raise ValueError(f"[deps] {unknown[0]} isn't supported yet")
+    python = deps.get("python", [])
+    if not isinstance(python, list):
+        raise ValueError("[deps] python must be a list of requirements like 'openpyxl>=3.1,<4'")
+    for requirement in python:
+        if not isinstance(requirement, str) or not REQUIREMENT.fullmatch(requirement):
+            raise ValueError(f"[deps] python: {requirement!r} isn't a requirement like 'openpyxl>=3.1,<4'")
+    names = [package_name(r) for r in python]
+    if twice := sorted({n for n in names if names.count(n) > 1}):
+        raise ValueError(f"[deps] python lists {twice[0]} twice")
+    return tuple(python)
 
 
 def _update_hint(hint: dict[str, object]) -> tuple[tuple[str, ...], str, str]:
@@ -344,10 +412,21 @@ def _text(rel: str, data: bytes) -> str | None:
         return None
 
 
-def render_tree(src: Path, answers: Answers, only: frozenset[str] | None = None) -> merge.Tree:
-    """The project `answers` make from the template at `src`, in memory. `only` limits it
-    to those paths (a checkout's git-ignored files never belong in a project)."""
-    rules = answers.replacements()
+@dataclass(frozen=True)
+class Layer:
+    """A folder a project is rendered from: a template, or an overlay or its base."""
+
+    name: str
+    path: Path
+    only: frozenset[str] | None = None  # in a checkout: its files git doesn't ignore; None = all
+    python: tuple[str, ...] = ()  # an overlay's [deps] python
+
+
+Rules = list[tuple[re.Pattern[str], Callable[[re.Match[str]], str]]]
+
+
+def _render_files(src: Path, rules: Rules, only: frozenset[str] | None) -> merge.Tree:
+    """The files of the template folder `src` but its manifest, with the starter tokens replaced."""
     tree: merge.Tree = {}
     for rel in template_files(src):
         key = rel.as_posix()
@@ -360,8 +439,100 @@ def render_tree(src: Path, answers: Answers, only: frozenset[str] | None = None)
                 text = pattern.sub(value, text)
             entry = merge.Entry(text.encode("utf-8"), entry.executable)
         tree[key] = entry
-    set_package_manager(tree, answers)
     return tree
+
+
+def compose(layers: Sequence[Layer], answers: Answers) -> merge.Tree:
+    """The project `answers` make from `layers` (one template, or a base and its overlay), in
+    memory. An overlay's file replaces the base's at the same path whole (bytes and x bit),
+    its fstack-append/<path> is appended to <path>, and its [deps] python join
+    backend/pyproject.toml. `fstack update` re-renders old bases with this, so what a rule
+    produces must never change: new behaviour gets a new manifest key."""
+    rules, tree = answers.replacements(), {}
+    fragments: list[tuple[Layer, str, merge.Entry]] = []
+    prefix = f"{APPEND_DIR}/"
+    for i, layer in enumerate(layers):
+        files = _render_files(layer.path, rules, layer.only)
+        if i:  # an overlay: its fstack-append/ adds to the composed files, after every layer
+            fragments += [(layer, key.removeprefix(prefix), files.pop(key)) for key in sorted(files) if key.startswith(prefix)]
+        tree.update(files)
+        _add_python(tree, layer)
+    for layer, rel, fragment in fragments:
+        _append(tree, layers[0].name, layer, rel, fragment)
+    set_package_manager(tree, answers)  # once, on the composed files
+    return tree
+
+
+def render_tree(src: Path, answers: Answers, only: frozenset[str] | None = None) -> merge.Tree:
+    """The project `answers` make from the one template folder `src`, in memory. `only` limits
+    it to those paths (a checkout's git-ignored files never belong in a project)."""
+    return compose([Layer(src.name, src, only)], answers)
+
+
+def _append(tree: merge.Tree, base: str, layer: Layer, rel: str, fragment: merge.Entry) -> None:
+    """`fragment` at the end of the composed `rel`, after one blank line (an empty `rel`
+    becomes the fragment alone). `rel` keeps its x bit."""
+    target = tree.get(rel)
+    if target is None:
+        raise FstackError(f"{TEMPLATES}/{layer.name}/{APPEND_DIR}/{rel}: {base} has no {rel}")
+    if not target.data:
+        data = fragment.data
+    else:
+        data = (target.data if target.data.endswith(b"\n") else target.data + b"\n") + b"\n" + fragment.data
+    tree[rel] = merge.Entry(data, target.executable)
+
+
+def _add_python(tree: merge.Tree, layer: Layer) -> None:
+    """`layer`'s [deps] python as lines just before the closing `]` of [project].dependencies
+    in backend/pyproject.toml, in manifest order, minus the packages it already lists (that
+    pin wins), then a marker comment line, even when every package was skipped. A text insert,
+    not a rewrite: the base's changes land above these lines, the overlay's between them and
+    the marker, and a project's `uv add` below the marker, so `fstack update` merges them all
+    without conflicts."""
+    if not layer.python:
+        return
+    where = f"{TEMPLATES}/{layer.name}/{MANIFEST}"
+    entry = tree.get(PYPROJECT)
+    lines = entry.data.decode("utf-8").splitlines(keepends=True) if entry else []
+    table, start, end = None, None, None
+    for i, line in enumerate(lines):
+        if start is None:
+            if header := re.match(r"\s*\[\[?([^\[\]]+)\]\]?\s*(?:#.*)?$", line):
+                table = header.group(1).strip()
+            elif table == "project" and re.match(r"\s*dependencies\s*=\s*\[\s*(?:#.*)?$", line):
+                start = i
+        elif line.lstrip().startswith("]"):
+            end = i
+            break
+    if entry is None or start is None or end is None:
+        raise FstackError(f"{where}: [deps] python needs a multi-line `dependencies = [` in {PYPROJECT}")
+    try:
+        dependencies = tomllib.loads("".join(lines))["project"]["dependencies"]
+    except (tomllib.TOMLDecodeError, KeyError, TypeError) as exc:
+        raise FstackError(f"{where}: [deps] python can't read {PYPROJECT} ({exc})") from exc
+    try:  # lines[end] must be the `]` that closes it, not one further down
+        alone = tomllib.loads("".join(lines[start : end + 1])) == {"dependencies": dependencies}
+    except tomllib.TOMLDecodeError:
+        alone = False
+    if not alone:
+        raise FstackError(f"{where}: [deps] python needs the `]` of `dependencies = [` on a line of its own in {PYPROJECT}")
+    listed = {package_name(str(dep)) for dep in dependencies}
+    entries = [line for line in lines[start + 1 : end] if line.strip() and not line.lstrip().startswith("#")]
+    indent = entries[0][: len(entries[0]) - len(entries[0].lstrip(" \t"))] if entries else "    "
+    added = []
+    for requirement in layer.python:
+        if (name := package_name(requirement)) not in listed:
+            listed.add(name)
+            added.append(requirement)
+    marker = f"{indent}# ^ from the {layer.name} template. Keep this line: fstack update merges what you add below it.\n"
+    text = "".join([*lines[:end], *(f"{indent}{json.dumps(r, ensure_ascii=False)},\n" for r in added), marker, *lines[end:]])
+    try:
+        tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:  # the only line that can break it is the one before ours
+        raise FstackError(
+            f"{where}: [deps] python needs a comma after the last entry of `dependencies` in {PYPROJECT} ({exc})"
+        ) from exc
+    tree[PYPROJECT] = merge.Entry(text.encode("utf-8"), entry.executable)
 
 
 def write_tree(tree: merge.Tree, dest: Path) -> None:
@@ -482,6 +653,18 @@ class Source:
         prefix = f"{name}/"
         return frozenset(p.removeprefix(prefix) for p in self.files if p.startswith(prefix))
 
+    def layers(self, template: Template) -> list[Layer]:
+        """`template`'s folders as this fstack has them, each limited to its own files git sees."""
+        return [Layer(t.name, t.path, self.files_of(t.name), t.python) for t in template.layers]
+
+    def render(self, template: Template, answers: Answers) -> merge.Tree:
+        """The project `answers` make from `template` as this fstack has it."""
+        return compose(self.layers(template), answers)
+
+    def dirty_layers(self, template: Template) -> list[str]:
+        """Which of the templates `template` is rendered from have uncommitted changes."""
+        return [t.name for t in template.layers if t.name in self.dirty]
+
 
 def _git(cwd: Path, *args: str) -> str:
     proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -592,6 +775,40 @@ def checkout_template(gitdir: Path, rev: str, name: str, dest: Path) -> Path:
     raise FstackError(f"fstack revision {rev!r} has no {TEMPLATES}/{name}/")
 
 
+def checkout_layers(gitdir: Path, rev: str, name: str, dest: Path) -> list[Layer]:
+    """Template `name` as it was at fstack revision `rev`, extracted under `dest`, as the
+    layers to compose: itself, or its base and itself if its manifest then had `extends`."""
+    top = checkout_template(gitdir, rev, name, dest)
+    parent, python = _composition(top / MANIFEST, name, rev)
+    if parent is None:
+        return [Layer(name, top)]
+    base = checkout_template(gitdir, rev, parent, dest)  # dest/templates/<parent> beside dest/templates/<name>
+    return [Layer(parent, base), Layer(name, top, python=python)]
+
+
+def _composition(manifest: Path, name: str, rev: str) -> tuple[str | None, tuple[str, ...]]:
+    """What an old revision's manifest says about composing its template, `extends` and
+    [deps] python, read leniently and nothing else: rules tightened since can't strand the
+    projects made then. (None, ()) for a standalone template or the legacy template/."""
+    if not manifest.is_file():
+        return None, ()
+    where = f"{TEMPLATES}/{name}/{MANIFEST} at fstack {rev[:7]}"
+    try:
+        spec = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise FstackError(f"{where} is malformed: {exc}") from exc
+    parent = spec.get("extends")
+    if parent is None:
+        return None, ()
+    if not isinstance(parent, str) or not SLUG.fullmatch(parent) or parent == name:
+        raise FstackError(f"{where} is malformed: extends {parent!r} isn't another template's name")
+    deps = spec.get("deps")
+    python = deps.get("python", []) if isinstance(deps, dict) else []
+    if not isinstance(python, list) or not all(isinstance(r, str) for r in python):
+        raise FstackError(f"{where} is malformed: [deps] python isn't a list of requirements")
+    return parent, tuple(python)
+
+
 def write_meta(dest: Path, answers: Answers, template: Template, commit: str | None, dirty: bool = False) -> None:
     text = json.dumps(answers.to_meta(template, commit, dirty), indent=2) + "\n"
     try:
@@ -600,8 +817,22 @@ def write_meta(dest: Path, answers: Answers, template: Template, commit: str | N
         raise FstackError(str(exc)) from exc
 
 
+def _composed(template: Template) -> str:
+    """`plus on default` for an overlay, else the template's name."""
+    return f"{template.name} on {template.base.name}" if template.base else template.name
+
+
+def _dirty_templates(template: Template, dirty: list[str]) -> str:
+    """Which of `template`'s layers are `dirty`, for "the … has uncommitted changes"."""
+    if template.base is None or dirty == [template.name]:
+        return f"{template.name} template"
+    if template.name not in dirty:
+        return f"{template.base.name} template (which {template.name} extends)"
+    return f"{template.name} template (and the {template.base.name} template it extends)"
+
+
 def _summary(template: Template, answers: Answers) -> str:
-    parts = [template.name]
+    parts = [_composed(template)]
     parts += [f"api :{answers.api_port}"] if answers.api_port is not None else []
     parts += [f"web :{answers.web_port}"] if answers.web_port is not None else []
     parts += [f"pm {answers.pm}"] if answers.pm is not None else []
@@ -626,7 +857,7 @@ def cmd_new(args: argparse.Namespace) -> int:
             warn(f"the {template.name} template doesn't use {ANSWER_FLAGS[key]}: ignored")
     asked = {key: value for key, value in given.items() if key in template.asks}
     answers = Answers(names, **asked).with_defaults(template.asks)
-    tree = render_tree(template.path, answers, source.files_of(template.name))
+    tree = source.render(template, answers)
 
     print(f"\n  {_c('1', names.title)}  {_c('2', str(dest))}\n")
     # Ask before writing anything, so Ctrl-C leaves no half-made project.
@@ -636,7 +867,8 @@ def cmd_new(args: argparse.Namespace) -> int:
     new_env = has_env and not args.database_url and not (dest / "backend" / ".env").exists()
     password, password_source = root_password() if new_env else ("", "")
     write_tree(tree, dest)
-    dirty = template.name in source.dirty
+    dirty_in = source.dirty_layers(template)
+    dirty = bool(dirty_in)
     write_meta(dest, answers, template, source.commit, dirty)
     created_env = has_env and write_env(dest, args.database_url, names, password)
     ok(f"files written ({len(tree)})  {_summary(template, answers)}")
@@ -649,7 +881,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     if source.commit is None:
         warn("can't tell which fstack commit this is: `fstack update` will need --from <rev>")
     elif dirty:
-        warn(f"the {template.name} template has uncommitted changes (noted in .fstack.json): commit them in fstack")
+        warn(f"the {_dirty_templates(template, dirty_in)} has uncommitted changes (noted in .fstack.json): commit them in fstack")
 
     fields = answers.fields()
     if not args.no_install:
@@ -820,7 +1052,7 @@ def resolve_base(
         return snapshot(scaffold_dir), answers, f"fstack {made_from} (scaffold {scaffold[0][:7]})"
     assert gitdir is not None and rev
     label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
-    return render_tree(checkout_template(gitdir, rev, template.name, tmp / "old"), answers), answers, label
+    return compose(checkout_layers(gitdir, rev, template.name, tmp / "old"), answers), answers, label
 
 
 def _short(rev: str | None) -> str:
@@ -860,16 +1092,17 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     meta = read_meta(root)
     source = installed_source()
     template = source.template(project_template(meta))
-    dirty = template.name in source.dirty
+    dirty_in = source.dirty_layers(template)
+    dirty = bool(dirty_in)
     if dirty and not (allow_dirty or dry_run):
         raise FstackError(
-            f"fstack's {template.name} template has uncommitted changes, which the next update couldn't rebuild: "
+            f"fstack's {_dirty_templates(template, dirty_in)} has uncommitted changes, which the next update couldn't rebuild: "
             "commit them first (or pass --allow-dirty)"
         )
 
     with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
         base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
-    new = render_tree(template.path, answers, source.files_of(template.name))
+    new = source.render(template, answers)
     new_label = f"fstack {__version__}{_short(source.commit)}"
     tracked = set(_git_z(root, "ls-files", "-z"))
     present = {p for p in base.keys() | new.keys() if (root / p).is_file()}
@@ -879,7 +1112,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     except RuntimeError as exc:
         raise FstackError(str(exc)) from exc
 
-    print(f"\n  {_c('1', answers.names.title)}  {_c('2', f'{template.name} · {base_label} → {new_label}')}\n")
+    print(f"\n  {_c('1', answers.names.title)}  {_c('2', f'{_composed(template)} · {base_label} → {new_label}')}\n")
     for change in changes:
         color, mark = REPORT[change.kind]
         path = f"{change.old} → {change.path}" if change.old else change.path
@@ -911,12 +1144,12 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     hints = []
     if conflicted:
         hints.append(("git diff --check", "# lists leftover conflict markers (✗): fix them by hand"))
-    if template.update:  # the template says what to run (`update` in its manifest)
-        for patterns, command, comment in template.update:
-            if any(fnmatch.fnmatchcase(path, pattern) for path in touched for pattern in patterns):
-                hints.append((command, f"# {comment}" if comment else ""))
-    elif touched & DEPENDENCY_FILES:
+    # A template's `update` hints replace the built-in one; an overlay's add to its base's.
+    if not (template.base or template).update and touched & DEPENDENCY_FILES:
         hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
+    for patterns, command, comment in template.update:  # the template says what to run
+        if any(fnmatch.fnmatchcase(path, pattern) for path in touched for pattern in patterns):
+            hints.append((command, f"# {comment}" if comment else ""))
     if added_migrations and own_migrations:
         if (root / MERGE_HEADS).is_file():  # the template's helper: the project's revisions run first
             hints.append(("uv run --directory backend python -m app.cli.merge_heads", "# your revisions + the template's: one head again"))
@@ -969,11 +1202,17 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     origin = f"{source.repo} @ {source.commit[:7]}" if source.repo and source.commit else "unknown origin"
     print(f"\n  templates: {source.root}\n             {_c('2', origin)}")
     for name in template_names(source.root):
+        dirty = [name] if name in source.dirty else []
         try:
-            about = source.template(name).description
+            template = source.template(name)
+            about = template.description + (f" (extends {template.base.name})" if template.base else "")
+            dirty = source.dirty_layers(template)
         except FstackError as exc:
             about = str(exc)
-        about += " (uncommitted changes)" if name in source.dirty else ""
+        if name in dirty:
+            about += " (uncommitted changes)"
+        elif dirty:
+            about += f" (uncommitted changes in {', '.join(dirty)})"
         print(f"    {name:<12} {_c('2', about)}")
     return 1 if missing else 0
 

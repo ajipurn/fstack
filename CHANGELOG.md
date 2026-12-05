@@ -18,6 +18,24 @@ or template changes a project has to act on (a migration, a new dependency, a
   path could pass the check that keeps writes inside the project.
 - CI starts MySQL for the default project on Linux, so its MySQL tests run there too
   (concurrent job claims, revision 0005).
+- **Templates can extend another.** A template whose `fstack-template.toml` says
+  `extends = "default"` is an overlay that holds only what it adds:
+  - `fstack new -t <overlay>` renders the base, then the overlay's files.
+  - `fstack-append/<path>` files are appended to the base's `<path>` after one blank line.
+    An empty `<path>` becomes the fragment alone.
+  - `[deps] python` adds requirements just before the closing `]` of `dependencies` in the
+    base's `backend/pyproject.toml`, skipping packages the base already lists. A
+    `# ^ from the <overlay> template.` line follows them, so the base's dependency changes,
+    the overlay's and a project's own `uv add` merge without conflicts.
+  - An overlay asks what its base asks, and runs and prints the base's `install`, `next` and
+    `update`, then its own. `fstack update` still prints `setup` after dependency changes
+    when the base declares no `update` hints.
+  - `fstack update` brings changes from both templates. Later updates rebuild the old base
+    from both, as their manifests were at that revision.
+  - `fstack doctor` shows what an overlay extends, and uncommitted changes in its base.
+  - `fstack template add` from an overlay's project writes a standalone template.
+
+  Templates without `extends` render exactly as before: nothing to do in existing projects.
 
 ### Template (default)
 
