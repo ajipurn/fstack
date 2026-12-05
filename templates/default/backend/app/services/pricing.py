@@ -1,10 +1,10 @@
 """Model prices from models.dev (USD per 1M tokens) and per-call cost.
 
-`fstack_model_prices` holds only the catalogs in use: the first-party ones (the fallback
+`master_model_prices` holds only the catalogs in use: the first-party ones (the fallback
 for gateways and "best match" providers) plus each provider's own. `uv run tasks.py
 prices` (or the Models page) refreshes them; saving a provider brings in its catalog
 when it isn't loaded yet. Rows with source='manual' are yours and never overwritten.
-Cost is computed once, at call time, and stored on fstack_llm_calls with the rates used —
+Cost is computed once, at call time, and stored on trans_llm_calls with the rates used —
 history never re-prices.
 """
 
@@ -70,7 +70,7 @@ def find_rates(db: Connection, catalog_id: str, model: str) -> Rates | None:
         if not catalog:
             continue
         row = db.execute(
-            "SELECT * FROM fstack_model_prices WHERE catalog_id=? AND model_id=?",
+            "SELECT * FROM master_model_prices WHERE catalog_id=? AND model_id=?",
             (catalog, model_id),
         ).fetchone()
         if row and row["input"] is not None:
@@ -82,7 +82,7 @@ def find_rates(db: Connection, catalog_id: str, model: str) -> Rates | None:
         row
         for name in names
         for row in db.execute(
-            "SELECT * FROM fstack_model_prices WHERE model_id=? AND input IS NOT NULL", (name,)
+            "SELECT * FROM master_model_prices WHERE model_id=? AND input IS NOT NULL", (name,)
         ).fetchall()
     ]
     rows.sort(key=lambda r: (r["catalog_id"] not in FIRST_PARTY, r["catalog_id"]))
@@ -148,7 +148,7 @@ def _number(value: Any) -> float | None:
 def catalogs_in_use(db: Connection) -> set[str]:
     """First-party catalogs (find_rates falls back to them) and every provider's own."""
     used = set(FIRST_PARTY)
-    for row in db.execute("SELECT kind, base_url, catalog_id FROM fstack_providers").fetchall():
+    for row in db.execute("SELECT kind, base_url, catalog_id FROM master_providers").fetchall():
         used.add(row["catalog_id"] or default_catalog(row["kind"], row["base_url"]))
     used.discard("")
     return used
@@ -157,7 +157,7 @@ def catalogs_in_use(db: Connection) -> set[str]:
 def missing_catalogs(db: Connection) -> set[str]:
     """Catalogs in use that have no models.dev rows yet."""
     loaded = db.execute(
-        "SELECT DISTINCT catalog_id FROM fstack_model_prices WHERE source='models.dev'"
+        "SELECT DISTINCT catalog_id FROM master_model_prices WHERE source='models.dev'"
     ).fetchall()
     return catalogs_in_use(db) - {row["catalog_id"] for row in loaded}
 
@@ -208,20 +208,20 @@ def sync_catalog(
     manual = {
         (r["catalog_id"], r["model_id"])
         for r in db.execute(
-            "SELECT catalog_id, model_id FROM fstack_model_prices WHERE source='manual'"
+            "SELECT catalog_id, model_id FROM master_model_prices WHERE source='manual'"
         ).fetchall()
     }
     if only is None:
-        db.execute("DELETE FROM fstack_model_prices WHERE source='models.dev'")
+        db.execute("DELETE FROM master_model_prices WHERE source='models.dev'")
     elif only:
         db.execute(
-            "DELETE FROM fstack_model_prices WHERE source='models.dev'"
+            "DELETE FROM master_model_prices WHERE source='models.dev'"
             f" AND catalog_id IN ({','.join('?' * len(only))})",
             sorted(only),
         )
     fresh = [row for row in rows if (row[0], row[1]) not in manual]
     db.executemany(
-        "INSERT INTO fstack_model_prices (catalog_id, model_id, name, input, output, cache_read,"
+        "INSERT INTO master_model_prices (catalog_id, model_id, name, input, output, cache_read,"
         " cache_write, tiers, context_limit, output_limit, reasoning, source, updated_at)"
         " VALUES (?,?,?,?,?,?,?,?,?,?,?,'models.dev',?)",
         fresh,
@@ -237,10 +237,10 @@ def set_manual_price(
     db: Connection, catalog_id: str, model_id: str, rates: dict[str, float | None], name: str = ""
 ) -> None:
     db.execute(
-        "DELETE FROM fstack_model_prices WHERE catalog_id=? AND model_id=?", (catalog_id, model_id)
+        "DELETE FROM master_model_prices WHERE catalog_id=? AND model_id=?", (catalog_id, model_id)
     )
     db.execute(
-        "INSERT INTO fstack_model_prices (catalog_id, model_id, name, input, output, cache_read,"
+        "INSERT INTO master_model_prices (catalog_id, model_id, name, input, output, cache_read,"
         " cache_write, tiers, context_limit, output_limit, reasoning, source, updated_at)"
         " VALUES (?,?,?,?,?,?,?,NULL,NULL,NULL,0,'manual',?)",
         (
@@ -259,7 +259,7 @@ def set_manual_price(
 def catalog_summary(db: Connection) -> dict[str, Any]:
     row = db.execute(
         "SELECT COUNT(*) AS models, COUNT(DISTINCT catalog_id) AS catalogs,"
-        " MAX(updated_at) AS updated_at FROM fstack_model_prices"
+        " MAX(updated_at) AS updated_at FROM master_model_prices"
     ).fetchone()
     return dict(row or {"models": 0, "catalogs": 0, "updated_at": None})
 
@@ -268,7 +268,7 @@ def list_catalogs(db: Connection) -> list[dict[str, Any]]:
     return [
         dict(r)
         for r in db.execute(
-            "SELECT catalog_id, COUNT(*) AS models FROM fstack_model_prices"
+            "SELECT catalog_id, COUNT(*) AS models FROM master_model_prices"
             " GROUP BY catalog_id ORDER BY catalog_id"
         ).fetchall()
     ]
@@ -277,7 +277,7 @@ def list_catalogs(db: Connection) -> list[dict[str, Any]]:
 def search_models(
     db: Connection, catalog_id: str = "", query: str = "", limit: int = 100
 ) -> list[dict[str, Any]]:
-    sql = "SELECT * FROM fstack_model_prices WHERE 1=1"
+    sql = "SELECT * FROM master_model_prices WHERE 1=1"
     values: list[Any] = []
     if catalog_id:
         sql += " AND catalog_id=?"

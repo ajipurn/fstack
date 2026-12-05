@@ -1,5 +1,8 @@
 """Alembic is the only migrator — no create_all, never edit an applied revision."""
 
+import re
+from pathlib import Path
+
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
@@ -10,11 +13,21 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import BACKEND_ROOT
 from app.db.session import database_url, engine_for
-from app.db.tables import PREFIX, metadata
+from app.db.tables import LEGACY_PREFIX
 
-# Our own, so another app's Alembic in the same database keeps `alembic_version`.
-VERSION_TABLE = f"{PREFIX}alembic_version"
-# fstack's tables before they took the prefix (ai_tasks only exists before revision 0002).
+# Alembic's bookkeeping is the framework's own machinery, so it's a sys_ table; having our
+# own keeps another app's Alembic in the same database on its `alembic_version`.
+VERSION_TABLE = "sys_alembic_version"
+
+# fstack's own revisions have four-digit ids (0001, 0002…); a project's are Alembic's hex.
+FSTACK_REVISION = re.compile(r"\d{4}")
+
+# ── Databases made by older versions ─────────────────────────────────────────
+# 0.4.0–0.6.0 named every table fstack_* and kept the revision in fstack_alembic_version.
+# Revisions 0001–0003 still create those names; 0004 gives them master_/trans_/sys_ ones.
+LEGACY_VERSION_TABLE = f"{LEGACY_PREFIX}alembic_version"
+# Before 0.4.0 they had bare names and the revision was in `alembic_version`
+# (ai_tasks only exists before revision 0002).
 UNPREFIXED = (
     "sessions",
     "login_attempts",
@@ -30,19 +43,39 @@ UNPREFIXED = (
 )
 
 
-def adopt_unprefixed(connection: sa.Connection, revisions: set[str]) -> list[str]:
-    """Give a database migrated before the prefix its fstack_* names. Returns the tables
-    renamed (none when there's nothing to adopt).
+def table_renames(script: ScriptDirectory) -> dict[str, str]:
+    """Revision 0004's map: a table's fstack_* name → its master_/trans_/sys_ one."""
+    return script.get_revision("0004").module.RENAMES
+
+
+def adopt_legacy_version_table(connection: sa.Connection, renames: dict[str, str]) -> bool:
+    """Move a 0.4.0–0.6.0 database's revision from LEGACY_VERSION_TABLE to VERSION_TABLE,
+    so Alembic finds it and runs what's left (revision 0004 renames the tables). Returns
+    whether it moved. Runs under the migration lock, before the revisions."""
+    names = set(sa.inspect(connection).get_table_names())
+    if VERSION_TABLE in names or LEGACY_VERSION_TABLE not in names:
+        return False
+    _refuse_taken(names, {old: new for old, new in renames.items() if old in names})
+    _rename_tables(connection, [(LEGACY_VERSION_TABLE, VERSION_TABLE)])
+    connection.commit()
+    return True
+
+
+def adopt_unprefixed(
+    connection: sa.Connection, revisions: set[str], renames: dict[str, str]
+) -> list[str]:
+    """Give a database migrated before 0.4.0 the fstack_* names its next revisions expect.
+    Returns the tables renamed (none when there's nothing to adopt).
 
     Such a database keeps its revision in `alembic_version` and fstack's tables under
     their bare names. Only when that revision is one of ours, and those tables are
     there, are they renamed and `alembic_version` becomes VERSION_TABLE; another
-    app's Alembic history is never touched. On MySQL their CHECK and foreign key
-    names take the prefix too (see tables.py). Runs under the migration lock,
-    before the revisions.
+    app's Alembic history is never touched. Revision 0004 then moves the tables to their
+    master_/trans_/sys_ names and renames their CHECK and foreign keys, which still have
+    the bare-name form (ck_jobs_…). Runs under the migration lock, before the revisions.
     """
     names = set(sa.inspect(connection).get_table_names())
-    if VERSION_TABLE in names or "alembic_version" not in names:
+    if {VERSION_TABLE, LEGACY_VERSION_TABLE} & names or "alembic_version" not in names:
         return []
     if not {"prompts", "prompt_versions", "llm_calls"} <= names:
         return []
@@ -51,91 +84,37 @@ def adopt_unprefixed(connection: sa.Connection, revisions: set[str]) -> list[str
     }
     if not stamped or not stamped <= revisions:
         return []
-    renames = [(name, PREFIX + name) for name in UNPREFIXED if name in names]
-    pairs = [*renames, ("alembic_version", VERSION_TABLE)]
+    _refuse_taken(
+        names,
+        {old: new for old, new in renames.items() if old.removeprefix(LEGACY_PREFIX) in names},
+    )
+    renamed = [(name, LEGACY_PREFIX + name) for name in UNPREFIXED if name in names]
+    _rename_tables(connection, [*renamed, ("alembic_version", VERSION_TABLE)])
+    connection.commit()
+    return [new for _, new in renamed]
+
+
+def _refuse_taken(names: set[str], renames: dict[str, str]) -> None:
+    """Stop before anything changes when a name revision 0004 gives is already taken:
+    it would fail there, with the revision already moved where older code doesn't look."""
+    taken = sorted(new for new in renames.values() if new in names)
+    if taken:
+        raise RuntimeError(
+            "Revision 0004 renames fstack's tables, but this database already has"
+            f" {', '.join(taken)} (another app's, or another fstack project's)."
+            " Nothing was changed: give this project a database of its own."
+        )
+
+
+def _rename_tables(connection: sa.Connection, pairs: list[tuple[str, str]]) -> None:
     quote = connection.dialect.identifier_preparer.quote
     if connection.dialect.name == "mysql":  # one atomic statement
         connection.execute(
             text("RENAME TABLE " + ", ".join(f"{quote(a)} TO {quote(b)}" for a, b in pairs))
         )
-        _prefix_constraints(connection, dict(renames))
-    else:  # SQLite (tests): constraint names are per table there
+    else:  # SQLite (tests)
         for old, new in pairs:
             connection.execute(text(f"ALTER TABLE {quote(old)} RENAME TO {quote(new)}"))
-    connection.commit()
-    return [new for _, new in renames]
-
-
-def _prefix_constraints(connection: sa.Connection, renamed: dict[str, str]) -> None:
-    """MySQL can't rename a CHECK or foreign key: drop each one named the old way and add
-    it back under the new name. A CHECK's expression comes from tables.py (MySQL hands
-    its own back with escaped quotes); one tables.py doesn't know keeps its name."""
-    quote = connection.dialect.identifier_preparer.quote
-    tables = list(renamed.values())
-    checks = connection.execute(
-        text(
-            "SELECT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS"
-            " WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'CHECK'"
-            " AND TABLE_NAME IN :tables"
-        ).bindparams(sa.bindparam("tables", expanding=True)),
-        {"tables": tables},
-    ).all()
-    for table, name in checks:
-        old = table.removeprefix(PREFIX)
-        if not name.startswith(f"ck_{old}_"):
-            continue
-        new_name = f"ck_{table}_{name.removeprefix(f'ck_{old}_')}"
-        known = metadata.tables.get(table)
-        found = [c for c in known.constraints if c.name == new_name] if known is not None else []
-        if not found or not isinstance(found[0], sa.CheckConstraint):
-            continue
-        expression = str(
-            found[0].sqltext.compile(
-                dialect=connection.dialect, compile_kwargs={"literal_binds": True}
-            )
-        ).replace(":", "\\:")  # text() would read a colon as a bind parameter
-        connection.execute(
-            text(
-                f"ALTER TABLE {quote(table)} DROP CHECK {quote(name)},"
-                f" ADD CONSTRAINT {quote(new_name)} CHECK ({expression})"
-            )
-        )
-
-    keys = connection.execute(
-        text(
-            "SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_NAME,"
-            " k.REFERENCED_COLUMN_NAME, r.UPDATE_RULE, r.DELETE_RULE"
-            " FROM information_schema.KEY_COLUMN_USAGE k"
-            " JOIN information_schema.REFERENTIAL_CONSTRAINTS r"
-            " ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA"
-            " AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME"
-            " WHERE k.TABLE_SCHEMA = DATABASE() AND k.TABLE_NAME IN :tables"
-            " ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION"
-        ).bindparams(sa.bindparam("tables", expanding=True)),
-        {"tables": tables},
-    ).all()
-    foreign: dict[tuple[str, str], list] = {}
-    for row in keys:
-        foreign.setdefault((row[0], row[1]), []).append(row)
-    for (table, name), rows in foreign.items():
-        columns, target = [r[2] for r in rows], rows[0][3]
-        old, old_target = table.removeprefix(PREFIX), target.removeprefix(PREFIX)
-        if name != f"fk_{old}_{columns[0]}_{old_target}":
-            continue
-        rules = "".join(
-            f" ON {event} {rule}"
-            for event, rule in (("UPDATE", rows[0][5]), ("DELETE", rows[0][6]))
-            if rule not in ("NO ACTION", "RESTRICT")
-        )
-        connection.execute(text(f"ALTER TABLE {quote(table)} DROP FOREIGN KEY {quote(name)}"))
-        connection.execute(
-            text(
-                f"ALTER TABLE {quote(table)} ADD CONSTRAINT"
-                f" {quote(f'fk_{table}_{columns[0]}_{target}')} FOREIGN KEY"
-                f" ({', '.join(quote(c) for c in columns)}) REFERENCES {quote(target)}"
-                f" ({', '.join(quote(r[4]) for r in rows)}){rules}"
-            )
-        )
 
 
 def ensure_database(url: str | None = None) -> str | None:
@@ -188,3 +167,38 @@ def check_schema(url: str | None = None) -> None:
         current = set(context.get_current_heads())
     if current != heads:
         raise RuntimeError("Database migrations are pending. Run `uv run tasks.py migrate`.")
+
+
+def merge_heads(config: Config | None = None, message: str = "fstack update") -> str | None:
+    """Join the project's own revisions and fstack's new ones into one head, after an
+    `fstack update` brought revisions (`uv run python -m app.cli.merge_heads`). A new
+    database then runs the project's first, as its existing databases did: they were
+    written for the tables as they were before the update. Returns the merge revision,
+    or None when there's one head."""
+    config = config or alembic_config()
+    heads = ScriptDirectory.from_config(config).get_heads()
+    if len(heads) < 2:
+        return None
+    fstack = [head for head in heads if FSTACK_REVISION.fullmatch(head)]
+    own = [head for head in heads if head not in fstack]
+    if not fstack or not own:
+        raise RuntimeError(f"Heads {', '.join(heads)}: join them with `uv run alembic merge`.")
+    # Alembic runs a merge's parents last to first; check that instead of trusting it.
+    for parents in ([*fstack, *own], [*own, *fstack]):
+        merge = command.merge(config, parents, message=message)
+        if merge is not None and _runs_first(ScriptDirectory.from_config(config), own, fstack):
+            return merge.revision
+        if merge is not None:
+            Path(merge.path).unlink()
+    raise RuntimeError("Alembic won't run the project's revisions first: merge them by hand.")
+
+
+def _runs_first(script: ScriptDirectory, first: list[str], then: list[str]) -> bool:
+    """Whether a new database runs what only `first` leads to before what only `then` does."""
+    order = [rev.revision for rev in reversed(list(script.iterate_revisions("heads", "base")))]
+
+    def reach(heads: list[str]) -> set[str]:
+        return {rev.revision for rev in script.iterate_revisions(tuple(heads), "base")}
+
+    mine, theirs = reach(first), reach(then)
+    return max(map(order.index, mine - theirs)) < min(map(order.index, theirs - mine))

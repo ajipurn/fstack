@@ -20,9 +20,22 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - Schema changes go through Alembic only (`uv run tasks.py revision "…"`), never `create_all`,
   never edit an applied revision. Tables: InnoDB, utf8mb4_bin, JSON in LONGTEXT,
   ISO timestamps (`stamp()`), uuid ids (`uid()`), integer `revision` for optimistic locks.
-- Table names start with `fstack_` (new tables too), so the database can be shared with
-  other apps. Alembic only sees `fstack_*` tables and records revisions in
-  `fstack_alembic_version`; CHECK and foreign key names carry the prefix, index names don't.
+- Table names start with what the table holds (new tables too):
+  `master_` reference and configuration data people maintain (providers, prompts, prices);
+  `trans_` records the app produces as work happens (calls, jobs);
+  `sys_` the framework's own machinery (sessions, login attempts, settings, audit log,
+  worker heartbeats, migration bookkeeping: `sys_alembic_version`).
+- The database can be shared with other apps: Alembic only sees the tables in
+  `app/db/tables.py`, by exact name, never "every `sys_*` table", so another app's table
+  with the same name as one of ours would collide (two fstack projects can't share one).
+  A table taken out of `tables.py` isn't dropped by autogenerate: write `op.drop_table`
+  in the revision. CHECK and foreign key names carry the full table name (MySQL; SQLite
+  keeps what revisions 0001–0003 named them); index names drop the category
+  (`ix_jobs_status`). A project's own `fstack_*` tables from before revision 0004 keep
+  working; rename them in a revision of your own when you like.
+- After `fstack update` adds revisions to a project with its own, join the two heads with
+  `uv run python -m app.cli.merge_heads` (in `backend/`): a new database then runs the
+  project's revisions first, as existing ones did. Leave those revisions on the old names.
 - Auth is one access key (`APP_ACCESS_KEY`): no users, no roles. Protected routes take
   `actor: Actor` — `{"id": "dashboard"}` (cookie session) or `{"id": "api"}` (bearer key).
 - New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
@@ -43,7 +56,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - Only `app/llm/backends.py` knows SDK specifics (llmfy models, timeouts, retries off).
 - Prompts are versioned: draft → published (immutable, SHA-256 digest) → active pointer.
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
-- Every provider request is a row in `fstack_llm_calls` (tokens incl. cache, cost_usd, rate
+- Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate
   snapshot, latency, prompt version). Cost uses models.dev prices; unknown = NULL
   ("unpriced"), never 0.
 

@@ -20,8 +20,11 @@ own from `compose.yaml`. If a MySQL already listens on 127.0.0.1:3306 (`DB_PORT`
 another runtime or a server you run, `db-up` starts nothing and the project uses it; for
 one elsewhere, point `APP_DATABASE_URL` at it. The app connects as root (`APP_DATABASE_URL`) and `uv run tasks.py seed`
 creates the project's database. It can also share a database that already has other
-tables: every table here starts with `fstack_`, Alembic keeps its revision in
-`fstack_alembic_version`, and migrations never touch tables without the prefix. `fstack new` fills in root's password from
+tables: migrations only touch the tables `backend/app/db/tables.py` defines, by exact name,
+and Alembic keeps its revision in `sys_alembic_version`, so another app's tables and its
+`alembic_version` are left alone. Another app's table with the same name as one of these
+(`master_prompts`, `trans_jobs`, `sys_sessions`…) would collide, so two fstack projects,
+of any template, can't share one database. `fstack new` fills in root's password from
 `DB_ROOT_PASSWORD` (export it once in `~/.zshrc`, or `setx` it on Windows), else `root`; a container `db-up`
 creates gets the same. Force a runtime with `DB_RUNTIME=docker` in the environment; use a
 container with another name via `DB_CONTAINER=…`. `db-down` on Apple container
@@ -54,7 +57,7 @@ result = runs.run_prompt(
     user_id=customer_id,
 )
 result.data        # typed JSON if the prompt is listed in app.llm.outputs, else text
-result.cost_usd    # from models.dev rates, frozen on the fstack_llm_calls row
+result.cost_usd    # from models.dev rates, frozen on the trans_llm_calls row
 ```
 
 `temperature` and `max_tokens` are optional; left out, each model keeps its own default
@@ -88,12 +91,20 @@ back on the next `uv run tasks.py seed`.
 
 ## Observability
 
-`fstack_llm_calls` holds one row per provider request: tokens (input incl. cache read/write,
+`trans_llm_calls` holds one row per provider request: tokens (input incl. cache read/write,
 output), `cost_usd`, the rate snapshot used, latency, status and prompt version.
 Prices come from [models.dev](https://models.dev) (`uv run tasks.py prices`), only for the
 catalogs in use: OpenAI, Anthropic, Google, Bedrock and Workers AI, plus each provider's
 pricing catalog, which loads when the provider is saved. Manual overrides survive syncs. Set `APP_LOG_LLM_PAYLOADS=true` to keep rendered prompts and outputs.
 **Usage → Clear usage** deletes every recorded call (prompts, providers and prices stay).
+
+## Updating from fstack
+
+After `fstack update`, run `uv run tasks.py migrate`. If the update brought migrations and
+the project has its own, Alembic has two heads: join them with
+`uv run python -m app.cli.merge_heads` in `backend/` first. It writes the merge so that a
+new database runs your revisions before fstack's new ones, as your existing databases did;
+leave your applied revisions as they are.
 
 ## Layout
 

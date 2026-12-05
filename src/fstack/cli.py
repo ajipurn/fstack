@@ -687,6 +687,8 @@ def cmd_new(args: argparse.Namespace) -> int:
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
 DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
+# The default template's `merge heads`, which orders a new database the way existing ones ran.
+MERGE_HEADS = "backend/app/cli/merge_heads.py"
 MIGRATIONS = "backend/alembic/versions/"
 REPORT = {
     "added": ("32", "✓"),
@@ -902,7 +904,10 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     elif touched & DEPENDENCY_FILES:
         hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
     if added_migrations and own_migrations:
-        hints.append(("uv run --directory backend alembic heads", "# two heads? `alembic merge heads -m fstack`"))
+        if (root / MERGE_HEADS).is_file():  # the template's helper: the project's revisions run first
+            hints.append(("uv run --directory backend python -m app.cli.merge_heads", "# your revisions + the template's: one head again"))
+        else:
+            hints.append(("uv run --directory backend alembic heads", "# two heads? `alembic merge heads -m fstack`"))
     if added_migrations:
         hints.append((f"{task} migrate", "# new migrations from the template"))
     hints.append(("git diff", "# review"))

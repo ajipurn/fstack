@@ -25,6 +25,26 @@ or template changes a project has to act on (a migration, a new dependency, a
   side stay aligned; Segmented and Select match the buttons beside them; menu and subnav
   rows are 32 px; sidebar icons line up with the logo and avatar; `text-[11px]` is now
   `text-2xs`. AGENTS.md lists which size goes where.
+- **Tables are named for what they hold** instead of `fstack_`: `master_` for data people
+  maintain (`master_providers`, `master_prompts`, `master_prompt_versions`,
+  `master_model_prices`), `trans_` for records the app produces (`trans_llm_calls`,
+  `trans_jobs`) and `sys_` for the framework's own machinery (`sys_sessions`,
+  `sys_login_attempts`, `sys_settings`, `sys_audit_events`, `sys_worker_heartbeats`).
+  Alembic keeps its revision in `sys_alembic_version`. Migrations and autogenerate only
+  touch the tables in `app/db/tables.py`, by exact name, so a shared database's other
+  tables are still left alone, but one with the same name would collide (give each fstack
+  project its own database). AGENTS.md has the rule for new tables. Projects must act:
+  - Back the database up, stop the API and worker, then run `uv run tasks.py migrate`. It
+    moves the revision out of `fstack_alembic_version`, and revision `0004` renames the
+    tables and their CHECK and foreign keys, keeping every row. MySQL copies the tables
+    whose CHECKs it re-adds (`trans_llm_calls` among them), so a large usage log takes a
+    while. There is no way back to 0.6.0 short of the backup.
+  - With revisions of your own, `fstack update` leaves two Alembic heads: run
+    `uv run python -m app.cli.merge_heads` in `backend/` (`fstack update` prints it). It
+    orders the merge so a new database runs your revisions before `0004`, as your existing
+    ones did.
+  - Raw SQL of your own that names fstack's tables needs the new names. Your own
+    `fstack_*` tables keep their names and keep working.
 
 ### Template (typescript)
 

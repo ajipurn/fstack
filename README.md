@@ -170,7 +170,8 @@ flowchart LR
 Both template versions are rendered with the project's own answers (name, ports, accent,
 package manager), so only real changes reach the merge. A file the template renamed is
 matched to the project's copy and moved along with your edits. If the project has Alembic
-migrations of its own, fstack says when `alembic merge heads` is needed.
+migrations of its own and the template brings new ones, fstack prints the command that
+merges the two heads (`python -m app.cli.merge_heads` in the default template's backend).
 
 ### `.fstack.json`
 

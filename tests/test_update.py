@@ -125,6 +125,24 @@ def test_update_prints_the_hints_the_template_declares(repo, tmp_path, capsys):
     assert "setup" not in out  # declared hints replace the default template's
 
 
+@pytest.mark.parametrize("helper", [True, False])
+def test_update_says_how_to_merge_alembic_heads(repo, tmp_path, capsys, helper):
+    versions = cli.MIGRATIONS
+    template_commit(repo, {f"{versions}0001_base.py": "revision = '0001'\n"})
+    project = new_project(tmp_path)
+    commit(project, "own revision", {f"{versions}abc_own.py": "revision = 'abc'\n"})
+    template_commit(
+        repo,
+        {f"{versions}0002_more.py": "revision = '0002'\n", **({cli.MERGE_HEADS: "# merge\n"} if helper else {})},
+    )
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert ("python -m app.cli.merge_heads" in out) is helper
+    assert ("alembic merge heads" in out) is not helper
+
+
 def test_update_hints_need_a_list_of_paths(repo, capsys):
     template_commit(repo, {cli.MANIFEST: TEMPLATE[cli.MANIFEST] + 'update = [{ paths = "x", run = "y" }]\n'})
     with pytest.raises(cli.FstackError, match="list of path globs"):

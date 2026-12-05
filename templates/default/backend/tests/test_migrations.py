@@ -1,12 +1,28 @@
+import shutil
 from pathlib import Path
 
+import pytest
 import sqlalchemy as sa
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 
-from app.db.migrations import UNPREFIXED, VERSION_TABLE, check_schema, migrate
-from app.db.session import engine_for, transaction
-from app.db.tables import PREFIX, metadata
+from app.core.config import BACKEND_ROOT
+from app.db.migrations import (
+    FSTACK_REVISION,
+    LEGACY_PREFIX,
+    LEGACY_VERSION_TABLE,
+    UNPREFIXED,
+    VERSION_TABLE,
+    alembic_config,
+    check_schema,
+    merge_heads,
+    migrate,
+    table_renames,
+)
+from app.db.session import engine_for
+from app.db.tables import CATEGORIES, metadata
 
 
 def tables(url: str) -> set[str]:
@@ -14,21 +30,54 @@ def tables(url: str) -> set[str]:
         return set(sa.inspect(connection).get_table_names())
 
 
-def schema_diff(url: str) -> list:
+def counts(url: str) -> dict[str, int]:
+    with engine_for(url).connect() as connection:
+        return {
+            name: connection.execute(sa.text(f'SELECT COUNT(*) FROM "{name}"')).scalar()
+            for name in sa.inspect(connection).get_table_names()
+            if "alembic_version" not in name
+        }
+
+
+def at_head(url: str) -> bool:
+    with engine_for(url).connect() as connection:
+        context = MigrationContext.configure(connection, opts={"version_table": VERSION_TABLE})
+        current = set(context.get_current_heads())
+    return current == set(ScriptDirectory.from_config(alembic_config(url)).get_heads())
+
+
+def schema_diff(url: str, target: sa.MetaData = metadata) -> list:
     with engine_for(url).connect() as connection:
         context = MigrationContext.configure(
             connection,
             opts={
                 "version_table": VERSION_TABLE,
                 "compare_type": True,
-                "include_name": lambda name, type_, _: type_ != "table" or name.startswith(PREFIX),
+                "include_name": lambda name, type_, _: type_ != "table" or name in target.tables,
             },
         )
-        return compare_metadata(context, metadata)
+        return compare_metadata(context, target)
 
 
-def test_every_table_is_prefixed_and_matches_tables_py(database: str) -> None:
-    assert all(name.startswith(PREFIX) for name in tables(database))
+def renames(url: str) -> dict[str, str]:
+    """Revision 0004's table names: fstack_* (up to 0.6.0) → master_/trans_/sys_."""
+    return table_renames(ScriptDirectory.from_config(alembic_config(url)))
+
+
+def as_0_6_0(url: str) -> None:
+    """Put a migrated database back the way 0.4.0–0.6.0 left it: fstack_* tables, the
+    revision in fstack_alembic_version."""
+    command.downgrade(alembic_config(url), "0003")
+    with engine_for(url).begin() as connection:
+        connection.execute(sa.text(f"ALTER TABLE {VERSION_TABLE} RENAME TO {LEGACY_VERSION_TABLE}"))
+    assert set(renames(url)) | {LEGACY_VERSION_TABLE} <= tables(url)
+
+
+def test_every_table_follows_the_naming_rule_and_matches_tables_py(database: str) -> None:
+    # A project's own tables from before revision 0004 may keep their fstack_ name.
+    assert all(name.startswith((*CATEGORIES, LEGACY_PREFIX)) for name in metadata.tables)
+    assert all(name.startswith(CATEGORIES) for name in renames(database).values())
+    assert set(renames(database).values()) <= set(metadata.tables)
     assert set(metadata.tables) | {VERSION_TABLE} == tables(database)
     assert schema_diff(database) == []
 
@@ -37,30 +86,137 @@ def test_other_apps_tables_and_alembic_history_are_left_alone(tmp_path: Path) ->
     url = f"sqlite:///{tmp_path / 'shared.db'}"
     with engine_for(url).begin() as connection:
         connection.execute(sa.text("CREATE TABLE jobs (id INTEGER PRIMARY KEY)"))
+        # Another app's table with one of our category prefixes is still theirs.
+        connection.execute(sa.text("CREATE TABLE trans_orders (id INTEGER PRIMARY KEY)"))
         connection.execute(sa.text("CREATE TABLE alembic_version (version_num VARCHAR(32))"))
         connection.execute(sa.text("INSERT INTO alembic_version VALUES ('their_rev')"))
     migrate(url)
     check_schema(url)
-    assert {"jobs", "alembic_version", "fstack_jobs", VERSION_TABLE} <= tables(url)
+    assert {"jobs", "trans_orders", "alembic_version", "trans_jobs", VERSION_TABLE} <= tables(url)
     with engine_for(url).connect() as connection:
         version = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
     assert version == "their_rev"
     assert schema_diff(url) == []  # autogenerate never proposes dropping their tables
 
 
-def test_a_database_from_before_the_prefix_is_renamed(database: str) -> None:
-    with transaction(database) as db:
-        prompts = db.execute("SELECT COUNT(*) FROM fstack_prompts").scalar()
-    assert prompts
-    # Put it back the way 0.3.0 left it: bare table names, revision in alembic_version.
-    with engine_for(database).begin() as connection:
-        for name in UNPREFIXED[:-1]:
-            connection.execute(sa.text(f"ALTER TABLE {PREFIX}{name} RENAME TO {name}"))
-        connection.execute(sa.text(f"ALTER TABLE {VERSION_TABLE} RENAME TO alembic_version"))
+def test_a_projects_own_fstack_table_keeps_its_names(tmp_path: Path) -> None:
+    """A table a project added under the fstack_ rule: its revision named its primary key,
+    unique and index without the prefix, and tables.py still agrees (no drift)."""
+    url = f"sqlite:///{tmp_path / 'own.db'}"
+    migrate(url)
+    with engine_for(url).begin() as connection:
+        connection.execute(
+            sa.text(
+                "CREATE TABLE fstack_widgets (id VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL,"
+                " kind VARCHAR(20) NOT NULL, CONSTRAINT pk_widgets PRIMARY KEY (id),"
+                " CONSTRAINT uq_widgets_name UNIQUE (name))"
+            )
+        )
+        connection.execute(sa.text("CREATE INDEX ix_widgets_kind ON fstack_widgets (kind)"))
+    own = sa.MetaData(naming_convention=metadata.naming_convention)
+    for table in metadata.tables.values():
+        table.to_metadata(own)
+    sa.Table(
+        "fstack_widgets",
+        own,
+        sa.Column("id", sa.String(80), primary_key=True),
+        sa.Column("name", sa.String(80), nullable=False, unique=True),
+        sa.Column("kind", sa.String(20), nullable=False),
+        sa.Index(None, "kind"),
+    )
+    assert schema_diff(url, own) == []
+
+
+def test_a_database_from_0_4_to_0_6_takes_the_new_names(database: str) -> None:
+    before = counts(database)
+    assert before["master_prompts"] and before["master_prompt_versions"]
+    as_0_6_0(database)
 
     migrate(database)
     check_schema(database)
     assert tables(database) == set(metadata.tables) | {VERSION_TABLE}
-    with transaction(database) as db:
-        assert db.execute("SELECT COUNT(*) FROM fstack_prompts").scalar() == prompts
+    assert at_head(database)
+    assert counts(database) == before
     assert schema_diff(database) == []
+    migrate(database)  # again: nothing left to do
+    assert tables(database) == set(metadata.tables) | {VERSION_TABLE}
+    assert counts(database) == before
+
+
+def test_a_name_already_taken_stops_the_upgrade_before_anything_changes(database: str) -> None:
+    as_0_6_0(database)
+    with engine_for(database).begin() as connection:
+        connection.execute(sa.text("CREATE TABLE sys_sessions (id INTEGER PRIMARY KEY)"))
+    untouched = tables(database)
+
+    with pytest.raises(RuntimeError, match="already has sys_sessions"):
+        migrate(database)
+    # 0.6.0's code still finds its tables and its revision.
+    assert tables(database) == untouched
+    assert VERSION_TABLE not in untouched
+
+
+def test_a_database_from_before_the_prefix_is_renamed(database: str) -> None:
+    before = counts(database)
+    del before["sys_settings"]  # revision 0003 makes it again, empty
+    # Put it back the way 0.3.0 left it: bare table names, revision in alembic_version.
+    command.downgrade(alembic_config(database), "0001")
+    with engine_for(database).begin() as connection:
+        for name in UNPREFIXED:
+            connection.execute(sa.text(f"ALTER TABLE {LEGACY_PREFIX}{name} RENAME TO {name}"))
+        connection.execute(sa.text(f"ALTER TABLE {VERSION_TABLE} RENAME TO alembic_version"))
+    assert set(UNPREFIXED) | {"alembic_version"} <= tables(database)
+
+    migrate(database)
+    check_schema(database)
+    assert tables(database) == set(metadata.tables) | {VERSION_TABLE}
+    assert at_head(database)
+    after = counts(database)
+    del after["sys_settings"]
+    assert after == before
+    assert schema_diff(database) == []
+
+
+# A project revision written under 0.6.0, before `fstack update` brought 0004: it names the
+# fstack_* tables, and its file sorts before 0004's.
+OWN_REVISION = """
+from alembic import op
+import sqlalchemy as sa
+
+revision = "a1b2c3d4e5f6"
+down_revision = "0003"
+
+
+def upgrade():
+    op.add_column("fstack_llm_calls", sa.Column("customer_ref", sa.String(80), nullable=True))
+
+
+def downgrade():
+    op.drop_column("fstack_llm_calls", "customer_ref")
+"""
+
+
+def test_merge_heads_runs_a_projects_own_revisions_before_fstacks_new_ones(
+    tmp_path: Path,
+) -> None:
+    scripts = tmp_path / "alembic"
+    shutil.copytree(
+        BACKEND_ROOT / "alembic", scripts, ignore=shutil.ignore_patterns("versions", "__pycache__")
+    )
+    (scripts / "versions").mkdir()
+    for script in ScriptDirectory.from_config(alembic_config()).walk_revisions():
+        if FSTACK_REVISION.fullmatch(script.revision):
+            shutil.copy(script.path, scripts / "versions")
+    (scripts / "versions" / "20261120_a1b2c3d4e5f6_customer_ref.py").write_text(OWN_REVISION)
+    url = f"sqlite:///{tmp_path / 'new.db'}"
+    config = alembic_config(url)
+    config.set_main_option("script_location", str(scripts))
+    assert len(ScriptDirectory.from_config(config).get_heads()) == 2
+
+    merged = merge_heads(config)
+    assert ScriptDirectory.from_config(config).get_heads() == [merged]
+    assert merge_heads(config) is None
+    command.upgrade(config, "head")  # a new database: fstack_llm_calls is there for it
+    with engine_for(url).connect() as connection:
+        columns = {c["name"] for c in sa.inspect(connection).get_columns("trans_llm_calls")}
+    assert "customer_ref" in columns
