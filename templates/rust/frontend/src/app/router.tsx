@@ -5,7 +5,9 @@ import { Root } from "./Root";
 export const router = createBrowserRouter([
   {
     element: <Root />,
-    hydrateFallbackElement: null,
+    // Nothing while the first page's chunk loads: the shell paints with it. A component, as
+    // React Router takes `hydrateFallbackElement: null` for none and warns.
+    HydrateFallback: () => null,
     children: [
       { index: true, element: <Navigate to="/agent" replace /> },
       { path: "agent", lazy: async () => ({ Component: (await import("../features/agent/AgentPage")).AgentPage }) },
