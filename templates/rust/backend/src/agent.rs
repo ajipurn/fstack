@@ -1,5 +1,5 @@
 //! The agent loop, written to be durable: every model turn and tool call is a step whose
-//! result goes into the run's journal (fstack_rs_agent_steps). Each time a worker picks the
+//! result goes into the run's journal (trans_agent_steps). Each time a worker picks the
 //! run up, it replays the journal from the top: recorded steps return their results at once,
 //! and the first step without a row does its work. So a crash, a restart or a deploy never
 //! asks the model (or bills a turn) twice, and a run can wait days for an approval.
@@ -130,11 +130,10 @@ pub struct Journal {
 
 impl Journal {
     pub async fn load(pool: &MySqlPool, run_id: &str, lease: &str) -> sqlx::Result<Self> {
-        let rows: Vec<(String, String)> =
-            sqlx::query_as("SELECT name, output FROM fstack_rs_agent_steps WHERE run_id = ?")
-                .bind(run_id)
-                .fetch_all(pool)
-                .await?;
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, output FROM trans_agent_steps WHERE run_id = ?")
+            .bind(run_id)
+            .fetch_all(pool)
+            .await?;
         Ok(Self {
             pool: pool.clone(),
             run_id: run_id.to_owned(),
@@ -195,8 +194,8 @@ impl Journal {
         started: DateTime<Utc>,
     ) -> Result<(), StepError> {
         let inserted = sqlx::query(
-            "INSERT INTO fstack_rs_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
-             SELECT id, ?, ?, ?, ?, ?, ? FROM fstack_rs_agent_runs WHERE id = ? AND lease_token = ?",
+            "INSERT INTO trans_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
+             SELECT id, ?, ?, ?, ?, ?, ? FROM trans_agent_runs WHERE id = ? AND lease_token = ?",
         )
         .bind(name)
         .bind(kind)

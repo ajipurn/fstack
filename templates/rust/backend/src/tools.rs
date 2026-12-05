@@ -63,7 +63,7 @@ pub async fn run(pool: &MySqlPool, run_id: &str, step: &str, call: &ToolCall) ->
 async fn usage_summary(pool: &MySqlPool) -> Result<String, StepError> {
     let (calls, input, output, cost): (i64, i64, i64, Option<f64>) = sqlx::query_as(
         "SELECT COUNT(*), CAST(COALESCE(SUM(input_tokens), 0) AS SIGNED), \
-         CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED), SUM(cost_usd) FROM fstack_rs_llm_calls",
+         CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED), SUM(cost_usd) FROM trans_llm_calls",
     )
     .fetch_one(pool)
     .await?;
@@ -74,14 +74,14 @@ async fn usage_summary(pool: &MySqlPool) -> Result<String, StepError> {
 }
 
 async fn save_note(pool: &MySqlPool, run_id: &str, step: &str, text: &str) -> Result<String, StepError> {
-    sqlx::query("INSERT IGNORE INTO fstack_rs_notes (run_id, step, body, created_at) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT IGNORE INTO trans_notes (run_id, step, body, created_at) VALUES (?, ?, ?, ?)")
         .bind(run_id)
         .bind(step)
         .bind(text)
         .bind(Utc::now())
         .execute(pool)
         .await?;
-    let id: u64 = sqlx::query_scalar("SELECT id FROM fstack_rs_notes WHERE run_id = ? AND step = ?")
+    let id: u64 = sqlx::query_scalar("SELECT id FROM trans_notes WHERE run_id = ? AND step = ?")
         .bind(run_id)
         .bind(step)
         .fetch_one(pool)

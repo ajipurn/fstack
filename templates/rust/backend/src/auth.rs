@@ -53,19 +53,18 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
 
     // The counter lives in MySQL, so the limit holds across API processes.
     let mut tx = state.pool.begin().await?;
-    sqlx::query("DELETE FROM fstack_rs_login_attempts WHERE window_start < ?")
+    sqlx::query("DELETE FROM sys_login_attempts WHERE window_start < ?")
         .bind(window)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO fstack_rs_login_attempts (window_start, failures) VALUES (?, 0) ON DUPLICATE KEY UPDATE failures = failures")
+    sqlx::query("INSERT INTO sys_login_attempts (window_start, failures) VALUES (?, 0) ON DUPLICATE KEY UPDATE failures = failures")
         .bind(window)
         .execute(&mut *tx)
         .await?;
-    let failures: u32 =
-        sqlx::query_scalar("SELECT failures FROM fstack_rs_login_attempts WHERE window_start = ? FOR UPDATE")
-            .bind(window)
-            .fetch_one(&mut *tx)
-            .await?;
+    let failures: u32 = sqlx::query_scalar("SELECT failures FROM sys_login_attempts WHERE window_start = ? FOR UPDATE")
+        .bind(window)
+        .fetch_one(&mut *tx)
+        .await?;
     if failures >= MAX_FAILURES {
         tx.commit().await?;
         return Err(ApiError::new(
@@ -74,7 +73,7 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
         ));
     }
     if !equal(&body.key, key) {
-        sqlx::query("UPDATE fstack_rs_login_attempts SET failures = failures + 1 WHERE window_start = ?")
+        sqlx::query("UPDATE sys_login_attempts SET failures = failures + 1 WHERE window_start = ?")
             .bind(window)
             .execute(&mut *tx)
             .await?;
@@ -82,17 +81,17 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body)
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "That access key is not valid."));
     }
 
-    sqlx::query("DELETE FROM fstack_rs_sessions WHERE expires_at < ?")
+    sqlx::query("DELETE FROM sys_sessions WHERE expires_at < ?")
         .bind(now)
         .execute(&mut *tx)
         .await?;
     if let Some(previous) = cookie(&headers, SESSION_COOKIE) {
-        sqlx::query("DELETE FROM fstack_rs_sessions WHERE id = ?")
+        sqlx::query("DELETE FROM sys_sessions WHERE id = ?")
             .bind(mac(key, "session", previous))
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("INSERT INTO fstack_rs_sessions (id, expires_at) VALUES (?, ?)")
+    sqlx::query("INSERT INTO sys_sessions (id, expires_at) VALUES (?, ?)")
         .bind(mac(key, "session", &token))
         .bind(now + TimeDelta::days(SESSION_DAYS))
         .execute(&mut *tx)
@@ -120,7 +119,7 @@ pub async fn me(Extension(actor): Extension<Actor>) -> Json<Actor> {
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     if let Some(token) = cookie(&headers, SESSION_COOKIE) {
-        sqlx::query("DELETE FROM fstack_rs_sessions WHERE id = ?")
+        sqlx::query("DELETE FROM sys_sessions WHERE id = ?")
             .bind(mac(&state.config.access_key, "session", token))
             .execute(&state.pool)
             .await?;
@@ -157,7 +156,7 @@ async fn authenticate(state: &AppState, headers: &HeaderMap, method: &Method) ->
 
     let signed_out = || ApiError::new(StatusCode::UNAUTHORIZED, "Please sign in.");
     let token = cookie(headers, SESSION_COOKIE).ok_or_else(signed_out)?;
-    let session: Option<i64> = sqlx::query_scalar("SELECT 1 FROM fstack_rs_sessions WHERE id = ? AND expires_at > ?")
+    let session: Option<i64> = sqlx::query_scalar("SELECT 1 FROM sys_sessions WHERE id = ? AND expires_at > ?")
         .bind(mac(key, "session", token))
         .bind(Utc::now())
         .fetch_optional(&state.pool)

@@ -38,7 +38,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let pool = db::connect(&config.database_url)
         .await
         .context("couldn't connect to MySQL (is it running? does APP_DATABASE_URL point at it?)")?;
-    sqlx::query("SELECT 1 FROM fstack_rs_agent_runs LIMIT 1")
+    sqlx::query("SELECT 1 FROM trans_agent_runs LIMIT 1")
         .execute(&pool)
         .await
         .context("the database isn't migrated: run `bun run db:migrate`")?;

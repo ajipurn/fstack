@@ -85,13 +85,24 @@ or template changes a project has to act on (a migration, a new dependency, a
   the Svelte files a project left as they were, keeps the ones it changed (move that code
   into `frontend/src/features`), and adds the React ones; run `bun install`. The production
   build is now `frontend/dist/` instead of `frontend/build/`.
-- **Configure → Layout**: a new `fstack_rs_settings` table
-  (`backend/migrations/0002_settings.sql`, apply it with `make migrate`) and
+- **Configure → Layout**: a new `sys_settings` table
+  (`backend/migrations/20261204175919_settings.sql`, apply it with `make migrate`) and
   `GET`/`PUT /api/settings` store the navigation layout for everyone who signs in.
 - **The API reports more for the dashboard**: `/api/health` includes `environment`;
   `/api/usage/summary` takes `?days=` (1–365, default 30), scopes its totals to that range,
   lists every day of it (empty days too) and adds `by_model`; `/api/usage/calls` takes
   `?status=ok|error`.
+- **Tables are named for what they hold** instead of `fstack_rs_`: `sys_sessions`,
+  `sys_login_attempts`, `sys_settings`, `trans_agent_runs`, `trans_agent_steps`,
+  `trans_llm_calls` and `trans_notes`, and their keys and foreign key take the same
+  prefixes. sqlx records applied migrations in `sys_migrations` instead of
+  `_sqlx_migrations`, and the template's new migrations use timestamp versions so they
+  can't collide with a project's own `0002_…`. Projects must act: back the database up,
+  stop the API, then run `make migrate`. `20261204191036_table_names.sql` renames the
+  tables and keeps every row, and the history moves to `sys_migrations` (another app's
+  `_sqlx_migrations` stays put). Rename `fstack_rs_` in SQL of your own. The new names
+  aren't unique to the project, so another app's table with the same name (another fstack
+  project's, say) would collide: give each project its own database.
 
 ## 0.6.0 — 2026-12-04
 

@@ -86,7 +86,7 @@ impl Llm {
         &self.provider
     }
 
-    /// Ask the model, recording the request in fstack_rs_llm_calls whatever happens.
+    /// Ask the model, recording the request in trans_llm_calls whatever happens.
     pub async fn reply(&self, pool: &MySqlPool, run_id: &str, messages: Vec<ChatMessage>) -> Result<Reply, StepError> {
         let model = self.model.as_deref().ok_or_else(|| {
             StepError::Fatal("set APP_LLM_MODEL (and APP_LLM_API_KEY) in backend/.env, then restart the API".into())
@@ -147,7 +147,7 @@ impl Llm {
     ) -> sqlx::Result<()> {
         let cost = error.is_none().then(|| cost(&self.rates, &usage)).flatten();
         sqlx::query(
-            "INSERT INTO fstack_rs_llm_calls (id, run_id, provider, model, status, error, input_tokens, \
+            "INSERT INTO trans_llm_calls (id, run_id, provider, model, status, error, input_tokens, \
              output_tokens, cache_read_tokens, cost_usd, latency_ms, created_at) \
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )

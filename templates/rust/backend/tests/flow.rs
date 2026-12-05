@@ -30,7 +30,7 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
         return;
     };
     let url = format!(
-        "{}/fstack_rs_test_{}",
+        "{}/fstack_test_{}",
         server.rsplit_once('/').expect("a mysql:// URL").0,
         &db::new_id()[24..]
     );
@@ -189,7 +189,7 @@ async fn a_run_whose_worker_stopped_is_picked_up_again(api: &Api, state: &AppSta
     let id = db::new_id();
     let past = Utc::now() - TimeDelta::minutes(5);
     sqlx::query(
-        "INSERT INTO fstack_rs_agent_runs (id, question, status, lease_token, leased_until, created_at, updated_at) \
+        "INSERT INTO trans_agent_runs (id, question, status, lease_token, leased_until, created_at, updated_at) \
          VALUES (?, 'Hello?', 'running', 'gone', ?, ?, ?)",
     )
     .bind(&id)
@@ -276,7 +276,7 @@ fn steps(run: &Value) -> Vec<&str> {
 }
 
 async fn notes(state: &AppState) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM fstack_rs_notes")
+    sqlx::query_scalar("SELECT COUNT(*) FROM trans_notes")
         .fetch_one(&state.pool)
         .await
         .unwrap()

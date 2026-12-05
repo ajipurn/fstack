@@ -47,11 +47,11 @@ runs in its tooltip. Light and dark mode are in the account menu.
 
 ## How the agent works
 
-Each question is a run in `fstack_rs_agent_runs`, worked on by agent workers inside the API
+Each question is a run in `trans_agent_runs`, worked on by agent workers inside the API
 process (`APP_AGENT_WORKERS`, 2 by default).
 
 - **Durable.** Every model turn and tool call is a step whose result is written to the
-  run's journal (`fstack_rs_agent_steps`). A worker that picks a run up replays the journal
+  run's journal (`trans_agent_steps`). A worker that picks a run up replays the journal
   from the top, so after a crash, restart or deploy the run carries on from the first step
   without a row, and no model turn is asked (or billed) twice. A run whose worker stopped is
   picked up again once its 45-second lease runs out.
@@ -66,7 +66,7 @@ stop after the work but before the step is recorded.
 
 ## Usage and pricing
 
-`fstack_rs_llm_calls` holds one row per provider request, successful or not: provider, model,
+`trans_llm_calls` holds one row per provider request, successful or not: provider, model,
 tokens (input, output, cached input), cost and latency. It never stores prompts or
 answers. Set `APP_LLM_INPUT_RATE` and `APP_LLM_OUTPUT_RATE` (USD per million tokens, and
 `APP_LLM_CACHE_READ_RATE` for cached input) to price calls; without them calls show as
@@ -79,9 +79,25 @@ unpriced.
 - Set `TEST_DATABASE_URL` (a `mysql://` URL whose user may create databases) to add the
   MySQL integration test: it creates a database of its own, runs the API and the workers
   against a scripted model, and drops the database.
-- Add a migration as the next `backend/migrations/NNNN_name.sql` and apply it with
-  `make migrate`. MySQL commits each DDL statement on its own, so keep a migration
-  small enough to fix by hand if a statement fails.
+- Add a migration as `backend/migrations/<version>_name.sql`, with the current UTC time
+  as its version (`date -u +%Y%m%d%H%M%S`), and apply it with `make migrate`. A timestamp
+  sorts after the migrations you have and can't take a version the template's own
+  migrations use; an older project's `0002_…` files keep their numbers. MySQL commits
+  each DDL statement on its own, so keep a migration small enough to fix by hand: if one
+  fails, `make migrate` says how to finish it and mark it done in `sys_migrations`.
+- Tables are named for what they hold: `master_` for reference data people maintain,
+  `trans_` for what the app records as it works (`trans_agent_runs`, `trans_llm_calls`),
+  `sys_` for the framework's machinery (`sys_sessions`, `sys_settings`, and
+  `sys_migrations`, where sqlx records the applied migrations). A project from before
+  these names gets them from `make migrate`: `20261204191036_table_names.sql` renames
+  its tables, keeping every row, and its migration history moves from
+  `_sqlx_migrations` to `sys_migrations`. Back the database up first and stop the old
+  API: there is no way back but that backup, and an older build's `migrate` must never
+  run against the renamed database (it would create a second, empty set of tables).
+- The migrations only touch the tables they name, so the project can share a database
+  with other apps, as long as none of them has a table with one of these names. One that
+  does (another fstack project's `sys_sessions` or `sys_migrations`, say) would collide:
+  give such a project a database of its own.
 
 ## Production
 

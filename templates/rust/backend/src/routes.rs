@@ -19,7 +19,7 @@ const MAX_QUESTION: usize = 2000;
 /// (`APP_AGENT_WORKERS`, at least one), so they're online whenever it answers.
 pub async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
     let counts: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT status, COUNT(*) FROM fstack_rs_agent_runs WHERE status IN ('queued', 'running') GROUP BY status",
+        "SELECT status, COUNT(*) FROM trans_agent_runs WHERE status IN ('queued', 'running') GROUP BY status",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -72,7 +72,7 @@ pub async fn create_run(
     let id = db::new_id();
     let now = Utc::now();
     sqlx::query(
-        "INSERT INTO fstack_rs_agent_runs (id, question, status, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?)",
+        "INSERT INTO trans_agent_runs (id, question, status, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?)",
     )
     .bind(&id)
     .bind(question)
@@ -96,7 +96,7 @@ pub struct RunSummary {
 
 pub async fn list_runs(State(state): State<AppState>) -> ApiResult<Json<Vec<RunSummary>>> {
     let runs = sqlx::query_as(
-        "SELECT id, question, status, created_at, finished_at FROM fstack_rs_agent_runs ORDER BY created_at DESC LIMIT 20",
+        "SELECT id, question, status, created_at, finished_at FROM trans_agent_runs ORDER BY created_at DESC LIMIT 20",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -152,14 +152,14 @@ pub struct RunDetail {
 pub async fn show_run(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<RunDetail>> {
     let run: Run = sqlx::query_as(
         "SELECT id, question, status, answer, error, awaiting, turns, created_at, finished_at \
-         FROM fstack_rs_agent_runs WHERE id = ?",
+         FROM trans_agent_runs WHERE id = ?",
     )
     .bind(&id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(ApiError::not_found)?;
     let steps = sqlx::query_as(
-        "SELECT name, kind, output, tries, started_at, finished_at FROM fstack_rs_agent_steps WHERE run_id = ? ORDER BY id",
+        "SELECT name, kind, output, tries, started_at, finished_at FROM trans_agent_steps WHERE run_id = ? ORDER BY id",
     )
     .bind(&id)
     .fetch_all(&state.pool)
@@ -167,7 +167,7 @@ pub async fn show_run(State(state): State<AppState>, Path(id): Path<String>) -> 
     let usage = sqlx::query_as(
         "SELECT COUNT(*) AS calls, CAST(COALESCE(SUM(input_tokens), 0) AS SIGNED) AS input_tokens, \
          CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED) AS output_tokens, SUM(cost_usd) AS cost_usd \
-         FROM fstack_rs_llm_calls WHERE run_id = ?",
+         FROM trans_llm_calls WHERE run_id = ?",
     )
     .bind(&id)
     .fetch_one(&state.pool)
@@ -188,7 +188,7 @@ pub async fn decide(
 ) -> ApiResult<Json<Value>> {
     let mut tx = state.pool.begin().await?;
     let run: Option<(String, Option<String>)> =
-        sqlx::query_as("SELECT status, approval_label FROM fstack_rs_agent_runs WHERE id = ? FOR UPDATE")
+        sqlx::query_as("SELECT status, approval_label FROM trans_agent_runs WHERE id = ? FOR UPDATE")
             .bind(&id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -203,7 +203,7 @@ pub async fn decide(
     let now = Utc::now();
     let decision = serde_json::to_string(&body.decision).expect("a decision serializes");
     sqlx::query(
-        "INSERT INTO fstack_rs_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
+        "INSERT INTO trans_agent_steps (run_id, name, kind, output, tries, started_at, finished_at) \
          VALUES (?, ?, 'approval', ?, 1, ?, ?)",
     )
     .bind(&id)
@@ -214,7 +214,7 @@ pub async fn decide(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "UPDATE fstack_rs_agent_runs SET status = 'queued', approval_label = NULL, awaiting = NULL, updated_at = ? WHERE id = ?",
+        "UPDATE trans_agent_runs SET status = 'queued', approval_label = NULL, awaiting = NULL, updated_at = ? WHERE id = ?",
     )
     .bind(now)
     .bind(&id)
@@ -249,10 +249,10 @@ pub struct SettingsUpdate {
     nav_position: Option<NavPosition>,
 }
 
-/// Each setting's default, overlaid with the rows `fstack_rs_settings` has. A row whose
+/// Each setting's default, overlaid with the rows `sys_settings` has. A row whose
 /// value no longer parses (a setting whose options changed) reads as the default.
 async fn load_settings(pool: &MySqlPool) -> ApiResult<Settings> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, CAST(value AS CHAR) FROM fstack_rs_settings")
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, CAST(value AS CHAR) FROM sys_settings")
         .fetch_all(pool)
         .await?;
     let mut settings = Settings {
@@ -280,7 +280,7 @@ pub async fn update_settings(
         let value = serde_json::to_string(&position).expect("a position serializes");
         let now = Utc::now();
         sqlx::query(
-            "INSERT INTO fstack_rs_settings (name, value, updated_at) VALUES ('nav_position', ?, ?) \
+            "INSERT INTO sys_settings (name, value, updated_at) VALUES ('nav_position', ?, ?) \
              ON DUPLICATE KEY UPDATE value = ?, updated_at = ?",
         )
         .bind(&value)
@@ -352,7 +352,7 @@ pub async fn usage_summary(State(state): State<AppState>, Query(range): Query<Ra
          CAST(COALESCE(SUM(input_tokens), 0) AS SIGNED) AS input_tokens, \
          CAST(COALESCE(SUM(output_tokens), 0) AS SIGNED) AS output_tokens, \
          SUM(cost_usd) AS cost_usd, CAST(AVG(latency_ms) AS DOUBLE) AS avg_latency_ms \
-         FROM fstack_rs_llm_calls WHERE created_at >= ?",
+         FROM trans_llm_calls WHERE created_at >= ?",
     )
     .bind(since)
     .fetch_one(&state.pool)
@@ -360,7 +360,7 @@ pub async fn usage_summary(State(state): State<AppState>, Query(range): Query<Ra
     let rows: Vec<Day> = sqlx::query_as(
         "SELECT DATE(created_at) AS day, COUNT(*) AS calls, \
          CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS SIGNED) AS tokens, SUM(cost_usd) AS cost_usd \
-         FROM fstack_rs_llm_calls WHERE created_at >= ? GROUP BY DATE(created_at) ORDER BY day",
+         FROM trans_llm_calls WHERE created_at >= ? GROUP BY DATE(created_at) ORDER BY day",
     )
     .bind(since)
     .fetch_all(&state.pool)
@@ -382,7 +382,7 @@ pub async fn usage_summary(State(state): State<AppState>, Query(range): Query<Ra
          CAST(COALESCE(SUM(status = 'error'), 0) AS SIGNED) AS errors, \
          CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS SIGNED) AS tokens, \
          SUM(cost_usd) AS cost_usd, CAST(AVG(latency_ms) AS DOUBLE) AS avg_latency_ms \
-         FROM fstack_rs_llm_calls WHERE created_at >= ? \
+         FROM trans_llm_calls WHERE created_at >= ? \
          GROUP BY provider, model ORDER BY cost_usd DESC, calls DESC LIMIT 20",
     )
     .bind(since)
@@ -418,7 +418,7 @@ pub async fn usage_calls(State(state): State<AppState>, Query(query): Query<Call
     let status = query.status.filter(|status| status == "ok" || status == "error");
     let calls = sqlx::query_as(
         "SELECT id, run_id, provider, model, status, error, input_tokens, output_tokens, cache_read_tokens, \
-         cost_usd, latency_ms, created_at FROM fstack_rs_llm_calls \
+         cost_usd, latency_ms, created_at FROM trans_llm_calls \
          WHERE (? IS NULL OR status = ?) ORDER BY created_at DESC LIMIT ?",
     )
     .bind(&status)
