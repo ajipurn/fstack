@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, Method, StatusCode};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -10,6 +10,7 @@ use sqlx::MySqlPool;
 
 use crate::AppState;
 use crate::agent::{Decision, approval_step};
+use crate::auth;
 use crate::db;
 use crate::error::{ApiError, ApiResult, Body};
 
@@ -17,15 +18,22 @@ const MAX_QUESTION: usize = 2000;
 
 /// Up, and how the agent workers are doing. They run inside this process
 /// (`APP_AGENT_WORKERS`, at least one), so they're online whenever it answers.
-pub async fn health(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+/// Anyone may ask, as a probe: without a valid session or key the answer is only
+/// `{ "status": "ok" }`, after the same database check. The environment and the
+/// queue are for the signed-in dashboard and scripts holding the key.
+pub async fn health(State(state): State<AppState>, method: Method, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let counts: Vec<(String, i64)> = sqlx::query_as(
         "SELECT status, COUNT(*) FROM trans_agent_runs WHERE status IN ('queued', 'running') GROUP BY status",
     )
     .fetch_all(&state.pool)
     .await?;
+    if auth::optional_actor(&state, &headers, &method).await?.is_none() {
+        return Ok(Json(json!({ "status": "ok" })));
+    }
     let count = |status: &str| counts.iter().find(|(s, _)| s == status).map_or(0, |(_, n)| *n);
     let workers = state.config.agent_workers;
     Ok(Json(json!({
+        "status": "ok",
         "ok": true,
         "environment": state.config.environment.as_str(),
         "worker": {

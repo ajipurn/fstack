@@ -3,11 +3,16 @@
 /** `via` is "dashboard" for the cookie session, "api" for a bearer key. */
 export type Session = { via: "dashboard" | "api"; csrf_token: string };
 
-/** The agent workers run inside the API, so they're online whenever it answers. */
+/**
+ * Signed in (the session or the key): the environment and the agent workers, which run inside
+ * the API, so they're online whenever it answers. Anyone else gets only `{ status: "ok" }`.
+ * `ok` is the older field, kept for scripts that read it.
+ */
 export type Health = {
-  ok: boolean;
-  environment: string;
-  worker: { online: boolean; workers: number; queued: number; running: number };
+  status: "ok";
+  ok?: boolean;
+  environment?: string;
+  worker?: { online: boolean; workers: number; queued: number; running: number };
 };
 
 /** The model from backend/.env; `model` is null until APP_LLM_MODEL is set. */

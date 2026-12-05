@@ -191,6 +191,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   lock everyone out of the dashboard. Past 10 wrong keys in 15 minutes a wrong key still
   gets 429; the key itself (256 random bits from `fstack new`) is what stops guessing.
   Sign-in runs at READ COMMITTED, so sign-ins at the same moment no longer deadlock.
+- **`/api/health` tells only a signed-in caller about the deployment.** Without a valid
+  session or the access key it answers `{"status": "ok"}` alone, after the same database
+  check, so a down database still fails the probe; wrong or expired credentials count as
+  none, never a 401. The dashboard and bearer-key callers get the full answer as before,
+  now with `"status": "ok"` beside `ok`. Scripts that read the queue or the environment
+  from it must send the key.
 - **The development MySQL never gets a well-known root password.** `compose.yaml` requires
   `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
   `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
