@@ -75,6 +75,26 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Sign-in takes a body of at most 16 KiB, and a 422 lists at most 20 issues**, so a login
   padded with thousands of unknown fields can't make the API build and send a validation
   error for each one.
+- **Private-network clients can no longer choose the address the login throttle counts.**
+  The frontend's nginx sets `X-Forwarded-For` to the address it sees instead of appending
+  to the client's, and the API image trusts the header only from Docker bridge networks
+  (`172.16.0.0/12`, `192.168.0.0/16`) instead of every private range and localhost.
+  Behind another proxy, set `FORWARDED_ALLOW_IPS` to its address or subnet, and never
+  publish port 8000.
+- **`/api/health` tells only a signed-in caller about the deployment.** Without a valid
+  session or the access key it answers `{"status": "ok"}` alone, after the same database
+  check, so a down database still fails the probe; wrong or expired credentials count as
+  none, never a 401. The dashboard and bearer-key callers get the full answer as before.
+  Scripts that read the queue or the environment from it must send the key.
+- **models.dev prices are checked before they are stored or billed.** A context tier is
+  kept only with a whole-number size and the rates that are finite numbers from 0 to 100,000
+  USD per 1M tokens (as for a manual price); anything else from models.dev is dropped, and a
+  stored rate outside that range counts as unknown. A cost that would overflow is recorded
+  as unpriced (NULL) instead of failing the call after it was billed.
+- **The development fallback encryption key is created private.** `backend/.data/` is made
+  0700 and `encryption.key` is created 0600 in one step (no moment where others can read
+  it), and when the API and the worker start at once, the second reads the first's key
+  instead of writing its own.
 - **The development MySQL never gets a well-known root password.** `compose.yaml` requires
   `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
   `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in

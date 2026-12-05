@@ -8,6 +8,7 @@ Cost is computed once, at call time, and stored on trans_llm_calls with the rate
 history never re-prices.
 """
 
+import math
 import re
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -21,6 +22,10 @@ from app.db.session import Connection
 from app.llm.backends import Usage, default_catalog
 
 FIRST_PARTY = ("openai", "anthropic", "google", "amazon-bedrock", "cloudflare-workers-ai")
+RATE_KEYS = ("input", "output", "cache_read", "cache_write")
+# USD per 1M tokens. A manual price (`ManualPrice`) allows the same; no model costs near it,
+# and a bound keeps each cost, and the usage summary's SUM of them, finite.
+MAX_RATE = 100_000.0
 _BEDROCK_PROFILE = re.compile(r"^(?:us|eu|apac|au|ca|jp|global|us-gov)\.")
 
 
@@ -47,6 +52,7 @@ class Rates:
 
 
 def _rates(row: dict[str, Any]) -> Rates:
+    tiers = loads(row["tiers"], [])
     return Rates(
         catalog_id=row["catalog_id"],
         model_id=row["model_id"],
@@ -54,7 +60,7 @@ def _rates(row: dict[str, Any]) -> Rates:
         output=row["output"],
         cache_read=row["cache_read"],
         cache_write=row["cache_write"],
-        tiers=tuple(loads(row["tiers"], []) or []),
+        tiers=tuple(t for t in tiers if isinstance(t, dict)) if isinstance(tiers, list) else (),
         source=row["source"],
         output_limit=row["output_limit"],
     )
@@ -90,26 +96,31 @@ def find_rates(db: Connection, catalog_id: str, model: str) -> Rates | None:
 
 
 def _tier(rates: Rates, input_tokens: int) -> dict[str, Any]:
-    chosen: dict[str, Any] = {
-        "input": rates.input,
-        "output": rates.output,
-        "cache_read": rates.cache_read,
-        "cache_write": rates.cache_write,
-    }
-    best = 0
+    """The rates of the largest tier the call passes. A size that is not a finite
+    non-negative number, or a rate `_rate` refuses, is ignored (a stored row may predate
+    the sync's checks)."""
+    chosen = {key: _rate(getattr(rates, key)) for key in RATE_KEYS}
+    best = 0.0
     for tier in rates.tiers:
-        size = int((tier.get("tier") or {}).get("size") or 0)
-        if input_tokens > size > best:
+        bound = tier.get("tier")
+        size = _number(bound.get("size")) if isinstance(bound, dict) else None
+        if size is not None and input_tokens > size > best:
             best = size
-            chosen = {k: tier.get(k, chosen[k]) for k in chosen}
+            for key in RATE_KEYS:
+                rate = _rate(tier.get(key))
+                if rate is not None:
+                    chosen[key] = rate
     return chosen
 
 
 def cost_usd(rates: Rates | None, usage: Usage) -> float | None:
-    """USD for one call. Cache tokens bill at their own rate (input rate if unknown)."""
+    """USD for one call, None = unpriced. Cache tokens bill at their own rate (input rate
+    if unknown)."""
     if rates is None or not rates.priced:
         return None
     price = _tier(rates, usage.input_tokens)
+    if price["input"] is None or price["output"] is None:
+        return None
     per = 1_000_000
     read_rate = price["cache_read"] if price["cache_read"] is not None else price["input"]
     write_rate = price["cache_write"] if price["cache_write"] is not None else price["input"]
@@ -120,7 +131,8 @@ def cost_usd(rates: Rates | None, usage: Usage) -> float | None:
         + usage.cache_write_tokens * write_rate
         + usage.output_tokens * price["output"]
     ) / per
-    return round(total, 10)
+    # Unpriced rather than inf: MySQL refuses inf, and JSON responses can't carry it.
+    return round(total, 10) if math.isfinite(total) else None
 
 
 # ── models.dev sync ──────────────────────────────────────────────────────────
@@ -140,9 +152,38 @@ def fetch_catalog(url: str | None = None) -> dict[str, Any]:
 
 
 def _number(value: Any) -> float | None:
+    """A finite, non-negative number from models.dev (a tier size, or a rate through
+    `_rate`), else None."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value) if value >= 0 else None
+    try:
+        number = float(value)
+    except OverflowError:  # an int too large for a float
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
+
+
+def _rate(value: Any) -> float | None:
+    """A price per 1M tokens: what `_number` accepts, up to MAX_RATE."""
+    number = _number(value)
+    return number if number is not None and number <= MAX_RATE else None
+
+
+def _tiers(raw: Any) -> list[dict[str, Any]]:
+    """Context-size tiers, checked like the base rates: each kept tier has a whole-number
+    size and only the rates `_rate` accepts. Anything else models.dev sends is dropped."""
+    kept = []
+    for tier in raw if isinstance(raw, list) else []:
+        bound = tier.get("tier") if isinstance(tier, dict) else None
+        size = bound.get("size") if isinstance(bound, dict) else None
+        if isinstance(size, bool) or not isinstance(size, int) or _number(size) is None:
+            continue
+        rates = {k: number for k in RATE_KEYS if (number := _rate(tier.get(k))) is not None}
+        if rates:
+            kind = bound.get("type")
+            shape = {"type": kind[:40], "size": size} if isinstance(kind, str) else {"size": size}
+            kept.append({**rates, "tier": shape})
+    return kept
 
 
 def catalogs_in_use(db: Connection) -> set[str]:
@@ -168,24 +209,24 @@ def catalog_rows(data: dict[str, Any], catalogs: set[str] | None = None) -> list
     for catalog_id, provider in data.items():
         if catalogs is not None and catalog_id not in catalogs:
             continue
-        models = (provider or {}).get("models") or {}
+        models = provider.get("models") if isinstance(provider, dict) else None
         if not isinstance(models, dict):
             continue
         for model_id, model in models.items():
             if not isinstance(model, dict):
                 continue
-            cost = model.get("cost") or {}
-            limit = model.get("limit") or {}
-            tiers = [t for t in cost.get("tiers") or [] if isinstance(t, dict)]
+            cost = model.get("cost") if isinstance(model.get("cost"), dict) else {}
+            limit = model.get("limit") if isinstance(model.get("limit"), dict) else {}
+            tiers = _tiers(cost.get("tiers"))
             rows.append(
                 (
                     str(catalog_id)[:80],
                     str(model_id)[:200],
                     str(model.get("name") or model_id)[:200],
-                    _number(cost.get("input")),
-                    _number(cost.get("output")),
-                    _number(cost.get("cache_read")),
-                    _number(cost.get("cache_write")),
+                    _rate(cost.get("input")),
+                    _rate(cost.get("output")),
+                    _rate(cost.get("cache_read")),
+                    _rate(cost.get("cache_write")),
                     dumps(tiers) if tiers else None,
                     int(limit["context"]) if isinstance(limit.get("context"), int) else None,
                     int(limit["output"]) if isinstance(limit.get("output"), int) else None,

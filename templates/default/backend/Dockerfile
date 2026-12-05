@@ -11,10 +11,15 @@ WORKDIR /app
 RUN useradd --create-home app
 COPY --from=build --chown=app:app /app /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 APP_ENVIRONMENT=production
-# Trust X-Forwarded-For only from the reverse proxy (the nginx container on a private
-# network) so the login throttle sees real client IPs. Narrow this to your proxy's
-# address if clients can reach the API from a private network directly.
-ENV FORWARDED_ALLOW_IPS="127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+# The login throttle counts failures per client address, which uvicorn takes from
+# X-Forwarded-For only when the connection comes from a proxy it trusts. The frontend's
+# nginx (it sets the header to the address it sees) reaches the API over a Docker bridge
+# network, and Docker's default pools give those 172.17-31.x.x and 192.168.x.x. Another
+# proxy, or nginx on another network (Swarm, Kubernetes, Podman: 10.x.x.x, or your own
+# Docker address pools), needs its address or subnet here (`-e FORWARDED_ALLOW_IPS=...`),
+# or every client's failed sign-ins count against that proxy's one address. Never publish
+# port 8000: a client that reaches it from a trusted address could name its own.
+ENV FORWARDED_ALLOW_IPS="172.16.0.0/12,192.168.0.0/16"
 USER app
 EXPOSE 8000
 # Run migrations as a release step (`python -m app.cli.seed --skip-prices` or alembic upgrade head).

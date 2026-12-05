@@ -53,3 +53,13 @@ def authenticate(request: Request) -> dict[str, Any]:
 
 
 Actor = Annotated[dict[str, Any], Depends(authenticate)]
+
+
+def signed_in(request: Request, db: Connection) -> bool:
+    """Whether the request carries what `authenticate` accepts, for an open route that
+    tells a signed-in caller more. Never raises: a wrong or expired credential is none."""
+    header = request.headers.get("authorization")
+    if header is not None:
+        scheme, _, key = header.partition(" ")
+        return scheme.lower() == "bearer" and auth.key_matches(key.strip())
+    return auth.session_for(db, request.cookies.get(COOKIE, "")) is not None
