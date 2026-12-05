@@ -3,6 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+# Private to Starlette, but FastAPI's router imports the same helper to match paths: the
+# body limit must see the path exactly as routing will.
+from starlette._utils import get_route_path
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -16,12 +20,25 @@ from app.db.migrations import check_schema
 # templates) fits with room to spare. Anything larger is refused before FastAPI buffers
 # and JSON-parses it on the event loop, signed in or not.
 MAX_BODY_BYTES = 1024 * 1024
+# Signing in is the one body anyone may send without the access key (a test holds every
+# other body route to an Actor). A real one is a key of at most 512 characters, so this
+# is ample, and it keeps a body padded with unknown fields to a few thousand validation
+# errors: FastAPI builds every one before the handler below sees them.
+MAX_SIGN_IN_BYTES = 16 * 1024
+SIGN_IN_PATHS = "/api/auth/"
 TOO_LARGE = "Request is too large."
+# A 422 lists at most this many issues, and the detail joins the same ones. This bounds
+# the response, not the errors built before it: the body limits above do that.
+MAX_ISSUES = 20
 
 
 class BodyLimit:
-    """Refuses a request body over MAX_BODY_BYTES with 413: at once when its
-    Content-Length says so, else as soon as the bytes received pass the limit.
+    """Refuses a request body over MAX_BODY_BYTES (MAX_SIGN_IN_BYTES under
+    /api/auth/) with 413: at once when its Content-Length says so, else as soon as
+    the bytes received pass the limit.
+
+    The path is the one the router matches on (get_route_path), and a prefix covers
+    every spelling it routes to sign-in, such as a trailing %0A.
 
     Plain ASGI for the same reason as OriginGuard: the client disconnect still
     reaches the endpoint."""
@@ -34,11 +51,13 @@ class BodyLimit:
             await self.app(scope, receive, send)
             return
 
+        sign_in = get_route_path(scope).startswith(SIGN_IN_PATHS)
+        limit = MAX_SIGN_IN_BYTES if sign_in else MAX_BODY_BYTES
         try:
             declared = int(Headers(scope=scope).get("content-length", ""))
         except ValueError:
             declared = 0
-        if declared > MAX_BODY_BYTES:
+        if declared > limit:
             refused = JSONResponse({"detail": TOO_LARGE}, status_code=413)
             await refused(scope, receive, send)
             return
@@ -50,7 +69,7 @@ class BodyLimit:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > MAX_BODY_BYTES:
+                if received > limit:
                     # FastAPI re-raises an HTTPException met while reading the body.
                     raise HTTPException(status_code=413, detail=TOO_LARGE)
             return message
@@ -125,7 +144,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "field": ".".join(str(p) for p in err["loc"] if p not in ("body", "query")),
                 "message": str(err["msg"]).removeprefix("Value error, "),
             }
-            for err in exc.errors()
+            for err in exc.errors()[:MAX_ISSUES]
         ]
         detail = "; ".join(i["message"] for i in issues) or "Invalid request."
         return JSONResponse({"detail": detail, "issues": issues}, status_code=422)

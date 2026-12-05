@@ -307,13 +307,95 @@ def test_oversized_bodies_are_refused_before_parsing(anonymous: TestClient) -> N
     nested = b"[" + b"[]," * (MAX_BODY_BYTES // 3) + b"[]]"
     headers = {"Content-Type": "application/json"}
     # Too large by its Content-Length: refused before the body is read.
-    declared = anonymous.post("/api/auth/login", content=nested, headers=headers)
+    declared = anonymous.post("/api/jobs", content=nested, headers=headers)
     # Streamed with no Content-Length: refused once the bytes received pass the limit.
-    streamed = anonymous.post("/api/auth/login", content=iter([nested]), headers=headers)
+    streamed = anonymous.post("/api/jobs", content=iter([nested]), headers=headers)
     for refused in (declared, streamed):
         assert refused.status_code == 413
         assert refused.json() == {"detail": "Request is too large."}
         assert refused.headers["x-content-type-options"] == "nosniff"
-    # A body under the limit is still read and validated as before.
-    under = anonymous.post("/api/auth/login", json={"key": "k" * (MAX_BODY_BYTES - 100)})
-    assert under.status_code == 422
+    # A body under the limit is still read; signed out, the route then answers 401.
+    under = anonymous.post("/api/jobs", json={"payload": "p" * (MAX_BODY_BYTES - 100)})
+    assert under.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/auth/login", "/api/auth/login%0A"])
+def test_sign_in_bodies_are_capped_smaller(anonymous: TestClient, path: str) -> None:
+    from app.main import MAX_SIGN_IN_BYTES
+
+    # Every spelling the router sends to sign-in, such as a trailing %0A, gets the cap.
+    assert anonymous.post(path, json={"key": "wrong-example-key"}).status_code == 401
+    padded = {"key": "wrong-example-key"} | {f"a{i}": 0 for i in range(MAX_SIGN_IN_BYTES // 6)}
+    body = httpx.Request("POST", "http://test", json=padded).content
+    assert len(body) > MAX_SIGN_IN_BYTES
+    headers = {"Content-Type": "application/json"}
+    declared = anonymous.post(path, content=body, headers=headers)
+    streamed = anonymous.post(path, content=iter([body]), headers=headers)
+    for refused in (declared, streamed):
+        assert refused.status_code == 413
+        assert refused.json() == {"detail": "Request is too large."}
+
+
+@pytest.mark.parametrize(
+    ("root_path", "path", "limit"),
+    [
+        ("", "/api/auth/login", "MAX_SIGN_IN_BYTES"),
+        ("/x", "/x/api/auth/login", "MAX_SIGN_IN_BYTES"),  # the path as the router sees it
+        ("", "/api/jobs", "MAX_BODY_BYTES"),
+    ],
+)
+def test_a_declared_oversized_body_is_refused_unread(root_path: str, path: str, limit: str) -> None:
+    import asyncio
+
+    import app.main
+
+    async def endpoint(scope, receive, send) -> None:
+        raise AssertionError("the request reached the app")
+
+    async def receive():
+        raise AssertionError("the body was read")
+
+    sent: list[dict] = []
+
+    async def send(message) -> None:
+        sent.append(message)
+
+    declared = str(getattr(app.main, limit) + 1).encode()
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": path,
+        "root_path": root_path,
+        "headers": [(b"content-length", declared), (b"content-type", b"application/json")],
+    }
+    asyncio.run(app.main.BodyLimit(endpoint)(scope, receive, send))
+    assert sent[0]["status"] == 413
+
+
+def test_a_422_lists_at_most_twenty_issues(anonymous: TestClient) -> None:
+    from app.main import MAX_ISSUES
+
+    padded = {"key": "wrong-example-key"} | {f"a{i}": 0 for i in range(1000)}
+    response = anonymous.post("/api/auth/login", json=padded)
+    assert response.status_code == 422
+    assert len(response.json()["issues"]) == MAX_ISSUES == 20
+    assert response.json()["detail"].count("; ") == MAX_ISSUES - 1
+
+
+def test_only_sign_in_takes_a_body_without_the_access_key(anonymous: TestClient) -> None:
+    import re
+
+    from app.main import SIGN_IN_PATHS
+
+    # Every operation with a request body, sent one signed out: all but sign-in answer 401.
+    # A new open one outside /api/auth/ would only get the 1 MiB limit, not the sign-in one.
+    open_bodies = []
+    for path, operations in anonymous.get("/api/openapi.json").json()["paths"].items():
+        for method, operation in operations.items():
+            if "requestBody" not in operation:
+                continue
+            url = re.sub(r"\{[^}]+\}", "x", path)
+            if anonymous.request(method.upper(), url, json={}).status_code != 401:
+                open_bodies.append(path)
+    assert "/api/auth/login" in open_bodies
+    assert all(path.startswith(SIGN_IN_PATHS) for path in open_bodies), open_bodies

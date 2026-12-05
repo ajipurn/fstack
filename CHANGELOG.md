@@ -59,6 +59,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   `Content-Length`, or by counting a streamed body as it arrives. An unauthenticated client
   can no longer make the single API process read and parse up to 20 MB of JSON. A run's
   `variables` or a job's `payload` that makes a body over 1 MiB is refused too.
+- **Sign-in takes a body of at most 16 KiB, and a 422 lists at most 20 issues**, so a login
+  padded with thousands of unknown fields can't make the API build and send a validation
+  error for each one.
 
 ### Template (typescript)
 
