@@ -55,6 +55,10 @@ or template changes a project has to act on (a migration, a new dependency, a
     ones did.
   - Raw SQL of your own that names fstack's tables needs the new names. Your own
     `fstack_*` tables keep their names and keep working.
+- **The API refuses request bodies over 1 MiB** with a 413, before reading them: by
+  `Content-Length`, or by counting a streamed body as it arrives. An unauthenticated client
+  can no longer make the single API process read and parse up to 20 MB of JSON. A run's
+  `variables` or a job's `payload` that makes a body over 1 MiB is refused too.
 
 ### Template (typescript)
 

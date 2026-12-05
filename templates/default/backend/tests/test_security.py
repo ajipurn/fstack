@@ -296,3 +296,24 @@ def test_responses_are_no_store_and_foreign_origins_cannot_write(client: TestCli
     assert response.headers["x-content-type-options"] == "nosniff"
     refused = client.post("/api/providers", json={}, headers={"Origin": "https://evil.example"})
     assert refused.status_code == 403 and refused.headers["x-content-type-options"] == "nosniff"
+
+
+# ── request bodies are capped before they are parsed ────────────────────────
+
+
+def test_oversized_bodies_are_refused_before_parsing(anonymous: TestClient) -> None:
+    from app.main import MAX_BODY_BYTES
+
+    nested = b"[" + b"[]," * (MAX_BODY_BYTES // 3) + b"[]]"
+    headers = {"Content-Type": "application/json"}
+    # Too large by its Content-Length: refused before the body is read.
+    declared = anonymous.post("/api/auth/login", content=nested, headers=headers)
+    # Streamed with no Content-Length: refused once the bytes received pass the limit.
+    streamed = anonymous.post("/api/auth/login", content=iter([nested]), headers=headers)
+    for refused in (declared, streamed):
+        assert refused.status_code == 413
+        assert refused.json() == {"detail": "Request is too large."}
+        assert refused.headers["x-content-type-options"] == "nosniff"
+    # A body under the limit is still read and validated as before.
+    under = anonymous.post("/api/auth/login", json={"key": "k" * (MAX_BODY_BYTES - 100)})
+    assert under.status_code == 422

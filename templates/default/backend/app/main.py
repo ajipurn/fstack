@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
@@ -11,6 +11,51 @@ from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.migrations import check_schema
+
+# The largest request body the API reads; a prompt write (two 100,000-character
+# templates) fits with room to spare. Anything larger is refused before FastAPI buffers
+# and JSON-parses it on the event loop, signed in or not.
+MAX_BODY_BYTES = 1024 * 1024
+TOO_LARGE = "Request is too large."
+
+
+class BodyLimit:
+    """Refuses a request body over MAX_BODY_BYTES with 413: at once when its
+    Content-Length says so, else as soon as the bytes received pass the limit.
+
+    Plain ASGI for the same reason as OriginGuard: the client disconnect still
+    reaches the endpoint."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        try:
+            declared = int(Headers(scope=scope).get("content-length", ""))
+        except ValueError:
+            declared = 0
+        if declared > MAX_BODY_BYTES:
+            refused = JSONResponse({"detail": TOO_LARGE}, status_code=413)
+            await refused(scope, receive, send)
+            return
+
+        received = 0
+
+        async def receive_limited() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_BODY_BYTES:
+                    # FastAPI re-raises an HTTPException met while reading the body.
+                    raise HTTPException(status_code=413, detail=TOO_LARGE)
+            return message
+
+        await self.app(scope, receive_limited, send)
 
 
 class OriginGuard:
@@ -65,6 +110,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     )
     app.state.database_url = database_url or settings.database_url
 
+    # Added first, so it runs inside OriginGuard and a 413 gets the same headers.
+    app.add_middleware(BodyLimit)
     app.add_middleware(OriginGuard)
 
     @app.exception_handler(AppError)
