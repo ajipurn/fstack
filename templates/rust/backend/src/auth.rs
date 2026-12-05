@@ -157,6 +157,17 @@ pub async fn require_actor(State(state): State<AppState>, mut request: Request, 
     Ok(next.run(request).await)
 }
 
+/// The actor behind a request, or `None` when it carries no credentials or ones that aren't
+/// valid (a wrong key, an expired session, a write without its CSRF token): for routes anyone
+/// may call that tell a signed-in caller more. A database error still fails the request.
+pub async fn optional_actor(state: &AppState, headers: &HeaderMap, method: &Method) -> ApiResult<Option<Actor>> {
+    match authenticate(state, headers, method).await {
+        Ok(actor) => Ok(Some(actor)),
+        Err(error) if error.status == StatusCode::SERVICE_UNAVAILABLE => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
 async fn authenticate(state: &AppState, headers: &HeaderMap, method: &Method) -> ApiResult<Actor> {
     let key = &state.config.access_key;
 

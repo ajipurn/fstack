@@ -24,11 +24,16 @@ tables: migrations only touch the tables `backend/app/db/tables.py` defines, by 
 and Alembic keeps its revision in `sys_alembic_version`, so another app's tables and its
 `alembic_version` are left alone. Another app's table with the same name as one of these
 (`master_prompts`, `trans_jobs`, `sys_sessions`…) would collide, so two fstack projects,
-of any template, can't share one database. `fstack new` fills in root's password from
-`DB_ROOT_PASSWORD` (export it once in `~/.zshrc`, or `setx` it on Windows), else `root`; a container `db-up`
-creates gets the same. Force a runtime with `DB_RUNTIME=docker` in the environment; use a
-container with another name via `DB_CONTAINER=…`. `db-down` on Apple container
-stops the shared container for every project.
+of any template, can't share one database. `fstack new` puts root's password in
+`APP_DATABASE_URL`: `DB_ROOT_PASSWORD` if you export it (once in `~/.zshrc`, or `setx` it on
+Windows) for a MySQL you already run, else one you type or one it generates. A MySQL
+`db-up` creates gets that password (`DB_ROOT_PASSWORD` wins when set), never a default like
+`root`. In a fresh clone, copy `backend/.env.example` to `backend/.env` and put a password
+after `root:` in `APP_DATABASE_URL`: `db-up` refuses to create MySQL without one. The Apple
+container is shared: before you create another project, export `DB_ROOT_PASSWORD` with the
+password from the first one's `backend/.env`. Force a runtime with `DB_RUNTIME=docker` in
+the environment; use a container with another name via `DB_CONTAINER=…`. `db-down` on Apple
+container stops the shared container for every project.
 
 Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
 

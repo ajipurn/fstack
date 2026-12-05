@@ -20,12 +20,13 @@ import type {
   RunInput,
   RunResult,
   UsageSummary,
+  WorkerStatus,
   WorkspaceSettings,
 } from "./types";
 
 // ── reads ───────────────────────────────────────────────────────────────────
 
-/** Polled: the header shows whether a worker is online. */
+/** Polled: the header shows whether a worker is online. Signed-in callers get the details. */
 export const useHealth = () =>
   useQuery({ queryKey: keys.health, queryFn: () => get<Health>("/health"), refetchInterval: 15_000 });
 export const useProviders = () => useQuery({ queryKey: keys.providers, queryFn: () => get<Provider[]>("/providers") });
@@ -63,7 +64,7 @@ export const useModels = (catalog: string, q: string) =>
 export const useJobs = () =>
   useQuery({
     queryKey: keys.jobs,
-    queryFn: () => get<{ worker: Health["worker"]; jobs: Job[] }>("/jobs"),
+    queryFn: () => get<{ worker: WorkerStatus; jobs: Job[] }>("/jobs"),
     refetchInterval: (query) =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running") ? 1500 : 15_000,
   });

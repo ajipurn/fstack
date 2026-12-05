@@ -2,7 +2,7 @@ services:
   mysql:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?set it to MySQL root's password; uv run tasks.py db-up and db-down take it from backend/.env}"
       MYSQL_DATABASE: fstack_starter
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin"]
     ports:
@@ -10,7 +10,7 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
       interval: 5s
       timeout: 3s
       retries: 20

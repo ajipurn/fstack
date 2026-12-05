@@ -20,6 +20,7 @@ import type {
   RunInput,
   RunResult,
   UsageSummary,
+  WorkerStatus,
   WorkspaceSettings,
 } from "./types";
 
@@ -65,7 +66,7 @@ export const useModels = (catalog: string, q: string) =>
 export const useJobs = () =>
   useQuery({
     queryKey: keys.jobs,
-    queryFn: () => get<{ worker: Health["worker"]; jobs: Job[] }>("/jobs"),
+    queryFn: () => get<{ worker: WorkerStatus; jobs: Job[] }>("/jobs"),
     refetchInterval: (query) =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,
   });

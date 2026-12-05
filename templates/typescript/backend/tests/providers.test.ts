@@ -1,9 +1,13 @@
 // Configure → Providers and Models against MySQL (set TEST_DATABASE_URL), with fake endpoints
-// answering through `send`. The contract checks at the top need no database.
+// answering through `send`. The contract and key-file checks at the top need no database.
 import { afterEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { createApp } from "../src/app";
 import { modelsResponse, probeResult, provider, providerWrite, type Provider } from "../src/contracts";
+import { parseKey, writeLocalKey } from "../src/crypto";
 import { openDatabase } from "../src/db";
 import type { ProviderFetch } from "../src/llm/backends";
 import { recent } from "../src/services/audit";
@@ -52,6 +56,28 @@ test("the Configure API is documented", async () => {
     ]));
   } finally {
     await unused.close();
+  }
+});
+
+// ── credentials at rest (no database) ─────────────────────────────────────
+
+test.skipIf(process.platform === "win32")("the development key file is private from the start and never replaced", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fstack-key-"));
+  const path = join(dir, ".data", "encryption.key");
+  // With nothing masked, the modes come from the code alone.
+  const umask = process.umask(0);
+  try {
+    writeLocalKey(path);
+    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    const key = readFileSync(path, "utf8");
+    expect(parseKey(key)).toHaveLength(32);
+    // Another process got there first: its key stays.
+    writeLocalKey(path);
+    expect(readFileSync(path, "utf8")).toBe(key);
+  } finally {
+    process.umask(umask);
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

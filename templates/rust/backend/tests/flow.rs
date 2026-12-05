@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use app::auth::SESSION_COOKIE;
 use app::config::Config;
 use app::{AppState, db, router, worker};
 use axum::body::Body;
@@ -62,10 +63,16 @@ async fn the_agent_answers_asks_for_approval_and_records_usage() {
     a_rejected_note_is_never_saved(&api, &state).await;
     a_run_whose_worker_stopped_is_picked_up_again(&api, &state).await;
     usage_counts_every_model_call(&api).await;
-    health_reports_the_workers(&api).await;
+    health_reports_the_workers(&api, &state).await;
     settings_are_shared_by_the_workspace(&api).await;
 
     state.pool.close().await;
+    let (status, _, _) = api.call("GET", "/api/health", None, &[]).await;
+    assert_eq!(
+        status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "the probe fails without the database"
+    );
     MySql::drop_database(&url).await.unwrap();
 }
 
@@ -110,13 +117,7 @@ async fn signing_in_guards_the_api(api: &Api) {
         StatusCode::TOO_MANY_REQUESTS,
         "signing in leaves the failure count alone"
     );
-    let cookie = headers[header::SET_COOKIE]
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_owned();
+    let cookie = session_cookie(&headers);
     let csrf = session["csrf_token"].as_str().unwrap().to_owned();
 
     let (status, me, _) = api.call("GET", "/api/auth/me", None, &[("cookie", &cookie)]).await;
@@ -257,15 +258,55 @@ async fn usage_counts_every_model_call(api: &Api) {
     assert_eq!(failed, json!([]), "every call succeeded");
 }
 
-async fn health_reports_the_workers(api: &Api) {
+async fn health_reports_the_workers(api: &Api, state: &AppState) {
+    // Anyone may probe it, but only a signed-in caller learns the environment and the queue;
+    // credentials that aren't valid count as none, so the probe still answers.
+    let anonymous = json!({ "status": "ok" });
     let (status, health, _) = api.call("GET", "/api/health", None, &[]).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!((status, health), (StatusCode::OK, anonymous.clone()));
+    let wrong_key = [("authorization", "Bearer not-the-key")];
+    let unknown_session = format!("{SESSION_COOKIE}=not-a-session");
+    let unknown_session = [("cookie", unknown_session.as_str())];
+    for headers in [&wrong_key[..], &unknown_session[..]] {
+        let (status, health, _) = api.call("GET", "/api/health", None, headers).await;
+        assert_eq!((status, health), (StatusCode::OK, anonymous.clone()));
+    }
+
+    let full = json!({
+        "status": "ok",
+        "ok": true,
+        "environment": "development",
+        "worker": { "online": true, "workers": 2, "queued": 0, "running": 0 },
+    });
+    let (status, health, _) = api.call("GET", "/api/health", None, &api.bearer()).await;
     assert_eq!(
-        health["worker"],
-        json!({ "online": true, "workers": 2, "queued": 0, "running": 0 }),
+        (status, health),
+        (StatusCode::OK, full.clone()),
         "every run has finished"
     );
-    assert_eq!(health["environment"], "development");
+
+    let (_, _, headers) = api
+        .call("POST", "/api/auth/login", Some(json!({ "key": KEY })), &[])
+        .await;
+    let cookie = session_cookie(&headers);
+    let (status, health, _) = api.call("GET", "/api/health", None, &[("cookie", &cookie)]).await;
+    assert_eq!(
+        (status, health),
+        (StatusCode::OK, full),
+        "the dashboard's session sees it all"
+    );
+
+    sqlx::query("UPDATE sys_sessions SET expires_at = ?")
+        .bind(Utc::now() - TimeDelta::minutes(1))
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (status, health, _) = api.call("GET", "/api/health", None, &[("cookie", &cookie)]).await;
+    assert_eq!(
+        (status, health),
+        (StatusCode::OK, anonymous),
+        "an expired session sees no more"
+    );
 }
 
 async fn settings_are_shared_by_the_workspace(api: &Api) {
@@ -291,6 +332,12 @@ async fn settings_are_shared_by_the_workspace(api: &Api) {
         .call("PUT", "/api/settings", Some(json!({ "nav_position": "top" })), &[])
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "settings need a signed-in actor");
+}
+
+/// The `name=value` pair of the session cookie a sign-in sets.
+fn session_cookie(headers: &HeaderMap) -> String {
+    let set_cookie = headers[header::SET_COOKIE].to_str().unwrap();
+    set_cookie.split(';').next().unwrap().to_owned()
 }
 
 fn steps(run: &Value) -> Vec<&str> {

@@ -1,14 +1,20 @@
 """Security regressions: access key, sessions, login throttle, stored keys, docs."""
 
 import base64
+import os
+import re
 import secrets
+import stat
+import threading
 
 import httpx
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings, get_settings
+from app.core import crypto
+from app.core.config import BACKEND_ROOT, Settings, get_settings
+from app.core.security import COOKIE
 from app.db.session import transaction
 from app.llm import backends
 from app.llm.client import CallFailed, complete
@@ -86,6 +92,53 @@ def test_every_route_needs_credentials_but_health_and_signing_in(anonymous: Test
     }
 
 
+HEALTH_DETAILS = {"status", "service", "environment", "database_ms", "worker"}
+
+
+def test_health_tells_only_a_signed_in_caller_more(anonymous: TestClient) -> None:
+    # A probe without credentials, or with a wrong or stale one, learns that the API is up.
+    for headers in (
+        {},
+        {"Authorization": f"Bearer {ACCESS_KEY}x"},
+        {"Authorization": f"Basic {ACCESS_KEY}"},
+        {"Cookie": f"{COOKIE}=not-a-session"},
+    ):
+        response = anonymous.get("/api/health", headers=headers)
+        assert response.status_code == 200, headers
+        assert response.json() == {"status": "ok"}, headers
+    # The bearer key and the dashboard's session get the details, as before.
+    bearer = anonymous.get("/api/health", headers={"Authorization": f"Bearer {ACCESS_KEY}"})
+    assert set(bearer.json()) == HEALTH_DETAILS and bearer.json()["environment"] == "test"
+    assert anonymous.post("/api/auth/login", json={"key": ACCESS_KEY}).status_code == 200
+    signed_in = anonymous.get("/api/health").json()
+    assert set(signed_in) == HEALTH_DETAILS and set(signed_in["worker"]) >= {"online", "queued"}
+    # A session that has ended counts as none.
+    csrf = anonymous.get("/api/auth/me").json()["csrf_token"]
+    anonymous.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
+    assert anonymous.get("/api/health").json() == {"status": "ok"}
+
+
+def test_health_fails_when_the_database_does(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    from app.db.session import Connection
+    from app.main import create_app
+
+    real = Connection.execute
+
+    def execute(self: Connection, sql: str, *args: object, **kwargs: object):
+        if sql == "SELECT 1":
+            raise OperationalError(sql, {}, Exception("database is down"))
+        return real(self, sql, *args, **kwargs)
+
+    with TestClient(create_app(database), raise_server_exceptions=False) as probe:
+        monkeypatch.setattr(Connection, "execute", execute)
+        for headers in ({}, {"Authorization": f"Bearer {ACCESS_KEY}"}):
+            assert probe.get("/api/health", headers=headers).status_code == 500
+
+
 def test_wrong_key_does_not_sign_in(anonymous: TestClient) -> None:
     response = anonymous.post("/api/auth/login", json={"key": "not-the-key"})
     assert response.status_code == 401
@@ -128,6 +181,43 @@ def test_throttle_answers_429(anonymous: TestClient) -> None:
     for _ in range(auth.MAX_PER_IP):
         anonymous.post("/api/auth/login", json={"key": "guess"})
     assert anonymous.post("/api/auth/login", json={"key": ACCESS_KEY}).status_code == 429
+
+
+def test_a_client_cannot_choose_its_throttle_address() -> None:
+    """The image trusts X-Forwarded-For only from Docker's bridge networks, where the
+    frontend's nginx is, and nginx sets the header to the address it sees."""
+    import asyncio
+
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    nginx = (BACKEND_ROOT.parent / "frontend" / "nginx.conf").read_text()
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in nginx
+    assert "$proxy_add_x_forwarded_for" not in nginx
+    dockerfile = (BACKEND_ROOT / "Dockerfile").read_text()
+    allowed = re.search(r'FORWARDED_ALLOW_IPS="([^"]*)"', dockerfile)
+    assert allowed
+
+    def client_of(peer: str, forwarded: str) -> str:
+        seen: dict = {}
+
+        async def app(scope, receive, send) -> None:
+            seen.update(scope)
+
+        scope = {
+            "type": "http",
+            "client": (peer, 40000),
+            "headers": [(b"x-forwarded-for", forwarded.encode())],
+        }
+        asyncio.run(ProxyHeadersMiddleware(app, allowed[1])(scope, None, None))  # type: ignore[arg-type]
+        return seen["client"][0]
+
+    # nginx on a Docker bridge network names the client it saw.
+    assert client_of("172.18.0.3", "203.0.113.7") == "203.0.113.7"
+    assert client_of("192.168.32.4", "10.1.5.20") == "10.1.5.20"
+    # Anyone else is the address they connect from, whatever they claim.
+    assert client_of("10.1.5.20", "10.1.5.99") == "10.1.5.20"
+    assert client_of("127.0.0.1", "10.1.5.99") == "127.0.0.1"
+    assert client_of("203.0.113.7", "198.51.100.1") == "203.0.113.7"
 
 
 # ── jobs submitted over the API are validated up front ───────────────────────
@@ -285,6 +375,53 @@ def test_keyless_google_is_refused_before_any_client_exists(
 
     backends.build_model(keyless("google", secret={"api_key": "AIza-typed-0123456789"}))
     assert built and all(kwargs["api_key"] == "AIza-typed-0123456789" for kwargs in built)
+
+
+# ── the development encryption key ──────────────────────────────────────────
+
+
+@pytest.fixture()
+def local_key(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("APP_ENVIRONMENT", "development")
+    monkeypatch.setenv("APP_ENCRYPTION_KEY", "")
+    get_settings.cache_clear()
+    path = tmp_path / ".data" / "encryption.key"
+    monkeypatch.setattr(crypto, "LOCAL_KEY", path)
+    return path
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_the_development_key_is_owner_only_from_the_start(
+    local_key, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modes: list[int] = []
+    real_write = os.write
+
+    def write(fd: int, data: bytes) -> int:
+        modes.append(stat.S_IMODE(os.fstat(fd).st_mode))  # while the key bytes go in
+        return real_write(fd, data)
+
+    monkeypatch.setattr(os, "write", write)
+    umask = os.umask(0)  # the mode must not depend on the umask
+    try:
+        key = crypto.load_key()
+    finally:
+        os.umask(umask)
+    assert modes == [0o600]
+    assert stat.S_IMODE(local_key.stat().st_mode) == 0o600
+    assert stat.S_IMODE(local_key.parent.stat().st_mode) == 0o700
+    assert len(key) == 32 and crypto.load_key() == key
+
+
+def test_a_second_process_keeps_the_first_ones_key(local_key) -> None:
+    # The worker created the file a moment ago and is still writing it.
+    local_key.parent.mkdir()
+    local_key.touch()
+    theirs = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
+    threading.Timer(0.05, local_key.write_text, (theirs,)).start()
+    crypto._create_local_key()
+    assert local_key.read_text() == theirs
+    assert crypto.load_key() == base64.urlsafe_b64decode(theirs)
 
 
 # ── production ───────────────────────────────────────────────────────────────

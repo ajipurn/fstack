@@ -37,6 +37,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+import unicodedata
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -139,6 +140,31 @@ def fail(text: str) -> None:
     print(f"{_c('31', '✗')} {text}", file=sys.stderr)
 
 
+# Bidi embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069) reorder what is
+# shown; line and paragraph separators (U+2028, U+2029) break lines.
+_REORDERING = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u2028\u2029")
+
+
+def _control(char: str) -> bool:
+    """C0 controls, DEL, C1 controls (category Cc), lone surrogates, and the characters that
+    reorder or break a line. A terminal acts on these instead of showing them. Other format
+    characters stay: an emoji's zero-width joiner, or a right-to-left title's direction mark."""
+    return unicodedata.category(char) in ("Cc", "Cs") or char in _REORDERING
+
+
+def shown(text: object) -> str:
+    """`text` safe to print: control characters as escapes like \\x1b. A title or path from
+    a project or a source repo could otherwise move the cursor, rewrite or hide lines,
+    or set the window title or clipboard."""
+    return "".join(c.encode("unicode_escape").decode("ascii") if _control(c) else c for c in str(text))
+
+
+def check_title(title: str) -> None:
+    """A title is printed and written into every project file that names it: plain text only."""
+    if any(_control(c) for c in title):
+        raise ValueError(f"title “{shown(title)}” has control characters: use plain text")
+
+
 # ── naming ───────────────────────────────────────────────────────────────────
 
 
@@ -156,6 +182,10 @@ class Names:
         slug = "-".join(w.lower() for w in words)
         if not slug[0].isalpha():
             raise SystemExit("project name must start with a letter")
+        try:
+            check_title(title or "")
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
         return cls(
             slug=slug,
             snake=slug.replace("-", "_"),
@@ -376,6 +406,7 @@ class Answers:
             raise ValueError(f"name {slug!r} isn't a slug like talent-review")
         if not isinstance(title, str) or not title.strip():
             raise ValueError("title must be a non-empty string")
+        check_title(title)
         if accent is not None and (not isinstance(accent, str) or not HEX.fullmatch(accent)):
             raise ValueError(f"accent {accent!r} isn't a hex color like #2f3037")
         if pm is not None and pm not in PMS:
@@ -539,7 +570,7 @@ def write_tree(tree: merge.Tree, dest: Path) -> None:
     try:
         merge.apply([merge.Change(rel, "added", e.data, e.executable) for rel, e in tree.items()], dest)
     except RuntimeError as exc:
-        raise FstackError(str(exc)) from exc
+        raise FstackError(shown(exc)) from exc
 
 
 def snapshot(root: Path) -> merge.Tree:
@@ -547,16 +578,29 @@ def snapshot(root: Path) -> merge.Tree:
     return {rel.as_posix(): _entry(root / rel) for rel in template_files(root)}
 
 
+GENERATED = "generated"
+
+
 def root_password() -> tuple[str, str]:
-    """Local MySQL's root password and where it came from. $DB_ROOT_PASSWORD wins;
-    otherwise ask (a silent `root` default broke projects whose server uses another)."""
+    """Local MySQL's root password and where it came from. $DB_ROOT_PASSWORD wins (a
+    server that already runs); otherwise ask. Enter, or no terminal to ask on, generates
+    one for the MySQL the project's `db-up` starts: never a well-known one like `root`."""
     if value := os.environ.get("DB_ROOT_PASSWORD"):
         return value, "from $DB_ROOT_PASSWORD"
     if sys.stdin.isatty():
-        entered = getpass.getpass("  MySQL root password (DB_ROOT_PASSWORD isn't set; Enter = root): ")
+        entered = getpass.getpass("  MySQL root password (DB_ROOT_PASSWORD isn't set; Enter = generate one): ")
         if entered:
             return entered, "as entered"
-    return "root", "default `root` (export DB_ROOT_PASSWORD if yours differs)"
+    return secrets.token_urlsafe(24), GENERATED
+
+
+def env_path(dest: Path, rel: str = "backend/.env") -> Path:
+    """Where `rel` really is. `--force` writes into a folder that may hold anyone's files:
+    refuse a link there that leads outside it, as write_tree does."""
+    try:
+        return merge.resolve(dest, rel)
+    except RuntimeError as exc:
+        raise FstackError(shown(exc)) from exc
 
 
 def write_env(dest: Path, database_url: str | None, names: Names, password: str) -> bool:
@@ -565,9 +609,9 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
     Without --database-url the project connects to local MySQL as root with
     `password`; `make seed` creates the database.
     """
-    example = dest / "backend" / ".env.example"
-    env = dest / "backend" / ".env"
-    if not example.exists() or env.exists():
+    example = env_path(dest, "backend/.env.example")
+    env = env_path(dest)
+    if not example.is_file() or os.path.lexists(env):
         return False
     text = example.read_text(encoding="utf-8")
     key = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
@@ -580,11 +624,14 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
         database_url = f"{scheme}://root:{encoded}@127.0.0.1:3306/{names.snake}"
     line = f"APP_DATABASE_URL={database_url}"
     text = re.sub(r"^APP_DATABASE_URL=.*$", lambda _: line, text, flags=re.M)
-    # Created 0600, not 0666 & ~umask and narrowed after: no window where others can read the secrets.
-    fd = os.open(env, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    # Created 0600, not 0666 & ~umask and narrowed after: no window where others can read the
+    # secrets. Only ever a new file: never through a link, never over one that showed up since.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(env, flags, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
-    env.chmod(0o600)
+        if merge.HAS_MODES:
+            os.fchmod(fd, 0o600)  # the file just made, whatever the path holds by now
     return True
 
 
@@ -814,7 +861,7 @@ def write_meta(dest: Path, answers: Answers, template: Template, commit: str | N
     try:
         merge.write(dest, META, text.encode("utf-8"))
     except RuntimeError as exc:
-        raise FstackError(str(exc)) from exc
+        raise FstackError(shown(exc)) from exc
 
 
 def _composed(template: Template) -> str:
@@ -864,7 +911,8 @@ def cmd_new(args: argparse.Namespace) -> int:
     has_env = "backend/.env.example" in tree
     if args.database_url and not has_env:
         warn(f"the {template.name} template has no backend/.env: --database-url ignored")
-    new_env = has_env and not args.database_url and not (dest / "backend" / ".env").exists()
+    env = env_path(dest) if has_env else None  # a link there that leads out is refused now
+    new_env = env is not None and not args.database_url and not os.path.lexists(env)
     password, password_source = root_password() if new_env else ("", "")
     write_tree(tree, dest)
     dirty_in = source.dirty_layers(template)
@@ -874,8 +922,9 @@ def cmd_new(args: argparse.Namespace) -> int:
     ok(f"files written ({len(tree)})  {_summary(template, answers)}")
     if created_env:
         ok("backend/.env created with fresh secrets (sign in with APP_ACCESS_KEY)")
-        if password_source.startswith("default"):
-            warn(f"MySQL root password: {password_source}")
+        if password_source == GENERATED:
+            ok("MySQL root password generated into backend/.env (APP_DATABASE_URL): db-up starts MySQL with it")
+            warn("for a MySQL that already runs, use its password: export DB_ROOT_PASSWORD before `fstack new`, or edit backend/.env")
         elif password_source:
             ok(f"MySQL root password {password_source}")
     if source.commit is None:
@@ -989,7 +1038,7 @@ def read_meta(root: Path) -> dict[str, object] | None:
     try:
         path = merge.resolve(root, META)
     except RuntimeError as exc:
-        raise FstackError(str(exc)) from exc
+        raise FstackError(shown(exc)) from exc
     return _json_object(path.read_text(encoding="utf-8"), META) if path.exists() else None
 
 
@@ -1021,8 +1070,8 @@ def resolve_base(
     elif scaffold or from_rev:
         answers = infer_answers(scaffold_dir if scaffold else root)
         rev, made_from = from_rev, scaffold[1] if scaffold else "?"
-        a = answers
-        step(f"no {META} yet: {a.names.slug} · “{a.names.title}” · api :{a.api_port} · web :{a.web_port} · {a.accent} · {a.pm}")
+        a, n = answers, answers.names
+        step(f"no {META} yet: {shown(n.slug)} · “{shown(n.title)}” · api :{a.api_port} · web :{a.web_port} · {a.accent} · {a.pm}")
     else:
         raise FstackError(f"no {META} and no `chore: scaffold … from fstack …` commit: pass --from <fstack rev>")
     answers = answers.with_defaults(template.asks)  # what the template asks since it was made
@@ -1031,8 +1080,8 @@ def resolve_base(
     # it: use it until the project's first update.
     scaffold_meta = None
     if scaffold:
-        shown = subprocess.run(["git", "show", f"{scaffold[0]}:{META}"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        scaffold_meta = _json_object(shown.stdout, f"{META} in the scaffold commit") if shown.returncode == 0 else None
+        in_scaffold = subprocess.run(["git", "show", f"{scaffold[0]}:{META}"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        scaffold_meta = _json_object(in_scaffold.stdout, f"{META} in the scaffold commit") if in_scaffold.returncode == 0 else None
     use_scaffold = bool(scaffold) and not from_rev and (meta is None or (scaffold_meta or {}).get("commit") == rev)
 
     gitdir = None
@@ -1066,10 +1115,10 @@ def _tracked_entry(root: Path, rel: str, tracked: set[str]) -> merge.Entry:
     try:
         real = merge.resolve(root, rel)
     except RuntimeError as exc:
-        raise FstackError(str(exc)) from exc
+        raise FstackError(shown(exc)) from exc
     target = real.relative_to(root.resolve()).as_posix()
     if target not in tracked:
-        raise FstackError(f"{rel} leads to {target}, which git doesn't track: refusing to follow it")
+        raise FstackError(f"{shown(rel)} leads to {shown(target)}, which git doesn't track: refusing to follow it")
     return _entry(real)
 
 
@@ -1102,6 +1151,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
 
     with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
         base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
+    base_label = shown(base_label)  # a version from .fstack.json or the scaffold commit: printed, and in conflict markers
     new = source.render(template, answers)
     new_label = f"fstack {__version__}{_short(source.commit)}"
     tracked = set(_git_z(root, "ls-files", "-z"))
@@ -1110,13 +1160,15 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     try:
         changes = merge.plan(base, new, ours, ("project", base_label, new_label), untracked=present - tracked)
     except RuntimeError as exc:
-        raise FstackError(str(exc)) from exc
+        raise FstackError(shown(exc)) from exc
 
-    print(f"\n  {_c('1', answers.names.title)}  {_c('2', f'{_composed(template)} · {base_label} → {new_label}')}\n")
+    # The title and the paths (the scaffold commit's too) come from the project: printed with
+    # control characters escaped.
+    print(f"\n  {_c('1', shown(answers.names.title))}  {_c('2', f'{_composed(template)} · {base_label} → {new_label}')}\n")
     for change in changes:
         color, mark = REPORT[change.kind]
-        path = f"{change.old} → {change.path}" if change.old else change.path
-        note = change.note or (f"{change.conflicts} conflict(s)" if change.conflicts else "")
+        path = shown(f"{change.old} → {change.path}" if change.old else change.path)
+        note = shown(change.note or (f"{change.conflicts} conflict(s)" if change.conflicts else ""))
         print(f"{_c(color, mark)} {change.kind:<9} {path}  {_c('2', note)}".rstrip())
     conflicted = [c for c in changes if c.kind == "conflict"]
     attention = [c for c in changes if c.kind in {"skipped", "kept"}]
@@ -1129,7 +1181,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     try:
         merge.apply(changes, root)
     except RuntimeError as exc:
-        raise FstackError(str(exc)) from exc
+        raise FstackError(shown(exc)) from exc
     write_meta(root, answers, template, source.commit, dirty)
     if source.commit is None:
         warn("can't tell which fstack commit this is: the next `fstack update` will need --from <rev>")
@@ -1197,7 +1249,7 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     if os.environ.get("DB_ROOT_PASSWORD"):
         ok(f"{'DB_ROOT_PASSWORD':<20} {_c('2', 'set: fstack new writes it into backend/.env')}")
     else:
-        warn(f"{'DB_ROOT_PASSWORD':<20} {_c('2', 'not set: fstack new will ask for MySQL’s root password')}")
+        warn(f"{'DB_ROOT_PASSWORD':<20} {_c('2', 'not set: fstack new asks for MySQL’s root password, or generates one')}")
     source = installed_source()
     origin = f"{source.repo} @ {source.commit[:7]}" if source.repo and source.commit else "unknown origin"
     print(f"\n  templates: {source.root}\n             {_c('2', origin)}")
@@ -1241,7 +1293,7 @@ def main(argv: list[str] | None = None) -> int:
     new.add_argument("--accent", help="primary button color, hex (default graphite #2f3037)")
     new.add_argument(
         "--database-url",
-        help="APP_DATABASE_URL for backend/.env (default: local MySQL as root, $DB_ROOT_PASSWORD or root)",
+        help="APP_DATABASE_URL for backend/.env (default: local MySQL as root, $DB_ROOT_PASSWORD, else asked for or generated)",
     )
     new.add_argument("--api-port", type=int)
     new.add_argument("--web-port", type=int)

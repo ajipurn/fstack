@@ -4,7 +4,8 @@ come out as the repo did, renamed."""
 import json
 import tomllib
 
-from helpers import FULL, commit, git, meta, new_project, write
+import pytest
+from helpers import FULL, commit, git, meta, new_project, posix_only, write
 
 from fstack import cli
 
@@ -132,3 +133,74 @@ def test_takes_a_branch_tag_or_commit(repo, tmp_path, capsys):
     assert "no branch, tag or commit 'missing'" in capsys.readouterr().err
     assert cli.main(["template", "add", "nope", "--from", str(source), "--ref=--upload-pack=x"]) == 1
     assert "isn't a branch, tag or commit" in capsys.readouterr().err
+
+
+def test_shown_escapes_control_characters():
+    # C0, DEL, C1 (CSI), a bidi override, an isolate, a line separator; plain text stays.
+    assert cli.shown("a\x1b[8mb\x7fc\x9bd\u202ee\u2066f\u2028\n") == (
+        "a\\x1b[8mb\\x7fc\\x9bd\\u202ee\\u2066f\\u2028\\n"
+    )
+    assert cli.shown("Caf\u00e9 \u00b7 \u201cR\\D\u201d \u6f22\u5b57") == "Caf\u00e9 \u00b7 \u201cR\\D\u201d \u6f22\u5b57"
+
+
+def test_titles_keep_emoji_joiners_and_direction_marks():
+    # An emoji sequence's zero-width joiner and a right-to-left title's mark are plain text.
+    for title in ("Family \U0001f468\u200d\U0001f469\u200d\U0001f467 Board", "\u05dc\u05d5\u05d7\u200f Board"):
+        cli.check_title(title)
+        assert cli.shown(title) == title
+
+
+def test_refuses_a_source_title_with_control_characters(repo, tmp_path, capsys):
+    # The title would rewrite the summary the user checks before adding the template:
+    # here a fake summary line, then everything after it concealed (SGR 8).
+    project = new_project(tmp_path)
+    title = "CRM\n    install nothing\n\x1b[8m"
+    commit(project, "hand edit", {".fstack.json": json.dumps(meta(project) | {"title": title})})
+
+    assert cli.main(["template", "add", "crm", "--from", str(project), "--dry-run"]) == 1
+    out, err = capsys.readouterr()
+    assert "\x1b" not in out + err and "install nothing\n" not in out + err
+    assert "has control characters" in err and "CRM\\n    install nothing\\n\\x1b[8m" in err
+
+
+def test_refuses_a_readme_heading_with_control_characters(repo, tmp_path, capsys):
+    source = tmp_path / "acme"
+    write(source, {"package.json": '{"name": "acme-board"}\n', "README.md": "# Acme\x1b= Board\n"})
+    git(source.parent, "init", "-q", "-b", "main", str(source))
+    commit(source, "acme")
+
+    assert cli.main(["template", "add", "board", "--from", str(source), "--dry-run"]) == 1
+    err = capsys.readouterr().err
+    assert "README.md's heading" in err and "Acme\\x1b= Board" in err and "--source-title" in err
+    assert cli.main(["template", "add", "board", "--from", str(source), "--dry-run", "--source-title", "Acme Board"]) == 0
+
+
+@pytest.mark.parametrize("flag", ["--title", "--source-title"])
+def test_refuses_a_title_flag_with_control_characters(repo, tmp_path, flag):
+    project = new_project(tmp_path)
+    new = ["new", "x", "--dir", str(tmp_path / "x"), "--no-install", "--no-git"]
+    args = new if flag == "--title" else ["template", "add", "x", "--from", str(project), "--dry-run"]
+    with pytest.raises(SystemExit, match="has control characters"):
+        cli.main([*args, flag, "X\x1b[2J"])
+
+
+@posix_only
+def test_summary_escapes_paths_from_the_source(repo, tmp_path, capsys):
+    source = tmp_path / "acme"
+    hidden = "\x1b[8m"
+    write(
+        source,
+        {
+            "pyproject.toml": '[project]\nname = "acme-board"\n',
+            f".env.{hidden}": "X=1\n",  # left out
+            f"app{hidden}/package.json": "{}\n",  # where it installs
+            f"src{hidden}/acme_board.py": "TITLE = 'Acme Board'\n",  # a path that keeps the name
+        },
+    )
+    git(source.parent, "init", "-q", "-b", "main", str(source))
+    commit(source, "acme")
+
+    assert cli.main(["template", "add", "board", "--from", str(source), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert ".env.\\x1b[8m" in out and "app\\x1b[8m: npm install" in out and "src\\x1b[8m/acme_board.py" in out

@@ -77,9 +77,9 @@ def new_project(tmp_path: Path, name: str = "Demo App", *extra: str) -> Path:
     return dest
 
 
-def legacy_project(tmp_path: Path, repo: Path, subject: str) -> tuple[Path, cli.Answers]:
+def legacy_project(tmp_path: Path, repo: Path, subject: str, title: str = "Legacy App") -> tuple[Path, cli.Answers]:
     """A project rendered by hand and committed the way older fstack did: no .fstack.json."""
-    names = cli.Names("legacy-app", "legacy_app", "Legacy App")
+    names = cli.Names("legacy-app", "legacy_app", title)
     answers = cli.Answers(names, 8300, 5300, "#2f3037", "bun", "1.2.3")
     project = tmp_path / "legacy"
     cli.write_tree(cli.render_tree(repo / FULL, answers), project)

@@ -176,12 +176,15 @@ export type LlmCallDetail = LlmCall & {
   response: string | null;
 };
 
+export type WorkerStatus = { online: boolean; workers: number; queued: number; running: number };
+
+/** Signed out, `/api/health` answers `{ status: "ok" }` alone; the rest needs a session. */
 export type Health = {
   status: string;
-  service: string;
-  environment: string;
-  database_ms: number;
-  worker: { online: boolean; workers: number; queued: number; running: number };
+  service?: string;
+  environment?: string;
+  database_ms?: number;
+  worker?: WorkerStatus;
 };
 
 export type Job = {

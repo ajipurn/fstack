@@ -25,8 +25,13 @@ tables: migrations only touch the tables they name, drizzle-kit only sees the ta
 `sys_migrations`, so another app's tables are left alone. Another app's table with the same
 name as one of these (`master_prompts`, `trans_jobs`, `sys_sessions`, `sys_migrations`…)
 would collide, so two fstack projects, of any template, can't share one database. `fstack
-new` fills in root's password from `DB_ROOT_PASSWORD` (export it once in `~/.zshrc`, or
-`setx` it on Windows), else `root`; the Compose MySQL gets the same.
+new` puts root's password in `APP_DATABASE_URL`: `DB_ROOT_PASSWORD` if you export it (once
+in `~/.zshrc`, or `setx` it on Windows) for a MySQL you already run, else one you type or one
+it generates. `make db-up` and `make db-down` give the Compose MySQL that password
+(`DB_ROOT_PASSWORD` wins when set), never a default like `root`. In a fresh clone, copy
+`backend/.env.example` to `backend/.env` and put a password after `root:` in
+`APP_DATABASE_URL`: `make db-up` refuses to start MySQL without one. On Windows, set
+`DB_ROOT_PASSWORD` to it and run `docker compose up -d --wait mysql`.
 
 Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
 
