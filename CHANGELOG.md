@@ -465,6 +465,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   and active prompt. `GET /api/agent` answers `provider_id`, `provider`, `model`, `prompt`
   and `problem` instead of `model` and `provider`.
 - Asking the agent opens the new run instead of the Agent page.
+- **A refused model request says why.** An agent run that the provider refused showed only
+  "OpenAI answered HTTP 400"; it now adds the provider's own message (the key never shows).
+  When OpenAI asks for its Responses API, as gpt-6-luna does for function tools on Chat
+  Completions, the message says to set the provider's protocol to Responses in Configure →
+  Providers.
 
 ## 0.6.0 — 2026-12-04
 

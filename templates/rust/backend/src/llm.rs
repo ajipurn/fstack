@@ -536,18 +536,65 @@ async fn record(
     Ok(())
 }
 
-/// The error, safe to store and show: never the key.
+/// The error, safe to store and show: never the key. A refused request says why, in the
+/// provider's own words, so a bad model id or an unsupported option can be told apart.
 fn public_message(connection: &Connection, error: &genai::Error) -> String {
     let message = match error {
         genai::Error::RequiresApiKey { .. } | genai::Error::NoAuthData { .. } => {
             "enter the provider's API key in Configure → Providers".to_owned()
         }
         _ => match error.status() {
-            Some(status) => format!("{} answered HTTP {}", connection.name, status.as_u16()),
+            Some(status) => {
+                let mut message = format!("{} answered HTTP {}", connection.name, status.as_u16());
+                if let Some(reason) = error_body(error).and_then(provider_reason) {
+                    message.push_str(": ");
+                    message.push_str(&reason);
+                    if connection.protocol != "responses" && reason.contains("/v1/responses") {
+                        message.push_str(" (set this provider's protocol to Responses in Configure → Providers)");
+                    }
+                }
+                message
+            }
             None => error.to_string(),
         },
     };
     connection.scrub(&message)
+}
+
+/// The body of a refused request, as genai keeps it.
+fn error_body(error: &genai::Error) -> Option<&str> {
+    match error {
+        genai::Error::HttpError { body, .. } => Some(body),
+        genai::Error::WebModelCall { webc_error, .. } | genai::Error::WebAdapterCall { webc_error, .. } => {
+            match webc_error {
+                genai::webc::Error::ResponseFailedStatus { body, .. } => Some(body),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Why a provider refused a request: the message in its JSON error (OpenAI, Anthropic and
+/// Gemini nest it under `error`, Bedrock doesn't), else the start of the body, on one line.
+fn provider_reason(body: &str) -> Option<String> {
+    let found = serde_json::from_str::<Value>(body).ok().and_then(|json| {
+        let error = json.get("error").unwrap_or(&json);
+        [
+            error.get("message"),
+            error.get("Message"),
+            json.get("message"),
+            json.get("Message"),
+            Some(error),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(Value::as_str)
+        .map(str::to_owned)
+    });
+    let reason = found.unwrap_or_else(|| body.to_owned());
+    let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!reason.is_empty()).then(|| truncate(&reason, 300))
 }
 
 /// Rate limits and overloaded or failing servers: the provider didn't process the request.
@@ -581,6 +628,54 @@ mod tests {
             catalog_id: String::new(),
             api_key: Some("sk-secret-key".into()),
         }
+    }
+
+    #[test]
+    fn a_refused_request_says_why_in_the_providers_words() {
+        assert_eq!(
+            provider_reason(r#"{"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. Please use /v1/responses instead.","type":"invalid_request_error"}}"#).as_deref(),
+            Some("Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. Please use /v1/responses instead.")
+        );
+        assert_eq!(
+            provider_reason(r#"{"message":"The provided model identifier is invalid."}"#).as_deref(),
+            Some("The provided model identifier is invalid.")
+        );
+        assert_eq!(
+            provider_reason(r#"{"error":"model not found"}"#).as_deref(),
+            Some("model not found")
+        );
+        assert_eq!(
+            provider_reason("<html>\n  Bad   gateway\n</html>").as_deref(),
+            Some("<html> Bad gateway </html>")
+        );
+        assert_eq!(provider_reason("  "), None);
+        assert_eq!(provider_reason(&"x".repeat(500)).map(|r| r.chars().count()), Some(301));
+    }
+
+    #[test]
+    fn a_refusal_names_the_reason_and_hides_the_key() {
+        let refused = |body: &str| genai::Error::HttpError {
+            status: reqwest::StatusCode::BAD_REQUEST,
+            canonical_reason: "Bad Request".into(),
+            body: body.into(),
+            headers: Box::default(),
+        };
+        let openai = connection("openai", "");
+        let body = r#"{"error":{"message":"Function tools are not supported in /v1/chat/completions. Please use /v1/responses instead."}}"#;
+        assert_eq!(
+            public_message(&openai, &refused(body)),
+            "Test answered HTTP 400: Function tools are not supported in /v1/chat/completions. Please use \
+             /v1/responses instead. (set this provider's protocol to Responses in Configure → Providers)"
+        );
+        let mut responses = connection("openai", "");
+        responses.protocol = "responses".into();
+        assert!(!public_message(&responses, &refused(body)).contains("set this provider's protocol"));
+        let leaky = r#"{"error":{"message":"Incorrect API key provided: sk-secret-key"}}"#;
+        assert_eq!(
+            public_message(&openai, &refused(leaky)),
+            "Test answered HTTP 400: Incorrect API key provided: ***"
+        );
+        assert_eq!(public_message(&openai, &refused("")), "Test answered HTTP 400");
     }
 
     #[test]
