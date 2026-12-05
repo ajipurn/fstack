@@ -13,6 +13,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   A tracked link that leads outside the project, into `.git`, or to an untracked or ignored
   file such as `backend/.env` stops the update before anything is read, so a template
   rename can't copy that file's contents into a new project file.
+- **`fstack update` refuses a path that goes through a symlink it can't resolve**, such as
+  a loop. On older Python 3.12 releases, whose `os.path.realpath` stops at a loop, such a
+  path could pass the check that keeps writes inside the project.
 
 ### Template (default)
 
