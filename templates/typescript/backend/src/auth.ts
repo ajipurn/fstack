@@ -69,26 +69,35 @@ export function createAuth(db: Database, config: Config) {
     return { csrf_token: mac("csrf", token) };
   }
 
-  const requireActor = createMiddleware<Env>(async (c, next) => {
+  /**
+   * Who is calling: the bearer key (it wins when the header is there) or a live dashboard
+   * session. Null for no credentials, a wrong key, or an unknown or expired session.
+   * CSRF is left to `requireActor`: only writes need it.
+   */
+  async function currentActor(c: Context<Env>): Promise<Actor | null> {
     const authorization = c.req.header("Authorization");
     if (authorization !== undefined) {
       const key = /^Bearer\s+(\S+)$/i.exec(authorization)?.[1];
-      if (!key || !equal(key, config.accessKey)) throw new ApiError(401, "Invalid access key.");
-      c.set("actor", { via: "api", csrf_token: "" });
-      return next();
+      return key && equal(key, config.accessKey) ? { via: "api", csrf_token: "" } : null;
     }
 
     const token = getCookie(c, SESSION_COOKIE);
-    if (!token) throw new ApiError(401, "Please sign in.");
+    if (!token) return null;
     const [session] = await db.select({ id: sessions.id }).from(sessions)
       .where(and(eq(sessions.id, mac("session", token)), gt(sessions.expiresAt, new Date().toISOString())))
       .limit(1);
-    if (!session) throw new ApiError(401, "Please sign in.");
-    const csrf = mac("csrf", token);
-    if (!SAFE.has(c.req.method) && !equal(c.req.header("X-CSRF-Token") ?? "", csrf)) {
+    return session ? { via: "dashboard", csrf_token: mac("csrf", token) } : null;
+  }
+
+  const requireActor = createMiddleware<Env>(async (c, next) => {
+    const actor = await currentActor(c);
+    if (!actor) {
+      throw new ApiError(401, c.req.header("Authorization") !== undefined ? "Invalid access key." : "Please sign in.");
+    }
+    if (actor.via === "dashboard" && !SAFE.has(c.req.method) && !equal(c.req.header("X-CSRF-Token") ?? "", actor.csrf_token)) {
       throw new ApiError(403, "Your session expired. Reload the page.");
     }
-    c.set("actor", { via: "dashboard", csrf_token: csrf });
+    c.set("actor", actor);
     return next();
   });
 
@@ -98,7 +107,7 @@ export function createAuth(db: Database, config: Config) {
     deleteCookie(c, SESSION_COOKIE, cookieOptions);
   }
 
-  return { login, logout, requireActor };
+  return { login, logout, currentActor, requireActor };
 }
 
 export type Auth = ReturnType<typeof createAuth>;

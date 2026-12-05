@@ -159,11 +159,12 @@ export const workerStatus = z.object({
   queued: count,
   running: count,
 });
+/** Anyone gets `status`; the rest only a caller with a valid session or the access key. */
 export const health = z.object({
   status: z.literal("ok"),
-  environment: z.string(),
-  database_ms: n,
-  worker: workerStatus,
+  environment: z.string().optional(),
+  database_ms: n.optional(),
+  worker: workerStatus.optional(),
 });
 
 export const jobStatus = z.enum(["queued", "running", "succeeded", "failed", "interrupted", "cancelled"]);

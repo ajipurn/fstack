@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createApp } from "../src/app";
+import { SESSION_COOKIE } from "../src/auth";
 import { readConfig } from "../src/config";
 import { health, job as jobContract, jobList } from "../src/contracts";
 import { encrypt, hint } from "../src/crypto";
@@ -15,9 +16,9 @@ import {
 } from "../src/services/jobs";
 import { syncCatalog } from "../src/services/pricing";
 import { digest } from "../src/services/prompts";
-import { calls, jobs, prompts, promptVersions, providers, workerHeartbeats } from "../src/schema";
+import { calls, jobs, prompts, promptVersions, providers, sessions, workerHeartbeats } from "../src/schema";
 import { checkSchema, processOne, serve } from "../src/worker";
-import { FakeOpenAI, MODELS_DEV, PROVIDER_KEY } from "./fixtures";
+import { FakeOpenAI, MODELS_DEV, PROVIDER_KEY, signIn } from "./fixtures";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const schema = "fstack_test_" + randomUUID().replaceAll("-", "");
@@ -152,14 +153,42 @@ test.skipIf(!databaseUrl)("a worker is online only while its heartbeat is fresh"
   await db().delete(workerHeartbeats);
 });
 
-test.skipIf(!databaseUrl)("health is public and reports the worker; jobs are behind the access key", async () => {
+test("health fails while the database is down, whoever asks", async () => {
+  const unused = openDatabase("mysql://user:pass@127.0.0.1:1/unused");
+  try {
+    const app = createApp(unused.db, config);
+    expect((await app.request("/api/health")).status).toBe(500);
+    expect((await app.request("/api/health", { headers: bearer })).status).toBe(500);
+  } finally {
+    await unused.close();
+  }
+});
+
+test.skipIf(!databaseUrl)("health answers anyone, but only a signed-in caller sees the worker; jobs are behind the access key", async () => {
   await drain();
   const app = createApp(db(), config);
-  const response = await app.request("/api/health");
-  expect(response.status).toBe(200);
-  const body = health.parse(await response.json());
-  expect(body).toMatchObject({ status: "ok", environment: "test", worker: { online: false, workers: 0, queued: 0, running: 0 } });
-  expect(body.database_ms).toBeGreaterThanOrEqual(0);
+  // A probe: credentials that aren't valid count as none, never a 401.
+  const anonymous = async (headers: Record<string, string> = {}) => {
+    const response = await app.request("/api/health", { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok" });
+  };
+  const detailed = async (headers: Record<string, string>) => {
+    const response = await app.request("/api/health", { headers });
+    expect(response.status).toBe(200);
+    const body = health.parse(await response.json());
+    expect(body).toMatchObject({ status: "ok", environment: "test", worker: { online: false, workers: 0, queued: 0, running: 0 } });
+    expect(body.database_ms).toBeGreaterThanOrEqual(0);
+  };
+  await anonymous();
+  await anonymous({ Authorization: "Bearer not-the-access-key" });
+  await anonymous({ Authorization: "Basic " + btoa("user:" + accessKey) });
+  await anonymous({ Cookie: `${SESSION_COOKIE}=not-a-session` });
+  await detailed(bearer);
+  const { Cookie } = await signIn(app);
+  await detailed({ Cookie });
+  await db().update(sessions).set({ expiresAt: new Date(Date.now() - 60_000).toISOString() });
+  await anonymous({ Cookie });
 
   expect((await app.request("/api/jobs")).status).toBe(401);
   const post = (path: string, body?: unknown) =>

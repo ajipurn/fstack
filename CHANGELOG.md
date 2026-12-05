@@ -135,6 +135,21 @@ or template changes a project has to act on (a migration, a new dependency, a
   the failure count, so other people's wrong keys can no longer lock everyone out of the
   dashboard. Past 10 wrong keys in 15 minutes a wrong key still gets 429; the key itself
   (256 random bits from `fstack new`) is what stops guessing.
+- **`/api/health` tells only a signed-in caller about the deployment.** Without a valid
+  session or the access key it answers `{"status": "ok"}` alone, after the same database
+  check, so a down database still fails the probe; wrong or expired credentials count as
+  none, never a 401. The dashboard and bearer-key callers get the full answer as before.
+  Scripts that read the queue or the environment from it must send the key.
+- **models.dev prices are checked before they are stored or billed**, as in the default
+  template: a context tier is kept only with a whole-number size and the rates that are
+  finite numbers from 0 to 100,000 USD per 1M tokens (as for a manual price); anything else
+  from models.dev is dropped, and a stored rate outside that range counts as unknown. A cost
+  that would overflow is recorded as unpriced (NULL) instead of failing the call after it
+  was billed.
+- **The development fallback encryption key is created private.** Its folder is made 0700
+  and the key file is created 0600 in one step (no moment where others can read it), and
+  when the API and the worker start at once, the second reads the first's key instead of
+  writing its own.
 - **The development MySQL never gets a well-known root password.** `compose.yaml` requires
   `DB_ROOT_PASSWORD` (no `root` default; the healthcheck no longer carries a password), and
   `db-up` and `db-down` take it from `DB_ROOT_PASSWORD` or else from `APP_DATABASE_URL` in
