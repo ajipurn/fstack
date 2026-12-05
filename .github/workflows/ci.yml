@@ -43,6 +43,13 @@ jobs:
       - run: uv tool install --editable .
       - name: fstack new
         run: fstack new demo-app --dir "${{ runner.temp }}/demo-app"
+      # Linux runners ship MySQL (root/root), stopped: with it the backend tests that take
+      # any_database or mysql_database run on MySQL too (concurrent claims, revisions).
+      - name: MySQL for the backend tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start mysql.service
+          echo "TEST_DATABASE_URL=mysql://root:root@127.0.0.1:3306/" >> "$GITHUB_ENV"
       - name: Check the project
         working-directory: ${{ runner.temp }}/demo-app
         run: uv run tasks.py check

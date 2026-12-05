@@ -16,6 +16,8 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **`fstack update` refuses a path that goes through a symlink it can't resolve**, such as
   a loop. On older Python 3.12 releases, whose `os.path.realpath` stops at a loop, such a
   path could pass the check that keeps writes inside the project.
+- CI starts MySQL for the default project on Linux, so its MySQL tests run there too
+  (concurrent job claims, revision 0005).
 
 ### Template (default)
 
@@ -100,6 +102,39 @@ or template changes a project has to act on (a migration, a new dependency, a
       `truncation_max_tokens`) where partial text was used.
     - Code that read `runs.OUTPUTS` uses `runs.output_for(key)` (or
       `app.llm.outputs.OUTPUTS`).
+- **Jobs report progress, run again as themselves and take a priority.** A handler calls
+  `ctx.progress(done, total, "message")`. The worker stores it on the job, at most once a
+  second, and the jobs API returns it. **Overview** lists recent jobs with their progress,
+  **Cancel** and **Run again**. `jobs.requeue` (`POST /api/jobs/{id}/requeue`) puts a
+  failed, interrupted or cancelled job back in the queue under the same id, so its calls and
+  rows stay with it and resumable work can carry on; `attempts` keeps counting. A job
+  cancelled while it runs is `stopping` until that run has returned, and requeue answers 409
+  meanwhile, so two runs of one job never overlap. Check `ctx.lost()` between a handler's
+  steps. `jobs.enqueue(…, priority=5)` and `POST /api/jobs` accept a priority from -100 to
+  100; higher runs first, then the oldest. `jobs.retry` keeps the priority.
+- **A job's outcome is one write guarded by its lease.** `jobs.finish` records `succeeded`,
+  `failed` or `cancelled` along with the last progress. A handler that raises `Cancelled`
+  (`app.core.exceptions`) ends its job as cancelled. A handler that writes its own rows can
+  call `ctx.finish(db, result)` inside that transaction, so a job cancelled meanwhile saves
+  none of them.
+- **Usage per job and per provider.** `calls.by_job(db, job_ids)` (also
+  `GET /api/usage/jobs?id=…`) gives each job's calls, errors, retried attempts, tokens and
+  cost; the cost is null once any of the job's calls is unpriced. The usage summary and
+  calls endpoints take `?provider=<id>`, and the **Usage** page has a provider filter.
+  `calls.delete_ids(db, ids)` deletes exactly the calls a project's own runs made. A run's
+  failed attempts are marked `retry_succeeded` when a later attempt works.
+- Revision 0005 adds `trans_jobs.priority`, `trans_jobs.progress`, the `ix_jobs_claim`
+  index, `trans_llm_calls.retry_succeeded` and an index on `trans_llm_calls.job_id`: run
+  `uv run tasks.py migrate`. MySQL builds the index in place, but it takes a while on a
+  large ledger. If the project has revisions of its own, join the heads first with
+  `uv run python -m app.cli.merge_heads`. If the project already added its own `priority` or
+  `progress` column to `trans_jobs`, or its own `retry_succeeded` column to
+  `trans_llm_calls`, with another shape, 0005 stops and names it: rename or drop it first.
+  Calls recorded before 0005 show `retry_succeeded` 0.
+- Backend tests also run on MySQL when `TEST_DATABASE_URL` points at a MySQL server, each in
+  a scratch database dropped afterwards. The project's `check.yml` now sets it for its MySQL
+  service: projects that changed `check.yml` should add
+  `TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/` to its `env:`.
 
 ### Template (typescript)
 

@@ -36,13 +36,15 @@ export const usePrompt = (key: string) =>
     queryFn: () => get<PromptDetail>(`/prompts/${encodeURIComponent(key)}`),
     enabled: !!key,
   });
-export const useUsage = (days: number) =>
+/** `provider` (an id) narrows every figure to the calls made through it; "" = all. */
+export const useUsage = (days: number, provider = "") =>
   useQuery({
-    queryKey: keys.usage(days),
-    queryFn: () => get<UsageSummary>(`/usage/summary?days=${days}`),
+    queryKey: keys.usage(days, provider),
+    queryFn: () =>
+      get<UsageSummary>(`/usage/summary?${new URLSearchParams({ days: String(days), ...(provider ? { provider } : {}) })}`),
     placeholderData: (previous) => previous,
   });
-export const useCalls = (filters: { prompt?: string; status?: string; limit?: number }) => {
+export const useCalls = (filters: { prompt?: string; provider?: string; status?: string; limit?: number }) => {
   const params = new URLSearchParams(
     Object.entries({ limit: "50", ...filters }).filter(([, v]) => v !== undefined && v !== "") as [string, string][],
   );
@@ -65,7 +67,7 @@ export const useJobs = () =>
     queryKey: keys.jobs,
     queryFn: () => get<{ worker: Health["worker"]; jobs: Job[] }>("/jobs"),
     refetchInterval: (query) =>
-      query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running") ? 1500 : 15_000,
+      query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,
   });
 
 // The last settings this browser saw, so the shell paints in the right layout before
@@ -211,9 +213,21 @@ export function useCancelJob() {
   });
 }
 
+/** A new job with the same payload and priority. */
 export function useRetryJob() {
   return useMutation({
     mutationFn: (id: string) => post<Job>(`/jobs/${id}/retry`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.jobs });
+      notify.info("Queued again");
+    },
+  });
+}
+
+/** The same job queued again: its id, calls and attempt count carry on, so resumable work picks up where it stopped. */
+export function useRequeueJob() {
+  return useMutation({
+    mutationFn: (id: string) => post<Job>(`/jobs/${id}/requeue`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.jobs });
       notify.info("Queued again");

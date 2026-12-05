@@ -220,12 +220,15 @@ llm_calls = sa.Table(
     sa.Column("source", sa.String(20), nullable=False, server_default="api"),  # api|job|dashboard
     sa.Column("job_id", sa.String(80), nullable=True),
     sa.Column("user_id", sa.String(80), nullable=True),
+    # 1 on a failed attempt that a later attempt of the same run made up for.
+    sa.Column("retry_succeeded", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("request", large_text(), nullable=True),  # only with APP_LOG_LLM_PAYLOADS
     sa.Column("response", large_text(), nullable=True),
     ts("created_at"),
     sa.Index("ix_llm_calls_created_at", "created_at"),
     sa.Index("ix_llm_calls_prompt_key", "prompt_key", "created_at"),
     sa.Index("ix_llm_calls_model", "model", "created_at"),
+    sa.Index("ix_llm_calls_job_id", "job_id"),  # a job's calls (calls.by_job)
     sa.CheckConstraint("status IN ('ok','error')", name="valid_status"),
     **MYSQL,
 )
@@ -242,6 +245,10 @@ jobs = sa.Table(
     sa.Column("result", large_text(), nullable=True),
     sa.Column("error", sa.String(1000), nullable=True),
     sa.Column("attempts", sa.Integer(), nullable=False, server_default=sa.text("0")),
+    # Higher runs first; jobs of one priority run oldest first.
+    sa.Column("priority", sa.SmallInteger(), nullable=False, server_default=sa.text("0")),
+    # What its handler last reported, JSON: {"done": 3, "total": 10, "message": "…"}.
+    sa.Column("progress", large_text(), nullable=True),
     sa.Column("lease_token", sa.String(80), nullable=True),
     sa.Column("lease_until", sa.Double(), nullable=True),
     sa.Column("created_by", sa.String(80), nullable=True),
@@ -250,6 +257,7 @@ jobs = sa.Table(
     ts("finished_at", nullable=True),
     sa.Index("ix_jobs_status", "status", "created_at"),
     sa.Index("ix_jobs_lease", "status", "lease_until"),
+    sa.Index("ix_jobs_claim", "status", "priority", "created_at"),
     sa.CheckConstraint(
         "status IN ('queued','running','succeeded','failed','interrupted','cancelled')",
         name="valid_status",

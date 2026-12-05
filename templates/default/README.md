@@ -82,6 +82,20 @@ sent finishes and is recorded) and `retry()`; jobs have cancel and retry too.
 List a prompt in `backend/app/llm/outputs.py` only if code needs typed JSON back. Long work:
 `jobs.enqueue(db, "llm.run", {"prompt_key": …, "provider_id": …, "model": …, "variables": {…}})`.
 
+## Background jobs
+
+A handler in `backend/app/workers/handlers.py` gets the payload and a context. It reports
+`ctx.progress(done, total, "message")`, shown on **Overview** while it runs; raising
+`Cancelled` (`app.core.exceptions`) ends the job as cancelled; writing its own rows, it
+records success in that transaction with `ctx.finish(db, result)`, so a job cancelled
+meanwhile saves nothing. `jobs.enqueue(…, priority=5)`: higher runs first, then the oldest.
+**Run again** on Overview (`jobs.requeue`, `POST /api/jobs/{id}/requeue`) queues a failed,
+interrupted or cancelled job as itself — same id, its calls kept, attempts counted — so a
+handler can skip what it already did; a job cancelled while it ran waits until that run
+has stopped. `jobs.retry` (`POST /api/jobs/{id}/retry`) makes a new job instead.
+`calls.by_job(db, ids)` (or `GET /api/usage/jobs?id=…`) totals each job's calls, errors,
+tokens and cost, which is null once any call is unpriced.
+
 ## Access
 
 One key, `APP_ACCESS_KEY`, opens everything. The dashboard trades it for an HttpOnly
@@ -109,7 +123,8 @@ output), `cost_usd`, the rate snapshot used, latency, status and prompt version.
 Prices come from [models.dev](https://models.dev) (`uv run tasks.py prices`), only for the
 catalogs in use: OpenAI, Anthropic, Google, Bedrock and Workers AI, plus each provider's
 pricing catalog, which loads when the provider is saved. Manual overrides survive syncs. Set `APP_LOG_LLM_PAYLOADS=true` to keep rendered prompts and outputs.
-**Usage → Clear usage** deletes every recorded call (prompts, providers and prices stay).
+**Usage** narrows to one provider; **Clear usage** deletes every recorded call (prompts,
+providers and prices stay), and `calls.delete_ids(db, result.call_ids)` only a run's own.
 
 ## Updating from fstack
 

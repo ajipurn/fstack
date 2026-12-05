@@ -16,6 +16,9 @@ jobs:
           --health-interval=5s --health-timeout=3s --health-retries=20
     env:
       APP_DATABASE_URL: mysql+pymysql://root:ci-root@127.0.0.1:3306/fstack_starter
+      # The backend tests taking any_database or mysql_database run on this server too,
+      # each in a scratch database they create and drop.
+      TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

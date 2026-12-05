@@ -9,15 +9,65 @@ import time
 from typing import Any
 
 from app.core.config import get_settings
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, Cancelled
 from app.core.utils import loads, stamp, uid
 from app.db.migrations import check_schema
 from app.db.session import transaction
 from app.llm.errors import scrub
 from app.services import jobs
-from app.workers.handlers import HANDLERS, JobContext
+from app.workers.handlers import FINISHED, HANDLERS, JobContext
 
 log = logging.getLogger("worker")
+
+
+class Progress:
+    """A running job's progress reports. The first is written at once, then at most one
+    every jobs.PROGRESS_SECONDS; one in between waits for the next report, the next
+    heartbeat or the job's outcome. A write that finds the job gone marks the lease lost."""
+
+    def __init__(self, database_url: str, job_id: str, token: str, lost: threading.Event):
+        self.database_url = database_url
+        self.job_id = job_id
+        self.token = token
+        self.lost = lost
+        self.lock = threading.Lock()  # handlers may report from threads of their own
+        self.pending: dict[str, Any] | None = None
+        self.written = float("-inf")
+
+    def __call__(self, done: int, total: int | None = None, message: str = "") -> None:
+        value = jobs.progress_value(done, total, message)  # a bad value fails the handler
+        with self.lock:
+            self.pending = value
+            if time.monotonic() - self.written >= jobs.PROGRESS_SECONDS:
+                self._write()
+
+    def flush(self) -> None:
+        with self.lock:
+            self._write()
+
+    def take(self) -> dict[str, Any] | None:
+        """The report not written yet, to write with the outcome."""
+        with self.lock:
+            value, self.pending = self.pending, None
+            return value
+
+    def peek(self) -> dict[str, Any] | None:
+        """The report not written yet, left in place: for a handler's own outcome write
+        (JobContext.finish), whose transaction may still roll back."""
+        with self.lock:
+            return self.pending
+
+    def _write(self) -> None:  # under the lock: one write at a time, in order
+        if self.pending is None or self.lost.is_set():
+            return
+        value, self.pending = self.pending, None
+        self.written = time.monotonic()
+        try:
+            with transaction(self.database_url) as db:
+                if not jobs.report(db, self.job_id, self.token, value):
+                    self.lost.set()  # cancelled or interrupted: stop early
+        except Exception:  # noqa: BLE001 — progress is only shown; the job goes on
+            log.warning("progress update failed for job %s", self.job_id)
 
 
 def process_one(database_url: str) -> bool:
@@ -29,25 +79,33 @@ def process_one(database_url: str) -> bool:
     job, token = claimed
     lost = threading.Event()
     done = threading.Event()
+    progress = Progress(database_url, job["id"], token, lost)
 
     def beat() -> None:
+        # Beats until the handler returns, also once the lease is lost: a job cancelled
+        # meanwhile keeps its lease renewed, so nobody requeues it while this run goes on.
         while not done.wait(jobs.HEARTBEAT_SECONDS):
             try:
                 with transaction(database_url) as db:
                     if not jobs.heartbeat(db, job["id"], token):
                         lost.set()
-                        return
             except Exception:  # noqa: BLE001 — a missed beat is retried next tick
                 log.warning("heartbeat failed for job %s", job["id"])
+            progress.flush()
 
     beater = threading.Thread(target=beat, daemon=True)
     beater.start()
     result: Any = None
     error: str | None = None
+    status: str | None = None
     try:
         handler = HANDLERS[job["kind"]]
-        ctx = JobContext(job["id"], database_url, job["created_by"], lost.is_set)
+        ctx = JobContext(
+            job["id"], database_url, job["created_by"], lost.is_set, token, progress, progress.peek
+        )
         result = handler(loads(job["payload"], {}), ctx)
+    except Cancelled as exc:
+        status, error = "cancelled", str(exc.detail)
     except AppError as exc:
         error = str(exc.detail)
     except Exception as exc:  # noqa: BLE001
@@ -56,12 +114,27 @@ def process_one(database_url: str) -> bool:
     finally:
         done.set()
         beater.join(timeout=2)
-    if lost.is_set():
-        log.warning("job %s lost its lease; result dropped", job["id"])
+    if result is FINISHED:  # the handler recorded it with its own rows
+        log.info("job %s succeeded", job["id"])
         return True
-    with transaction(database_url) as db:
-        jobs.finish(db, job["id"], token, result=result, error=error)
-    log.info("job %s %s", job["id"], "failed" if error else "succeeded")
+    finished = False
+    if not lost.is_set():
+        with transaction(database_url) as db:
+            finished = jobs.finish(
+                db,
+                job["id"],
+                token,
+                result=result,
+                error=error,
+                status=status,
+                progress=progress.take(),
+            )
+    if finished:
+        log.info("job %s %s", job["id"], status or ("failed" if error else "succeeded"))
+        return True
+    log.warning("job %s lost its lease; result dropped", job["id"])
+    with transaction(database_url) as db:  # cancelled meanwhile: this run has now stopped
+        jobs.release(db, job["id"], token)
     return True
 
 

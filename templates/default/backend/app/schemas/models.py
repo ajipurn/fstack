@@ -183,6 +183,8 @@ class ManualPrice(Model):
 class JobCreate(Model):
     kind: str = Field(min_length=1, max_length=80)
     payload: dict[str, Any] = Field(default_factory=dict)
+    # Higher is claimed first (-100 to 100, checked by the jobs service).
+    priority: int = 0
 
 
 # ── settings ─────────────────────────────────────────────────────────────────

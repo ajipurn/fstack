@@ -347,7 +347,7 @@ def dev(_: list[str]) -> None:
 
 @task("test")
 def test(_: list[str]) -> None:
-    """Backend tests (SQLite) + frontend tests"""
+    """Backend tests (SQLite; MySQL too with TEST_DATABASE_URL) + frontend tests"""
     sh("uv", "run", "pytest", "-q", cwd=BACKEND)
     sh(pm(), "run", "test", cwd=FRONTEND)
 

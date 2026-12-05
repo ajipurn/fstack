@@ -1,3 +1,5 @@
+import io
+import re
 import shutil
 from pathlib import Path
 
@@ -21,8 +23,9 @@ from app.db.migrations import (
     migrate,
     table_renames,
 )
-from app.db.session import engine_for
+from app.db.session import engine_for, transaction
 from app.db.tables import CATEGORIES, metadata
+from app.services import jobs
 
 
 def tables(url: str) -> set[str]:
@@ -175,6 +178,80 @@ def test_a_database_from_before_the_prefix_is_renamed(database: str) -> None:
     del after["sys_settings"]
     assert after == before
     assert schema_diff(database) == []
+
+
+def columns(url: str, table: str) -> set[str]:
+    with engine_for(url).connect() as connection:
+        return {c["name"] for c in sa.inspect(connection).get_columns(table)}
+
+
+def indexes(url: str, table: str) -> set[str]:
+    with engine_for(url).connect() as connection:
+        return {i["name"] for i in sa.inspect(connection).get_indexes(table)}
+
+
+def execute(url: str, *statements: str) -> None:
+    with engine_for(url).begin() as connection:
+        for statement in statements:
+            connection.execute(sa.text(statement))
+
+
+def test_revision_0005_comes_off_and_back_keeping_the_rows(any_database: str) -> None:
+    url = any_database
+    with transaction(url) as db:
+        job = jobs.enqueue(db, "llm.run", {}, priority=5)
+    command.downgrade(alembic_config(url), "0004")
+    assert not {"priority", "progress"} & columns(url, "trans_jobs")
+    assert "retry_succeeded" not in columns(url, "trans_llm_calls")
+    assert "ix_llm_calls_job_id" not in indexes(url, "trans_llm_calls")
+
+    # MySQL commits each statement of a revision: one stopped half-way is run again.
+    execute(
+        url,
+        "ALTER TABLE trans_jobs ADD COLUMN priority SMALLINT NOT NULL DEFAULT 0",
+        "CREATE INDEX ix_llm_calls_job_id ON trans_llm_calls (job_id)",
+    )
+    migrate(url)
+    assert at_head(url)
+    assert {"priority", "progress"} <= columns(url, "trans_jobs")
+    assert "retry_succeeded" in columns(url, "trans_llm_calls")
+    assert "ix_llm_calls_job_id" in indexes(url, "trans_llm_calls")
+    assert schema_diff(url) == []
+    with transaction(url) as db:
+        assert jobs.get(db, job["id"])["priority"] == 0
+
+
+@pytest.mark.parametrize(
+    ("statement", "named"),
+    [
+        ("ALTER TABLE trans_jobs ADD COLUMN progress INTEGER NULL", "trans_jobs.progress"),
+        ("ALTER TABLE trans_jobs ADD COLUMN priority SMALLINT NULL", "trans_jobs.priority"),
+        ("CREATE INDEX ix_llm_calls_job_id ON trans_llm_calls (source)", "ix_llm_calls_job_id"),
+    ],
+)
+def test_revision_0005_stops_at_a_project_column_of_its_name(
+    any_database: str, statement: str, named: str
+) -> None:
+    """A column or index already there is skipped only if it is the one 0005 makes: a
+    project's own of another shape would break jobs or usage later, so 0005 names it."""
+    url = any_database
+    command.downgrade(alembic_config(url), "0004")
+    execute(url, statement)
+    with pytest.raises(RuntimeError, match=re.escape(named)):
+        migrate(url)
+    assert "retry_succeeded" not in columns(url, "trans_llm_calls")  # nothing was changed
+
+
+def test_revision_0005_can_be_written_out_offline() -> None:
+    """--sql renders every step, for a database at 0004 (nothing is read from it)."""
+    config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
+    config.output_buffer = io.StringIO()
+    command.upgrade(config, "0004:0005", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "ADD COLUMN priority SMALLINT" in sql and "ADD COLUMN progress LONGTEXT" in sql
+    assert "CREATE INDEX ix_jobs_claim ON trans_jobs (status, priority, created_at)" in sql
+    assert "CREATE INDEX ix_llm_calls_job_id ON trans_llm_calls (job_id)" in sql
+    assert "ADD COLUMN retry_succeeded INTEGER" in sql
 
 
 # A project revision written under 0.6.0, before `fstack update` brought 0004: it names the

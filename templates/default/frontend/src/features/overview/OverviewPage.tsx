@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { count, ms, percent, shortDay, usd } from "../../lib/format";
 import { useCalls, useUsage } from "../../lib/hooks";
 import { BarChart, buttonClass, PageHeader, Panel, SectionHeader, Stat } from "../../ui";
+import { JobsSection } from "../jobs/JobsSection";
 import { CallsTable } from "../usage/CallsTable";
 
 export function OverviewPage() {
@@ -12,7 +13,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description="Spend and requests at a glance. Everything here comes from the trans_llm_calls log."
+        description="Spend and requests at a glance, from the trans_llm_calls log, and any background jobs with how far each got."
         actions={
           <Link to="/run" className={buttonClass({ variant: "primary" })}>
             Run a prompt
@@ -61,6 +62,8 @@ export function OverviewPage() {
           <CallsTable calls={calls.data} loading={calls.isPending} compact />
         </Panel>
       </section>
+
+      <JobsSection />
     </>
   );
 }

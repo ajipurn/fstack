@@ -42,6 +42,12 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider
   never processed (rate limit, overload, an endpoint never reached; `app/llm/errors.py`),
   never a timeout — it may already be billed. Jobs that lose their lease become `interrupted`.
+- Job handlers (`workers/handlers.py`) report `ctx.progress(done, total, message)`. Every
+  write about a job from its worker is fenced by the lease (`jobs.finish`, `jobs.report`);
+  a handler that writes its own rows finishes in that transaction with `ctx.finish(db, …)`.
+  `jobs.requeue` reruns a job under the same id: keep resumable work under `ctx.job_id`
+  and check `ctx.lost()` between steps (a cancelled job can't be requeued until its run
+  has returned, so two runs of one job never overlap).
 - Runs can be stopped: `runs.run(..., stop=callable)`; the API stops a run when its client
   disconnects, the worker when its job is cancelled. Keep long loops checking `stop()`.
 
@@ -108,5 +114,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 ## Commands
 
 `uv run tasks.py setup · db-up · seed · dev · worker · test · lint · check` (see
-`uv run tasks.py help`); `make <task>` is the same on macOS/Linux.
+`uv run tasks.py help`); `make <task>` is the same on macOS/Linux. Backend tests run on
+SQLite; with `TEST_DATABASE_URL` (a `mysql://` server URL) the ones taking `any_database`
+or `mysql_database` also run on MySQL, each in a scratch database dropped afterwards.
 Commits follow Conventional Commits.

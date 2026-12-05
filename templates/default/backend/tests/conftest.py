@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import secrets
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,6 +10,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
+from sqlalchemy import URL, make_url, text
 
 from app.core.config import get_settings
 from app.core.exceptions import ProviderError
@@ -68,6 +70,44 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         prompts.sync_files(db, PROMPTS_DIR)
     yield url
     engine_for.cache_clear()
+
+
+def mysql_server() -> URL | None:
+    """TEST_DATABASE_URL: a MySQL server (`mysql://` or `mysql+pymysql://`, any database
+    in it is ignored). Set, the tests that take `mysql_database` or `any_database` run on
+    MySQL too, each in a scratch database of its own that is dropped afterwards."""
+    value = os.environ.get("TEST_DATABASE_URL", "")
+    if not value:
+        return None
+    server = make_url(value)
+    return server.set(drivername="mysql+pymysql") if server.drivername == "mysql" else server
+
+
+@pytest.fixture()
+def mysql_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    server = mysql_server()
+    if server is None:
+        pytest.skip("set TEST_DATABASE_URL to a MySQL server to run this on MySQL")
+    name = f"fstack_test_{secrets.token_hex(6)}"
+    url = server.set(database=name).render_as_string(hide_password=False)
+    monkeypatch.setenv("APP_DATABASE_URL", url)
+    get_settings.cache_clear()
+    try:
+        migrate(url)  # creates the database
+        with transaction(url) as db:
+            prompts.sync_files(db, PROMPTS_DIR)
+        yield url
+    finally:
+        with engine_for(url).connect() as connection:
+            connection.execute(text(f"DROP DATABASE IF EXISTS `{name}`"))
+        engine_for(url).dispose()
+        engine_for.cache_clear()
+
+
+@pytest.fixture(params=["sqlite", "mysql"])
+def any_database(request: pytest.FixtureRequest) -> str:
+    """The test runs on SQLite, and on MySQL too when TEST_DATABASE_URL is set."""
+    return request.getfixturevalue("database" if request.param == "sqlite" else "mysql_database")
 
 
 @pytest.fixture()

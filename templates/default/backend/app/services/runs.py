@@ -29,7 +29,8 @@ still finishes — it may be billed).
 
 Config is resolved in a short transaction, the provider is called outside any
 transaction, and every attempt — success or failure — lands in llm_calls with
-tokens, cost, latency and the exact prompt version.
+tokens, cost, latency and the exact prompt version. When a later attempt succeeds,
+the run's failed ones are marked `retry_succeeded`.
 """
 
 import random
@@ -533,6 +534,8 @@ class Recorder:
     ) -> None:
         plan = self.plan
         with transaction(self.database_url) as db:
+            if status == "ok":  # the run's failed attempts so far were made up for
+                calls.mark_retried(db, self.call_ids)
             call_id = calls.record(
                 db,
                 provider=plan.provider,
