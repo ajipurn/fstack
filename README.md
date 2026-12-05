@@ -307,23 +307,27 @@ jobs and checks.
 ## Rust template
 
 `fstack new my-app -t rust` scaffolds a **Rust** API (Axum, SQLx on MySQL,
-[genai](https://github.com/jeremychone/rust-genai) for any model provider) and a **React**
+[genai](https://github.com/jeremychone/rust-genai) for the model) and a **React**
 dashboard with the same layout and core UI kit as the other templates (the default
 template's list pieces, such as `Table` and `Pagination`, aren't in it yet). Ask the agent a
 question: it runs as a durable job whose model turns and tool calls are recorded, so a
 restart never asks the model twice; a tool that changes something waits for your
-approval; and Usage shows every call's tokens, cost and latency.
+approval; and Usage shows every call's tokens, cost and latency. Configure has what the
+other templates have: providers with encrypted keys (OpenAI and OpenAI-compatible URLs
+such as Workers AI and Microsoft Foundry, Anthropic, Gemini, and Bedrock with a Bedrock API
+key, not AWS access keys), models.dev and manual prices, versioned prompts with
+`backend/prompts/*.md`, and the layout. The Agent page picks the provider and model.
 
 ```bash
 fstack new my-app -t rust
 cd my-app
 make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
-make migrate    # creates the database if it's missing
+make migrate    # creates the database if it's missing, migrates, prompts, prices
 make dev
 ```
 
-Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for model
-setup, the agent and checks.
+Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for
+providers, prompts, the agent and checks.
 
 ## Your own templates
 

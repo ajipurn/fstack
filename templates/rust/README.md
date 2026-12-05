@@ -3,7 +3,7 @@
 A Rust API (Axum, SQLx on MySQL, [genai](https://github.com/jeremychone/rust-genai) for the
 model) and a React dashboard. Ask the agent a question: it answers with tools, waits for
 your approval before it saves anything, and records every model call's tokens, cost and
-latency.
+latency. Providers, prices and the agent's prompt are set in the dashboard.
 
 ## Start locally
 
@@ -23,16 +23,14 @@ run those directly (`bun run db:migrate`, `bun run dev`).
    `docker compose up -d --wait mysql`. If a MySQL already listens on 127.0.0.1:3306,
    `make db-up` leaves Compose alone and the project uses that one. For a MySQL elsewhere,
    point `APP_DATABASE_URL` at it and skip this step.
-3. `make migrate` creates the database if it's missing and applies the migrations.
-4. Set `APP_LLM_MODEL` and `APP_LLM_API_KEY` in `backend/.env`. genai picks the provider from
-   the model's name (`gpt-5.4-mini`, `claude-sonnet-4-6`, `gemini-3-flash`, …). For Ollama,
-   OpenRouter, Workers AI or any OpenAI-compatible endpoint, also set `APP_LLM_BASE_URL`.
-   For Microsoft Foundry that is `https://<resource>.openai.azure.com/openai/v1`, with the
-   resource key and the deployment name as `APP_LLM_MODEL` (models on its OpenAI v1
-   endpoint: GPT, DeepSeek, Grok…; Claude on Foundry uses a different API).
-5. `make dev` starts the API on :8710 and the dashboard on http://127.0.0.1:5710. Sign
+3. `make migrate` creates the database if it's missing, applies the migrations, and seeds:
+   the prompts in `backend/prompts/*.md` and the model prices from models.dev.
+4. `make dev` starts the API on :8710 and the dashboard on http://127.0.0.1:5710. Sign
    in with `APP_ACCESS_KEY`. The API doesn't reload on its own: restart `make dev`
    after changing Rust code or `backend/.env`.
+5. **Configure → Providers → Add provider**: pick OpenAI, Anthropic, Gemini, Bedrock,
+   Workers AI or Microsoft Foundry, paste the key, and Load models. Then pick the provider
+   and a model on the **Agent** page and ask.
 
 Scripts and other services call the API with `Authorization: Bearer <APP_ACCESS_KEY>`:
 
@@ -42,13 +40,57 @@ curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/
 
 ## The dashboard
 
-**Agent** takes a question and lists the latest runs; a run's page shows its answer, every
-recorded step and what it cost, and asks you to approve or reject a tool call when the
-run waits for one. **Usage** shows spend, requests, tokens and latency over 7, 30 or 90
-days, per day and per model, with every request below. **Configure → Layout** puts the
+**Agent** picks the provider and model new runs use (for everyone in the workspace), takes a
+question and lists the latest runs; a run's page shows its answer, the provider, model and
+prompt version it ran on, every recorded step and what it cost, and asks you to approve or
+reject a tool call when the run waits for one. **Usage** shows spend, requests, tokens and
+latency over 7, 30 or 90 days, per day and per model, with every request below.
+**Configure** has Providers, Models & pricing, Prompts, and Layout, which puts the
 navigation on top or in a sidebar, for everyone who signs in. The header shows whether
 the agent workers are up: a dot that pulses while they are, with the queued and running
 runs in its tooltip. Light and dark mode are in the account menu.
+
+## Providers
+
+A provider is a connection to a model API (`master_providers`). Its key is encrypted with
+AES-256-GCM under `APP_ENCRYPTION_KEY` (the row's id as associated data) and never sent
+back to the browser: the dashboard shows a hint such as `sk-••••wxyz`. A stored key is only
+sent to the kind and base URL it was saved for, so changing either asks for the key again.
+Saving a provider tests it: the API asks the provider for its model list, which costs no
+tokens, and keeps the list for the model pickers.
+
+| Kind | Endpoint | Key |
+| --- | --- | --- |
+| OpenAI | `api.openai.com`, or any OpenAI-compatible base URL (Ollama, vLLM, OpenRouter…); Chat Completions or Responses | API key (optional for local servers) |
+| Cloudflare Workers AI | `https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1`, models from the account's catalog | API token |
+| Microsoft Foundry | `https://<resource>.openai.azure.com/openai/v1` (GPT, DeepSeek, Grok…) or `https://<resource>.services.ai.azure.com/anthropic` (Claude); type the deployment names, which a key can't list | resource key |
+| Anthropic | `api.anthropic.com` | API key |
+| Google Gemini | `generativelanguage.googleapis.com` | API key |
+| Amazon Bedrock | Converse in a region, or Mantle (Bedrock's OpenAI-compatible endpoint) | Bedrock API key |
+
+The Rust template reaches Bedrock with a **Bedrock API key** only: genai sends it as a bearer
+token. It can't sign requests with AWS access keys, a profile or the default credential
+chain, which the default and TypeScript templates can use. Bedrock's model list comes
+from its control plane with the same key.
+
+Set `APP_ENCRYPTION_KEY` (32 bytes as hex or base64; `fstack new` writes one, `openssl rand
+-hex 32` makes another). Production refuses to start without it; elsewhere a key in
+`backend/.data/encryption.key` stands in, created on first use and ignored by git. Keep the
+key: changing it makes the saved keys unreadable, and you enter them again.
+
+## Prompts
+
+The agent's instructions are the `agent` prompt: its system text, and a user template in
+which `{{question}}` is what the person asked. Configure → Prompts versions it: a draft
+autosaves, publishing makes an immutable version stamped with a SHA-256 digest of its
+text, and the active version is what new runs use; activating an older one rolls back. A
+run keeps the version it was queued with, and every model call records the version and its
+digest. Prompts of your own live here too, for code that needs them.
+
+`backend/prompts/*.md` holds prompts as files: `---` front matter (`key`, `name`,
+`description`), then `<!-- system -->` and `<!-- user -->` sections. `make migrate` turns a new
+file into a published, active v1, and a changed file into a draft to review and publish in
+the dashboard (it leaves a prompt alone when it already has a draft).
 
 ## How the agent works
 
@@ -72,10 +114,17 @@ stop after the work but before the step is recorded.
 ## Usage and pricing
 
 `trans_llm_calls` holds one row per provider request, successful or not: provider, model,
-tokens (input, output, cached input), cost and latency. It never stores prompts or
-answers. Set `APP_LLM_INPUT_RATE` and `APP_LLM_OUTPUT_RATE` (USD per million tokens, and
-`APP_LLM_CACHE_READ_RATE` for cached input) to price calls; without them calls show as
-unpriced.
+prompt version and digest, tokens (input, cached input read and written, output), cost, the
+rates it was priced at, and latency. It never stores prompts, answers or keys.
+
+Prices come from [models.dev](https://models.dev) (USD per million tokens, with context
+tiers), kept in `master_model_prices` for the catalogs in use: the first-party ones plus
+each provider's (its pricing catalog, which defaults from its kind and URL). Saving a
+provider loads a catalog that isn't there yet; Configure → Models & pricing → Sync reloads
+them all. **Set a price** there for a model models.dev doesn't list (a local model, a
+Foundry deployment) or one you pay another rate for: a sync keeps it. A call is priced when
+it's made and keeps that cost: history is never re-priced. A call whose model has no price
+shows as unpriced, never $0.
 
 ## Checks and migrations
 
@@ -84,6 +133,14 @@ unpriced.
 - Set `TEST_DATABASE_URL` (a `mysql://` URL whose user may create databases) to add the
   MySQL integration test: it creates a database of its own, runs the API and the workers
   against a scripted model, and drops the database.
+- **From `APP_LLM_*`**: projects from before Configure → Providers set the model in
+  `backend/.env`. `make migrate` applies `20261205051816_configure.sql` (it adds tables and
+  columns and keeps every row) and, when the project has no provider yet, turns
+  `APP_LLM_MODEL`, `APP_LLM_API_KEY` and `APP_LLM_BASE_URL` into one that becomes the
+  agent's, with `APP_LLM_INPUT_RATE`, `APP_LLM_OUTPUT_RATE` and `APP_LLM_CACHE_READ_RATE` as
+  a manual price. It says so; then remove `APP_LLM_*` from `backend/.env`, which runs no
+  longer read. Add `APP_ENCRYPTION_KEY` first if you want the key encrypted under it rather
+  than the local key file.
 - Add a migration as `backend/migrations/<version>_name.sql`, with the current UTC time
   as its version (`date -u +%Y%m%d%H%M%S`), and apply it with `make migrate`. A timestamp
   sorts after the migrations you have and can't take a version the template's own
@@ -109,5 +166,8 @@ unpriced.
 `bun run build` builds the API binary (`backend/target/release/fstack-starter-api`) and the
 dashboard (`frontend/dist/`, a static site: serve `index.html` for every path it lacks).
 Serve both from one origin behind a reverse proxy that sends `/api` to the API, set
-`APP_ALLOWED_ORIGINS` to that origin and `APP_ENVIRONMENT=production` (secure cookies), and
-run `fstack-starter-api migrate` before `fstack-starter-api serve` on deploy.
+`APP_ALLOWED_ORIGINS` to that origin, `APP_ENVIRONMENT=production` (secure cookies) and
+`APP_ENCRYPTION_KEY`, and run `fstack-starter-api migrate` before `fstack-starter-api serve`
+on deploy, from the folder that holds `prompts/` (or `backend/prompts/`). `migrate` also
+downloads the prices from models.dev: without network access it says so, calls stay
+unpriced until a Sync, and nothing else fails.

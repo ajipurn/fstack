@@ -414,6 +414,45 @@ or template changes a project has to act on (a migration, a new dependency, a
   a project set up by hand puts it after `root:`. A Compose volume created earlier keeps
   `root` as the password (MySQL reads it only once): change it with `ALTER USER`, or
   recreate the volume with `docker compose down -v` (its data is lost).
+- **Configure → Providers, Models & pricing and Prompts**, as in the default and TypeScript
+  templates, and the agent runs on them instead of `APP_LLM_*` in `backend/.env`:
+  - **Providers** (`master_providers`): OpenAI (Chat Completions or Responses) and any
+    OpenAI-compatible URL (Cloudflare Workers AI, Microsoft Foundry, Bedrock Mantle,
+    Ollama…), Anthropic (and Claude in Foundry), Google Gemini, and Amazon Bedrock with a
+    Bedrock API key. Keys are encrypted with AES-256-GCM under the new `APP_ENCRYPTION_KEY`
+    and never sent back; saving or testing a provider loads its model list without spending
+    tokens. genai can't sign Bedrock requests with AWS access keys or the default
+    credential chain, so those aren't offered here.
+  - **Models & pricing** (`master_model_prices`): models.dev prices for the catalogs in use
+    (`APP_MODELS_DEV_URL`), loaded when a provider is saved and on Sync, plus prices you set
+    by hand, which a sync keeps. Each call stores its cost and the rates it was priced at.
+  - **Prompts** (`master_prompts`, `master_prompt_versions`): autosaved drafts, published
+    versions that never change with a SHA-256 digest, an active version and rollback.
+    `backend/prompts/agent.md` holds the agent's instructions (`{{question}}` is what the
+    person asked); `make migrate` turns `backend/prompts/*.md` into prompts, and a changed
+    file into a draft to publish.
+  - **The Agent page picks the provider and model** new runs use, for the workspace
+    (`GET`/`PUT /api/agent`), and says what's missing. `POST /api/agent/runs` may name
+    another `provider` (id or name) and `model`. A run fixes its provider, model and prompt
+    version when it's queued, and its page shows them; `trans_llm_calls` records the
+    provider, prompt version and digest, cache writes and the rates of each call.
+  - `make migrate` (`fstack-starter-api migrate`) now also seeds after migrating: the prompt
+    files, a provider from `APP_LLM_*` when there is none, and the missing prices. It reads
+    models.dev, so give it network access on deploy or expect unpriced calls until a Sync.
+
+  Projects must act: back the database up, run `bun install` (the dashboard adds `diff`),
+  then `make migrate`. `20261205051816_configure.sql` adds the tables and the columns on
+  `trans_agent_runs` and `trans_llm_calls`, keeping every row, and the seed turns
+  `APP_LLM_MODEL`, `APP_LLM_API_KEY` and `APP_LLM_BASE_URL` into a provider that becomes the
+  agent's, with `APP_LLM_INPUT_RATE`/`OUTPUT_RATE`/`CACHE_READ_RATE` as a manual price. Runs
+  no longer read `APP_LLM_*`: remove it from `backend/.env` once `make migrate` reports the
+  provider. Add `APP_ENCRYPTION_KEY` (32 bytes, `openssl rand -hex 32`) to `backend/.env`:
+  production refuses to start without it, and elsewhere a key in
+  `backend/.data/encryption.key` (now ignored by git) stands in, so set it before you save
+  provider keys you want to keep. Runs queued before the upgrade use the agent's provider
+  and active prompt. `GET /api/agent` answers `provider_id`, `provider`, `model`, `prompt`
+  and `problem` instead of `model` and `provider`.
+- Asking the agent opens the new run instead of the Agent page.
 
 ## 0.6.0 — 2026-12-04
 
