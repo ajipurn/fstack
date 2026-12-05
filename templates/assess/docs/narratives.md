@@ -168,10 +168,10 @@ model.
 ## 8. What each paragraph is written from (`selection.py`, rule `selection@1`)
 
 1. A participant is skipped, with the reason, when their level has no library, there are
-   no rating levels, none of their competencies is rated, or a rating matches no rating
-   level (`inputs.py`). An unrated competency or unmarked key action is no reason to
-   skip: the plan flags it (`unrated`, `unmarked:<code>`) and it is left out of the
-   payloads.
+   no rating levels, none of their competencies is rated, a rating matches no rating
+   level, or an assessor's note names them (§9.3) (`inputs.py`). An unrated competency or
+   unmarked key action is no reason to skip: the plan flags it (`unrated`,
+   `unmarked:<code>`) and it is left out of the payloads.
 2. A narrative has five sections, in report order (`SECTIONS`). Each is written one unit
    at a time, and a unit is one model call:
 
@@ -216,8 +216,13 @@ model.
 2. It carries the section and its title, the output language's name, the level, and the
    competency: name, definition, rating label and interpretation. Then the key actions
    (code, name, activity phrase, mark) and the offered lists (`item` numbers and text).
-3. **It never names the participant.** No name, ref, id or email is in it. A paragraph
-   says "they", and the report adds the name.
+3. **The app never puts the participant's name, ref, id or email in it.** A paragraph
+   says "they", and the report adds the name. The assessor's note is the one free text
+   it carries (the competency summary's), as it was written: notes are not redacted
+   (§18). A participant whose note holds their full name, email or ref (whole words, in
+   any case and spacing) is skipped until the note is rewritten, so those never reach a
+   model. A first name, a nickname or anyone else's name can't be told from other words:
+   notes should name nobody.
 4. It carries labels, never numbers: a rating is its level's label and interpretation, and
    scores only order the key actions (§8.6). Codes and item numbers are there so that the
    model can report `used_items`; the text may not use them (§10).
@@ -309,7 +314,8 @@ model.
 4. Only a participant's latest narrative can be approved. A stale one needs
    `acknowledge_stale`.
 5. One narrative per participant is approved: approving one withdraws the participant's
-   other approval. Withdrawing returns it to draft.
+   other approval, which the audit log records as a withdrawal (`replaced_by`) and the
+   approval as `replaced`. Withdrawing returns it to draft.
 
 ## 14. Export (`export.py`)
 

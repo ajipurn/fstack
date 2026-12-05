@@ -2,13 +2,17 @@
 and marks (selection.ParticipantInput).
 
 A participant is skipped, with the reason, when their level has no library, there are no
-rating levels, or none of their competencies is rated. Unrated competencies and unmarked
+rating levels, none of their competencies is rated, or an assessor's note names them. The
+competency summary sends a note as it was written (it isn't redacted), so a note holding
+the participant's full name, email or ref, in any case, would put it in front of the
+model: they are skipped until the note is rewritten. Unrated competencies and unmarked
 key actions are not a reason to skip: the plan flags them, and they are left out of what
 the model reads.
 
 Spec: docs/narratives.md §8.1.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -20,7 +24,7 @@ from app.services.narratives.selection import Action, ParticipantInput, Rating
 
 BATCH = 500
 NOT_RATED = "not rated"
-PARTICIPANT = "SELECT id, ref, name, level, revision FROM trans_participants"
+PARTICIPANT = "SELECT id, ref, email, name, level, revision FROM trans_participants"
 
 
 @dataclass(frozen=True)
@@ -128,6 +132,11 @@ def build(
     rated = [rating.score for rating in found.values() if rating.score is not None]
     if not rated:
         return skipped("None of their competencies is rated yet.")
+    if code := naming(row, [(c.code, found[c.code].note) for c in lib.competencies]):
+        return skipped(
+            f"The {code} note names the participant: rewrite it without their name, email"
+            " or ref, and import the ratings again."
+        )
     mean = round(sum(rated) / len(rated), 6)
     own = {code: tuple(found_actions) for code, found_actions in actions.items()}
     return ParticipantInput(
@@ -142,3 +151,20 @@ def build(
         mean,
         None,
     )
+
+
+def naming(row: Mapping[str, Any], notes: Sequence[tuple[str, str | None]]) -> str | None:
+    """The code of the first note (code, note) that holds the participant's full name, email
+    or ref as whole words, in any case and spacing. Pure. A first name alone, a nickname or
+    another person's name goes unnoticed: notes should name nobody."""
+    wanted = [_fold(row.get(key) or "") for key in ("name", "email", "ref")]
+    patterns = [re.compile(rf"(?<!\w){re.escape(value)}(?!\w)") for value in wanted if value]
+    for code, note in notes:
+        text = _fold(note or "")
+        if text and any(pattern.search(text) for pattern in patterns):
+            return code
+    return None
+
+
+def _fold(text: str) -> str:
+    return " ".join(str(text).split()).casefold()

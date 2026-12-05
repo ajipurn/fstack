@@ -273,6 +273,25 @@ def test_a_participant_without_ratings_or_scale_is_skipped() -> None:
     assert odd.skip == "TEAM is rated 4, which no rating level has."
 
 
+def test_a_note_that_names_the_participant_is_caught() -> None:
+    person = {**PERSON, "email": "ada.one@example.com"}
+    for note in (
+        "Ada  ONE planned well.",
+        "Wrote to ada.one@Example.com first.",
+        "See (r-1) in the file.",
+    ):
+        found = inputs.build(LIB, SCALE, person, {**RATINGS, "TEAM": (3, note)}, MARKS)
+        assert found.skip == (
+            "The TEAM note names the participant: rewrite it without their name, email or ref,"
+            " and import the ratings again."
+        )
+        assert not found.ratings  # nothing is planned, so nothing is sent
+    for note in ("Ada planned well.", "Adaone was there.", "R-12 and R-1x were not."):
+        assert inputs.naming(person, [("TEAM", note)]) is None
+    notes = [("PLAN", "Asked Ada One."), ("TEAM", "Ada One again.")]
+    assert inputs.naming(person, notes) == "PLAN"  # the first in framework order
+
+
 def test_digests_are_stable_and_follow_what_the_model_reads() -> None:
     found, order, plan = planned()
     again, order_again, plan_again = planned()

@@ -163,8 +163,8 @@ def participant(db: Connection, participant_id: str) -> dict[str, Any]:
 
 
 def payloads(db: Connection, participant_id: str) -> dict[str, Any]:
-    """The exact model input of each paragraph, as a run queued now would send it. It names
-    no participant."""
+    """The exact model input of each paragraph, as a run queued now would send it. The app
+    puts no name, email or ref of the participant in it (inputs.naming)."""
     person = _person(db, participant_id)
     found = inputs.read(db, person["level"], [participant_id])
     entry = found.participants[participant_id]

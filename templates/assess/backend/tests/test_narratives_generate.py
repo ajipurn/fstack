@@ -21,7 +21,7 @@ from app.services.narratives import example, export, library, participants, rati
 from app.workers import handlers
 from app.workers.worker import process_one
 from tests.conftest import FakeOpenAI, add_provider
-from tests.narrative_workbooks import REVIEWER, ok, refused
+from tests.narrative_workbooks import REVIEWER, ok, refused, upload
 
 pytest_plugins = ("tests.narrative_fixtures",)
 
@@ -303,6 +303,39 @@ def test_one_run_per_level_is_queued_or_running(ready: dict[str, Any]) -> None:
     assert len(audit(ready, "narrative.run_cancelled")) == 1
 
 
+def test_a_note_that_names_the_participant_skips_them(ready: dict[str, Any]) -> None:
+    """The competency summary sends a note as written, so one naming the participant
+    keeps them from a run until it is rewritten: no call carries the name."""
+    book = load_workbook(io.BytesIO(example.ratings_workbook()))
+    sheet = book["Ratings"]
+    header = [cell.value for cell in sheet[2]]
+    row = next(r for r in sheet.iter_rows(min_row=3) if r[0].value == "P-001")
+    row[header.index("SOLVE note")].value = "Fixed it, as AVERY  stone always does."
+    out = io.BytesIO()
+    book.save(out)
+    ok(upload(ready["api"], "/api/narratives/ratings", out.getvalue(), "named.xlsx"))
+
+    reason = (
+        "The SOLVE note names the participant: rewrite it without their name, email or ref,"
+        " and import the ratings again."
+    )
+    assert plan(ready, "P-001")["skip"] == reason
+    pid = ready["ids"]["P-001"]
+    assert ok(ready["api"].get(f"/api/narratives/participants/{pid}/preview"))["paragraphs"] == []
+    board = ok(ready["api"].get("/api/narratives/summaries", params={"level": LEVEL}))
+    assert board[pid]["skip"] == reason and board[pid]["calls"] == 0
+    queued = ok(queue(ready, "P-001", "P-006"))
+    run_job(ready)
+    found = ok(ready["api"].get(f"{RUNS}/{queued['id']}"))
+    assert found["counts"] == {"queued": 0, "succeeded": 1, "failed": 0, "skipped": 1}
+    assert [(p["ref"], p["status"], p["reason"]) for p in found["participants"]] == [
+        ("P-001", "skipped", reason),
+        ("P-006", "succeeded", None),
+    ]
+    assert ready["writer"].count == CALLS["P-006"]
+    assert "stone" not in json.dumps(ready["fake"].requests).casefold()
+
+
 # ── the job ──────────────────────────────────────────────────────────────────
 
 
@@ -527,8 +560,13 @@ def test_approval_needs_the_current_revision_and_the_latest_narrative(
     assert "isn't approved" in refused(
         approval(generated, view["latest"]["id"], revision=3, approved=False), 409
     )
-    assert len(audit(generated, "narrative.approved")) == 2
-    assert len(audit(generated, "narrative.approval_withdrawn")) == 1
+    latest, pid = view["latest"]["id"], generated["ids"]["P-001"]
+    approvals = audit(generated, "narrative.approved")
+    assert [(a["replaced"], a["stale"]) for a in approvals] == [(None, False), (first["id"], False)]
+    assert audit(generated, "narrative.approval_withdrawn") == [
+        {"by": REVIEWER, "participant_id": pid, "replaced_by": latest},  # by approving another
+        {"by": REVIEWER, "participant_id": pid},  # by withdrawing
+    ]
 
 
 def test_changed_inputs_make_a_narrative_stale(generated: dict[str, Any]) -> None:

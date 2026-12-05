@@ -23,9 +23,11 @@ actions are left out (and flagged on the plan).
 The model picks the library items itself: it gets the key actions with their marks and
 the whole numbered lists its section may draw from, and reports which items it used
 (`used_items`, checked by checks.py against ALLOWED). Payloads carry labels, never numbers
-(a rating is its level's label and interpretation), name no participant (the paragraph
-says "they"; the report adds the name), and spell out what is missing ("none") instead of
-leaving it out. A key action without an activity phrase is named by its name (flagged).
+(a rating is its level's label and interpretation), never get the participant's name,
+ref, id or email from here (the paragraph says "they"; the report adds the name; the
+competency summary's note goes as written, and inputs.py skips a participant whose note
+names them), and spell out what is missing ("none") instead of leaving it out. A key
+action without an activity phrase is named by its name (flagged).
 
 Spec: docs/narratives.md §8 and §9.
 """

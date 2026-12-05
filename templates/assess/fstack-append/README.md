@@ -2,8 +2,11 @@
 
 Report narratives are paragraphs a model writes for each participant (strengths,
 development areas, advice, a summary per competency and an executive summary) from their
-competency ratings and key action marks, which you import from workbooks. The model never
-sees who the participant is. The rules are in [docs/narratives.md](docs/narratives.md).
+competency ratings and key action marks, which you import from workbooks. The app never
+sends a model the participant's name, email or ref. The assessor's notes go to the model
+as written, so they should name nobody: a participant whose note holds their name, email
+or ref is skipped until it is rewritten. The rules are in
+[docs/narratives.md](docs/narratives.md).
 
 Try it with the example, a neutral "Operations Lead" framework and six fictitious
 participants. After the steps in [Run it](#run-it) (`seed` adds the five `narrative_*`

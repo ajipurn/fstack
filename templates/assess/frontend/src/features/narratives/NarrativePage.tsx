@@ -582,7 +582,7 @@ function PreviewDialog({ participantId, target, onClose }: { participantId: stri
       onOpenChange={(next) => !next && onClose()}
       width="46rem"
       title="Model input"
-      description="Each paragraph's input exactly as a run would send it now. It never names the participant: the report adds the name."
+      description="Each paragraph's input exactly as a run would send it now. The app never puts the participant's name, email or ref in it (the report adds the name); the assessor's note goes as written."
     >
       {query.isPending ? (
         <Skeleton className="h-48" />

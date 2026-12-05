@@ -40,9 +40,12 @@ export (`export`).
 
 Rules:
 
-- **The payload never names the participant**: no name, ref, id or email in a model's
-  input, ever. The name is for the dashboard and exports. Payloads carry labels, never
-  scores, and an explicit `"none"` for what is missing.
+- **The app never puts the participant's name, ref, id or email in a payload.** The name
+  is for the dashboard and exports. The assessor's note goes to the competency summary as
+  written (it isn't redacted), so `inputs.naming` skips a participant whose note holds
+  their full name, email or ref; a first name or anyone else's name gets through, so
+  notes should name nobody. Payloads carry labels, never scores, and an explicit `"none"`
+  for what is missing.
 - **One model call per paragraph, outside any transaction.** A participant is saved, all
   its paragraphs at once, only when every one passed its checks, in a transaction that
   checks the job's lease first. No section reads another section's text.

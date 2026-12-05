@@ -229,14 +229,29 @@ def set_approval(
     by: str,
     stale: bool = False,
 ) -> dict[str, Any]:
-    """Approve one narrative for the report (withdrawing the participant's other one) or
-    withdraw it. The caller has checked that it may be."""
+    """Approve one narrative for the report (withdrawing the participant's other one, which
+    the audit log records too) or withdraw it. The caller has checked that it may be."""
     now = stamp()
+    detail = {"by": by, "participant_id": found["participant_id"]}
+    replaced = None
     if approved:
+        replaced = db.execute(
+            "SELECT id FROM trans_narratives WHERE participant_id=? AND status='approved'"
+            " AND id<>?",
+            (found["participant_id"], found["id"]),
+        ).scalar()
+    if replaced:
         db.execute(
             "UPDATE trans_narratives SET status='draft', approved_at=NULL, approved_by=NULL,"
-            " revision=revision+1 WHERE participant_id=? AND status='approved' AND id<>?",
-            (found["participant_id"], found["id"]),
+            " revision=revision+1 WHERE id=? AND status='approved'",
+            (replaced,),
+        )
+        audit.record(
+            db,
+            actor,
+            f"narrative:{replaced}",
+            "narrative.approval_withdrawn",
+            {**detail, "replaced_by": found["id"]},
         )
     if not db.execute(
         "UPDATE trans_narratives SET status=?, approved_at=?, approved_by=?,"
@@ -250,13 +265,12 @@ def set_approval(
         ),
     ).rowcount:
         raise Conflict(CHANGED)
-    detail = {"by": by, "participant_id": found["participant_id"]}
     audit.record(
         db,
         actor,
         f"narrative:{found['id']}",
         "narrative.approved" if approved else "narrative.approval_withdrawn",
-        {**detail, "stale": stale} if approved else detail,
+        {**detail, "stale": stale, "replaced": replaced} if approved else detail,
     )
     return {
         "id": found["id"],

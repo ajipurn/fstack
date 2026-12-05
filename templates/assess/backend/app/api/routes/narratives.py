@@ -234,7 +234,8 @@ def narrative_plan(participant_id: str, db: DB, _: Actor):
 
 @router.get("/participants/{participant_id}/preview")
 def narrative_payloads(participant_id: str, db: DB, _: Actor):
-    """Each paragraph's exact model input, without calling a model. It names no participant."""
+    """Each paragraph's exact model input, without calling a model. The app puts no name,
+    email or ref of the participant in it (a note that holds one skips them)."""
     return preview.payloads(db, participant_id)
 
 
