@@ -57,8 +57,12 @@ Rules:
   language is a setting; a new language needs its `FORBIDDEN` list in `checks.py`.
 - Imports go through `services/narratives/`, from the API or a CLI alike. A workbook is the
   request body as it is, read after `Actor` (`api/routes/narratives.py`, `MAX_BODY_BYTES`
-  5 MB); the JSON bodies there are read the same way. `workbook.py` holds the limits. An
-  import checks everything before it writes, and refuses with one 422 naming the rows.
+  5 MB), with its file name and the reviewer in the `X-Filename` and `X-Reviewer`
+  headers, URL-encoded (never the query: the access log keeps it); the JSON bodies there
+  are read the same way. Those routes are `async` to read the body, so their database
+  work goes through `run_in_threadpool`. `workbook.py` holds the limits and parses only
+  the sheets an import reads. An import checks everything before it writes, and refuses
+  with one 422 naming the rows.
 - Who did it is the reviewer's name the dashboard keeps (`reviewer`), stored as
   `imported_by`, `updated_by`, `created_by`, `edited_by` or `approved_by`. Audit actions are
   `narrative.*`.

@@ -5,6 +5,7 @@ import copy
 from collections.abc import Mapping, Sequence
 from io import BytesIO
 from typing import Any
+from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
@@ -104,6 +105,11 @@ def ratings_book(*rows: Sequence[Any], header: Sequence[str] = HEADER, title: bo
     return xlsx({"Ratings": [*([["Ratings export"]] if title else []), list(header), *rows]})
 
 
+def who(reviewer: str = REVIEWER) -> dict[str, str]:
+    """The X-Reviewer header, URL-encoded as the dashboard sends it."""
+    return {"X-Reviewer": quote(reviewer)}
+
+
 def upload(
     client: TestClient,
     path: str,
@@ -112,11 +118,13 @@ def upload(
     reviewer: str = REVIEWER,
     **params: Any,
 ):
+    """POST a workbook with its name and the reviewer in headers (never the query, which
+    the access log keeps), as the dashboard does."""
     return client.post(
         path,
         content=content,
-        params={"filename": filename, "reviewer": reviewer, **params},
-        headers={"Content-Type": XLSX},
+        params=params,
+        headers={"Content-Type": XLSX, "X-Filename": quote(filename), **who(reviewer)},
     )
 
 

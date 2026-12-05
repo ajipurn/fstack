@@ -1,24 +1,28 @@
 """Report narratives: the library, rating levels, participants and their ratings; the
 plan, generation runs, review and export of the narratives written from them.
 
-Workbooks arrive as the request body, as they are (`upload(path, file)` in lib/api.ts), with
-the file's name and the reviewer's in the query: at most MAX_BODY_BYTES (a 413 beyond),
-read in the endpoint after `Actor`, so a caller without the access key never gets a body
-parsed. The JSON bodies here are read the same way: this router's limit is larger than the
-app's. Parsing a workbook takes a while, so it runs off the event loop.
+Workbooks arrive as the request body, as they are, with the file's name and the reviewer's
+in the `X-Filename` and `X-Reviewer` headers, URL-encoded (headers, not the query, so the
+access log never records them): at most MAX_BODY_BYTES (a 413 beyond), read in the
+endpoint after `Actor`, so a caller without the access key never gets a body parsed. The
+JSON bodies here are read the same way: this router's limit is larger than the app's.
+Reading a body is async; everything that touches the database runs off the event loop
+(`run_in_threadpool`), as a sync route's work would.
 
 Spec: docs/narratives.md (the services cite it by section).
 """
 
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Header, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from pydantic import BaseModel, ValidationError
 
 from app.api.deps import DB, Actor
+from app.core.exceptions import Unprocessable
 from app.schemas.narratives import (
     Approval,
     ExportRequest,
@@ -48,11 +52,21 @@ MAX_BODY_BYTES = workbook.MAX_FILE_BYTES
 
 router = APIRouter(prefix="/api/narratives", tags=["narratives"])
 
-Filename = Annotated[str, Query(min_length=1, max_length=255, description="The file's name")]
+Filename = Annotated[
+    str | None,
+    Header(alias="X-Filename", max_length=2048, description="The file's name, URL-encoded"),
+]
 Reviewer = Annotated[
-    str, Query(min_length=1, max_length=160, description="Who imports it (kept as imported_by)")
+    str | None,
+    Header(
+        alias="X-Reviewer",
+        max_length=2048,
+        description="Who does it, URL-encoded (kept as imported_by, and in the audit log)",
+    ),
 ]
 Level = Annotated[str | None, Query(max_length=40)]
+MAX_FILENAME = 255
+MAX_REVIEWER = 160
 
 
 async def _json[T: BaseModel](request: Request, model: type[T]) -> T:
@@ -64,9 +78,24 @@ async def _json[T: BaseModel](request: Request, model: type[T]) -> T:
         ) from exc
 
 
-def _name(filename: str) -> str:
-    """The file's own name, without a folder some browsers send."""
-    return filename.replace("\\", "/").rsplit("/", 1)[-1].strip() or "workbook.xlsx"
+def _name(filename: str | None) -> str:
+    """The X-Filename header: the file's own name, without a folder some browsers send."""
+    name = unquote(filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name:
+        raise Unprocessable("Name the file in the X-Filename header (URL-encoded).")
+    if len(name) > MAX_FILENAME:
+        raise Unprocessable(f"The file's name is at most {MAX_FILENAME} characters.")
+    return name
+
+
+def _reviewer(reviewer: str | None) -> str:
+    """The X-Reviewer header, as the JSON bodies' `reviewer` is kept."""
+    by = _by(unquote(reviewer or ""))
+    if not by:
+        raise Unprocessable("Say who does it in the X-Reviewer header (URL-encoded).")
+    if len(by) > MAX_REVIEWER:
+        raise Unprocessable(f"The reviewer's name is at most {MAX_REVIEWER} characters.")
+    return by
 
 
 def _by(reviewer: str) -> str:
@@ -87,19 +116,20 @@ async def import_library(
     request: Request,
     db: DB,
     actor: Actor,
-    filename: Filename,
-    reviewer: Reviewer,
+    filename: Filename = None,
+    reviewer: Reviewer = None,
     dry_run: bool = False,
 ):
     """Body: the library workbook. `dry_run` checks and reports, writing nothing."""
+    name, by = _name(filename), _reviewer(reviewer)
     content = await request.body()
     return await run_in_threadpool(
         library.import_workbook,
         db,
         actor,
         content,
-        filename=_name(filename),
-        by=_by(reviewer),
+        filename=name,
+        by=by,
         dry_run=dry_run,
     )
 
@@ -124,13 +154,16 @@ async def write_rating_levels(request: Request, db: DB, actor: Actor):
 
 @router.post("/rating-levels")
 async def import_rating_levels(
-    request: Request, db: DB, actor: Actor, filename: Filename, reviewer: Reviewer
+    request: Request,
+    db: DB,
+    actor: Actor,
+    filename: Filename = None,
+    reviewer: Reviewer = None,
 ):
     """Body: a workbook with a Rating levels sheet (the library workbook's will do)."""
+    name, by = _name(filename), _reviewer(reviewer)
     content = await request.body()
-    return await run_in_threadpool(
-        levels.import_workbook, db, actor, content, filename=_name(filename), by=_by(reviewer)
-    )
+    return await run_in_threadpool(levels.import_workbook, db, actor, content, filename=name, by=by)
 
 
 # ── participants and ratings ─────────────────────────────────────────────────
@@ -151,29 +184,34 @@ async def add_participant(request: Request, db: DB, actor: Actor):
 
 @router.post("/participants/import")
 async def import_roster(
-    request: Request, db: DB, actor: Actor, filename: Filename, reviewer: Reviewer
+    request: Request,
+    db: DB,
+    actor: Actor,
+    filename: Filename = None,
+    reviewer: Reviewer = None,
 ):
     """Body: a roster workbook (Ref, Email, Name, Level). Adds new refs, updates the rest."""
+    name, by = _name(filename), _reviewer(reviewer)
     content = await request.body()
     return await run_in_threadpool(
-        participants.import_workbook,
-        db,
-        actor,
-        content,
-        filename=_name(filename),
-        by=_by(reviewer),
+        participants.import_workbook, db, actor, content, filename=name, by=by
     )
 
 
 @router.post("/ratings")
 async def import_ratings(
-    request: Request, db: DB, actor: Actor, filename: Filename, reviewer: Reviewer
+    request: Request,
+    db: DB,
+    actor: Actor,
+    filename: Filename = None,
+    reviewer: Reviewer = None,
 ):
     """Body: a ratings workbook. Replaces the ratings and marks of every participant it
     matches; reports the rows it couldn't match."""
+    name, by = _name(filename), _reviewer(reviewer)
     content = await request.body()
     return await run_in_threadpool(
-        ratings.import_workbook, db, actor, content, filename=_name(filename), by=_by(reviewer)
+        ratings.import_workbook, db, actor, content, filename=name, by=by
     )
 
 
@@ -183,9 +221,9 @@ def list_rating_imports(db: DB, _: Actor):
 
 
 @router.delete("/ratings/imports/{import_id}")
-def delete_rating_import(import_id: str, db: DB, actor: Actor):
-    """Delete an import with the ratings and marks it still holds."""
-    return ratings.delete_import(db, actor, import_id)
+def delete_rating_import(import_id: str, db: DB, actor: Actor, reviewer: Reviewer = None):
+    """Delete an import with the ratings and marks it still holds. `X-Reviewer` says who."""
+    return ratings.delete_import(db, actor, import_id, by=_reviewer(reviewer))
 
 
 # ── samples ──────────────────────────────────────────────────────────────────
@@ -213,7 +251,9 @@ def read_settings(db: DB, _: Actor):
 @router.put("/settings")
 async def write_settings(request: Request, db: DB, actor: Actor):
     body = await _json(request, NarrativeSettingsWrite)
-    return settings.update(db, actor, language=body.language, by=_by(body.reviewer))
+    return await run_in_threadpool(
+        settings.update, db, actor, language=body.language, by=_by(body.reviewer)
+    )
 
 
 # ── plan and preview ─────────────────────────────────────────────────────────
@@ -246,7 +286,8 @@ def narrative_payloads(participant_id: str, db: DB, _: Actor):
 async def start_run(request: Request, db: DB, actor: Actor):
     """Queue a run for some participants of a level (one participant: regenerate)."""
     body = await _json(request, RunCreate)
-    return generate.start(
+    return await run_in_threadpool(
+        generate.start,
         db,
         actor,
         level=body.level,
@@ -273,13 +314,13 @@ def read_run(run_id: str, db: DB, _: Actor):
 async def retry_run(run_id: str, request: Request, db: DB, actor: Actor):
     """Write the run's failed participants again, in the same job."""
     body = await _json(request, RunAction)
-    return generate.retry(db, actor, run_id, by=_by(body.reviewer))
+    return await run_in_threadpool(generate.retry, db, actor, run_id, by=_by(body.reviewer))
 
 
 @router.post("/runs/{run_id}/cancel")
 async def cancel_run(run_id: str, request: Request, db: DB, actor: Actor):
     body = await _json(request, RunAction)
-    return generate.cancel(db, actor, run_id, by=_by(body.reviewer))
+    return await run_in_threadpool(generate.cancel, db, actor, run_id, by=_by(body.reviewer))
 
 
 # ── review ───────────────────────────────────────────────────────────────────
@@ -296,8 +337,16 @@ async def edit_paragraph(
 ):
     """Replace a paragraph's text; `text: null` restores the generated one."""
     body = await _json(request, ParagraphEdit)
-    return review.edit(
-        db, actor, narrative_id, section, slot, body.text, body.revision, by=_by(body.reviewer)
+    return await run_in_threadpool(
+        review.edit,
+        db,
+        actor,
+        narrative_id,
+        section,
+        slot,
+        body.text,
+        body.revision,
+        by=_by(body.reviewer),
     )
 
 
@@ -306,7 +355,8 @@ async def approve_narrative(narrative_id: str, request: Request, db: DB, actor: 
     """Approve the participant's latest narrative for the report (withdrawing their other
     one), or withdraw an approval. A stale one needs `acknowledge_stale`."""
     body = await _json(request, Approval)
-    return preview.approve(
+    return await run_in_threadpool(
+        preview.approve,
         db,
         actor,
         narrative_id,

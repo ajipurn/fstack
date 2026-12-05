@@ -2,6 +2,7 @@
 participants, their ratings, the upload guards and the samples."""
 
 import io
+import json
 import time
 import zipfile
 from pathlib import Path
@@ -22,6 +23,7 @@ from tests.narrative_workbooks import (
     ratings_book,
     refused,
     upload,
+    who,
     xlsx,
 )
 from tests.narrative_workbooks import (
@@ -507,8 +509,9 @@ def test_ratings_match_by_email_then_ref_and_replace_per_participant(loaded: Tes
     assert len(events) == 3 and REVIEWER in events[0]["detail"]
     assert "nobody@example.com" not in events[0]["detail"]  # counts only
 
-    # Deleting the first import takes P-3's rows with it.
-    assert ok(loaded.delete(f"{IMPORTS}/{imported['id']}")) == {
+    # Deleting the first import takes P-3's rows with it, and says who did it.
+    assert "X-Reviewer" in refused(loaded.delete(f"{IMPORTS}/{imported['id']}"))
+    assert ok(loaded.delete(f"{IMPORTS}/{imported['id']}", headers=who())) == {
         "id": imported["id"],
         "participants": 1,
     }
@@ -522,7 +525,13 @@ def test_ratings_match_by_email_then_ref_and_replace_per_participant(loaded: Tes
     ]
     [event] = audit(loaded, "narrative.ratings_import_deleted")
     assert event["entity_id"] == f"narrative_ratings:{imported['id']}"
-    assert refused(loaded.delete(f"{IMPORTS}/{imported['id']}"), 404) == "No such ratings import."
+    assert json.loads(event["detail"]) == {
+        "by": REVIEWER,
+        "source_file": "first.xlsx",
+        "participants": 1,
+    }
+    gone = loaded.delete(f"{IMPORTS}/{imported['id']}", headers=who())
+    assert refused(gone, 404) == "No such ratings import."
 
 
 def test_codes_may_sit_on_the_row_above_the_header(loaded: TestClient) -> None:
@@ -775,13 +784,23 @@ def test_every_route_needs_the_access_key(database: str) -> None:
             assert response.status_code == 401, (method, path, response.text)
 
 
-def test_an_upload_names_its_reviewer_and_file(loaded: TestClient) -> None:
+def test_an_upload_names_its_reviewer_and_file_in_headers(loaded: TestClient) -> None:
     content = ratings_book(["P-1", None, None, 2])
-    response = loaded.post(RATINGS, content=content, params={"filename": "a.xlsx"})
-    assert response.status_code == 422 and "reviewer" in response.text
-    report = ok(upload(loaded, RATINGS, content, "C:\\exports\\b.xlsx", "  Rey   Viewer "))
-    assert report["import"]["source_file"] == "b.xlsx"
+    named = {"Content-Type": XLSX, "X-Filename": "a.xlsx"}
+    assert "X-Reviewer" in refused(loaded.post(RATINGS, content=content, headers=named))
+    unnamed = {"Content-Type": XLSX, **who()}
+    assert "X-Filename" in refused(loaded.post(RATINGS, content=content, headers=unnamed))
+    too_long = {**named, **who("x" * 161)}
+    assert "at most 160" in refused(loaded.post(RATINGS, content=content, headers=too_long))
+    report = ok(
+        upload(loaded, RATINGS, content, "C:\\exports\\Évaluation b.xlsx", "  Rey   Viewer ")
+    )
+    assert report["import"]["source_file"] == "Évaluation b.xlsx"  # URL-encoded, any language
     assert report["import"]["imported_by"] == REVIEWER
+    query = {"filename": "c.xlsx", "reviewer": REVIEWER}  # the access log keeps a query
+    assert "X-Filename" in refused(
+        loaded.post(RATINGS, content=content, params=query, headers={"Content-Type": XLSX})
+    )
 
 
 # ── samples and the example ──────────────────────────────────────────────────

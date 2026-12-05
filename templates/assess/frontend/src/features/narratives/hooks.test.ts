@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../../lib/api";
+import { ApiError, SIGNED_OUT } from "../../lib/api";
 import { saveBlob } from "../../lib/download";
 import { keys as coreKeys, queryClient } from "../../lib/query";
-import { postFile, query } from "./hooks";
+import { postFile, query, uploadWorkbook } from "./hooks";
 
 vi.mock("../../lib/sound", () => ({ cues: {}, play: () => {} }));
 vi.mock(import("../../lib/download"), async (original) => ({ ...(await original()), saveBlob: vi.fn() }));
@@ -46,5 +46,37 @@ describe("postFile", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 422, message: "No library has the level Other." });
     expect(vi.mocked(saveBlob)).not.toHaveBeenCalled();
+  });
+});
+
+describe("uploadWorkbook", () => {
+  it("sends the file as the body, its name and the reviewer in headers, never in the query", async () => {
+    queryClient.setQueryData(coreKeys.session, { via: "dashboard", csrf_token: "token-1" });
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ matched: 1 }));
+    vi.stubGlobal("fetch", fetch);
+    const file = new File(["xlsx"], "Q4 ratings — final.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    expect(await uploadWorkbook("/narratives/ratings", file, "Jordan Lee")).toEqual({ matched: 1 });
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("/api/narratives/ratings");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(file);
+    expect(init.headers).toEqual({
+      "X-CSRF-Token": "token-1",
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "X-Filename": "Q4%20ratings%20%E2%80%94%20final.xlsx",
+      "X-Reviewer": "Jordan%20Lee",
+    });
+  });
+
+  it("rejects with the API's reason and its issues; a 401 signs the dashboard out", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "Ratings row 4, PLAN: 9 isn't a rating level (1, 2, 3).", issues: [] }, { status: 422 })));
+    const file = new File(["x"], "r.xlsx");
+    await expect(uploadWorkbook("/narratives/ratings", file, "Jordan Lee")).rejects.toMatchObject({ status: 422, message: "Ratings row 4, PLAN: 9 isn't a rating level (1, 2, 3)." });
+    const signedOut = vi.fn();
+    window.addEventListener(SIGNED_OUT, signedOut);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "Please sign in." }, { status: 401 })));
+    await expect(uploadWorkbook("/narratives/ratings", file, "Jordan Lee")).rejects.toBeInstanceOf(ApiError);
+    window.removeEventListener(SIGNED_OUT, signedOut);
+    expect(signedOut).toHaveBeenCalledTimes(1);
   });
 });

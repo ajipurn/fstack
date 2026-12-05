@@ -25,7 +25,7 @@ import {
 import { useDeleteRatingImport, useExport, useLibrary, useParticipants, useRatingImports, useSummaries } from "./hooks";
 import { AddParticipantDialog, RatingsImportDialog, RosterImportDialog } from "./imports";
 import { HintChip, Problems } from "./parts";
-import { useAsReviewer } from "./reviewer";
+import { useAsReviewer, type As } from "./reviewer";
 import { ReviewerButton, ReviewerDialog } from "./ReviewerDialog";
 import { ActiveRuns, GenerateDialog, RunDrawer, RunsTable } from "./runs";
 import {
@@ -236,7 +236,7 @@ export function ParticipantsPage() {
             )}
           </Panel>
         ) : tab === "imports" ? (
-          <ImportsPanel onImport={() => as(() => setOpen("ratings"))} />
+          <ImportsPanel as={as} onImport={() => as(() => setOpen("ratings"))} />
         ) : (
           <Panel>
             <RunsTable level={level} onOpen={setRunId} />
@@ -368,7 +368,7 @@ function ParticipantsTable({
 
 // ── ratings imports ─────────────────────────────────────────────────────────
 
-function ImportsPanel({ onImport }: { onImport: () => void }) {
+function ImportsPanel({ as, onImport }: { as: As; onImport: () => void }) {
   const imports = useRatingImports();
   const remove = useDeleteRatingImport();
   const [deleting, setDeleting] = useState<RatingImport | null>(null);
@@ -463,7 +463,7 @@ function ImportsPanel({ onImport }: { onImport: () => void }) {
         confirmLabel="Delete"
         destructive
         pending={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
+        onConfirm={() => deleting && as((reviewer) => remove.mutate({ id: deleting.id, reviewer }, { onSuccess: () => setDeleting(null) }))}
       />
     </Panel>
   );

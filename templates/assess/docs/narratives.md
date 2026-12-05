@@ -41,7 +41,9 @@ core's `sys_settings` key `narrative_language` (§15).
 
 1. A workbook is the request body as it is, at most 5 MB (`MAX_BODY_BYTES`): a larger one
    is a 413 before it is read. The endpoint reads it after `Actor`, so nobody without the
-   access key gets a body parsed. Its file name and the reviewer come in the query.
+   access key gets a body parsed. Its file name and the reviewer come in the `X-Filename`
+   and `X-Reviewer` headers, URL-encoded: not in the query, which the server's access log
+   records (a file name may carry a participant's name).
 2. Unpacked, a workbook is at most 50 MB, checked from the zip's directory before openpyxl
    inflates anything (422).
 3. openpyxl opens it read-only and values only: a formula reads as its cached value, never
@@ -349,9 +351,11 @@ model.
 
 ## 16. Attribution and audit
 
-1. Every import and write names its reviewer (`reviewer`: a query parameter for workbooks,
-   a body field for JSON). It is stored as `imported_by`, `updated_by`, `created_by`,
-   `edited_by` or `approved_by`. The CLIs record `cli`, and the example loader `example`.
+1. Every import and write names its reviewer (`reviewer`: the `X-Reviewer` header for
+   workbooks and for deleting a ratings import, a body field for JSON). It is stored as
+   `imported_by`, `updated_by`, `created_by`, `edited_by` or `approved_by`, and every
+   audit row of a write holds it as `by`. The CLIs record `cli`, and the example loader
+   `example`.
 2. Audit actions (`sys_audit_events`): `narrative.library_imported`,
    `narrative.rating_levels_updated`, `narrative.roster_imported`,
    `narrative.participant_added`, `narrative.ratings_imported`,

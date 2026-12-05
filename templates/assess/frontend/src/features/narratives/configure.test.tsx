@@ -64,7 +64,7 @@ const REPORT = (dryRun: boolean): LibraryReport => ({
 
 let host: HTMLDivElement;
 let root: Root;
-let calls: { method: string; url: string; body: unknown }[];
+let calls: { method: string; url: string; body: unknown; headers: Record<string, string> }[];
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -74,7 +74,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init: RequestInit = {}) => {
       const method = init.method ?? "GET";
       const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
-      calls.push({ method, url, body });
+      calls.push({ method, url, body, headers: (init.headers ?? {}) as Record<string, string> });
       const path = url.split("?")[0];
       if (path === "/api/narratives/rating-levels" && method === "PUT") return Response.json({ count: 2, changed: true, levels: LEVELS });
       if (path === "/api/narratives/rating-levels") return Response.json(LEVELS);
@@ -165,14 +165,16 @@ describe("LibraryPage", () => {
     await act(async () => {
       await vi.waitFor(() => expect(dialog.textContent).toContain("Checked: nothing is written until you import it."));
     });
-    const posts = () => calls.filter((call) => call.method === "POST").map((call) => call.url);
-    expect(posts()).toEqual(["/api/narratives/library?filename=framework.xlsx&reviewer=Jordan+Lee&dry_run=true"]);
+    const posts = () => calls.filter((call) => call.method === "POST");
+    expect(posts().map((call) => call.url)).toEqual(["/api/narratives/library?dry_run=true"]);
+    expect(posts()[0].headers).toMatchObject({ "X-Filename": "framework.xlsx", "X-Reviewer": "Jordan%20Lee" });
     expect(dialog.textContent).toContain("items changed");
 
     await act(async () => buttonNamed("Import", dialog)!.click());
     await act(async () => {
       await vi.waitFor(() => expect(dialog.textContent).toContain("Imported framework.xlsx."));
     });
-    expect(posts()[1]).toBe("/api/narratives/library?filename=framework.xlsx&reviewer=Jordan+Lee");
+    expect(posts()[1].url).toBe("/api/narratives/library");
+    expect(posts()[1].headers).toMatchObject({ "X-Filename": "framework.xlsx", "X-Reviewer": "Jordan%20Lee" });
   });
 });

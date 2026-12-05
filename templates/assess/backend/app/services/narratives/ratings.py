@@ -442,8 +442,10 @@ def imports(db: Connection) -> list[dict[str, Any]]:
     ]
 
 
-def delete_import(db: Connection, actor: dict[str, Any], import_id: str) -> dict[str, Any]:
-    """Delete an import and the ratings and marks it still holds."""
+def delete_import(
+    db: Connection, actor: dict[str, Any], import_id: str, *, by: str
+) -> dict[str, Any]:
+    """Delete an import and the ratings and marks it still holds. `by` is who did it."""
     found = db.execute(
         "SELECT id, source_file FROM trans_rating_imports WHERE id=?", (import_id,)
     ).fetchone()
@@ -466,6 +468,6 @@ def delete_import(db: Connection, actor: dict[str, Any], import_id: str) -> dict
         actor,
         f"narrative_ratings:{import_id}",
         "narrative.ratings_import_deleted",
-        {"source_file": found["source_file"], "participants": len(affected)},
+        {"by": by, "source_file": found["source_file"], "participants": len(affected)},
     )
     return {"id": import_id, "participants": len(affected)}

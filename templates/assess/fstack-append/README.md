@@ -21,11 +21,12 @@ again changes nothing. To replace it, import your own workbooks; the example's a
 to start from (`GET /api/narratives/samples/library`, `…/roster`, `…/ratings`).
 
 Each step is a dashboard page and an API route (prefix `/api/narratives`). Workbooks go as
-the request body (at most 5 MB), with `?filename=…&reviewer=…`; the reviewer is the name
-the dashboard asks for once and records on every import and change.
+the request body (at most 5 MB), with the `X-Filename` and `X-Reviewer` headers
+(URL-encoded); the reviewer is the name the dashboard asks for once and records on every
+import and change.
 
 1. **Library** (Configure → Narrative library): a workbook with the sheets Competencies,
-   Key actions, Items and, optionally, Rating levels. `POST /library` (`&dry_run=true` to
+   Key actions, Items and, optionally, Rating levels. `POST /library` (`?dry_run=true` to
    check it and write nothing), or from `backend/`:
 
    ```bash
@@ -41,7 +42,7 @@ the dashboard asks for once and records on every import and change.
 4. **Ratings**: a row per participant and a column per competency or key action code to
    `POST /ratings`. Rows match by email, else by ref, and the report lists the ones that
    matched nobody. `GET /participants` shows what each participant has, and
-   `DELETE /ratings/imports/<id>` takes an import back.
+   `DELETE /ratings/imports/<id>` (with `X-Reviewer`) takes an import back.
 5. **Plan**: `GET /participants/<id>/narrative` shows which competencies each section
    writes about and why, what is missing, and how many model calls it takes;
    `…/preview` shows the exact model input of each paragraph. Neither calls a model.

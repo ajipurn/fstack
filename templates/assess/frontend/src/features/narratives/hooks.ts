@@ -1,6 +1,6 @@
 /** The narratives module's server state: its query keys, endpoints and cache updates. */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ApiError, del, get, post, put, upload } from "../../lib/api";
+import { ApiError, get, post, put, SIGNED_OUT, type Issue } from "../../lib/api";
 import { saveBlob, filenameFrom } from "../../lib/download";
 import { notify } from "../../lib/notify";
 import { keys as coreKeys, queryClient } from "../../lib/query";
@@ -127,7 +127,7 @@ export function useImportLibrary() {
   return useMutation({
     meta: { silent: true }, // the dialog shows the 422 that names the rows
     mutationFn: ({ file, reviewer, dryRun }: Upload & { dryRun: boolean }) =>
-      upload<LibraryReport>(`${BASE}/library${query({ filename: file.name, reviewer, dry_run: dryRun })}`, file),
+      uploadWorkbook<LibraryReport>(`${BASE}/library${query({ dry_run: dryRun })}`, file, reviewer),
     onSuccess: (report) => {
       if (!report.dry_run) refresh();
     },
@@ -138,7 +138,7 @@ export function useImportRatingLevels() {
   return useMutation({
     meta: { silent: true },
     mutationFn: ({ file, reviewer }: Upload) =>
-      upload<RatingLevelsResult>(`${BASE}/rating-levels${query({ filename: file.name, reviewer })}`, file),
+      uploadWorkbook<RatingLevelsResult>(`${BASE}/rating-levels`, file, reviewer),
     onSuccess: refresh,
   });
 }
@@ -159,7 +159,7 @@ export function useImportRoster() {
   return useMutation({
     meta: { silent: true },
     mutationFn: ({ file, reviewer }: Upload) =>
-      upload<RosterReport>(`${BASE}/participants/import${query({ filename: file.name, reviewer })}`, file),
+      uploadWorkbook<RosterReport>(`${BASE}/participants/import`, file, reviewer),
     onSuccess: refresh,
   });
 }
@@ -180,7 +180,7 @@ export function useImportRatings() {
   return useMutation({
     meta: { silent: true },
     mutationFn: ({ file, reviewer }: Upload) =>
-      upload<RatingsReport>(`${BASE}/ratings${query({ filename: file.name, reviewer })}`, file),
+      uploadWorkbook<RatingsReport>(`${BASE}/ratings`, file, reviewer),
     onSuccess: (report) => {
       if (report.import) refresh();
     },
@@ -189,7 +189,10 @@ export function useImportRatings() {
 
 export function useDeleteRatingImport() {
   return useMutation({
-    mutationFn: (id: string) => del<{ id: string; participants: number }>(`${BASE}/ratings/imports/${encodeURIComponent(id)}`),
+    mutationFn: async ({ id, reviewer }: { id: string; reviewer: string }) =>
+      json<{ id: string; participants: number }>(
+        await send(`${BASE}/ratings/imports/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "X-Reviewer": encodeURIComponent(reviewer) } }),
+      ),
     onSuccess: (result) => {
       refresh();
       notify.success(`Deleted the import and the ratings of ${result.participants} ${result.participants === 1 ? "participant" : "participants"}`);
@@ -274,36 +277,69 @@ export function useApproval() {
   });
 }
 
-// ── files ───────────────────────────────────────────────────────────────────
+// ── requests `api()` can't make ─────────────────────────────────────────────
 
 /**
- * POST a JSON body and save the file the API answers with (`lib/download`'s `downloadFile` is
- * GET only, and `api()` reads JSON). The session's CSRF token comes from its query, as `api()`
- * has it. Errors reject as `ApiError`s.
+ * A request with headers of its own, or a file back: its response once it is 2xx, else an
+ * `ApiError` with the API's reason, as `api()` rejects (a 401 signs the dashboard out). The
+ * session's CSRF token comes from its query, as `api()` has it.
  */
-export async function postFile(path: string, body: unknown, fallback: string): Promise<string> {
+export async function send(path: string, init: { method: string; headers?: Record<string, string>; body?: BodyInit }): Promise<Response> {
   const csrf = queryClient.getQueryData<Session | null>(coreKeys.session)?.csrf_token ?? "";
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method: "POST",
+      method: init.method,
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify(body),
+      headers: { "X-CSRF-Token": csrf, ...init.headers },
+      body: init.body,
     });
   } catch {
     throw new ApiError(0, "Can’t reach the API. Is `uv run tasks.py api` running?");
   }
   if (!response.ok) {
     let detail = `Request failed (${response.status}).`;
+    let issues: Issue[] = [];
     try {
-      const payload = JSON.parse(await response.text()) as { detail?: unknown };
+      const payload = JSON.parse(await response.text()) as { detail?: unknown; issues?: Issue[] };
       if (typeof payload.detail === "string" && payload.detail.trim()) detail = payload.detail;
+      issues = payload.issues ?? [];
     } catch {
       // Not JSON: the status says enough.
     }
-    throw new ApiError(response.status, detail);
+    if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
+    throw new ApiError(response.status, detail, issues);
   }
+  return response;
+}
+
+async function json<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ApiError(response.status, "The API returned something that isn’t JSON. Check the dev proxy.");
+  }
+}
+
+/**
+ * POST a workbook as the body, its file name and the reviewer in the `X-Filename` and
+ * `X-Reviewer` headers (URL-encoded): never in the query, which the API's access log keeps.
+ */
+export async function uploadWorkbook<T>(path: string, file: File, reviewer: string): Promise<T> {
+  const headers = {
+    "Content-Type": file.type || "application/octet-stream",
+    "X-Filename": encodeURIComponent(file.name),
+    "X-Reviewer": encodeURIComponent(reviewer),
+  };
+  return json<T>(await send(path, { method: "POST", headers, body: file }));
+}
+
+/**
+ * POST a JSON body and save the file the API answers with (`lib/download`'s `downloadFile` is
+ * GET only, and `api()` reads JSON). Errors reject as `ApiError`s.
+ */
+export async function postFile(path: string, body: unknown, fallback: string): Promise<string> {
+  const response = await send(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const filename = filenameFrom(response.headers.get("Content-Disposition"), fallback);
   saveBlob(await response.blob(), filename);
   return filename;
