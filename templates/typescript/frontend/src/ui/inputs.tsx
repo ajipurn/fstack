@@ -148,12 +148,13 @@ export function ModelPicker({
       />
     );
   }
-  // Keep a bound model visible even if the provider stopped listing it.
+  // Keep a bound model visible even if the provider stopped listing it. `defaultItems`, not
+  // `items`: the ComboBox filters these as the user types (`items` would be filtered by us).
   const items = (value && !models.includes(value) ? [value, ...models] : models).map((id) => ({ id }));
   return (
     <ComboBox
       className="relative"
-      items={items}
+      defaultItems={items}
       value={value || null}
       onChange={(next: Key | null) => {
         if (next !== null) onChange(String(next));

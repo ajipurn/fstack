@@ -283,6 +283,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   version `Select` has an `aria-label`, and the router a `HydrateFallback` component
   instead of `hydrateFallbackElement: null`, which React Router took for none and warned
   about on every fresh load.
+- **Searching the model list narrows it.** `ModelPicker` handed its models to React Aria's
+  `ComboBox` as `items`, which the ComboBox treats as filtered by the caller, so typing
+  "luna" still listed every model; it passes them as `defaultItems` now.
+- **The worker's status sits in the sidebar like a nav item.** With the sidebar layout it was
+  a bordered 28 px circle squeezed beside the account card; it's now a row above the account
+  (dot where the nav icons are, "Worker", and online or offline), and the dot's pulse is a
+  smaller halo in the header's pill too.
 
 ### Template (assess)
 
@@ -379,6 +386,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   long prompt no longer widens the page past a 375 px screen; the prompt comparison's
   version `Select` has an `aria-label`; the router has a `HydrateFallback` component
   instead of `hydrateFallbackElement: null`, which React Router warned about.
+- **Searching the model list narrows it**, and **the worker's status sits in the sidebar
+  like a nav item**, as in the default template.
 
 ### Template (rust)
 
@@ -470,6 +479,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   When OpenAI asks for its Responses API, as gpt-6-luna does for function tools on Chat
   Completions, the message says to set the provider's protocol to Responses in Configure →
   Providers.
+- **Searching the model list narrows it**, and **the worker's status sits in the sidebar
+  like a nav item**, as in the default template.
 
 ## 0.6.0 — 2026-12-04
 

@@ -301,21 +301,23 @@ a.crumb:hover {
 }
 .sidebar-foot {
   display: flex;
-  align-items: center;
-  gap: 0.25rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
   margin-top: auto;
-  padding-top: 0.625rem;
+  padding-top: 0.375rem;
   box-shadow: inset 0 1px 0 var(--line-2);
 }
 
-/* Worker indicator beside the account: a dot and a label; details live in its tooltip. */
+/* Worker indicator: a pill with a dot and a label in the header; in the sidebar's foot, a
+   row laid out like a nav item (its dot where their icons are). Details live in its tooltip. */
 .worker-status {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: 0.375rem;
   height: var(--control-h-sm);
-  padding: 0 0.625rem;
+  padding: 0 0.625rem 0 0.5rem;
   margin-right: 0.25rem;
   border-radius: 999px;
   color: var(--ink-2);
@@ -324,14 +326,33 @@ a.crumb:hover {
   cursor: default;
   outline: none;
 }
-.worker-status[data-compact] {
-  justify-content: center;
-  width: var(--control-h-sm);
-  padding: 0;
-  margin-right: 0;
+.worker-status-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 0.75rem;
+  flex: none;
+}
+.worker-status[data-in-sidebar] {
+  display: flex;
+  gap: 0.625rem;
+  /* 12px, as a vertical nav item: the dot's slot is as wide as their icons. */
+  padding: 0 0.75rem;
+  margin: 0;
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+.worker-status[data-in-sidebar] .worker-status-dot {
+  width: 1rem;
+}
+.worker-status-note {
+  margin-left: auto;
+  color: var(--faint);
 }
 .worker-status[data-focus-visible] {
   box-shadow: inset 0 0 0 1px var(--line), var(--focus-ring);
+}
+.worker-status[data-in-sidebar][data-focus-visible] {
+  box-shadow: var(--focus-ring);
 }
 
 /* Account: an avatar in the header; a card with a name in the sidebar. */

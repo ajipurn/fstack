@@ -84,11 +84,11 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
 }
 
 /**
- * Whether the agent workers are running (`/api/health`): a dot and a label, or only the dot
- * when `compact` (the sidebar's foot). They run inside the API, so they're offline exactly
- * when it doesn't answer. The counts live in the tooltip.
+ * Whether the agent workers are running (`/api/health`): a pill with a dot in the header, a
+ * row like a nav item's in the sidebar's foot. They run inside the API, so they're offline
+ * exactly when it doesn't answer. The counts live in the tooltip.
  */
-function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boolean }) {
+function WorkerStatus({ side, inSidebar }: { side: "bottom" | "top"; inSidebar?: boolean }) {
   const worker = useHealth().data?.worker;
   if (!worker) return null;
   const detail = worker.online
@@ -99,13 +99,16 @@ function WorkerStatus({ side, compact }: { side: "bottom" | "top"; compact?: boo
       <Focusable>
         <span
           className="worker-status"
-          data-compact={compact ? "" : undefined}
+          data-in-sidebar={inSidebar ? "" : undefined}
           tabIndex={0}
           role="img"
           aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
         >
-          <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
-          {!compact && "Worker"}
+          <span className="worker-status-dot">
+            <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
+          </span>
+          Worker
+          {inSidebar && <span className="worker-status-note">{worker.online ? "online" : "offline"}</span>}
         </span>
       </Focusable>
     </Tooltip>
@@ -150,8 +153,8 @@ function Sidebar() {
       </a>
       <NavTabs tabs={TABS} orientation="vertical" />
       <div className="sidebar-foot">
+        <WorkerStatus side="top" inSidebar />
         <AccountMenu inSidebar />
-        <WorkerStatus side="top" compact />
       </div>
     </aside>
   );
