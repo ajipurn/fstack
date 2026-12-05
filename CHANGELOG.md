@@ -16,6 +16,19 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **`fstack update` refuses a path that goes through a symlink it can't resolve**, such as
   a loop. On older Python 3.12 releases, whose `os.path.realpath` stops at a loop, such a
   path could pass the check that keeps writes inside the project.
+- **`fstack new` never makes `root` MySQL's root password.** Without `DB_ROOT_PASSWORD` it
+  asks, and Enter (or no terminal to ask on, as in a script) generates a random one into
+  `backend/.env`, which `db-up` then starts the project's MySQL with. For a MySQL that
+  already runs, export `DB_ROOT_PASSWORD` before `fstack new`.
+- **`fstack new --force` refuses a `backend/.env` symlink that leads outside the folder**,
+  before writing anything, and only ever creates `.env` as a new file (0600), never
+  through a link.
+- **A title with terminal control characters is refused** (C0 and C1 controls, DEL, bidi
+  overrides and isolates, line separators), whether it comes from `.fstack.json`, the
+  files `fstack update` and `fstack template add` read a title from, a README heading,
+  `--title` or `--source-title`. Everything fstack prints from a project or a source repo
+  shows such characters as escapes (`\x1b`), so a repo can't rewrite or hide what you
+  review. Emoji joiners and right-to-left direction marks stay allowed.
 
 ### Template (default)
 

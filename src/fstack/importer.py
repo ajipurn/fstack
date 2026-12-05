@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from fstack import cli, merge
-from fstack.cli import STARTER, Answers, FstackError, Names, _c, ok, step, warn
+from fstack.cli import STARTER, Answers, FstackError, Names, _c, ok, shown, step, warn
 
 # Too common to find-and-replace through a codebase (they name folders, modules, routes).
 COMMON = {"app", "api", "web", "ui", "server", "client", "core", "main", "src", "test", "demo", "frontend", "backend"}
@@ -200,6 +200,10 @@ def detect(root: Path, tree: merge.Tree, label: str, args: argparse.Namespace) -
         web_port=args.web_port or a.web_port,
         accent=args.accent or a.accent,
     )
+    try:  # .fstack.json and fstack's own files were checked on reading; README's heading wasn't
+        cli.check_title(a.names.title)
+    except ValueError as exc:
+        raise FstackError(f"README.md's heading: {exc}, or pass --source-title") from exc
     if a.names.slug in COMMON or len(a.names.slug) < 3:
         raise FstackError(
             f"the project's name {a.names.slug!r} is too common to replace through the code safely: "
@@ -349,7 +353,7 @@ def manifest(label: str, commit: str, description: str, keys: list[str], install
 
 def _show(items: list[str], limit: int = 8) -> str:
     more = f" … and {len(items) - limit} more" if len(items) > limit else ""
-    return ", ".join(items[:limit]) + more
+    return ", ".join(shown(item) for item in items[:limit]) + more
 
 
 def add(args: argparse.Namespace) -> int:
@@ -392,18 +396,20 @@ def add(args: argparse.Namespace) -> int:
     made = f", a project of the {found.origin} template" if found.origin else ""
     description = args.description or f"Made from {label}{made}"
 
+    # Everything below but `name` comes from the source repo: printed with control characters
+    # escaped, so the repo can't rewrite or hide the summary the user checks.
     n = a.names
-    print(f"\n  {_c('1', name)}  {_c('2', f'← {label} @ {commit[:7]} (answers {found.how})')}\n")
-    print(f"    name    {n.slug} · {n.snake} · “{n.title}”")
+    print(f"\n  {_c('1', name)}  {_c('2', shown(f'← {label} @ {commit[:7]} (answers {found.how})'))}\n")
+    print(f"    name    {shown(n.slug)} · {shown(n.snake)} · “{shown(n.title)}”")
     details = [f"api :{a.api_port}" if a.api_port else "", f"web :{a.web_port}" if a.web_port else ""]
     details += [f"accent {a.accent}" if a.accent else "", f"pm {a.pm}" if a.pm else ""]
     if any(details):
-        print(f"    values  {' · '.join(d for d in details if d)}")
+        print(f"    values  {shown(' · '.join(d for d in details if d))}")
     print(f"    asks    {', '.join(keys) or 'only the name and title'}")
-    print(f"    install {'; '.join(f'{d}: {r}' for d, r in install) or 'nothing'}\n")
+    print(f"    install {shown('; '.join(f'{d}: {r}' for d, r in install)) or 'nothing'}\n")
     ok(f"{len(tree)} files, {len(counts)} with the project's values put back to the starter's")
     for rel, seen in sorted(counts.items()) if args.dry_run else []:
-        print(f"    {rel}  {_c('2', ', '.join(f'{g} ×{c}' for g, c in sorted(seen.items())))}")
+        print(f"    {shown(rel)}  {_c('2', ', '.join(f'{g} ×{c}' for g, c in sorted(seen.items())))}")
     if skipped:
         warn(f"left out: {_show(skipped)}")
     if secrets:

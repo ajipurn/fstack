@@ -75,7 +75,8 @@ fstack doctor              # checks your toolchain and lists the templates
 ```
 
 Export your local MySQL root password once (in `~/.zshrc`, or `setx DB_ROOT_PASSWORD "…"`
-on Windows) so new projects get it. Without it, `fstack new` asks.
+on Windows) so new projects get it. Without it, `fstack new` asks; Enter generates a random
+one into `backend/.env`, and `db-up` starts the project's own MySQL with it.
 
 ```bash
 export DB_ROOT_PASSWORD='…'
