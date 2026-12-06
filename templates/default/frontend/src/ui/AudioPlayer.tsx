@@ -18,6 +18,8 @@ let playing: HTMLAudioElement | null = null;
  */
 const shared = new Map<string, { el: HTMLAudioElement; views: number }>();
 
+// The shared element lives outside React: oxlint's react(immutability) refuses a write to it
+// in a component, not in a function it calls.
 function moveTo(el: HTMLAudioElement, seconds: number) {
   el.currentTime = seconds;
 }
@@ -47,8 +49,8 @@ function useSharedAudio(src: string): HTMLAudioElement {
   return el;
 }
 
-const BAR = 2;
-const GAP = 2;
+const BAR_PX = 2;
+const GAP_PX = 2;
 
 /**
  * The waveform's bars as one SVG mask, drawn at the track's real pixel size so the rounded
@@ -56,7 +58,7 @@ const GAP = 2;
  * so progress costs a single style write per frame: no per-bar DOM to restyle.
  */
 function barMask(peaks: number[], width: number, height: number): string | null {
-  const count = Math.floor((width + GAP) / (BAR + GAP));
+  const count = Math.floor((width + GAP_PX) / (BAR_PX + GAP_PX));
   if (count < 2 || height <= 0 || !peaks.length) return null;
   const rects: string[] = [];
   for (let i = 0; i < count; i++) {
@@ -66,7 +68,7 @@ function barMask(peaks: number[], width: number, height: number): string | null 
     let level = 0;
     for (let j = from; j < to; j++) level = Math.max(level, peaks[j]);
     const h = Math.max(2, Math.round(level * height));
-    rects.push(`<rect x="${i * (BAR + GAP)}" y="${(height - h) / 2}" width="${BAR}" height="${h}" rx="1"/>`);
+    rects.push(`<rect x="${i * (BAR_PX + GAP_PX)}" y="${(height - h) / 2}" width="${BAR_PX}" height="${h}" rx="1"/>`);
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${rects.join("")}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;

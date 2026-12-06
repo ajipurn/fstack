@@ -298,7 +298,7 @@ class JobCreate(Model):
 class TranscriptionCreate(Model):
     provider_id: str = Field(min_length=1, max_length=160)  # id, or the provider's name
     model: str = Field(min_length=1, max_length=200)
-    # ISO 639-1 (en, pt…), optionally with a region; left out, the model tells.
+    # An ISO 639 code (en, pt, fil…), optionally with a region; left out, the model tells.
     language: str | None = Field(default=None, pattern=r"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$")
 
 

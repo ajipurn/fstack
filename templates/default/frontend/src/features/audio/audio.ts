@@ -46,7 +46,7 @@ export const voicesFor = (kind: ProviderKind | undefined): string[] => (kind && 
 export const capable = (providers: Provider[] | undefined, capability: "transcribe" | "speech"): Provider[] =>
   (providers ?? []).filter((p) => p.enabled && p.media_support[capability] === null);
 
-/** ISO 639-1 (en, pt…), optionally with a region: what the API takes. */
+/** An ISO 639 code (en, pt, fil…), optionally with a region: what the API takes. */
 export const validLanguage = (language: string) => /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$/.test(language);
 
 const TRANSCRIPT_STATUS: Record<TranscriptStatus, { label: string; tone: Tone }> = {

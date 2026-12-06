@@ -9,7 +9,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import astuple, dataclass, replace
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import llmfy
@@ -631,7 +631,7 @@ class Turn:
     user: `text` and any `images` (bytes, mime type); assistant: `text` and the `calls` it
     made; tool: the `result` of the assistant's call `call_id` (`name`)."""
 
-    role: str
+    role: Literal["user", "assistant", "tool"]
     text: str = ""
     images: tuple[tuple[bytes, str], ...] = ()
     calls: tuple[CalledTool, ...] = ()
@@ -720,7 +720,7 @@ def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> lis
     builder = MessageBufferBuilder()
     if system:
         builder.add_system_message(system)
-    asked = ""
+    last_assistant_id = ""
     for turn in turns:
         if turn.role == "user":
             content: Any = turn.text
@@ -730,14 +730,17 @@ def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> lis
                     content.insert(0, Content(type=ContentType.TEXT, value=turn.text))
             builder.add_user_message(str(uuid4()), content)
         elif turn.role == "assistant":
-            asked = str(uuid4())
+            last_assistant_id = str(uuid4())
             calls = [
                 ToolCall(
-                    tool_call_id=c.id, request_call_id=asked, name=c.name, arguments=c.arguments
+                    tool_call_id=c.id,
+                    request_call_id=last_assistant_id,
+                    name=c.name,
+                    arguments=c.arguments,
                 )
                 for c in turn.calls
             ]
-            builder.add_assistant_message(asked, turn.text or None, calls or None)
+            builder.add_assistant_message(last_assistant_id, turn.text or None, calls or None)
         elif turn.role == "tool":
             builder.add_tool_message(
                 id=str(uuid4()),
@@ -745,7 +748,7 @@ def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> lis
                 name=turn.name,
                 result=turn.result,
                 backend=model.backend,
-                request_call_id=asked,
+                request_call_id=last_assistant_id,
             )
         else:
             raise ValueError(f"Unknown role: {turn.role}")

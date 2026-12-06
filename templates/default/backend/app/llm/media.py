@@ -86,7 +86,7 @@ class Speech:
 
 
 def transcribe(spec: ModelSpec, path: Path, mime: str, language: str | None) -> Transcription:
-    """What is said in the audio file at `path`. `language` (ISO 639-1, e.g. "en") helps
+    """What is said in the audio file at `path`. `language` (an ISO 639 code, e.g. "en") helps
     the model; None lets it tell."""
     _refuse(spec, TRANSCRIBE)
     started = time.monotonic()
