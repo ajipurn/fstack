@@ -41,6 +41,9 @@ fstack update              # later: take what the template has gained since
   ([details](#the-default-template)).
 - **Any repo can become a template.** `fstack template add` turns an existing project back
   into a template, in any stack.
+- **Private templates stay private.** Templates can live in git repos of your own, such as
+  a private overlay on `assess`, and never enter fstack's public repository
+  ([details](#private-templates)).
 - **Projects run side by side.** Ports come from the project name, so every project gets
   stable ports that don't collide.
 - **Secrets from day one.** Each project gets its own access key and encryption key in a
@@ -113,7 +116,7 @@ makes the first commit.
 
 | Flag | Default | |
 |---|---|---|
-| `--template`, `-t` | `default` | the template to start from |
+| `--template`, `-t` | `default` | the template to start from, fstack's or a [source's](#private-templates) |
 | `--dir` | `./<name>` | where to create the project |
 | `--title` | from the name | display name |
 | `--pm bun\|pnpm` | `bun` | frontend package manager (Makefile, CI, `packageManager`) |
@@ -152,7 +155,8 @@ fstack never touches files only the project has, ignored files, `.env`, lockfile
 ### `fstack doctor`
 
 Checks the toolchain (`uv`, `git`, `bun`, `pnpm`, `node`, Docker or Apple `container`),
-whether `DB_ROOT_PASSWORD` is set, and lists the templates this fstack ships.
+whether `DB_ROOT_PASSWORD` is set, and lists the templates this fstack ships and those of
+each [source](#private-templates), with any it can't fetch.
 
 ## How updates work
 
@@ -188,6 +192,15 @@ the fstack commit it last got, and the answers it was made with:
 
 `pm_version` pins `packageManager` as the project got it, so a collaborator's newer bun
 doesn't show up as a change.
+
+A project of a [source's](#private-templates) template also records that repo and the
+commit it last got, beside fstack's (whose templates its overlay may build on):
+
+```json
+{ "fstack": "0.8.0", "commit": "<fstack git sha>",
+  "source": { "url": "git@github.com:you/fstack-private.git", "commit": "<its git sha>" },
+  "template": "assess-acme", "name": "acme-assess", … }
+```
 
 Projects made before fstack 0.2.0 have no `.fstack.json`. `fstack update` starts from their
 `chore: scaffold … from fstack …` commit and writes one. Without that commit, pass
@@ -346,6 +359,76 @@ fstack template add survey --from git@github.com:acme/survey-portal.git --ref v1
 It takes the repo's committed files and puts the starter tokens back in place of the
 project's name (every spelling), ports and accent. It flags anything that looks like a
 secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-repo).
+
+## Private templates
+
+fstack's repository is public, so a template in its `templates/` is published. Keep a
+private one, such as a client's version of `assess` with integrations that can't be
+public, in a git repository of your own and list it as a **source**. fstack then finds its
+templates beside its own, and `fstack update` follows both repositories.
+
+1. **Make the repository.** A source holds `templates/<name>/` folders in the same format
+   as fstack's (`fstack-template.toml` and the starter tokens). Create it private on GitHub,
+   then clone it:
+
+   ```bash
+   git clone git@github.com:you/fstack-private.git ~/code/fstack-private
+   ```
+
+2. **List it** in `~/.config/fstack/sources.toml` (`$XDG_CONFIG_HOME/fstack/` if set):
+
+   ```toml
+   [[source]]
+   name = "private"                                  # how fstack names it: --to, messages
+   url = "git@github.com:you/fstack-private.git"     # or a checkout: "~/code/fstack-private"
+   # ref = "main"                                    # a URL's branch or tag (default: its default branch)
+   ```
+
+3. **Add a template.** Turn a project into one with `--to`, which writes into the source's
+   checkout (its `url` must be the checkout's path for that), or write an overlay by hand:
+
+   ```bash
+   fstack template add client-portal --from ~/code/client-portal --to private
+   ```
+
+   ```toml
+   # ~/code/fstack-private/templates/assess-acme/fstack-template.toml
+   description = "assess plus Acme's integrations"
+   extends = "assess"                 # fstack's assess, itself on default
+
+   [deps]
+   python = ["zeep>=4.2,<5"]
+   ```
+
+   Render an overlay to run it, uncommitted changes included, with
+   `uv run scripts/overlay.py assess-acme` in an fstack checkout: it writes to fstack's
+   git-ignored `.overlays/assess-acme/`. Commit and push the template when it works.
+
+4. **Use it** as any template: `fstack new acme-assess -t assess-acme`, then
+   `fstack update` in the project. `fstack doctor` lists every source's templates.
+
+How sources behave:
+
+- **One namespace.** A name is looked up in fstack and every source. A name in two places
+  is an error that names both: rename one.
+- **Overlays across repositories.** A source's template may extend one of its own or one of
+  fstack's (its own first), and an overlay may extend another overlay, as `assess-acme`
+  extends `assess` on `default`. A cycle is refused. It can't extend another source's.
+- **Your own git access.** A URL source is fetched into `~/.cache/fstack/sources/` with
+  your git credentials (SSH key, credential helper or `gh auth`), by `fstack new`,
+  `fstack doctor`, and `fstack update` in its projects. Everyone who makes or updates such
+  a project needs read access and the source in their own `sources.toml`; a different
+  spelling of the same repository (`https://` or `git@`) and their own `name` are fine.
+- **A local checkout** is used as it is, uncommitted changes included (noted in
+  `.fstack.json`, as for fstack's own checkout), and `fstack update` takes its current
+  commit, pushed or not.
+- **Updates follow both histories.** `fstack update` rebuilds the project's old template
+  from fstack at its `commit` and the source at its own, and refuses when either is now
+  older than that (pull the checkout, or check `ref`).
+- **When a source can't be reached** (no access, offline, moved), `fstack new` leaves its
+  templates out with a warning, and `fstack update` in one of its projects stops with
+  `can't fetch source …` before changing anything. Projects of fstack's own templates never
+  fetch a source.
 
 ## Try a template before it's released
 

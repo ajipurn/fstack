@@ -118,7 +118,7 @@ names that base, and a project made from it gets both. Because the base renders 
 
 ```toml
 description = "The default template plus reports"   # its own, shown by `fstack doctor`
-extends = "default"   # a template in the same fstack, which doesn't itself extend one
+extends = "default"   # another template in this fstack, which may be an overlay too
 next = [["uv run tasks.py worker", "runs the background jobs"]]   # printed after the base's
 
 [deps]
@@ -127,7 +127,11 @@ python = ["openpyxl>=3.1.5,<4"]   # added to the base's backend/pyproject.toml
 
 What the manifest means:
 
-- **One level.** The base can't extend anything, and a template can't extend itself.
+- **Overlays stack.** The base may be an overlay itself: a project gets the bottom base,
+  then each overlay on it, and every overlay's `fstack-append/` fragments after all the
+  layers' files, bottom first. A cycle is refused, and a template can't extend itself. A
+  [source's](README.md#private-templates) template finds its base in its own repository
+  first, then in fstack.
 - **No `answers`.** An overlay asks what its base asks, and `.fstack.json` looks the same as
   for the base (with `template` set to the overlay).
 - **`install`, `next` and `update` add to the base's.** The base's entries come first,
@@ -215,7 +219,8 @@ fstack new demo -t survey --dir /tmp/survey-demo  # try it, then commit template
 ```
 
 This works in an fstack checkout (editable install). Commit the new template and open a
-pull request so the team gets it.
+pull request so the team gets it. A template that mustn't be public goes into a
+[source's](README.md#private-templates) checkout instead: `--to <source>`.
 
 It is `fstack new` in reverse.
 

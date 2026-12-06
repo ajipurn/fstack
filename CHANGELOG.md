@@ -5,6 +5,28 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- **Templates can come from git repos of your own**, so private ones (a client's overlay on
+  `assess`, say) never enter fstack's public repository. List each repository as a
+  `[[source]]` with a `name` and a `url` (a git URL, or a local checkout) in
+  `~/.config/fstack/sources.toml`; it holds `templates/<name>/` like fstack. See
+  [Private templates](README.md#private-templates).
+  - `fstack new -t <name>` and `fstack doctor` look across fstack and every source. A name
+    in two places is an error that names both. `--template` no longer lists its choices
+    in `--help`: `fstack doctor` does.
+  - A source's template may extend fstack's templates, overlays included. Overlays may now
+    extend overlays (`assess-acme` on `assess` on `default`); a cycle is refused.
+  - `.fstack.json` of a source's project also records `source`, its repository and commit.
+    Files without it read as before.
+  - `fstack update` fetches each repository at its recorded commit, into a cached clone per
+    URL under `~/.cache/fstack/` with your own git credentials, refuses when either is now
+    older, and says which source it can't fetch.
+  - `fstack template add --to <source>` writes the template into that source's checkout,
+    and `scripts/overlay.py` renders a source's overlay.
+
 ## 0.7.0 — 2026-12-05
 
 ### fstack
