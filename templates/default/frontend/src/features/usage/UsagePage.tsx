@@ -18,7 +18,6 @@ const CAPABILITIES: { value: Capability; label: string }[] = [
   { value: "text", label: "Text" },
   { value: "transcribe", label: "Transcription" },
   { value: "speech", label: "Speech" },
-  { value: "image", label: "Images" },
 ];
 
 export function UsagePage() {
@@ -28,7 +27,7 @@ export function UsagePage() {
   const clear = useClearUsage();
   // The whole page (totals, charts, requests) narrows to one provider; "" = all of them.
   const [provider, setProvider] = useState("");
-  // …and to what the requests did (text, transcription, speech, images); "" = everything.
+  // …and to what the requests did (text, transcription, speech); "" = everything.
   const [capability, setCapability] = useState<Capability | "">("");
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState<"" | "ok" | "error">("");
@@ -92,8 +91,6 @@ export function UsagePage() {
           <Stat label="Audio heard" loading={!t} value={clock(t?.audio_seconds ?? 0)} hint={t ? `${tokens(t.input_tokens)} tokens in` : undefined} />
         ) : capability === "speech" ? (
           <Stat label="Characters spoken" loading={!t} value={count(t?.characters ?? 0)} hint={t ? `${tokens(t.output_tokens)} tokens out` : undefined} />
-        ) : capability === "image" ? (
-          <Stat label="Images made" loading={!t} value={count(t?.images ?? 0)} hint={t ? `${tokens(t.output_tokens)} tokens out` : undefined} />
         ) : (
           <Stat
             label="Tokens"

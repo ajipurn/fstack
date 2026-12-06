@@ -18,7 +18,7 @@ def summary(
     capability: str = "",
 ):
     """`provider` (a provider id) narrows every figure to the calls made through it,
-    `capability` (text, transcribe, speech, image) to the calls that did that."""
+    `capability` (text, transcribe, speech) to the calls that did that."""
     return calls.summary(db, days, provider_id=provider, capability=capability)
 
 

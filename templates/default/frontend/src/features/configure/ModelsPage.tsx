@@ -19,7 +19,7 @@ export function ModelsPage() {
         title="Models & pricing"
         description={
           <>
-            USD per 1M tokens (and per minute, character or image for audio and images) from <a className="text-ink underline decoration-line-3 underline-offset-2" href="https://models.dev" target="_blank" rel="noreferrer">models.dev</a>.
+            USD per 1M tokens (and per minute or character for audio) from <a className="text-ink underline decoration-line-3 underline-offset-2" href="https://models.dev" target="_blank" rel="noreferrer">models.dev</a>.
             Each call stores the rate it was billed at, so refreshing never rewrites history.
           </>
         }
@@ -116,16 +116,14 @@ export function ModelsPage() {
   );
 }
 
-/** A model's audio and image prices, short: $0.006/min, $15/1M chars, image in $8 · out $30. */
+/** A model's audio and image-input prices, short: $0.006/min, $15/1M chars, image in $8. */
 function unitLine(units: UnitRates | undefined): string {
   if (!units) return "—";
   const parts: string[] = [];
   if (units.audio_minute !== undefined) parts.push(`${perMillion(units.audio_minute)}/min`);
   if (units.characters !== undefined) parts.push(`${perMillion(units.characters)}/1M chars`);
-  if (units.image !== undefined) parts.push(`${perMillion(units.image)}/image`);
   if (units.input_audio !== undefined || units.output_audio !== undefined)
     parts.push(`audio in ${perMillion(units.input_audio)} · out ${perMillion(units.output_audio)}`);
-  if (units.input_image !== undefined || units.output_image !== undefined)
-    parts.push(`image in ${perMillion(units.input_image)} · out ${perMillion(units.output_image)}`);
+  if (units.input_image !== undefined) parts.push(`image in ${perMillion(units.input_image)}`);
   return parts.join(" · ") || "—";
 }

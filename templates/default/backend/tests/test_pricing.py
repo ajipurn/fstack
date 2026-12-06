@@ -179,7 +179,7 @@ def test_usage_normalisation_per_backend() -> None:
     assert usage_from(details, "anthropic").input_tokens == 150
 
 
-# ── audio, images and other units ────────────────────────────────────────────
+# ── audio, image input and other units ───────────────────────────────────────
 
 V2 = {
     "openai": {
@@ -226,7 +226,7 @@ def test_v2_adds_unit_rates_and_the_models_only_it_lists(media_priced: str) -> N
     assert whisper and whisper.units == {"audio_minute": 0.006} and whisper.input is None
     assert tts and tts.units == {"characters": 15}
     assert image and (image.input, image.output, image.cache_read) == (5, None, 1.25)
-    assert image.units == {"input_image": 8, "output_image": 30}
+    assert image.units == {"input_image": 8}
     # api.json's own token rates stay; v2 only adds what it lacked.
     assert mini and (mini.input, mini.output) == (0.25, 2.0) and mini.units == {"input_image": 0.5}
     assert seconds and seconds.units["audio_minute"] == pytest.approx(0.012)
@@ -242,7 +242,7 @@ def test_unit_costs(media_priced: str) -> None:
     assert pricing.cost_usd(tts, Usage(characters=2000)) == pytest.approx(0.03)
     # Billed by a unit the rates lack: unpriced, never a partial sum.
     assert pricing.cost_usd(whisper, Usage(characters=10)) is None
-    assert pricing.cost_usd(mini, Usage(images=1)) is None
+    assert pricing.cost_usd(mini, Usage(audio_seconds=1)) is None
     assert pricing.cost_usd(whisper, Usage(input_tokens=10)) is None  # no token rates
     # Image and audio tokens at their own rate; without one, at the text rate of their side.
     usage = Usage(input_tokens=1_000_000, output_tokens=1_000_000, input_image_tokens=400_000)
@@ -255,8 +255,8 @@ def test_unit_costs(media_priced: str) -> None:
 
 
 def test_usage_adds_up_and_reports_tokens_as_before() -> None:
-    total = Usage(10, 5, input_audio_tokens=4, audio_seconds=1.5) + Usage(1, 1, images=2)
-    assert total == Usage(11, 6, input_audio_tokens=4, audio_seconds=1.5, images=2)
+    total = Usage(10, 5, input_audio_tokens=4, audio_seconds=1.5) + Usage(1, 1, characters=2)
+    assert total == Usage(11, 6, input_audio_tokens=4, audio_seconds=1.5, characters=2)
     assert total.tokens() == {
         "input_tokens": 11,
         "output_tokens": 6,

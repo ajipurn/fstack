@@ -207,7 +207,7 @@ def test_s3_storage_puts_reads_links_and_deletes(tmp_path: Path) -> None:
             {},
             {
                 "Bucket": "bucket",
-                "Key": "files/image/one.png",
+                "Key": "files/attachment/one.png",
                 "Body": ANY,
                 "ContentType": "image/png",
                 "ChecksumAlgorithm": ANY,
@@ -216,17 +216,19 @@ def test_s3_storage_puts_reads_links_and_deletes(tmp_path: Path) -> None:
         stub.add_response(
             "get_object",
             {"Body": io.BytesIO(PNG)},  # type: ignore[dict-item]
-            {"Bucket": "bucket", "Key": "files/image/one.png"},
+            {"Bucket": "bucket", "Key": "files/attachment/one.png"},
         )
-        stub.add_response("delete_object", {}, {"Bucket": "bucket", "Key": "files/image/one.png"})
-        s3.put("image/one.png", source, "image/png")
-        assert s3.read("image/one.png") == PNG
-        s3.delete("image/one.png")
+        stub.add_response(
+            "delete_object", {}, {"Bucket": "bucket", "Key": "files/attachment/one.png"}
+        )
+        s3.put("attachment/one.png", source, "image/png")
+        assert s3.read("attachment/one.png") == PNG
+        s3.delete("attachment/one.png")
         stub.assert_no_pending_responses()
-    link = s3.link("image/one.png", "image/png", 'a "quoted" name.png', download=True)
-    assert link and "files/image/one.png" in link and "Signature" in link
+    link = s3.link("attachment/one.png", "image/png", 'a "quoted" name.png', download=True)
+    assert link and "files/attachment/one.png" in link and "Signature" in link
     assert "attachment" in link and "quoted" in link and '"quoted"' not in link
-    assert s3.local_path("image/one.png") is None
+    assert s3.local_path("attachment/one.png") is None
     with pytest.raises(ValueError):
         s3.read("../x")
 

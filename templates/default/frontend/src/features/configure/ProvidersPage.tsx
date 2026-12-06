@@ -619,7 +619,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
   );
 }
 
-const MEDIA_LABEL: Record<MediaCapability, string> = { transcribe: "transcribe", speech: "speech", image: "image" };
+const MEDIA_LABEL: Record<MediaCapability, string> = { transcribe: "transcribe", speech: "speech" };
 
 /** How many models each media capability can use, for a provider that has any of them. */
 function MediaModels({ provider }: { provider: Provider }) {
@@ -629,7 +629,7 @@ function MediaModels({ provider }: { provider: Provider }) {
   if (!listed.length) return null;
   return (
     <div className="text-xs text-muted">
-      Audio & images ·{" "}
+      Audio ·{" "}
       {listed.map((cap) => `${provider.media_models[cap].length} ${MEDIA_LABEL[cap]}`).join(" · ")}
     </div>
   );

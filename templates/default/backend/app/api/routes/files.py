@@ -30,8 +30,8 @@ def read_file(file_id: str, url: DatabaseUrl, _: Actor, download: bool = False) 
 
 @router.delete("/{file_id}", status_code=204)
 def delete_attachment(file_id: str, url: DatabaseUrl, _: Actor) -> None:
-    """An attachment uploaded for a message. Recordings and images go with their own
-    pages' delete, which removes what was made from them too."""
+    """An attachment uploaded for a message. Recordings go with their own page's delete,
+    which removes what was made from them too."""
     with transaction(url) as db:
         row = files.remove(db, file_id, purpose="attachment")
     files.discard(row)

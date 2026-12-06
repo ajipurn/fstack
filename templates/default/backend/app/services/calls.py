@@ -46,9 +46,9 @@ def record(
         "INSERT INTO trans_llm_calls (id, provider_id, provider_name, provider_kind, model,"
         " prompt_key, prompt_version_id, prompt_version, prompt_digest, status, error,"
         " input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, capability,"
-        " usage_detail, audio_seconds, characters, images, cost_usd, pricing,"
+        " usage_detail, audio_seconds, characters, cost_usd, pricing,"
         " latency_ms, source, job_id, user_id, run_id, request, response, created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             call_id,
             provider.get("id"),
@@ -69,7 +69,6 @@ def record(
             dumps(detail) if detail else None,
             round(usage.audio_seconds, 3),
             usage.characters,
-            usage.images,
             cost_usd,
             dumps(rates.snapshot()) if rates else None,
             latency_ms,
@@ -185,7 +184,6 @@ def summary(
         " COALESCE(SUM(cache_read_tokens),0) AS cache_read_tokens,"
         " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
         " COALESCE(SUM(characters),0) AS characters,"
-        " COALESCE(SUM(images),0) AS images,"
         " COALESCE(SUM(cost_usd),0) AS cost_usd,"
         " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
         f" FROM trans_llm_calls WHERE {scope}",
@@ -241,7 +239,6 @@ def summary(
             "cache_read_tokens": int(totals["cache_read_tokens"]),
             "audio_seconds": round(float(totals["audio_seconds"] or 0), 3),
             "characters": int(totals["characters"]),
-            "images": int(totals["images"]),
             "cost_usd": float(totals["cost_usd"] or 0),
             "unpriced_calls": int(totals["unpriced"] or 0),
             "p50_latency_ms": _percentile(latencies, 0.5),
@@ -296,7 +293,7 @@ def recent(
     sql = (
         "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
         " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
-        " capability, audio_seconds, characters, images,"
+        " capability, audio_seconds, characters,"
         " cost_usd, latency_ms, source, job_id, created_at FROM trans_llm_calls WHERE 1=1"
     )
     values: list[Any] = []

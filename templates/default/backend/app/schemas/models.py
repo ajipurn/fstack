@@ -171,16 +171,14 @@ class RunPrompt(Model):
 
 
 class UnitRates(Model):
-    """Rates for what isn't text tokens (pricing.UNIT_KEYS). USD per 1M audio or image
-    tokens, per minute of audio heard, per 1M characters spoken, per image made."""
+    """Rates for what isn't text tokens (pricing.UNIT_KEYS). USD per 1M audio tokens or
+    image tokens sent, per minute of audio heard, per 1M characters spoken."""
 
     input_audio: float | None = Field(default=None, ge=0, le=100_000)
     output_audio: float | None = Field(default=None, ge=0, le=100_000)
     input_image: float | None = Field(default=None, ge=0, le=100_000)
-    output_image: float | None = Field(default=None, ge=0, le=100_000)
     audio_minute: float | None = Field(default=None, ge=0, le=100_000)
     characters: float | None = Field(default=None, ge=0, le=100_000)
-    image: float | None = Field(default=None, ge=0, le=100_000)
 
 
 class ChatMessage(Model):

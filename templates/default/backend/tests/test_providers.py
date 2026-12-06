@@ -306,8 +306,8 @@ def test_a_test_lists_the_models_each_media_capability_can_use(
         ),
     )
     provider = add_provider(client, models=[])
-    assert provider["media_models"] == {"transcribe": [], "speech": [], "image": []}
-    assert provider["media_support"] == {"transcribe": None, "speech": None, "image": None}
+    assert provider["media_models"] == {"transcribe": [], "speech": []}
+    assert provider["media_support"] == {"transcribe": None, "speech": None}
     result = client.post(
         "/api/providers/probe",
         json={
@@ -321,7 +321,6 @@ def test_a_test_lists_the_models_each_media_capability_can_use(
     assert result["media_models"] == {
         "transcribe": ["gpt-test-transcribe", "whisper-1"],
         "speech": ["gpt-test-mini-tts", "tts-1"],
-        "image": ["dall-e-3", "gpt-image-test"],
     }
     saved = next(p for p in client.get("/api/providers").json() if p["id"] == provider["id"])
     assert saved["media_models"] == result["media_models"]
@@ -349,20 +348,19 @@ def test_gemini_text_and_media_models_are_told_apart() -> None:
     assert media == {
         "transcribe": ["gemini-test-flash", "gemini-test-transcribe"],
         "speech": ["gemini-test-flash-tts"],
-        "image": ["gemini-test-flash-image", "imagen-test"],
     }
 
 
 def test_providers_say_which_media_they_can_do(client: TestClient) -> None:
     from app.llm import media
 
-    assert media.supports("openai", "https://api.openai.com/v1", "image")
+    assert media.supports("openai", "https://api.openai.com/v1", "transcribe")
     assert media.supports("google", "", "speech")
     assert not media.supports("anthropic", "", "transcribe")
-    assert "Bedrock" in (media.why_not("bedrock", "", "image") or "")
+    assert "Bedrock" in (media.why_not("bedrock", "", "speech") or "")
     assert "Workers AI" in (media.why_not("openai", WORKERS_AI, "speech") or "")
     assert "OpenAI v1" in (
-        media.why_not("anthropic", "https://res.services.ai.azure.com/anthropic", "image") or ""
+        media.why_not("anthropic", "https://res.services.ai.azure.com/anthropic", "speech") or ""
     )
     claude = add_provider(client, name="Claude", kind="anthropic", base_url="", catalog_id="")
     assert all(claude["media_support"].values())

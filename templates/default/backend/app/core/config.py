@@ -45,9 +45,9 @@ class Settings(BaseSettings):
     llm_max_in_flight: int = Field(default=32, ge=1, le=1024)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
 
-    # Uploaded and generated files (images, audio). On disk under data_dir unless
-    # s3_bucket is set; then in that bucket, under s3_prefix. Blank S3 keys use the AWS
-    # default credential chain (an instance role, AWS_PROFILE…).
+    # Uploaded and generated files (images sent to models, audio). On disk under data_dir
+    # unless s3_bucket is set; then in that bucket, under s3_prefix. Blank S3 keys use the
+    # AWS default credential chain (an instance role, AWS_PROFILE…).
     data_dir: Path = BACKEND_ROOT / ".data" / "files"
     s3_bucket: str = ""
     s3_prefix: str = "files/"

@@ -1,4 +1,4 @@
-"""Stored files: what was uploaded, and what models made (speech, images).
+"""Stored files: what was uploaded, and what models made (speech).
 
 A file is known by what its first bytes are, never by its name or the type a client
 claims: only the types listed here are kept, so whatever is served back is one of them
@@ -17,7 +17,7 @@ from app.core.exceptions import NotFound, Unprocessable
 from app.core.utils import stamp, uid
 from app.db.session import Connection, transaction
 
-PURPOSES = ("attachment", "recording", "speech", "image")
+PURPOSES = ("attachment", "recording", "speech")
 IMAGES = {
     "image/png": ".png",
     "image/jpeg": ".jpg",

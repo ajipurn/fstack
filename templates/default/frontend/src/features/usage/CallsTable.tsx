@@ -136,7 +136,6 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
               )}
               {call.audio_seconds > 0 && <Row label="Audio heard">{clock(call.audio_seconds)}</Row>}
               {call.characters > 0 && <Row label="Characters spoken">{count(call.characters)}</Row>}
-              {call.images > 0 && <Row label="Images made">{count(call.images)}</Row>}
               <Row label="Cost">{call.cost_usd === null ? "unpriced" : usd(call.cost_usd, { precise: true })}</Row>
               {call.pricing && (
                 <Row label="Rates">
@@ -180,13 +179,12 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
   );
 }
 
-const CAPABILITY = { transcribe: "Transcription", speech: "Speech", image: "Images" } as const;
+const CAPABILITY = { transcribe: "Transcription", speech: "Speech" } as const;
 
 const DETAIL = [
   ["input_audio_tokens", "· audio in"],
   ["input_image_tokens", "· images in"],
   ["output_audio_tokens", "· audio out"],
-  ["output_image_tokens", "· images out"],
 ] as const;
 
 function isPrompt(request: NonNullable<LlmCallDetail["request"]>): request is { system: string; user: string } {
@@ -198,7 +196,6 @@ function rateLine(input: number | null, output: number | null, units: UnitRates 
   const parts = input !== null || output !== null ? [`in ${perMillion(input)} · out ${perMillion(output)} /1M`] : [];
   if (units.audio_minute !== undefined) parts.push(`${perMillion(units.audio_minute)}/min`);
   if (units.characters !== undefined) parts.push(`${perMillion(units.characters)}/1M chars`);
-  if (units.image !== undefined) parts.push(`${perMillion(units.image)}/image`);
   return parts.join(" · ") || "—";
 }
 
@@ -221,7 +218,6 @@ function callJson(call: LlmCallDetail): string {
         ...call.usage_detail,
         audio_seconds: call.audio_seconds,
         characters: call.characters,
-        images: call.images,
         cost_usd: call.cost_usd,
       },
       capability: call.capability,

@@ -195,29 +195,29 @@ def test_usage_counts_units_and_narrows_to_a_capability(client: TestClient, data
         calls.record(
             db,
             provider=OPENAI,
-            model="gpt-image-test",
-            prompt_key=":images.generate",
+            model="gpt-test-mini-tts",
+            prompt_key=":audio.speech",
             version=None,
-            usage=Usage(100, 4000, output_image_tokens=4000, images=1),
+            usage=Usage(100, 4000, output_audio_tokens=4000, characters=420),
             cost_usd=0.12,
             rates=None,
             latency_ms=9000,
             status="ok",
-            capability="image",
+            capability="speech",
         )
     everything = client.get("/api/usage/summary?days=7").json()
     assert everything["totals"]["audio_seconds"] == 61.25
-    assert everything["totals"]["images"] == 1 and everything["totals"]["characters"] == 0
+    assert everything["totals"]["characters"] == 420
     assert {r["capability"]: r["calls"] for r in everything["by_capability"]} == {
         "text": 1,
         "transcribe": 1,
-        "image": 1,
+        "speech": 1,
     }
     heard = client.get("/api/usage/summary?days=7&capability=transcribe").json()
     assert heard["totals"]["calls"] == 1 and heard["capability"] == "transcribe"
-    listed = client.get("/api/usage/calls?capability=image").json()
-    assert [(c["model"], c["images"]) for c in listed] == [("gpt-image-test", 1)]
+    listed = client.get("/api/usage/calls?capability=speech").json()
+    assert [(c["model"], c["characters"]) for c in listed] == [("gpt-test-mini-tts", 420)]
     detail = client.get(f"/api/usage/calls/{listed[0]['id']}").json()
-    assert detail["usage_detail"] == {"output_image_tokens": 4000}
+    assert detail["usage_detail"] == {"output_audio_tokens": 4000}
     text_call = client.get("/api/usage/calls?capability=text").json()[0]
     assert client.get(f"/api/usage/calls/{text_call['id']}").json()["usage_detail"] == {}

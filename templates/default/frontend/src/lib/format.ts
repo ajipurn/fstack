@@ -85,13 +85,12 @@ export function bytes(value: number | null | undefined): string {
   return unit === 0 ? `${size} B` : `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
 }
 
-type Billed = { input_tokens: number; output_tokens: number; audio_seconds: number; characters: number; images: number };
+type Billed = { input_tokens: number; output_tokens: number; audio_seconds: number; characters: number };
 
 /** What a call was billed for, short: tokens alone as a number (1,500), anything else named
- * (1 image · 4.1K tok, 1:01 audio, 2,000 chars). */
+ * (1:01 audio · 4.1K tok, 2,000 chars). */
 export function usageOf(call: Billed): string {
   const parts: string[] = [];
-  if (call.images) parts.push(`${count(call.images)} image${call.images === 1 ? "" : "s"}`);
   if (call.audio_seconds) parts.push(`${clock(call.audio_seconds)} audio`);
   if (call.characters) parts.push(`${tokens(call.characters)} chars`);
   const total = call.input_tokens + call.output_tokens;

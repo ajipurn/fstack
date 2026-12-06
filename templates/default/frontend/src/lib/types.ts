@@ -27,9 +27,9 @@ export type Provider = {
   updated_at: string;
 };
 
-/** What a request did: a model answered (text), heard audio, spoke text, or made images. */
+/** What a request did: a model answered (text), heard audio, or spoke text. */
 export type Capability = "text" | MediaCapability;
-export type MediaCapability = "transcribe" | "speech" | "image";
+export type MediaCapability = "transcribe" | "speech";
 
 /** A connection test loads the provider's model lists (no tokens spent). */
 export type ProbeResult = {
@@ -40,16 +40,14 @@ export type ProbeResult = {
   media_models?: Record<MediaCapability, string[]>;
 };
 
-/** Prices for what isn't text tokens: USD per 1M audio or image tokens, per minute of
- * audio heard, per 1M characters spoken, per image made. */
-export type UnitRates = Partial<
-  Record<"input_audio" | "output_audio" | "input_image" | "output_image" | "audio_minute" | "characters" | "image", number>
->;
+/** Prices for what isn't text tokens: USD per 1M audio tokens or image tokens sent, per
+ * minute of audio heard, per 1M characters spoken. */
+export type UnitRates = Partial<Record<"input_audio" | "output_audio" | "input_image" | "audio_minute" | "characters", number>>;
 
 /** A file uploaded or made (GET `url` serves it). */
 export type StoredFile = {
   id: string;
-  purpose: "attachment" | "recording" | "speech" | "image";
+  purpose: "attachment" | "recording" | "speech";
   filename: string;
   content_type: string;
   bytes: number;
@@ -176,7 +174,6 @@ export type UsageSummary = {
     cache_read_tokens: number;
     audio_seconds: number;
     characters: number;
-    images: number;
     cost_usd: number;
     unpriced_calls: number;
     p50_latency_ms: number;
@@ -203,10 +200,9 @@ export type LlmCall = {
   cache_read_tokens: number;
   cache_write_tokens: number;
   capability: Capability;
-  /** Billed by other units: seconds of audio heard, characters spoken, images made. */
+  /** Billed by other units: seconds of audio heard, characters spoken. */
   audio_seconds: number;
   characters: number;
-  images: number;
   cost_usd: number | null;
   latency_ms: number;
   source: string;
@@ -218,7 +214,7 @@ export type LlmCallDetail = LlmCall & {
   prompt_digest: string | null;
   pricing: Rates | null;
   /** How many of the tokens were audio or images (only the ones that weren't zero). */
-  usage_detail: Partial<Record<"input_audio_tokens" | "output_audio_tokens" | "input_image_tokens" | "output_image_tokens", number>>;
+  usage_detail: Partial<Record<"input_audio_tokens" | "output_audio_tokens" | "input_image_tokens", number>>;
   /** A prompt run's `{system, user}`; other requests log their own shape. */
   request: ({ system: string; user: string } & Record<string, unknown>) | Record<string, unknown> | null;
   response: string | null;

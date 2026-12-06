@@ -1,4 +1,4 @@
-"""Model prices from models.dev (USD per 1M tokens, and per unit for audio and images)
+"""Model prices from models.dev (USD per 1M tokens, and per unit for audio and speech)
 and per-call cost.
 
 `master_model_prices` holds only the catalogs in use: the first-party ones (the fallback
@@ -10,8 +10,8 @@ history never re-prices.
 
 models.dev's api.json has token prices; its per-provider v2 catalog (APP_MODELS_DEV_V2_URL)
 adds what api.json leaves out: audio and image tokens' own rates and prices per unit (a
-minute of audio heard, 1M characters spoken, an image). Those land in `unit_rates`; a
-model only v2 lists (whisper-1, tts-1, gpt-image-2) gets a row of its own. v2 is fetched
+minute of audio heard, 1M characters spoken). Those land in `unit_rates`; a model only v2
+lists (whisper-1, tts-1) gets a row of its own. v2 is fetched
 on a best-effort basis: without it those calls stay unpriced until a manual price is set.
 """
 
@@ -30,10 +30,10 @@ from app.llm.backends import Usage, default_catalog
 
 FIRST_PARTY = ("openai", "anthropic", "google", "amazon-bedrock", "cloudflare-workers-ai")
 RATE_KEYS = ("input", "output", "cache_read", "cache_write")
-# unit_rates: audio and image tokens (USD per 1M, else the text rate of their side), and
-# USD per minute of audio heard, per 1M characters spoken, per image made.
-TOKEN_UNIT_KEYS = ("input_audio", "output_audio", "input_image", "output_image")
-UNIT_KEYS = (*TOKEN_UNIT_KEYS, "audio_minute", "characters", "image")
+# unit_rates: audio tokens and the image tokens sent (USD per 1M, else the text rate of
+# their side), and USD per minute of audio heard, per 1M characters spoken.
+TOKEN_UNIT_KEYS = ("input_audio", "output_audio", "input_image")
+UNIT_KEYS = (*TOKEN_UNIT_KEYS, "audio_minute", "characters")
 # USD per 1M tokens. A manual price (`ManualPrice`) allows the same; no model costs near it,
 # and a bound keeps each cost, and the usage summary's SUM of them, finite.
 MAX_RATE = 100_000.0
@@ -145,7 +145,7 @@ def _tier(rates: Rates, input_tokens: int) -> dict[str, Any]:
 def cost_usd(rates: Rates | None, usage: Usage) -> float | None:
     """USD for one call, None = unpriced. Cache tokens bill at their own rate (input rate
     if unknown), audio and image tokens at theirs (the text rate of their side if unknown).
-    Whatever else a call is billed by (seconds of audio, characters, images) needs its unit
+    Whatever else a call is billed by (seconds of audio, characters) needs its unit
     rate: one the call used and the rates lack leaves the whole call unpriced, since a
     partial sum would read as the whole cost."""
     if rates is None or not rates.known:
@@ -163,9 +163,8 @@ def cost_usd(rates: Rates | None, usage: Usage) -> float | None:
         write_rate = price["cache_write"] if price["cache_write"] is not None else price["input"]
         cached = usage.cache_read_tokens + usage.cache_write_tokens
         media_in = usage.input_audio_tokens + usage.input_image_tokens
-        media_out = usage.output_audio_tokens + usage.output_image_tokens
         text_in = max(0, usage.input_tokens - cached - media_in)
-        text_out = max(0, usage.output_tokens - media_out)
+        text_out = max(0, usage.output_tokens - usage.output_audio_tokens)
         total += (
             text_in * price["input"]
             + usage.cache_read_tokens * read_rate
@@ -174,12 +173,10 @@ def cost_usd(rates: Rates | None, usage: Usage) -> float | None:
             + usage.input_image_tokens * units.get("input_image", price["input"])
             + text_out * price["output"]
             + usage.output_audio_tokens * units.get("output_audio", price["output"])
-            + usage.output_image_tokens * units.get("output_image", price["output"])
         ) / 1_000_000
     for used, key, per in (
         (usage.audio_seconds, "audio_minute", 60.0),
         (usage.characters, "characters", 1_000_000.0),
-        (usage.images, "image", 1.0),
     ):
         if used:
             if key not in units:
@@ -231,7 +228,7 @@ def fetch_units(catalogs: set[str], url: str | None = None) -> dict[str, dict[st
 def _v2_units(cost: Any) -> tuple[dict[str, float], dict[str, float]]:
     """A v2 model's `cost` → (token rates per 1M for text: input, output, cache_read;
     unit_rates). v2 prices each modality and side: `{"audio": {"input": {"price": 2.5}}}`
-    per 1M tokens, or with a `unit` (minute, second, character: per 1M, image)."""
+    per 1M tokens, or with a `unit` (minute, second, character: per 1M)."""
     text: dict[str, float] = {}
     units: dict[str, float] = {}
     if not isinstance(cost, dict):
@@ -252,16 +249,14 @@ def _v2_units(cost: Any) -> tuple[dict[str, float], dict[str, float]]:
                     read = _rate(cache.get("read")) if isinstance(cache, dict) else None
                     if side == "input" and read is not None:
                         text["cache_read"] = read
-                else:
-                    units[f"{side}_{modality}"] = price
+                elif (key := f"{side}_{modality}") in TOKEN_UNIT_KEYS:
+                    units[key] = price
             elif modality == "audio" and side == "input" and unit in ("minute", "second"):
                 per_minute = price * 60 if unit == "second" else price
                 if (rate := _rate(per_minute)) is not None:
                     units["audio_minute"] = rate
             elif modality == "text" and side == "input" and unit == "character":
                 units["characters"] = price
-            elif modality == "image" and side == "output" and unit == "image":
-                units["image"] = price
     return text, units
 
 

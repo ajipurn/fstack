@@ -44,7 +44,7 @@ describe("bytes", () => {
 });
 
 describe("usageOf", () => {
-  const none = { input_tokens: 0, output_tokens: 0, audio_seconds: 0, characters: 0, images: 0 };
+  const none = { input_tokens: 0, output_tokens: 0, audio_seconds: 0, characters: 0 };
   it("shows tokens alone as a number, as the Tokens column did", () => {
     expect(usageOf({ ...none, input_tokens: 1200, output_tokens: 300 })).toBe("1,500");
     expect(usageOf(none)).toBe("0");
@@ -52,7 +52,6 @@ describe("usageOf", () => {
   it("names the other units, tokens after them", () => {
     expect(usageOf({ ...none, audio_seconds: 61 })).toBe("1:01 audio");
     expect(usageOf({ ...none, characters: 2000 })).toBe("2,000 chars");
-    expect(usageOf({ ...none, images: 2, output_tokens: 4100 })).toBe("2 images · 4,100 tok");
-    expect(usageOf({ ...none, images: 1 })).toBe("1 image");
+    expect(usageOf({ ...none, audio_seconds: 61, input_tokens: 4100 })).toBe("1:01 audio · 4,100 tok");
   });
 });

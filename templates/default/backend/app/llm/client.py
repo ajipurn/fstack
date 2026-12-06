@@ -95,7 +95,7 @@ class Catalog:
     models: list[str]
     latency_ms: int
     deployments: bool = False  # typed in (Foundry), not listed by the provider
-    # Models for transcription, speech and images (backends.MEDIA), by capability.
+    # Models for transcription and speech (backends.MEDIA), by capability.
     media: dict[str, list[str]] = field(default_factory=dict)
 
 

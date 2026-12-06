@@ -1,8 +1,8 @@
 """Usage in units besides tokens, media model lists, and stored files.
 
-trans_llm_calls says what each request did (`capability`: text, transcribe, speech, image)
-and records what a provider bills besides tokens: seconds of audio heard, characters
-spoken, images made, and how many of the tokens were audio or images (`usage_detail`).
+trans_llm_calls says what each request did (`capability`: text, transcribe, speech) and
+records what a provider bills besides tokens: seconds of audio heard, characters spoken,
+and how many of the tokens were audio or images (`usage_detail`).
 master_model_prices keeps those rates (`unit_rates`), master_providers the models each
 media capability can use (`media_models`), and trans_stored_files lists the files uploaded
 or made (their bytes live on disk or in S3, app/core/storage.py).
@@ -46,7 +46,6 @@ def columns() -> dict[str, list[sa.Column]]:
             sa.Column("usage_detail", _long_text(), nullable=True),
             sa.Column("audio_seconds", sa.Double(), server_default=zero, nullable=False),
             sa.Column("characters", sa.Integer(), server_default=zero, nullable=False),
-            sa.Column("images", sa.Integer(), server_default=zero, nullable=False),
         ],
         "master_model_prices": [sa.Column("unit_rates", _long_text(), nullable=True)],
         "master_providers": [sa.Column("media_models", _long_text(), nullable=True)],

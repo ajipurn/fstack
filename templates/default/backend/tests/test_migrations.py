@@ -279,13 +279,13 @@ def test_revision_0006_comes_off_and_back_keeping_the_rows(any_database: str) ->
     assert "media_models" not in columns(url, "master_providers")
 
     # MySQL commits each statement of a revision: one stopped half-way is run again.
-    execute(url, "ALTER TABLE trans_llm_calls ADD COLUMN images INTEGER NOT NULL DEFAULT 0")
+    execute(url, "ALTER TABLE trans_llm_calls ADD COLUMN characters INTEGER NOT NULL DEFAULT 0")
     migrate(url)
     assert at_head(url)
     assert schema_diff(url) == []
     with transaction(url) as db:
         row = db.execute(
-            "SELECT capability, audio_seconds, characters, images, input_tokens"
+            "SELECT capability, audio_seconds, characters, input_tokens"
             " FROM trans_llm_calls WHERE id=?",
             (call,),
         ).fetchone()
@@ -293,7 +293,6 @@ def test_revision_0006_comes_off_and_back_keeping_the_rows(any_database: str) ->
         "capability": "text",
         "audio_seconds": 0,
         "characters": 0,
-        "images": 0,
         "input_tokens": 10,
     }
 

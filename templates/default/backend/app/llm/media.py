@@ -1,4 +1,4 @@
-"""Transcription, speech and images: what llmfy doesn't do, through the providers' own SDKs.
+"""Transcription and speech: what llmfy doesn't do, through the providers' own SDKs.
 
 The one module besides backends.py that knows SDK specifics. `supports` says which
 provider can do which; anything else is refused before a request goes out. Clients are
@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from app.llm.backends import (
-    IMAGE,
     MEDIA,
     SPEECH,
     TRANSCRIBE,
@@ -38,13 +37,13 @@ _PCM_RATE = re.compile(r"rate=(\d+)")
 GEMINI_PCM_RATE = 24_000
 
 # Kind → the media capabilities its API has. "openai" covers OpenAI and the endpoints
-# that speak its audio and image APIs (Microsoft Foundry's OpenAI v1, Groq, a gateway):
+# that speak its audio APIs (Microsoft Foundry's OpenAI v1, Groq, a gateway):
 # a server without one of them answers that request with an error of its own.
 _KINDS = {
     "openai": frozenset(MEDIA),
     "google": frozenset(MEDIA),
 }
-_LABEL = {TRANSCRIBE: "transcribe audio", SPEECH: "speak text", IMAGE: "make images"}
+_LABEL = {TRANSCRIBE: "transcribe audio", SPEECH: "speak text"}
 
 
 def supports(kind: str, base_url: str, capability: str) -> bool:

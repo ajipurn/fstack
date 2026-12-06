@@ -91,9 +91,9 @@ class ModelSpec:
 class Usage:
     """What a provider billed for one request. Normalised so `input_tokens` always
     INCLUDES cached tokens, and the audio and image tokens are the part of `input_tokens`
-    / `output_tokens` that was audio or images (priced at their own rate when known).
+    / `output_tokens` that was audio or images sent (priced at their own rate when known).
     Requests a provider bills by something other than tokens report that instead:
-    seconds of audio heard (transcription), characters spoken (speech), images made."""
+    seconds of audio heard (transcription), characters spoken (speech)."""
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -102,10 +102,8 @@ class Usage:
     input_audio_tokens: int = 0
     output_audio_tokens: int = 0
     input_image_tokens: int = 0
-    output_image_tokens: int = 0
     audio_seconds: float = 0.0
     characters: int = 0
-    images: int = 0
 
     @property
     def total(self) -> int:
@@ -126,8 +124,7 @@ class Usage:
 
     def detail(self) -> dict[str, int]:
         """The audio and image token counts that aren't zero (trans_llm_calls.usage_detail)."""
-        names = ("input_audio_tokens", "output_audio_tokens")
-        names += ("input_image_tokens", "output_image_tokens")
+        names = ("input_audio_tokens", "output_audio_tokens", "input_image_tokens")
         return {name: value for name in names if (value := getattr(self, name))}
 
 
@@ -405,17 +402,16 @@ def _google(spec: ModelSpec) -> BaseAIModel:
     return model
 
 
-# The media capabilities beside text: hearing audio (transcription), speaking text, and
-# making images. Which providers can do each is `app/llm/media.supports`.
-TRANSCRIBE, SPEECH, IMAGE = "transcribe", "speech", "image"
-MEDIA = (TRANSCRIBE, SPEECH, IMAGE)
+# The media capabilities beside text: hearing audio (transcription) and speaking text.
+# Which providers can do each is `app/llm/media.supports`.
+TRANSCRIBE, SPEECH = "transcribe", "speech"
+MEDIA = (TRANSCRIBE, SPEECH)
 # Media models by name, in a catalog that lists every model (OpenAI-style, Gemini). Live
 # and realtime models only answer over a streaming session, which nothing here opens.
 _LIVE = re.compile(r"realtime|live", re.IGNORECASE)
 _MEDIA_NAMES = {
     TRANSCRIBE: re.compile(r"whisper|transcri", re.IGNORECASE),
     SPEECH: re.compile(r"tts", re.IGNORECASE),
-    IMAGE: re.compile(r"dall-e|gpt-image|imagen|-image", re.IGNORECASE),
 }
 
 
@@ -438,7 +434,7 @@ def model_listing(spec: ModelSpec, deployments: Sequence[str] = ()) -> Listing:
     Uses the same clients as generation (timeout, retries off), so the stored
     key only ever goes to the endpoint it was saved for. A Foundry resource can't
     list its deployments, so its `deployments` (typed in) come back once the key works:
-    which of them speak or draw nobody can tell, so its media lists stay empty and the
+    which of them hear or speak nobody can tell, so its media lists stay empty and the
     pages take a typed deployment name.
     """
     listing = replace(spec, model=spec.model or "list-models")  # SDK wrappers want a name
@@ -475,8 +471,7 @@ def _named(ids: Sequence[str], capability: str) -> list[str]:
 
 def _google_listing(models: Any) -> tuple[list[str], dict[str, list[str]]]:
     """Gemini's text models, and its media ones by name. Any text model also hears audio,
-    so transcription lists them too, besides models named for it. Imagen answers
-    `predict` instead of `generateContent`."""
+    so transcription lists them too, besides models named for it."""
     text: list[str] = []
     every: list[str] = []
     for model in models:
@@ -486,8 +481,6 @@ def _google_listing(models: Any) -> tuple[list[str], dict[str, list[str]]]:
             every.append(name)
             if not _NOT_TEXT.search(name):
                 text.append(name)
-        elif "predict" in actions and "imagen" in name.lower():
-            every.append(name)
     media = {cap: _named(every, cap) for cap in MEDIA}
     media[TRANSCRIBE] = [*text, *media[TRANSCRIBE]]
     return text, media
