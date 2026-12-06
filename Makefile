@@ -1,29 +1,29 @@
-# Try fstack's templates from this checkout before they are released. The installed
-# `fstack` only knows released templates; these tasks run the one in this checkout, so
+# Try the default template from this checkout before it is released. The installed
+# `fstack` only knows the released template; these tasks run the one in this checkout, so
 # uncommitted template changes count too.
 #
-#   make try T=typescript        a project from templates/typescript in $(TRY)/try-typescript, migrated
-#   make try-dev T=typescript    run it (API and dashboard), after its address and access key
+#   make try                     a project in $(TRY)/try-default, its database seeded
+#   make try-dev                 run it (API and dashboard), after its address and access key
 #   make try-update P=~/x        what `fstack update` would change in a project (APPLY=1 writes)
-#   make retry T=typescript      delete the trial project and its database, make them again
+#   make retry                   delete the trial project and its database, make them again
 #
-# T is the template (default), TRY the folder trial projects go in, NAME the project's name
-# (try-<T>; its database is try_<t>). ACCENT=#hex and PM=pnpm pass on to `fstack new`.
+# `make try` sets the trial project up once. ACCENT=#hex and PM=pnpm pass on to `fstack new`;
+# to change them, run `make retry` with the new values. TRY is the folder trial projects go
+# in, NAME the project's name (its database is NAME with underscores: try_default).
 # A trial project's access key is printed (it's a local trial) and copied with CLIP (pbcopy).
 
-T ?= default
 TRY ?= $(HOME)/fstack-try
-NAME ?= try-$(T)
+NAME ?= try-default
 DIR := $(TRY)/$(NAME)
 ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 FSTACK := uv run --quiet --project $(ROOT) fstack
-# A trial project's own make runs without this file's T, NAME, P… on its command line.
+# A trial project's own make runs without this file's NAME, P… on its command line.
 MAKEOVERRIDES :=
 export DB_ROOT_PASSWORD
 
 CLIP ?= pbcopy
 
-NEED = @test -d "$(DIR)" || { echo "no $(DIR) yet: make try T=$(T)"; exit 1; }
+NEED = @test -d "$(DIR)" || { echo "no $(DIR) yet: make try"; exit 1; }
 # The trial project's dashboard and the access key it signs in with (backend/.env, .fstack.json).
 SHOW_KEY = @key=$$(sed -n 's/^APP_ACCESS_KEY=//p' "$(DIR)/backend/.env" 2>/dev/null); \
   port=$$(sed -n 's/.*"web_port": *\([0-9][0-9]*\).*/\1/p' "$(DIR)/.fstack.json" 2>/dev/null); \
@@ -76,20 +76,20 @@ export TRY_DROP_PY
 help: ## list the tasks
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  make %-11s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 	@echo ""
-	@echo "  T=$(T)  TRY=$(TRY)  NAME=$(NAME)"
+	@echo "  TRY=$(TRY)  NAME=$(NAME)"
 
 templates: ## the templates this checkout has (and which have uncommitted changes)
 	@$(FSTACK) doctor
 
-try: ## make $(TRY)/$(NAME) from templates/$(T), then its database
+try: ## make $(TRY)/$(NAME) from templates/default, then its database
 	@case "$(NAME)" in ""|.|..|*/*) echo "NAME must be a plain folder name, not '$(NAME)'"; exit 1;; esac
-	@if [ -e "$(DIR)" ]; then echo "$(DIR) exists: make try-dev T=$(T) runs it, make retry T=$(T) makes it again"; exit 1; fi
+	@if [ -e "$(DIR)" ]; then echo "$(DIR) exists: make try-dev runs it, make retry makes it again"; exit 1; fi
 	@mkdir -p "$(TRY)"
-	$(FSTACK) new $(NAME) -t $(T) --dir "$(DIR)" $(if $(ACCENT),--accent "$(ACCENT)") $(if $(PM),--pm $(PM))
+	$(FSTACK) new $(NAME) --dir "$(DIR)" $(if $(ACCENT),--accent "$(ACCENT)") $(if $(PM),--pm $(PM))
 	$(MAKE) -C "$(DIR)" db-up
-	@if $(MAKE) -s -n -C "$(DIR)" seed >/dev/null 2>&1; then $(MAKE) -C "$(DIR)" seed; else $(MAKE) -C "$(DIR)" migrate; fi
+	$(MAKE) -C "$(DIR)" seed
 	@echo ""
-	@echo "Ready: make try-dev T=$(T)"
+	@echo "Ready: make try-dev"
 	$(SHOW_KEY)
 
 try-dev: ## run the trial project: API and dashboard (prints its address and access key)
@@ -101,7 +101,7 @@ try-key: ## the trial project's dashboard address and access key, copied to the 
 	$(NEED)
 	$(SHOW_KEY)
 
-try-worker: ## its background worker, in another terminal (not in the rust template)
+try-worker: ## its background worker, in another terminal
 	$(NEED)
 	$(MAKE) -C "$(DIR)" worker
 
@@ -114,7 +114,7 @@ try-clean: ## delete the trial project's folder (make try-drop drops its databas
 	@case "$(TRY)" in /?*) ;; *) echo "TRY must be an absolute path, not '$(TRY)'"; exit 1;; esac
 	@if [ -d "$(DIR)" ]; then rm -rf "$(DIR)" && echo "deleted $(DIR)"; else echo "nothing at $(DIR)"; fi
 
-try-drop: ## drop the trial project's database (try_<t>)
+try-drop: ## drop the trial project's database
 	@case "$(NAME)" in ""|.|..|*/*) echo "NAME must be a plain folder name, not '$(NAME)'"; exit 1;; esac
 	@uv run --quiet --no-project --with pymysql python -I -c "$$TRY_DROP_PY" "$(DIR)/backend/.env" "$(subst -,_,$(NAME))"
 

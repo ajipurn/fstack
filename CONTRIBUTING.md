@@ -85,15 +85,9 @@ uv run templates/default/tasks.py dev
 
 `.claude/launch.json` has `template-api` and `template-web` for Claude Code previews.
 
-To try a template the way a project gets it, rendered from this checkout with uncommitted
-changes included, use `make try T=<template>` (see
-[Try a template before it's released](README.md#try-a-template-before-its-released)).
-
-The other templates run from their folder the same way: `bun install`, then
-`bun run seed` (TypeScript) or `bun run db:migrate` (Rust), and `bun run dev`, in
-`templates/typescript` or `templates/rust`; the TypeScript template's worker is
-`bun run worker`. For their MySQL integration tests, set `TEST_DATABASE_URL` and run
-`bun run check`.
+To try the template the way a project gets it, rendered from this checkout with uncommitted
+changes included, use `make try` (see
+[Try the default template before it's released](README.md#try-the-default-template-before-its-released)).
 
 Next to the files, `fstack-template.toml` says what the template is. It is never copied
 into projects:

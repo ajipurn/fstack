@@ -13,12 +13,16 @@ or template changes a project has to act on (a migration, a new dependency, a
   `fstack update` can't rebuild a project made from it. Such a project can
   stay on 0.7.0 (`uv tool install git+https://github.com/ajipurn/fstack@v0.7.0`).
   Overlays (`extends`) stay supported for your own templates.
+- **The TypeScript and Rust templates are gone.** fstack's only backend is now Python
+  with FastAPI, in the default template. `fstack new -t typescript` and `-t rust` are no
+  longer choices, and `fstack update` can't rebuild a project made from either one. Such
+  a project can stay on 0.7.0, like an assess project. `fstack doctor` no longer looks
+  for `cargo`.
 
 ### Template (default)
 
 The default template is growing toward a model platform: a chat Playground, Agents and
-Audio (transcription, speech, a recordings library). The TypeScript template gets them
-later.
+Audio (transcription, speech, a recordings library).
 
 - **Usage counts more than tokens.** `trans_llm_calls` records what each request did
   (`capability`: text, transcribe, speech), seconds of audio heard, characters spoken,

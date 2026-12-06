@@ -10,8 +10,7 @@
 ![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555.svg)
 
 [Quick start](#quick-start) · [How updates work](#how-updates-work) ·
-[The default template](#the-default-template) · [TypeScript template](#typescript-template) ·
-[Rust template](#rust-template) · [Your own templates](#your-own-templates) ·
+[The default template](#the-default-template) · [Your own templates](#your-own-templates) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -255,56 +254,6 @@ production FastAPI + React dashboards.
 </td></tr>
 </table>
 
-## TypeScript template
-
-`fstack new my-app -t typescript` scaffolds the default template's app on a **Bun + Hono**
-backend: Zod/OpenAPI contracts, Drizzle on MySQL, Effect for runs and retries, and the
-official OpenAI, Anthropic, Google and AWS SDKs. It has the default template's core and
-React dashboard: Configure (providers of every kind with encrypted keys, models.dev and
-manual prices, the layout), versioned Prompts with `prompts/*.md`, Run, Usage, and
-background jobs on MySQL leases with a worker whose status shows in the header. The
-default template's Playground, Agents and Audio come to it later.
-
-```bash
-fstack new my-app -t typescript
-cd my-app
-make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
-make seed       # creates the database if it's missing, migrates, prompts, prices
-make dev
-make worker     # background jobs, in another terminal
-```
-
-`make help` lists the tasks. They wrap the `bun run` scripts, which you run directly on
-Windows.
-
-See the [TypeScript template guide](templates/typescript/README.md) for providers, prompts,
-jobs and checks.
-
-## Rust template
-
-`fstack new my-app -t rust` scaffolds a **Rust** API (Axum, SQLx on MySQL,
-[genai](https://github.com/jeremychone/rust-genai) for the model) and a **React**
-dashboard with the same layout and core UI kit as the other templates (the default
-template's list pieces, such as `Table` and `Pagination`, aren't in it yet). Ask the agent a
-question: it runs as a durable job whose model turns and tool calls are recorded, so a
-restart never asks the model twice; a tool that changes something waits for your
-approval; and Usage shows every call's tokens, cost and latency. Configure has what the
-other templates have: providers with encrypted keys (OpenAI and OpenAI-compatible URLs
-such as Workers AI and Microsoft Foundry, Anthropic, Gemini, and Bedrock with a Bedrock API
-key, not AWS access keys), models.dev and manual prices, versioned prompts with
-`backend/prompts/*.md`, and the layout. The Agent page picks the provider and model.
-
-```bash
-fstack new my-app -t rust
-cd my-app
-make db-up      # MySQL via Docker Compose, or the one already on 127.0.0.1:3306
-make migrate    # creates the database if it's missing, migrates, prompts, prices
-make dev
-```
-
-Needs Rust 1.94+ and Bun. See the [Rust template guide](templates/rust/README.md) for
-providers, prompts, the agent and checks.
-
 ## Your own templates
 
 Templates live under [`templates/`](templates), one folder each, and the folder name is the
@@ -323,20 +272,22 @@ It takes the repo's committed files and puts the starter tokens back in place of
 project's name (every spelling), ports and accent. It flags anything that looks like a
 secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-repo).
 
-## Try a template before it's released
+## Try the default template before it's released
 
-The installed `fstack` renders the templates of its release. To try the templates in an
+The installed `fstack` renders the default template of its release. To try the one in an
 fstack checkout, uncommitted changes included, run make in the checkout:
 
 ```bash
-make try T=typescript        # a project in ~/fstack-try/try-typescript, its database ready
-make try-dev T=typescript    # its API and dashboard
+make try                     # a project in ~/fstack-try/try-default, its database seeded
+make try-dev                 # its API and dashboard
 make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it)
-make retry T=typescript      # delete the trial project and its database, make them again
+make retry                   # delete the trial project and its database, make them again
 ```
 
-`T` is the template (`default` if left out), `TRY` the folder trial projects go in
-(`~/fstack-try`) and `NAME` the project's name (`try-<T>`, with the database `try_<t>`).
+`make try` sets the trial project up once. `ACCENT=#hex` and `PM=pnpm` pass on to
+`fstack new`. To change them, run `make retry` with the new values, for example
+`make retry ACCENT=#ffbe25`. `TRY` is the folder trial projects go in (`~/fstack-try`) and
+`NAME` the project's name (`try-default`, with the database `try_default`).
 `make try` and `make try-dev` print the dashboard's address and the access key to sign in
 with (`make try-key` prints it again and copies it). `make try-clean` deletes a trial
 project's folder and `make try-drop` its database. `make help` lists every task.

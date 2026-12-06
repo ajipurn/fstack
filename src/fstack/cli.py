@@ -1229,10 +1229,9 @@ def cmd_template_add(args: argparse.Namespace) -> int:
 def cmd_doctor(_: argparse.Namespace) -> int:
     checks = [
         ("uv", "python, backend env + deps, project tasks (uv run tasks.py)"),
-        ("bun", "frontend pm (default), typescript template runtime"),
+        ("bun", "frontend pm (default)"),
         ("pnpm", "frontend pm (alt)"),
         ("node", "vite tooling"),
-        ("cargo", "rust template backend"),
         *([("container", "local MySQL via db-up (Apple container)")] if sys.platform == "darwin" else []),
         ("docker", "local MySQL via db-up" + (" (alt)" if sys.platform == "darwin" else "")),
         ("git", "repository init, fstack update"),

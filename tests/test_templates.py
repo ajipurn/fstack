@@ -6,8 +6,6 @@ import functools
 import json
 import os
 import re
-import shlex
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -38,17 +36,6 @@ def _render(name: str) -> tuple[cli.Template, merge.Tree]:
 
 def test_ships_the_default_template():
     assert cli.DEFAULT_TEMPLATE in NAMES
-
-
-def test_ships_the_typescript_template():
-    assert "typescript" in NAMES
-
-
-def test_ships_the_rust_template():
-    assert "rust" in NAMES
-    template = cli.load_template(ROOT, "rust")
-    assert ("backend", "cargo fetch") in template.install
-    assert any("backend/migrations/*.sql" in paths for paths, _, _ in template.update)
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -82,18 +69,6 @@ def test_template_makefile_has_the_standard_tasks(name):
     for listed in re.findall(r"^TASKS := (.*)$", makefile, re.MULTILINE):
         targets.update(listed.split())
     assert STANDARD_TASKS <= targets, f"{name}'s Makefile lacks {sorted(STANDARD_TASKS - targets)}"
-
-
-def _make_tasks(name: str) -> set[str]:
-    return set(re.search(r"^TASKS := (.*)$", _makefile(name), re.MULTILINE).group(1).split())
-
-
-def test_typescript_template_has_the_default_templates_tasks():
-    """Same features, same tasks; each make target wraps a `bun run` script that exists."""
-    assert _make_tasks("typescript") == _make_tasks(cli.DEFAULT_TEMPLATE)
-    scripts = json.loads(_render("typescript")[1]["package.json"].data)["scripts"]
-    for script in re.findall(r"\bbun run (?:--silent )?([a-z][a-z:-]*)", _makefile("typescript")):
-        assert script in scripts, f"make runs `bun run {script}`, which package.json lacks"
 
 
 def test_the_default_template_ships_no_modules():
@@ -249,71 +224,3 @@ def test_compose_mysql_requires_a_root_password(name):
     (ports,) = re.findall(r"^\s+ports:\n((?:[ \t]+- .*\n)+)", text, re.MULTILINE)
     published = [item.strip().removeprefix("- ").strip("\"'") for item in ports.splitlines()]
     assert published and all(port.startswith("127.0.0.1:") for port in published), published
-
-
-FAKE_DOCKER = '#!/bin/sh\nprintf "%s|%s\\n" "$*" "${DB_ROOT_PASSWORD-<unset>}"\n'
-TRICKY_PASSWORD = "p@ss 'q\"$x`y:/%"
-
-
-@pytest.fixture
-def make_project(tmp_path, request):
-    """A Bun-based template's Makefile in an empty project, with nothing on :3306 and a
-    docker that prints its arguments and the DB_ROOT_PASSWORD it got. → (project, make)"""
-    if os.name == "nt" or not shutil.which("make"):
-        pytest.skip("needs make (macOS, Linux)")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    fakes = {"docker": FAKE_DOCKER, "nc": "#!/bin/sh\nexit 1\n"}
-    if not shutil.which("bun"):  # the lookup is `bun -e <script>`, which node runs the same
-        if not (node := shutil.which("node")):
-            pytest.skip("needs bun or node")
-        fakes["bun"] = f'#!/bin/sh\nexec {shlex.quote(node)} "$@"\n'
-    for tool, body in fakes.items():
-        (bin_dir / tool).write_text(body, encoding="utf-8")
-        (bin_dir / tool).chmod(0o755)
-    project = tmp_path / "project"
-    (project / "backend").mkdir(parents=True)
-    template = cli.load_template(ROOT, request.param).path
-    shutil.copy(template / "Makefile", project / "Makefile")
-    shutil.copy(template / "backend" / ".env.example", project / "backend" / ".env.example")
-    env = {k: v for k, v in os.environ.items() if k != "DB_ROOT_PASSWORD"}
-    env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
-
-    def make(*args: str, **extra: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["make", "-s", *args], cwd=project, env={**env, **extra}, capture_output=True, text=True
-        )
-
-    return project, make
-
-
-@pytest.mark.parametrize("make_project", ["typescript", "rust"], indirect=True)
-def test_make_db_up_gives_compose_the_password_fstack_new_wrote(make_project):
-    project, make = make_project
-    assert cli.write_env(project, None, cli.Names("demo-app", "demo_app", "Demo App"), TRICKY_PASSWORD)
-    assert make("db-up").stdout == f"compose up -d --wait mysql|{TRICKY_PASSWORD}\n"
-    assert make("db-down").stdout == f"compose down|{TRICKY_PASSWORD}\n"
-    assert make("db-up", DB_ROOT_PASSWORD="from env").stdout == "compose up -d --wait mysql|from env\n"
-
-
-@pytest.mark.parametrize("make_project", ["typescript", "rust"], indirect=True)
-@pytest.mark.parametrize(
-    "env",
-    [
-        None,  # no backend/.env
-        "APP_DATABASE_URL=mysql://root:@127.0.0.1:3306/demo\n",
-        "APP_DATABASE_URL=mysql://app:pw@127.0.0.1:3306/demo\n",
-        ".env.example",  # copied by hand, as a teammate's fresh clone might
-    ],
-)
-def test_make_db_up_stops_without_a_root_password(make_project, env):
-    project, make = make_project
-    if env == ".env.example":
-        shutil.copy(project / "backend" / ".env.example", project / "backend" / ".env")
-    elif env is not None:
-        (project / "backend" / ".env").write_text(env, encoding="utf-8")
-    for task in ("db-up", "db-down"):
-        result = make(task)
-        assert result.returncode != 0
-        assert "export DB_ROOT_PASSWORD" in result.stderr
-        assert "compose" not in result.stdout
