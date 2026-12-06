@@ -59,7 +59,7 @@ def test_an_agent_answers_with_its_tools(
     assert [m["role"] for m in first["messages"]] == ["system", "user"]
     assert first["messages"][1]["content"] == "What time is it?"
     assert [t["function"]["name"] for t in first["tools"]] == ["current_time", "save_note"]
-    listed = client.get(f"/api/usage/calls?prompt=agent-ops-helper").json()
+    listed = client.get("/api/usage/calls?prompt=agent-ops-helper").json()
     assert len(listed) == 2 and {c["source"] for c in listed} == {"job"}
 
 
