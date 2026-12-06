@@ -95,9 +95,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
 - Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate
   snapshot, latency, prompt version). Cost uses models.dev prices; unknown = NULL
-  ("unpriced"), never 0. A request that hears, speaks or draws records its `capability`
-  and what it was billed for in `Usage` (`audio_seconds`, `characters`, `images`, the
-  audio/image share of its tokens); `pricing.cost_usd` prices those from `unit_rates`, and
+  ("unpriced"), never 0. A request that hears or speaks records its `capability` and what
+  it was billed for in `Usage` (`audio_seconds`, `characters`, the audio and image share
+  of its tokens); `pricing.cost_usd` prices those from `unit_rates`, and
   a unit the rates lack leaves the whole call unpriced.
 - A conversation (`client.chat(spec, system, turns, tools)`) sends `backends.Turn`s (user
   text and images, assistant text and tool calls, tool results) in each provider's format
@@ -113,10 +113,12 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (`INSERT … SELECT … FROM trans_jobs WHERE … lease_token=?`), and a run replays its
   journal before it asks the model anything. Keep a tool that writes idempotent per
   `(run, step)`: `ToolContext.step` names the step.
-- Transcription, speech and images aren't llmfy's: `app/llm/media.py` calls the providers'
-  SDKs for them (the one other module that may), and `media.supports(kind, base_url,
+- Transcription and speech aren't llmfy's: `app/llm/media.py` calls the providers' SDKs
+  for them (the one other module that may), and `media.supports(kind, base_url,
   capability)` says which providers can. A probe lists each capability's models
-  (`master_providers.media_models`) beside the text ones.
+  (`master_providers.media_models`) beside the text ones. Audio is decoded only by
+  `core/audio.py` (PyAV), and only after `services/files.sniff` names an audio or video
+  type: FFmpeg's playlist formats can open other files.
 
 ## Frontend rules
 

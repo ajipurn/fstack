@@ -228,6 +228,8 @@ production FastAPI + React dashboards.
   images and read-only tools
 - **Agents**: tool-using runs on an input with images, a journal that survives restarts,
   and approval for tools that change something
+- **Audio**: a recordings library with a waveform player, transcription with word times,
+  and text-to-speech
 - **Prompts**: versions, editor, diff, publish and activate
 - **Usage**: cost, requests and tokens over time by model and prompt, with a drawer per
   call

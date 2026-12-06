@@ -138,16 +138,16 @@ pricing catalog, which loads when the provider is saved. Manual overrides surviv
 **Usage** narrows to one provider; **Clear usage** deletes every recorded call (prompts,
 providers and prices stay), and `calls.delete_ids(db, result.call_ids)` only a run's own.
 
-Requests that hear, speak or draw are recorded the same way, with what they did
-(`capability`: text, transcribe, speech, image) and what they were billed for besides
-tokens: seconds of audio heard, characters spoken, images made, and how many of the tokens
-were audio or images. Their prices (per minute, per 1M characters, per image, and audio
-and image tokens' own rates) come from models.dev's per-provider catalog, which
+Requests that hear or speak are recorded the same way, with what they did (`capability`:
+text, transcribe, speech) and what they were billed for besides tokens: seconds of audio
+heard, characters spoken, and how many of the tokens were audio or images. Their prices
+(per minute, per 1M characters, and audio and image tokens' own rates) come from
+models.dev's per-provider catalog, which
 `APP_MODELS_DEV_V2_URL` points at and the price sync reads on a best-effort basis. A model
 it doesn't price stays "unpriced" until you set one: `PUT /api/models/manual` takes token
-rates, `units` (`audio_minute`, `characters`, `image`, `input_audio`…) or both. **Usage**
-also narrows to one capability, and Configure → Providers shows how many of a provider's
-listed models can transcribe, speak or draw.
+rates, `units` (`audio_minute`, `characters`, `input_audio`, `input_image`…) or both.
+**Usage** also narrows to one capability, and Configure → Providers shows how many of a
+provider's listed models can transcribe or speak.
 
 ## Playground
 
@@ -179,9 +179,23 @@ and only a model turn that was in flight is asked again, which the provider may 
 twice. `POST /api/agents/{id}/runs` starts a run from code, and
 `GET /api/agent-runs/{id}` reads it.
 
+## Audio
+
+**Audio** keeps recordings: upload audio or video files, or record from the microphone.
+Each one is decoded to mono 16 kHz FLAC with PyAV (FFmpeg comes with it), with a waveform
+computed once. Only audio and video types are decoded: FFmpeg's playlist formats could
+read other files. **Transcribe** queues an `audio.transcribe` job, so run the worker. It
+works on OpenAI and OpenAI-compatible endpoints and on Gemini. Whisper models give each
+word's time, and a word in the transcript seeks the player. A recording over about 24 MB
+or 10 minutes goes in parts, cut at quiet moments. A requeued job skips the parts it
+finished, and **Resume** on a transcript does that. **Speech** speaks text in a voice and
+keeps the result as a recording. A provider that can't transcribe or speak (Anthropic,
+Bedrock, Workers AI) answers 422 with the reason. Uploads are capped at `APP_AUDIO_MAX_MB`
+(500) and `APP_AUDIO_MAX_MINUTES` (240).
+
 ## Files
 
-Uploads and what models make (images, speech) are files: a row in `trans_stored_files`
+Uploads and what models make (speech) are files: a row in `trans_stored_files`
 and the bytes on disk under `APP_DATA_DIR` (`backend/.data/files`, git-ignored), or in an
 S3 bucket when `APP_S3_BUCKET` is set (`APP_S3_PREFIX`, `APP_S3_REGION`,
 `APP_S3_ENDPOINT_URL` for an S3-compatible service; blank keys use the AWS credential
