@@ -416,24 +416,6 @@ def test_doctor_shows_what_an_overlay_extends(repo, plus, capsys):
     assert "    lite         API only\n" in out
 
 
-# ── fstack template add ──────────────────────────────────────────────────────
-
-
-def test_template_add_from_an_overlay_project_flattens_it(repo, plus, tmp_path):
-    project = new_plus(tmp_path)
-    assert cli.main(["template", "add", "flat", "--from", str(project)]) == 0
-
-    spec = rules.manifest(repo / "templates", "flat")
-    default = rules.manifest(repo / "templates", "default")
-    assert "extends" not in spec and "deps" not in spec  # a standalone copy: it stops getting default's updates
-    assert spec["answers"] == default["answers"] and spec["install"] == default["install"]
-    assert spec["next"] == [*default["next"], ["make plus", "plus on :{api_port}"]]
-    other = cli.Answers(cli.Names("talent-review", "talent_review", "Talent Review"), 8300, 5300, "#123456", "pnpm", "9.0.0")
-    source = cli.installed_source()
-    assert cli.load_template(source.root, "flat").base is None
-    assert cli.render_tree(repo / "templates/flat", other) == source.render(source.template("plus"), other)
-
-
 # ── composition ──────────────────────────────────────────────────────────────
 
 
@@ -635,7 +617,7 @@ def test_only_the_default_template_and_its_overlays_number_their_revisions(repo,
     numbered = {name: rules.numbered(cli.load_template(root, name)) for name in ("default", "plus", "lite", "extra")}
     assert numbered == {"default": True, "plus": True, "lite": False, "extra": False}
 
-    # Other templates keep their ids (`fstack template add` copies a project's as they are).
+    # Other templates keep their ids.
     versions = cli.MIGRATIONS
     tree = {
         f"{versions}a1_base.py": merge.Entry(b"revision = 'a1b2'\ndown_revision = None\n", False),

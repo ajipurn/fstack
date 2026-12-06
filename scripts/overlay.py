@@ -37,7 +37,7 @@ from fstack import cli, merge  # noqa: E402
 
 OVERLAYS = ROOT / ".overlays"
 STATE = ".overlay-sync.json"  # path → sha256 of what the last sync wrote: tells template changes from edits here
-LOCKFILES = {"uv.lock", "bun.lock", "pnpm-lock.yaml", "package-lock.json", "Cargo.lock"}
+LOCKFILES = {"uv.lock", "bun.lock", "pnpm-lock.yaml", "package-lock.json"}
 
 
 def _digest(data: bytes) -> str:

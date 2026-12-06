@@ -82,7 +82,6 @@ SKIP_FILES = {
     "pnpm-lock.yaml",
     "package-lock.json",
     "uv.lock",
-    "Cargo.lock",
     "tsconfig.tsbuildinfo",
 }
 META = ".fstack.json"
@@ -1220,12 +1219,6 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     return 1 if conflicted else 0
 
 
-def cmd_template_add(args: argparse.Namespace) -> int:
-    from fstack import importer  # imports this module
-
-    return importer.add(args)
-
-
 def cmd_doctor(_: argparse.Namespace) -> int:
     checks = [
         ("uv", "python, backend env + deps, project tasks (uv run tasks.py)"),
@@ -1316,21 +1309,6 @@ def main(argv: list[str] | None = None) -> int:
         help="update from a template with uncommitted changes (editable installs)",
     )
     upd.set_defaults(func=cmd_update)
-
-    tpl = sub.add_parser("template", help="add templates to this fstack checkout")
-    tsub = tpl.add_subparsers(dest="template_command", required=True)
-    add = tsub.add_parser("add", help="make a template from an existing repo (a folder or a git URL)")
-    add.add_argument("name", help="the template's name: `fstack new <project> -t <name>`")
-    add.add_argument("--from", dest="source", required=True, metavar="PATH|URL", help="the repo (committed files only)")
-    add.add_argument("--ref", help="branch, tag or commit to take (default: the latest commit)")
-    add.add_argument("--dry-run", action="store_true", help="show what would be written, write nothing")
-    add.add_argument("--description", help="shown by `fstack doctor` (default: where it came from)")
-    add.add_argument("--source-name", help="the project's name as the source spells it (default: detected)")
-    add.add_argument("--source-title", help="its display name (default: detected)")
-    add.add_argument("--api-port", type=int, help="its API port (default: detected)")
-    add.add_argument("--web-port", type=int, help="its web port (default: detected)")
-    add.add_argument("--accent", help="its accent color (default: detected)")
-    add.set_defaults(func=cmd_template_add)
 
     doctor = sub.add_parser("doctor", help="check the local toolchain")
     doctor.set_defaults(func=cmd_doctor)

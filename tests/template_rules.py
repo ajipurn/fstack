@@ -95,7 +95,7 @@ def revision(source: str, rel: str) -> tuple[str, tuple[str, ...]]:
 
 def numbered(template: cli.Template) -> bool:
     """Whether fstack's four-digit Alembic ids apply: in the default template and its overlays
-    (other templates, `fstack template add`'s included, keep the ids they have)."""
+    (other templates keep the ids they have)."""
     return cli.DEFAULT_TEMPLATE in {layer.name for layer in template.layers}
 
 

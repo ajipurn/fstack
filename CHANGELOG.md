@@ -5,6 +5,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- **`fstack template add` is gone.** It turned a repo in any stack into a new template.
+  fstack now has one template, the default one, and new capabilities become features of
+  it instead of templates of their own.
+
 ## 0.8.0 — 2026-12-06
 
 ### fstack

@@ -10,7 +10,7 @@
 ![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555.svg)
 
 [Quick start](#quick-start) · [How updates work](#how-updates-work) ·
-[The default template](#the-default-template) · [Your own templates](#your-own-templates) ·
+[The default template](#the-default-template) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -38,8 +38,6 @@ fstack update              # later: take what the template has gained since
 - **Production-shaped default template.** FastAPI + MySQL + React 19, with any LLM
   provider, versioned prompts, per-call cost tracking and background jobs
   ([details](#the-default-template)).
-- **Any repo can become a template.** `fstack template add` turns an existing project back
-  into a template, in any stack.
 - **Projects run side by side.** Ports come from the project name, so every project gets
   stable ports that don't collide.
 - **Secrets from day one.** Each project gets its own access key and encryption key in a
@@ -253,24 +251,6 @@ production FastAPI + React dashboards.
 
 </td></tr>
 </table>
-
-## Your own templates
-
-Templates live under [`templates/`](templates), one folder each, and the folder name is the
-template's name. A template can be any stack. fstack only needs the starter tokens it
-renames, described in [CONTRIBUTING.md](CONTRIBUTING.md#working-on-a-template).
-
-To turn an existing project into a template, run `fstack template add` from an fstack
-checkout:
-
-```bash
-fstack template add survey --from ~/code/survey-portal --dry-run
-fstack template add survey --from git@github.com:acme/survey-portal.git --ref v1.2
-```
-
-It takes the repo's committed files and puts the starter tokens back in place of the
-project's name (every spelling), ports and accent. It flags anything that looks like a
-secret. See [Add a template from a repo](CONTRIBUTING.md#add-a-template-from-a-repo).
 
 ## Try the default template before it's released
 

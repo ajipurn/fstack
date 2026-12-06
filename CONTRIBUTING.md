@@ -7,7 +7,6 @@ fstack is a Python CLI (`src/fstack/`, no dependencies) and the templates it shi
 - [Making a change](#making-a-change)
 - [Working on a template](#working-on-a-template)
 - [Overlay templates](#overlay-templates)
-- [Add a template from a repo](#add-a-template-from-a-repo)
 - [Releasing](#releasing)
 
 ## Set up
@@ -101,8 +100,8 @@ next = [["uv run tasks.py dev", "api :{api_port} + web :{web_port}"]]   # printe
 update = [{ paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", comment = "new migrations" }]
 ```
 
-A new template, in any stack, is a new folder with that file, and the folder's name is the
-template's name. `fstack template add` writes both.
+A new template is a new folder with that file, and the folder's name is the template's
+name.
 
 ## Overlay templates
 
@@ -159,9 +158,6 @@ How it renders:
   `tests/test_overlay.py` pins how files are composed.
 - **Names are permanent.** Renaming an overlay's folder strands its projects. Switching a
   project to another template by editing `.fstack.json` isn't supported either.
-- `fstack template add` from an overlay's project writes a flattened, standalone
-  template: no `extends`, the base's `install` and both `next` lists. It no longer gets
-  the base's updates.
 
 Alembic revisions share `backend/alembic/versions/`, so ids are split by template:
 
@@ -197,51 +193,6 @@ base's lockfiles once and never touches `.venv`, `node_modules`, `.data` or `.en
 A change to the default template that touches what an overlay builds on has to keep the
 overlay's projects working too: render one with `fstack new demo -t <overlay>` and run its
 `uv run tasks.py check`.
-
-## Add a template from a repo
-
-```bash
-fstack template add survey --from ~/Developer/Projects/survey-portal --dry-run
-fstack template add survey --from ~/Developer/Projects/survey-portal
-fstack template add board --from git@github.com:acme/acme-board.git
-fstack template add board-v1 --from https://github.com/acme/acme-board.git --ref v1.2
-fstack new demo -t survey --dir /tmp/survey-demo  # try it, then commit templates/survey
-```
-
-This works in an fstack checkout (editable install). Commit the new template and open a
-pull request so the team gets it.
-
-It is `fstack new` in reverse.
-
-1. **What it takes.** The repo's committed files at its latest commit, or at the branch,
-   tag or commit `--ref` names. It never takes `.env` or `.fstack.json`.
-2. **What it replaces.** The project's own name in every spelling fstack uses
-   (`survey-portal`, `survey_portal`, "Survey Portal"), its ports and its accent go back
-   to the [starter tokens](#working-on-a-template). That way `fstack new -t survey`
-   renames them for each new project.
-3. **Where the answers come from**, in this order:
-   1. The repo's `.fstack.json`.
-   2. Its files, when fstack made the repo.
-   3. A guess:
-      - the name from `package.json` / `pyproject.toml` / `go.mod` / `Cargo.toml`, or the
-        folder
-      - the title from the README heading
-      - the ports from the Makefile (`API_PORT ?=`, `WEB_PORT ?=`) or `vite.config`
-
-   Fix a wrong guess with `--source-name`, `--source-title`, `--api-port`, `--web-port`
-   or `--accent`.
-4. **The install steps.** The original template's, or read from the repo (`uv sync`,
-   `{pm} install`, `go mod download`, `cargo fetch`).
-
-It reports these and leaves them to you:
-
-- what looks like a secret
-- other spellings of the name (`SurveyPortal`)
-- paths with the name in them (fstack never renames paths)
-- starter tokens the repo already had
-
-A git URL is cloned with your own git credentials, so private repos work. Names too common
-to replace safely (`app`, `api`, `web`…) are refused.
 
 ## Releasing
 
