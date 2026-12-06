@@ -6,6 +6,7 @@ export { Checkbox } from "./Checkbox";
 export { cn } from "./cn";
 export { CodeBlock } from "./CodeBlock";
 export { CopyButton } from "./CopyButton";
+export { Dropzone, FileButton } from "./Dropzone";
 export { Input, ModelPicker, Radio, RadioGroup, SearchField, Segmented, Select, Switch, Textarea, type Option } from "./inputs";
 export { Morph } from "./Morph";
 export { ConfirmDialog, Dialog, Drawer, Focusable, Menu, Tooltip, type MenuEntry } from "./overlays";

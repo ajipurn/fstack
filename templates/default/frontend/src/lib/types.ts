@@ -277,3 +277,37 @@ export type JobUsage = {
 /** Workspace settings (Configure → Layout), shared by everyone who signs in. */
 export type NavPosition = "top" | "side";
 export type WorkspaceSettings = { nav_position: NavPosition };
+
+/** A tool a model may call (GET /playground/tools). Only read-only ones run in the Playground. */
+export type PlaygroundTool = { name: string; description: string; read_only: boolean };
+
+/** A message of a Playground conversation as the API takes it. */
+export type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: string[] };
+
+export type PlaygroundChat = {
+  provider_id: string;
+  model: string;
+  system: string;
+  messages: ChatMessage[];
+  variables: Record<string, string>;
+  prompt_version_id?: string;
+  tools: string[];
+  temperature?: number;
+  max_tokens?: number;
+  retries?: number;
+};
+
+export type ToolRun = { name: string; arguments: Record<string, unknown>; output: string; ok: boolean };
+
+export type PlaygroundReply = {
+  message: { role: "assistant"; content: string };
+  tool_calls: ToolRun[];
+  finish_reason: string | null;
+  usage: RunResult["usage"];
+  cost_usd: number | null;
+  latency_ms: number;
+  model: string;
+  provider: string;
+  prompt: { key: string; version: number } | null;
+  call_ids: string[];
+};

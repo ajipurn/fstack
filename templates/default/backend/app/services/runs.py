@@ -252,7 +252,17 @@ def run(
         system += structured.schema_instructions(plan.output)
     user = render(version["user_template"], text_values)
 
-    record = Recorder(plan, database_url, source, user_id, job_id)
+    record = Recorder(
+        provider=plan.provider,
+        model=plan.model_spec.model,
+        prompt_key=plan.prompt_key,
+        version=plan.version,
+        rates=plan.rates,
+        database_url=database_url,
+        source=source,
+        user_id=user_id,
+        job_id=job_id,
+    )
     patience = Patience(MAX_WAIT_SECONDS)
     limit = plan.rates.output_limit if plan.rates else None
     # Invalid output gets one correction round-trip. An answer cut off at max_tokens, or an
@@ -417,14 +427,39 @@ def _complete(
     stop: Stop,
     patience: "Patience",
 ) -> tuple[Completion, ModelSpec]:
-    """One answer from the provider, and the spec that got it.
+    """One answer to the run's prompt, and the spec that got it (call_with_retries)."""
+    return call_with_retries(
+        plan.provider["id"],
+        spec,
+        lambda current: complete(current, system, user, values),
+        request=request,
+        record=record,
+        retries=body.retries,
+        stop=stop,
+        patience=patience,
+    )
+
+
+def call_with_retries[T](
+    provider_id: str,
+    spec: ModelSpec,
+    send: Callable[[ModelSpec], T],
+    *,
+    request: dict[str, Any],
+    record: "Recorder",
+    retries: int,
+    stop: Stop,
+    patience: "Patience",
+) -> tuple[T, ModelSpec]:
+    """`send(spec)`'s answer from the provider, and the spec that got it. Each failed
+    attempt is recorded (`record`); the caller records the answer.
 
     Each request first takes a slot from the model's throttle, so a run held back by a
     rate limit queues instead of sending into it. Failures the provider never processed
     are retried up to `retries` times, as long as the run's `patience` covers the wait. A
     model that refuses `temperature` refused before generating anything: it is asked again
     at once without it, and goes without it from then on."""
-    model = (plan.provider["id"], spec.model)
+    model = (provider_id, spec.model)
     slots = throttle.for_model(*model, get_settings().llm_max_in_flight)
     attempt = 0
     while True:
@@ -433,14 +468,14 @@ def _complete(
         if stop() or slots.acquire(stop):
             raise Cancelled("Run stopped.")
         try:
-            completion = complete(spec, system, user, values)
+            completion = send(spec)
         except CallFailed as failure:
             slots.release("limited" if failure.rate_limited else "failed")
             record(failure.usage, failure.latency_ms, "error", failure.message, request)
             if failure.rejects_temperature:
                 NO_TEMPERATURE.add(model)
                 continue
-            wait = _wait(failure, attempt, body.retries)
+            wait = _wait(failure, attempt, retries)
             if wait is None or not patience.take(wait):
                 raise ProviderError(failure.message) from None
         except BaseException:
@@ -499,21 +534,34 @@ def _pause(seconds: float, stop: Stop) -> bool:
 
 
 class Recorder:
-    """Writes one llm_calls row per attempt, each in its own short transaction."""
+    """Writes one llm_calls row per attempt, each in its own short transaction. `prompt_key`
+    names what asked (a prompt's key, or a reserved one starting with ":" such as
+    ":playground"); `version` is the prompt version, if one was used."""
 
     def __init__(
         self,
-        plan: Plan,
+        *,
+        provider: dict[str, Any],
+        model: str,
+        prompt_key: str,
+        version: dict[str, Any] | None,
+        rates: pricing.Rates | None,
         database_url: str | None,
         source: str,
         user_id: str | None,
         job_id: str | None,
+        capability: str = "text",
     ) -> None:
-        self.plan = plan
+        self.provider = provider
+        self.model = model
+        self.prompt_key = prompt_key
+        self.version = version
+        self.rates = rates
         self.database_url = database_url
         self.source = source
         self.user_id = user_id
         self.job_id = job_id
+        self.capability = capability
         self.call_ids: list[str] = []
 
     def __call__(
@@ -522,22 +570,21 @@ class Recorder:
         latency_ms: int,
         status: str,
         error: str | None,
-        request: dict[str, str],
+        request: dict[str, Any],
         response: str | None = None,
     ) -> None:
-        plan = self.plan
         with transaction(self.database_url) as db:
             if status == "ok":  # the run's failed attempts so far were made up for
                 calls.mark_retried(db, self.call_ids)
             call_id = calls.record(
                 db,
-                provider=plan.provider,
-                model=plan.model_spec.model,
-                prompt_key=plan.prompt_key,
-                version=plan.version,
+                provider=self.provider,
+                model=self.model,
+                prompt_key=self.prompt_key,
+                version=self.version,
                 usage=usage,
-                cost_usd=pricing.cost_usd(plan.rates, usage),
-                rates=plan.rates,
+                cost_usd=pricing.cost_usd(self.rates, usage),
+                rates=self.rates,
                 latency_ms=latency_ms,
                 status=status,
                 error=error,
@@ -546,5 +593,6 @@ class Recorder:
                 job_id=self.job_id,
                 request=request,
                 response=response,
+                capability=self.capability,
             )
         self.call_ids.append(call_id)

@@ -99,6 +99,15 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   and what it was billed for in `Usage` (`audio_seconds`, `characters`, `images`, the
   audio/image share of its tokens); `pricing.cost_usd` prices those from `unit_rates`, and
   a unit the rates lack leaves the whole call unpriced.
+- A conversation (`client.chat(spec, system, turns, tools)`) sends `backends.Turn`s (user
+  text and images, assistant text and tool calls, tool results) in each provider's format
+  and returns the model's `Reply`: tool calls come back unrun, for the caller to run (or to
+  ask a person first). Tools are `services/tools.py` entries (or a `tools_<m>.py` module's
+  TOOLS): typed arguments, `read_only` for ones that change nothing, `describe` for the
+  sentence a person approves; a tool answers with text, never raises at the model.
+  `runs.call_with_retries` gives any provider request a run's throttle, retries and
+  `Recorder` row. Requests that aren't a prompt's are recorded under a reserved key that
+  starts with ":" (`:playground`), which no prompt key can.
 - Transcription, speech and images aren't llmfy's: `app/llm/media.py` calls the providers'
   SDKs for them (the one other module that may), and `media.supports(kind, base_url,
   capability)` says which providers can. A probe lists each capability's models
@@ -114,7 +123,8 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (or `Focusable`). Inside `<Field label>` an Input, Textarea, Select or ModelPicker is
   labelled automatically — no ids.
 - The kit (`src/ui/index.ts`): Button, PlainButton, Input, Textarea, Select, ModelPicker,
-  SearchField, Switch, Checkbox, Segmented, Radio · Dialog, ConfirmDialog, Drawer, Menu,
+  SearchField, Switch, Checkbox, Segmented, Radio, Dropzone, FileButton · Dialog,
+  ConfirmDialog, Drawer, Menu,
   Tooltip · Panel, Card, PageHeader, SectionHeader, Tabs, Field, Disclosure, Chip, Dot, Kbd,
   Empty, Skeleton, Spinner, Progress, Stat, BarChart, Meter, CodeBlock, CopyButton, Morph,
   ScrollArea · Table, Pagination, ActionBar, SaveBar.

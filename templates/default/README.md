@@ -44,10 +44,17 @@ Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
    deployments for an API key: type their names, and pick a deployment name on a run.
 2. **Prompts**: create one here, or add `backend/prompts/<key>.md` and run
    `uv run tasks.py seed`.
-3. **Run**: pick a prompt, a provider and a model (temperature and max output tokens
-   optional). This page is the project's own: add its inputs and output in
-   `frontend/src/features/run/RunPage.tsx` and run with `useRun()`. **Usage** shows
-   tokens, cost and latency per call.
+3. **Playground**: talk to any provider's model. Pick a provider and a model, write a
+   system message (or start from a published prompt), and send messages, with images
+   (attach, drop or paste them) and read-only tools if you like. `{{placeholders}}` get a
+   field each. **Save as prompt** keeps the system message and the first user message as
+   a new prompt. The conversation stays in the browser; **Usage** shows every request
+   with tokens, cost and latency, under the prompt version it started from or
+   `:playground`.
+
+A page of the project's own runs a prompt with `useRun()` (`lib/hooks.ts`):
+`run.mutate({ prompt_key, provider_id, model, variables })`, `run.stop()`, `run.retry()`;
+`useEnqueue()` queues the same as an `llm.run` job for long work.
 
 ## Calling a model from code
 
@@ -141,6 +148,18 @@ it doesn't price stays "unpriced" until you set one: `PUT /api/models/manual` ta
 rates, `units` (`audio_minute`, `characters`, `image`, `input_audio`…) or both. **Usage**
 also narrows to one capability, and Configure → Providers shows how many of a provider's
 listed models can transcribe, speak or draw.
+
+## Playground
+
+`POST /api/playground/chat` takes the whole conversation each turn (`messages`, the
+`system` message, `variables`, `tools`, optional `prompt_version_id` and the model's
+settings) and answers with the model's message, the tools it ran and what it cost.
+Images go by stored-file id (`POST /api/uploads/attachments` first), so the request stays
+small. The tools a model may call live in `app/services/tools.py` (`TOOLS`): a function
+with typed arguments (a pydantic model), `read_only` or not. The Playground offers only
+read-only ones and answers up to five rounds of calls in a turn; a bad argument or a
+failing tool is the model's to read, not an error. Every request is a row in Usage,
+recorded under the prompt version the system message came from, else `:playground`.
 
 ## Files
 

@@ -22,3 +22,12 @@ it("uses each path once, modules' pages and Configure's included", () => {
   expect(paths(configure?.children)).toContain("providers");
   expect(repeated(configure?.children)).toEqual([]);
 });
+
+it("sends the old Run page, and the prompt it was asked for, to the Playground", async () => {
+  const [root] = router.routes;
+  const run = root.children?.find((route) => route.path === "run");
+  const loader = run?.loader as (args: { request: Request }) => Promise<Response> | Response;
+  const response = await loader({ request: new Request("http://app.test/run?prompt=summarize") });
+  expect(response.status).toBe(302);
+  expect(response.headers.get("Location")).toBe("/playground?prompt=summarize");
+});

@@ -183,6 +183,40 @@ class UnitRates(Model):
     image: float | None = Field(default=None, ge=0, le=100_000)
 
 
+class ChatMessage(Model):
+    role: Literal["user", "assistant"]
+    content: str = Field(default="", max_length=100_000)
+    # Stored images (POST /api/uploads/attachments) sent with a user message.
+    attachments: list[str] = Field(default_factory=list, max_length=8)
+
+
+class PlaygroundChat(Model):
+    """One turn of a Playground conversation: the whole conversation so far, every time."""
+
+    provider_id: str = Field(min_length=1, max_length=160)  # id, or the provider's name
+    model: str = Field(min_length=1, max_length=200)
+    system: str = Field(default="", max_length=100_000)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=200)
+    # {{placeholders}} in the system message and the user messages take these values.
+    variables: dict[str, str] = Field(default_factory=dict, max_length=50)
+    # A prompt version the system message came from: its calls are recorded under it.
+    prompt_version_id: str | None = Field(default=None, max_length=80)
+    tools: list[str] = Field(default_factory=list, max_length=20)  # read-only ones only
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    retries: int = Field(default=2, ge=0, le=5)
+
+    @model_validator(mode="after")
+    def a_user_asks_last(self) -> "PlaygroundChat":
+        if self.messages[-1].role != "user":
+            raise ValueError("The last message must be the user's.")
+        if any(m.attachments for m in self.messages if m.role == "assistant"):
+            raise ValueError("Only user messages take attachments.")
+        if any(not m.content and not m.attachments for m in self.messages):
+            raise ValueError("A message needs text or an attachment.")
+        return self
+
+
 class ManualPrice(Model):
     """Token rates (input and output together, USD per 1M), unit rates, or both."""
 

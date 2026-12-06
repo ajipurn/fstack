@@ -1,0 +1,129 @@
+"""Tools a model may call: in the Playground (read-only ones) and by agents.
+
+A tool is a plain function with typed arguments (a pydantic model), so the model is told
+exactly what to send and what it sends is checked before anything runs. One that changes
+something (`read_only=False`) never runs in the Playground, and an agent asks a person
+first (`describe` says what it would do). Add a project's tools to TOOLS here, or in an
+`app/services/tools_<m>.py` module of its own (a TOOLS dict, merged by `registered()`).
+
+A tool answers with text for the model, never raises for a bad input: a mistake goes
+back to the model as its answer, so it can try again. Tools that write keep their writes
+idempotent per (run, step): a run that resumes after a crash may run a step twice.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel, Field, ValidationError
+
+from app.core.discover import collect
+from app.core.utils import dumps
+from app.db.session import transaction
+from app.llm.backends import ToolDefinition
+from app.services import calls
+
+# The most text a tool's answer gives the model.
+MAX_OUTPUT_CHARS = 20_000
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """Where a tool runs: the database, and the agent run and step that called it (None in
+    the Playground)."""
+
+    database_url: str | None
+    run_id: str | None = None
+    step: str | None = None
+
+
+@dataclass(frozen=True)
+class AppTool:
+    name: str
+    description: str
+    args: type[BaseModel]
+    run: Callable[[ToolContext, Any], str]
+    read_only: bool = True
+    # What a call that changes something would do, in a sentence a person approves.
+    describe: Callable[[Any], str] | None = None
+
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(self.name, self.description, self.args.model_json_schema())
+
+    def public(self) -> dict[str, Any]:
+        return {"name": self.name, "description": self.description, "read_only": self.read_only}
+
+
+class NoArgs(BaseModel):
+    pass
+
+
+def _current_time(ctx: ToolContext, args: NoArgs) -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+class UsageArgs(BaseModel):
+    days: int = Field(default=7, ge=1, le=365, description="How many days back, 1 to 365")
+
+
+def _usage_summary(ctx: ToolContext, args: UsageArgs) -> str:
+    with transaction(ctx.database_url, write=False) as db:
+        totals = calls.summary(db, args.days)["totals"]
+    return dumps(
+        {
+            "days": args.days,
+            "requests": totals["calls"],
+            "errors": totals["errors"],
+            "input_tokens": totals["input_tokens"],
+            "output_tokens": totals["output_tokens"],
+            "cost_usd": round(totals["cost_usd"], 6),
+            "unpriced_requests": totals["unpriced_calls"],
+        }
+    )
+
+
+TOOLS: dict[str, AppTool] = {
+    tool.name: tool
+    for tool in (
+        AppTool(
+            "current_time",
+            "The current date and time in UTC (ISO 8601).",
+            NoArgs,
+            _current_time,
+        ),
+        AppTool(
+            "usage_summary",
+            "Model requests, tokens and spend in USD over the last `days` days.",
+            UsageArgs,
+            _usage_summary,
+        ),
+    )
+}
+
+
+def registered() -> dict[str, AppTool]:
+    """TOOLS with every tools_<m> module's merged in (a name two of them use fails)."""
+    return collect(TOOLS, "app.services", "tools_", "TOOLS")
+
+
+def find(name: str) -> AppTool | None:
+    return registered().get(name)
+
+
+def run(tool: AppTool, arguments: dict[str, Any], ctx: ToolContext) -> tuple[str, bool]:
+    """(the answer for the model, whether it ran). Bad arguments, or the tool failing, are
+    answers too: the model reads what went wrong and may try again."""
+    try:
+        args = tool.args.model_validate(arguments)
+    except ValidationError as invalid:
+        problems = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc']) or 'arguments'}: {e['msg']}"
+            for e in invalid.errors()[:5]
+        )
+        return f"Invalid arguments for {tool.name}: {problems}", False
+    try:
+        output = tool.run(ctx, args)
+    except Exception as exc:  # noqa: BLE001 — a tool's failure is the model's to read
+        return f"{tool.name} failed: {type(exc).__name__}: {str(exc)[:300]}", False
+    return str(output)[:MAX_OUTPUT_CHARS], True

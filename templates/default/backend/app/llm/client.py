@@ -9,12 +9,17 @@ from llmfy import LLMfy, llmfy_usage_tracker
 
 from app.llm.backends import (
     LENGTH,
+    CalledTool,
     ModelSpec,
+    ToolDefinition,
+    Turn,
     Usage,
     build_model,
+    chat_messages,
     foundry_root,
     model_listing,
     secret_values,
+    tool_definitions,
     usage_from,
     watch,
 )
@@ -41,6 +46,21 @@ class Completion:
     @property
     def truncated(self) -> bool:
         """Cut off at max_tokens (or the context window), as the provider itself reports."""
+        return self.finish_reason == LENGTH
+
+
+@dataclass(frozen=True)
+class Reply:
+    """A model's answer in a conversation: text, the tools it asked to call, or both."""
+
+    text: str
+    calls: tuple[CalledTool, ...]
+    usage: Usage
+    latency_ms: int
+    finish_reason: str | None = None
+
+    @property
+    def truncated(self) -> bool:
         return self.finish_reason == LENGTH
 
 
@@ -137,3 +157,43 @@ def complete(
         ) from exc
     elapsed = round((time.monotonic() - started) * 1000)
     return Completion(text, usage, elapsed, reply.finish_reason)
+
+
+def chat(
+    spec: ModelSpec, system: str, turns: Sequence[Turn], tools: Sequence[ToolDefinition] = ()
+) -> Reply:
+    """One answer to a conversation (`turns`, oldest first). `tools` are offered, never run:
+    the calls the model asks for come back in `Reply.calls` for the caller to run (or to
+    ask a person first) and answer with tool turns in the next request."""
+    started = time.monotonic()
+    usage = Usage()
+    try:
+        model = build_model(spec)
+        messages = chat_messages(model, normalize(system), turns)
+        offered = tool_definitions(model, tools)
+        with warnings.catch_warnings(), watch(model, spec) as reply:
+            warnings.simplefilter("ignore")
+            with llmfy_usage_tracker() as tracker:
+                try:
+                    response = model.generate(messages, tools=offered or None)
+                finally:
+                    usage = usage_from(tracker.details, spec.kind)
+        calls = tuple(
+            CalledTool(call.tool_call_id, call.name, dict(call.arguments or {}))
+            for call in response.tool_calls or []
+        )
+        text = (response.content or "").strip() if isinstance(response.content, str) else ""
+    except Exception as exc:  # noqa: BLE001 — every failure becomes a recorded CallFailed
+        elapsed = round((time.monotonic() - started) * 1000)
+        raise CallFailed(
+            public_message(exc, secret_values(spec.secret)),
+            usage,
+            elapsed,
+            retryable=retryable(exc),
+            rate_limited=rate_limited(exc),
+            unreachable=unreachable(exc),
+            retry_after=retry_after(exc),
+            rejects_temperature=spec.temperature is not None and rejects_temperature(exc),
+        ) from exc
+    elapsed = round((time.monotonic() - started) * 1000)
+    return Reply(text, calls, usage, elapsed, reply.finish_reason)

@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheck, CodeCompare, PencilToSquare, Play, TrashBin } from "@gravity-ui/icons";
+import { ArrowLeft, CircleCheck, CodeCompare, Comments, PencilToSquare, TrashBin } from "@gravity-ui/icons";
 import { diffLines } from "diff";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -54,8 +54,8 @@ export function PromptDetailPage() {
             <Button variant="ghost" onPress={() => setDeleting(true)}>
               <TrashBin /> Delete
             </Button>
-            <Link to={`/run?prompt=${encodeURIComponent(p.key)}`} className={buttonClass({})}>
-              <Play /> Run
+            <Link to={`/playground?prompt=${encodeURIComponent(p.key)}`} className={buttonClass({})}>
+              <Comments /> Open in Playground
             </Link>
           </div>
         }

@@ -128,7 +128,7 @@ class FakeOpenAI:
     """Answers Chat Completions requests through httpx.MockTransport."""
 
     def __init__(self) -> None:
-        self.replies: list[str] = []
+        self.replies: list[str | list[tuple[str, dict]]] = []
         self.finishes: list[str] = []  # finish_reason of each reply; "stop" once used up
         self.requests: list[dict] = []
         # Answered before succeeding: an HTTP status, a whole response, or an exception the
@@ -153,7 +153,19 @@ class FakeOpenAI:
             error = {"error": {"message": "simulated failure", "type": "test"}}
             return httpx.Response(failure, json=error)
         content = self.replies.pop(0) if self.replies else "OK"
-        finish = self.finishes.pop(0) if self.finishes else "stop"
+        # A reply that is a list asks for those tool calls: [(name, {arguments}), ...].
+        calls = content if isinstance(content, list) else []
+        finish = self.finishes.pop(0) if self.finishes else ("tool_calls" if calls else "stop")
+        message: dict = {"role": "assistant", "content": None if calls else content}
+        if calls:
+            message["tool_calls"] = [
+                {
+                    "id": f"call_{i}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(arguments)},
+                }
+                for i, (name, arguments) in enumerate(calls)
+            ]
         return httpx.Response(
             200,
             json={
@@ -161,13 +173,7 @@ class FakeOpenAI:
                 "object": "chat.completion",
                 "created": 0,
                 "model": body["model"],
-                "choices": [
-                    {
-                        "index": 0,
-                        "finish_reason": finish,
-                        "message": {"role": "assistant", "content": content},
-                    }
-                ],
+                "choices": [{"index": 0, "finish_reason": finish, "message": message}],
                 "usage": self.usage,
             },
         )

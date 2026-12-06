@@ -613,3 +613,156 @@ def usage_from(details: list[dict[str, Any]], kind: str) -> Usage:
 
 def secret_values(secret: dict[str, str]) -> tuple[str, ...]:
     return tuple(value for value in secret.values() if value)
+
+
+# ── conversations: messages, images, tools ───────────────────────────────────
+
+# llmfy's image formats (Bedrock and Anthropic name them; the rest read a data URI).
+IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp"}
+
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    """A function the model may call: its name, what it does, and its arguments as a JSON
+    schema object (`{"type": "object", "properties": …, "required": […]}`)."""
+
+    name: str
+    description: str
+    schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class CalledTool:
+    """A function call the model asked for. `id` is the provider's, kept to answer it."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One message of a conversation sent to a model.
+
+    user: `text` and any `images` (bytes, mime type); assistant: `text` and the `calls` it
+    made; tool: the `result` of the assistant's call `call_id` (`name`)."""
+
+    role: str  # user | assistant | tool
+    text: str = ""
+    images: tuple[tuple[bytes, str], ...] = ()
+    calls: tuple[CalledTool, ...] = ()
+    call_id: str = ""
+    name: str = ""
+    result: str = ""
+
+
+def tool_definitions(model: BaseAIModel, tools: Sequence[ToolDefinition]) -> list[dict[str, Any]]:
+    """`tools` in the shape `model`'s llmfy backend sends them (llmfy's own @Tool output)."""
+    from llmfy.llmfy_core.model_backend import ModelBackend
+
+    backend = model.backend
+    defined = []
+    for tool in tools:
+        schema = _plain_schema(tool.schema)
+        if backend in (ModelBackend.OPENAI_CHAT, ModelBackend.OPENAI_RESPONSES):
+            parameters = {**schema, "additionalProperties": False}
+            defined.append(
+                {"name": tool.name, "description": tool.description, "parameters": parameters}
+            )
+        elif backend == ModelBackend.ANTHROPIC_MESSAGES:
+            defined.append(
+                {"name": tool.name, "description": tool.description, "input_schema": schema}
+            )
+        elif backend == ModelBackend.BEDROCK_CONVERSE:
+            defined.append(
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "inputSchema": {"json": schema},
+                }
+            )
+        elif backend == ModelBackend.GOOGLE_GENERATE:
+            defined.append(
+                {"name": tool.name, "description": tool.description, "parameters": schema}
+            )
+        else:
+            raise ValueError(f"Tools aren't supported for {backend}")
+    return defined
+
+
+def _plain_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """A JSON schema object every provider takes: properties of plain types, no titles,
+    no $defs or additionalProperties (Gemini refuses them)."""
+    properties = {}
+    for name, prop in (schema.get("properties") or {}).items():
+        kept = {k: v for k, v in prop.items() if k in ("type", "description", "enum", "items")}
+        if "anyOf" in prop:  # Optional[X] → X
+            first = next((p for p in prop["anyOf"] if p.get("type") != "null"), {})
+            kept = {"type": first.get("type", "string"), **kept}
+        kept.setdefault("type", "string")
+        properties[name] = kept
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(schema.get("required") or []),
+    }
+
+
+def image_content(model: BaseAIModel, data: bytes, mime: str) -> Any:
+    """One image as llmfy content for `model`: bytes and a format for Bedrock and Anthropic,
+    a data URI for the rest (Gemini reads its type from it; given bytes it says JPEG)."""
+    import base64
+
+    from llmfy import Content, ContentType
+    from llmfy.llmfy_core.model_backend import ModelBackend
+
+    if mime not in IMAGE_FORMATS:
+        raise ValueError(f"Unsupported image type: {mime}")
+    if model.backend in (ModelBackend.BEDROCK_CONVERSE, ModelBackend.ANTHROPIC_MESSAGES):
+        return Content(type=ContentType.IMAGE, value=data, format=IMAGE_FORMATS[mime])
+    encoded = base64.b64encode(data).decode("ascii")
+    return Content(type=ContentType.IMAGE, value=f"data:{mime};base64,{encoded}")
+
+
+def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> list[dict[str, Any]]:
+    """The conversation in `model`'s wire format, through llmfy's message builder: tool
+    results answer the assistant message just before them (llmfy groups them per backend)."""
+    from uuid import uuid4
+
+    from llmfy import Content, ContentType
+    from llmfy.llmfy_core.messages.message_buffer_builder import MessageBufferBuilder
+    from llmfy.llmfy_core.messages.tool_call import ToolCall
+
+    builder = MessageBufferBuilder()
+    if system:
+        builder.add_system_message(system)
+    asked = ""  # the assistant message the next tool results answer
+    for turn in turns:
+        if turn.role == "user":
+            content: Any = turn.text
+            if turn.images:
+                content = [image_content(model, data, mime) for data, mime in turn.images]
+                if turn.text:
+                    content.insert(0, Content(type=ContentType.TEXT, value=turn.text))
+            builder.add_user_message(str(uuid4()), content)
+        elif turn.role == "assistant":
+            asked = str(uuid4())
+            calls = [
+                ToolCall(
+                    tool_call_id=c.id, request_call_id=asked, name=c.name, arguments=c.arguments
+                )
+                for c in turn.calls
+            ]
+            builder.add_assistant_message(asked, turn.text or None, calls or None)
+        elif turn.role == "tool":
+            builder.add_tool_message(
+                id=str(uuid4()),
+                tool_call_id=turn.call_id,
+                name=turn.name,
+                result=turn.result,
+                backend=model.backend,
+                request_call_id=asked,
+            )
+        else:
+            raise ValueError(f"Unknown role: {turn.role}")
+    return builder.get_messages(backend=model.backend)

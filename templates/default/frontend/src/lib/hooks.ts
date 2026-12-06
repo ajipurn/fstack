@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
-import { del, get, post, put } from "./api";
+import { del, get, post, put, upload } from "./api";
 import { notify } from "./notify";
 import { keys, queryClient } from "./query";
 import { withTransition } from "./theme";
@@ -12,6 +12,9 @@ import type {
   LlmCall,
   LlmCallDetail,
   ModelsResponse,
+  PlaygroundChat,
+  PlaygroundReply,
+  PlaygroundTool,
   ProbeResult,
   PromptDetail,
   PromptSummary,
@@ -19,6 +22,7 @@ import type {
   Provider,
   RunInput,
   RunResult,
+  StoredFile,
   UsageSummary,
   WorkerStatus,
   WorkspaceSettings,
@@ -214,6 +218,38 @@ export function useRun() {
   }, [mutate]);
   const stopped = mutation.error instanceof DOMException && mutation.error.name === "AbortError";
   return { ...mutation, stop, retry, stopped };
+}
+
+export const usePlaygroundTools = () =>
+  useQuery({ queryKey: ["playground-tools"], queryFn: () => get<PlaygroundTool[]>("/playground/tools"), staleTime: Infinity });
+
+/** One Playground turn: the whole conversation goes each time. Like `useRun`: silent (the
+ * page shows the error), `stop()` aborts the request, which stops the turn on the server. */
+export function usePlaygroundChat() {
+  const controller = useRef<AbortController | null>(null);
+  const mutation = useMutation({
+    meta: { silent: true },
+    mutationFn: (body: PlaygroundChat) => {
+      controller.current?.abort();
+      const current = new AbortController();
+      controller.current = current;
+      return post<PlaygroundReply>("/playground/chat", body, current.signal);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["usage"] });
+      void queryClient.invalidateQueries({ queryKey: ["calls"] });
+    },
+  });
+  const stop = useCallback(() => controller.current?.abort(), []);
+  const stopped = mutation.error instanceof DOMException && mutation.error.name === "AbortError";
+  return { ...mutation, stop, stopped };
+}
+
+/** Upload an image to send with a message (raw body; the server checks its bytes). */
+export function useAttach() {
+  return useMutation({
+    mutationFn: (file: File) => upload<StoredFile>(`/uploads/attachments?${new URLSearchParams({ name: file.name })}`, file),
+  });
 }
 
 export function useCancelJob() {

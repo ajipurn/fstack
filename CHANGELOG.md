@@ -17,8 +17,8 @@ or template changes a project has to act on (a migration, a new dependency, a
 ### Template (default)
 
 The default template is growing toward a model platform: a chat Playground, Agents, Audio
-(transcription, speech, a recordings library) and Images arrive over the next releases.
-This one lays their groundwork. The TypeScript template gets them later.
+(transcription, speech, a recordings library) and Images. This release lays their
+groundwork and brings the Playground. The TypeScript template gets them later.
 
 - **Usage counts more than tokens.** `trans_llm_calls` records what each request did
   (`capability`: text, transcribe, speech, image), seconds of audio heard, characters
@@ -40,6 +40,22 @@ This one lays their groundwork. The TypeScript template gets them later.
   (`APP_S3_BUCKET`…). `POST /api/uploads/attachments` takes an image as a raw body,
   streamed to disk and capped at `APP_IMAGE_MAX_MB`; `GET /api/files/{id}` serves a file
   back, with Range. A file is kept only if its bytes are a known image or audio type.
+- **Playground replaces Run.** A conversation with any provider's model: a system
+  message (or a published prompt to start from), `{{placeholders}}` with a field each,
+  images (attach, drop or paste; `POST /api/uploads/attachments`), read-only tools, and the
+  model's settings. **Save as prompt** keeps the system message and the first user
+  message as a new prompt; Prompts → **Open in Playground** starts from one. Every request
+  is in Usage under the prompt version it started from, else `:playground`.
+  `POST /api/playground/chat` takes the whole conversation each turn.
+  - `/run` and `/run?prompt=` now open the Playground. `features/run/RunPage.tsx` is gone:
+    if your project changed it, `fstack update` keeps your file (`! kept`); put its route
+    back in `app/router.tsx` (on a path of its own) and its tab in `AppShell.tsx` if you
+    want both. `useRun()` and `POST /api/runs` stay as they were.
+  - Tools a model may call live in `app/services/tools.py` (`current_time` and
+    `usage_summary` ship), or a `tools_<m>.py` module. `client.chat` sends a conversation
+    with images and tool calls in each provider's format and returns the calls unrun;
+    `runs.call_with_retries` gives any request a run's throttle, retries and Usage row.
+  - The kit has `Dropzone` and `FileButton` for files.
 - Projects must act: `uv run tasks.py migrate` (revision 0006), then `uv run tasks.py
   prices` for the new prices. In Docker, mount a volume at `/data` for the API and the
   worker (the image now sets `APP_DATA_DIR=/data`), or set `APP_S3_BUCKET`; the frontend's

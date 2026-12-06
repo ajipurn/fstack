@@ -3,12 +3,12 @@ import {
   ArrowUpRightFromSquare,
   ChartColumn,
   ChevronsExpandVertical,
+  Comments,
   FileText,
   Gear,
   House,
   Moon,
   Person,
-  Play,
   Sun,
   Volume,
   VolumeXmark,
@@ -27,7 +27,7 @@ import { useSignOut } from "./session";
 
 const TABS: Tab[] = [
   { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace" },
-  { to: "/run", label: "Run", icon: <Play />, group: "Workspace" },
+  { to: "/playground", label: "Playground", icon: <Comments />, group: "Workspace" },
   { to: "/prompts", label: "Prompts", icon: <FileText />, group: "Workspace" },
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
   { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },

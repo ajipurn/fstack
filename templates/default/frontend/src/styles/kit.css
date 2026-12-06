@@ -1604,3 +1604,13 @@ th.num .th-sort {
     transition-duration: 1ms !important;
   }
 }
+
+/* A file drop area (ui/Dropzone): a ring while a file is held over it. */
+.dropzone {
+  border-radius: var(--radius-lg, 0.75rem);
+  transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.dropzone[data-drop-target] {
+  box-shadow: 0 0 0 2px var(--color-accent);
+  background-color: var(--color-accent-soft);
+}

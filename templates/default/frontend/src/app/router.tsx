@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from "react-router";
+import { createBrowserRouter, Navigate, redirect } from "react-router";
 import { MODULE_CONFIGURE, MODULE_ROUTES } from "./modules";
 import { Root } from "./Root";
 
@@ -15,7 +15,9 @@ export const router = createBrowserRouter([
     children: [
       ...MODULE_ROUTES,
       { index: true, lazy: async () => ({ Component: (await import("../features/overview/OverviewPage")).OverviewPage }) },
-      { path: "run", lazy: async () => ({ Component: (await import("../features/run/RunPage")).RunPage }) },
+      { path: "playground", lazy: async () => ({ Component: (await import("../features/playground/PlaygroundPage")).PlaygroundPage }) },
+      // The Run page became the Playground: old links (and ?prompt=) land there.
+      { path: "run", loader: ({ request }) => redirect(`/playground${new URL(request.url).search}`) },
       { path: "prompts", lazy: async () => ({ Component: (await import("../features/prompts/PromptsPage")).PromptsPage }) },
       { path: "prompts/:key", lazy: async () => ({ Component: (await import("../features/prompts/PromptDetailPage")).PromptDetailPage }) },
       { path: "usage", lazy: async () => ({ Component: (await import("../features/usage/UsagePage")).UsagePage }) },
