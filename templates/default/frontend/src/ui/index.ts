@@ -1,4 +1,5 @@
 export { ActionBar } from "./ActionBar";
+export { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
 export { BarChart, Meter, type Bar } from "./BarChart";
 export { Button, PlainButton, type ButtonProps } from "./Button";
 export { buttonClass, type ButtonSize, type ButtonVariant } from "./buttonClass";

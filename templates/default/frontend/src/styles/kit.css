@@ -1614,3 +1614,162 @@ th.num .th-sort {
   box-shadow: 0 0 0 2px var(--color-accent);
   background-color: var(--color-accent-soft);
 }
+
+/* ── Audio player (ui/AudioPlayer) ─────────────────────────────────────────
+   A native range, restyled: keyboard, pointer capture and 1:1 dragging for free.
+   --p (0–1) is written straight to the input while playing: no re-render. */
+.scrubber {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 1.25rem;
+}
+.scrubber input {
+  --track: var(--line-2);
+  --fill: var(--ink);
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.scrubber input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--fill) calc(var(--p, 0) * 100%), var(--track) 0);
+}
+.scrubber input::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--fill) calc(var(--p, 0) * 100%), var(--track) 0);
+}
+.scrubber input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-3), var(--shadow-xs);
+  transform: scale(0.8);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.scrubber input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-3), var(--shadow-xs);
+  transform: scale(0.8);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .scrubber:hover input::-webkit-slider-thumb {
+    transform: scale(1);
+  }
+  .scrubber:hover input::-moz-range-thumb {
+    transform: scale(1);
+  }
+}
+.scrubber input:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.scrubber input:active::-moz-range-thumb {
+  transform: scale(1.15);
+}
+.scrubber input:focus-visible {
+  outline: none;
+}
+.scrubber input:focus-visible::-webkit-slider-thumb {
+  transform: scale(1);
+  box-shadow: var(--focus-ring);
+}
+.scrubber input:focus-visible::-moz-range-thumb {
+  transform: scale(1);
+  box-shadow: var(--focus-ring);
+}
+
+/* Taller track for the bar waveform (reserved while the waveform loads, so nothing jumps). */
+.scrubber-tall {
+  height: 2rem;
+}
+/* The bar waveform: one masked element whose gradient shows played (ink), the hover
+   preview (muted) and the rest: progress is one style write, not a restyle per bar. */
+.wave {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    var(--ink) calc(var(--p, 0) * 100%),
+    var(--muted) calc(var(--p, 0) * 100%) calc(max(var(--h, 0), var(--p, 0)) * 100%),
+    color-mix(in oklab, var(--line-3) 60%, var(--faint)) calc(max(var(--h, 0), var(--p, 0)) * 100%)
+  );
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  pointer-events: none;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+@starting-style {
+  .wave {
+    opacity: 0;
+  }
+}
+/* The range stays on top for keyboard, click and drag, but draws nothing itself; a 1px
+   thumb makes a click land exactly under the pointer. */
+.scrubber[data-wave] input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.scrubber[data-wave] input::-webkit-slider-thumb {
+  width: 1px;
+}
+.scrubber[data-wave] input::-moz-range-thumb {
+  width: 1px;
+}
+.scrubber[data-wave]:has(input:focus-visible) {
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
+}
+.wave-cursor {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: calc(var(--h, 0) * 100%);
+  width: 1px;
+  background: var(--ink-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) ease;
+}
+.wave-cursor > span {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--ink);
+  color: var(--surface);
+  font-family: var(--font-code);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .scrubber[data-hover] .wave-cursor {
+    opacity: 1;
+  }
+}
+
+.player-time {
+  min-width: 5.75rem;
+  color: var(--muted);
+  font-family: var(--font-code);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}

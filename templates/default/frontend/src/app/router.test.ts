@@ -41,3 +41,9 @@ it("opens Agents, an agent and one of its runs", () => {
     params: { agentId: "a1", runId: "r1" },
   });
 });
+
+it("opens Audio, with its tab and recording in the query", () => {
+  const match = matchRoutes(router.routes, "/audio?tab=speech&recording=r1")?.at(-1);
+  expect(match?.route.path).toBe("audio");
+  expect(match?.pathname).toBe("/audio");
+});
