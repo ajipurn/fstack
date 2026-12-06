@@ -18,7 +18,6 @@ let playing: HTMLAudioElement | null = null;
  */
 const shared = new Map<string, { el: HTMLAudioElement; views: number }>();
 
-/** The shared element is external state, not React's: moving its playhead is a plain call. */
 function moveTo(el: HTMLAudioElement, seconds: number) {
   el.currentTime = seconds;
 }
@@ -48,8 +47,8 @@ function useSharedAudio(src: string): HTMLAudioElement {
   return el;
 }
 
-const BAR = 2; // px
-const GAP = 2; // px
+const BAR = 2;
+const GAP = 2;
 
 /**
  * The waveform's bars as one SVG mask, drawn at the track's real pixel size so the rounded
@@ -189,7 +188,6 @@ export function AudioPlayer({
     return () => cancelAnimationFrame(frame);
   }, [el, isPlaying, show]);
 
-  // The bars are drawn for the track's real size; redraw when it changes.
   useEffect(() => {
     const node = track.current;
     if (!node || !tall) return;
@@ -207,7 +205,6 @@ export function AudioPlayer({
     if (mask) show(el.currentTime);
   }, [el, mask, show]);
 
-  // Hovering the waveform previews where a click would land.
   function hover(event: PointerEvent<HTMLDivElement>) {
     const node = track.current;
     if (!node || !mask || event.pointerType !== "mouse") return;

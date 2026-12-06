@@ -59,7 +59,6 @@ class Rates:
 
     @property
     def known(self) -> bool:
-        """Some price is known: tokens, or a unit."""
         return self.priced or bool(self.units)
 
     def snapshot(self) -> dict[str, Any]:
@@ -69,7 +68,6 @@ class Rates:
 
 
 def unit_rates(raw: Any) -> dict[str, float]:
-    """The UNIT_KEYS of a stored or sent unit_rates object that hold a rate `_rate` takes."""
     data = loads(raw, {}) if isinstance(raw, str) else raw
     if not isinstance(data, dict):
         return {}
@@ -452,7 +450,6 @@ def set_manual_price(
     name: str = "",
     units: dict[str, float] | None = None,
 ) -> None:
-    """Your own price for a model: token rates, `units` (UNIT_KEYS), or both."""
     kept = unit_rates(units or {})
     db.execute(
         "DELETE FROM master_model_prices WHERE catalog_id=? AND model_id=?", (catalog_id, model_id)

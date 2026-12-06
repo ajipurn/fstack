@@ -171,9 +171,6 @@ def test_sniffing_knows_the_listed_types_only(head: bytes, kind: str | None) -> 
     assert files.sniff(head) == kind
 
 
-# ── storage ──────────────────────────────────────────────────────────────────
-
-
 def test_local_storage_writes_whole_files_inside_its_root(tmp_path: Path) -> None:
     root = tmp_path / "root"
     local = storage.LocalStorage(root)

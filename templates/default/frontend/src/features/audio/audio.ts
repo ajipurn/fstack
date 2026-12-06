@@ -25,7 +25,6 @@ export const AUDIO_TYPES = [
 
 export const SOURCE: Record<Recording["source"], string> = { upload: "Upload", speech: "Speech" };
 
-/** The provider, model and language last picked to transcribe with. */
 export type TranscribeForm = { provider: string; model: string; language: string };
 
 /** What the Speech form holds; `otherVoice` is a typed voice instead of a known one. */
@@ -44,7 +43,6 @@ export const VOICES: Partial<Record<ProviderKind, string[]>> = {
 
 export const voicesFor = (kind: ProviderKind | undefined): string[] => (kind && VOICES[kind]) || [];
 
-/** Providers that can do it, enabled ones only. */
 export const capable = (providers: Provider[] | undefined, capability: "transcribe" | "speech"): Provider[] =>
   (providers ?? []).filter((p) => p.enabled && p.media_support[capability] === null);
 
@@ -65,7 +63,6 @@ export function transcriptStatus(status: string, job: Job["status"] | null): { l
   return TRANSCRIPT_STATUS[status as TranscriptStatus] ?? { label: status, tone: "neutral" };
 }
 
-/** The worker is carrying it on. */
 export const isTranscribing = (status: string) => status === "queued" || status === "running";
 
 /** The recorder's format, the browser's first pick of these (Safari records MP4). */
@@ -82,7 +79,6 @@ export function recordingName(at: Date, type: string): string {
   return `Microphone ${day} ${pad(at.getHours())}.${pad(at.getMinutes())}.${extension}`;
 }
 
-/** Why the microphone can't be used, from what `getUserMedia` (or its absence) said. */
 export function microphoneProblem(error: unknown): string {
   const name = error instanceof DOMException || error instanceof Error ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {

@@ -237,7 +237,6 @@ llm_calls = sa.Table(
     sa.Column("capability", sa.String(20), nullable=False, server_default="text"),
     # JSON: how many of the tokens above were audio or images (Usage.detail()), else NULL.
     sa.Column("usage_detail", large_text(), nullable=True),
-    # Billed by other units: seconds of audio heard, characters spoken.
     sa.Column("audio_seconds", sa.Double(), nullable=False, server_default=sa.text("0")),
     sa.Column("characters", sa.Integer(), nullable=False, server_default=sa.text("0")),
     # NULL = no price known for this model (shown as "unpriced", never as $0).
@@ -258,7 +257,7 @@ llm_calls = sa.Table(
     sa.Index("ix_llm_calls_prompt_key", "prompt_key", "created_at"),
     sa.Index("ix_llm_calls_model", "model", "created_at"),
     sa.Index("ix_llm_calls_job_id", "job_id"),  # a job's calls (calls.by_job)
-    sa.Index("ix_llm_calls_run_id", "run_id"),  # an agent run's calls
+    sa.Index("ix_llm_calls_run_id", "run_id"),
     sa.CheckConstraint("status IN ('ok','error')", name="valid_status"),
     **MYSQL,
 )
@@ -276,7 +275,7 @@ stored_files = sa.Table(
     sa.Column("content_type", sa.String(100), nullable=False),
     sa.Column("bytes", sa.BigInteger(), nullable=False),
     sa.Column("sha256", sa.String(64), nullable=False),
-    sa.Column("storage", sa.String(10), nullable=False),  # local | s3
+    sa.Column("storage", sa.String(10), nullable=False),
     sa.Column("storage_key", sa.String(500), nullable=False),
     sa.Column("created_by", sa.String(80), nullable=True),
     ts("created_at"),
@@ -353,7 +352,7 @@ agent_steps = sa.Table(
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("run_id", sa.String(80), nullable=False),
     sa.Column("name", sa.String(120), nullable=False),  # model turn 2 | tool 2.1 x | approval 2.1
-    sa.Column("kind", sa.String(20), nullable=False),  # model | tool | approval
+    sa.Column("kind", sa.String(20), nullable=False),
     sa.Column("output", large_text(), nullable=False),  # JSON
     sa.Column("job_id", sa.String(80), nullable=True),
     ts("started_at"),
@@ -386,7 +385,7 @@ recordings = sa.Table(
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("name", sa.String(255), nullable=False, server_default=""),
     sa.Column("file_id", sa.String(80), nullable=False),  # the FLAC (trans_stored_files)
-    sa.Column("source", sa.String(20), nullable=False),  # upload | speech
+    sa.Column("source", sa.String(20), nullable=False),
     sa.Column("duration_s", sa.Double(), nullable=False),
     sa.Column("sample_rate", sa.Integer(), nullable=False),
     sa.Column("bytes", sa.BigInteger(), nullable=False),

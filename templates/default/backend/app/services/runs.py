@@ -427,7 +427,6 @@ def _complete(
     stop: Stop,
     patience: "Patience",
 ) -> tuple[Completion, ModelSpec]:
-    """One answer to the run's prompt, and the spec that got it (call_with_retries)."""
     return call_with_retries(
         plan.provider["id"],
         spec,

@@ -73,9 +73,6 @@ TRANSCRIPT = (
 LISTED_TEXT = 300
 
 
-# ── recordings ───────────────────────────────────────────────────────────────
-
-
 def public(row: dict[str, Any]) -> dict[str, Any]:
     item = {key: row[key] for key in RECORDING.split(", ")}
     item["duration_s"] = float(row["duration_s"])
@@ -232,9 +229,6 @@ def delete(db: Connection, actor: dict[str, Any], recording_id: str) -> dict[str
     return files.remove(db, row["file_id"])
 
 
-# ── transcripts ──────────────────────────────────────────────────────────────
-
-
 def _shown(row: dict[str, Any]) -> dict[str, Any]:
     """A transcript as people see it: one whose job was requeued reads as the job does,
     and one whose job stopped before finishing it (failed, interrupted, cancelled) reads
@@ -255,7 +249,6 @@ def _shown(row: dict[str, Any]) -> dict[str, Any]:
 def start_transcription(
     db: Connection, actor: dict[str, Any], recording_id: str, body: TranscriptionCreate
 ) -> dict[str, Any]:
-    """A transcript of the recording, queued with the job that makes it."""
     _row(db, recording_id)
     provider = providers.find_row(db, body.provider_id)
     if not provider["enabled"]:
@@ -300,7 +293,6 @@ def resume(db: Connection, transcript_id: str) -> dict[str, Any]:
 
 
 def list_transcripts(db: Connection, recording_id: str) -> list[dict[str, Any]]:
-    """Newest first, each with the start of its text."""
     _row(db, recording_id)
     rows = db.execute(
         f"SELECT {TRANSCRIPT}, t.text FROM trans_transcripts t"
@@ -329,9 +321,6 @@ def transcript(db: Connection, transcript_id: str) -> dict[str, Any]:
     item["segments"] = loads(item["segments"], [])
     item["usage"] = calls.by_job(db, [item["job_id"]])[item["job_id"]] if item["job_id"] else None
     return item
-
-
-# ── the worker's side ────────────────────────────────────────────────────────
 
 
 def _update(db: Connection, ctx: JobContext, transcript_id: str, sets: str, values: tuple) -> None:
@@ -485,9 +474,6 @@ def _shifted(timed: list[dict[str, Any]], offset: float) -> list[dict[str, Any]]
         {**item, "start": round(item["start"] + offset, 3), "end": round(item["end"] + offset, 3)}
         for item in timed
     ]
-
-
-# ── speech ───────────────────────────────────────────────────────────────────
 
 
 def speak(

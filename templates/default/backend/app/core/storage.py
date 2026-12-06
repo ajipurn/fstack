@@ -19,7 +19,6 @@ from app.core.config import get_settings
 
 KEY = re.compile(r"[a-z]+/[A-Za-z0-9._-]{1,200}")
 LOCAL, S3 = "local", "s3"
-# How long a presigned S3 link to a file works.
 LINK_SECONDS = 300
 
 
@@ -137,12 +136,10 @@ def _s3_client() -> Any:
 
 
 def current() -> Storage:
-    """Where new files go: S3 when APP_S3_BUCKET is set, else APP_DATA_DIR."""
     return backend(S3 if get_settings().s3_bucket else LOCAL)
 
 
 def backend(name: str) -> Storage:
-    """The storage a stored file names (trans_stored_files.storage)."""
     settings = get_settings()
     if name == S3:
         if not settings.s3_bucket:

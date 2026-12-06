@@ -103,7 +103,6 @@ export const useAgentTools = () =>
   useQuery({ queryKey: keys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
 export const useAgent = (id: string) =>
   useQuery({ queryKey: keys.agent(id), queryFn: () => get<Agent>(`/agents/${encodeURIComponent(id)}`), enabled: !!id });
-/** The latest 50, polled while any of them is queued or running. */
 export const useAgentRuns = (agentId: string) =>
   useQuery({
     queryKey: keys.agentRuns(agentId),
@@ -122,7 +121,6 @@ export const useAgentRun = (runId: string) =>
 
 export const RECORDINGS_PAGE = 50;
 
-/** Newest first, RECORDINGS_PAGE at a time: `fetchNextPage` loads the ones before the last. */
 export const useRecordings = () =>
   useInfiniteQuery({
     queryKey: keys.recordings,
@@ -142,7 +140,6 @@ export const useWaveform = (id: string, buckets = 200) =>
     staleTime: Infinity,
   });
 
-/** Newest first, polled while any of them is queued or running. */
 export const useTranscripts = (recordingId: string) =>
   useQuery({
     queryKey: keys.recordingTranscripts(recordingId),
@@ -150,7 +147,6 @@ export const useTranscripts = (recordingId: string) =>
     enabled: !!recordingId,
     refetchInterval: (query) => (query.state.data?.some((t) => moving(t.status)) ? 1500 : false),
   });
-/** Polled while queued or running. */
 export const useTranscript = (id: string) =>
   useQuery({
     queryKey: keys.transcript(id),
@@ -519,7 +515,6 @@ export function useStartAgentRun(agentId: string) {
 // the error says so, and the run reloads to show where it is.
 const reloadRun = (runId: string) => void queryClient.invalidateQueries({ queryKey: keys.agentRun(runId) });
 
-/** Approve or reject the call a waiting run asks about; the run is queued to carry on. */
 export function useDecideAgentRun(runId: string) {
   return useMutation({
     mutationFn: (decision: "approved" | "rejected") =>
@@ -529,7 +524,6 @@ export function useDecideAgentRun(runId: string) {
   });
 }
 
-/** Requeue a run whose job stopped part-way: it replays its journal and carries on. */
 export function useResumeAgentRun(runId: string) {
   return useMutation({
     mutationFn: () => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/resume`),
@@ -580,7 +574,6 @@ const setTranscript = (transcript: Transcript) => {
   void queryClient.invalidateQueries({ queryKey: keys.jobs });
 };
 
-/** Queue a transcription of a recording; the worker makes it. */
 export function useTranscribe(recordingId: string) {
   return useMutation({
     mutationFn: (body: TranscriptionCreate) =>

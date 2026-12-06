@@ -621,7 +621,6 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
 
 const MEDIA: MediaCapability[] = ["transcribe", "speech"];
 
-/** How many models each media capability can use, for a provider that has any of them. */
 function MediaModels({ provider }: { provider: Provider }) {
   const listed = MEDIA.filter((cap) => provider.media_support[cap] === null && provider.media_models[cap].length);
   if (!listed.length) return null;

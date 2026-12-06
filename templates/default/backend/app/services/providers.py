@@ -31,7 +31,6 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def media_models(raw: str | None) -> dict[str, list[str]]:
-    """The stored media model lists, one per capability (empty when none were listed)."""
     data = loads(raw, {})
     return {capability: data.get(capability, []) for capability in MEDIA}
 

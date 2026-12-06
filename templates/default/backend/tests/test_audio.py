@@ -153,9 +153,6 @@ def received(fake: FakeAudio, tmp_path: Path) -> list[float]:
     return seconds
 
 
-# ── recordings ───────────────────────────────────────────────────────────────
-
-
 def test_an_upload_is_kept_as_flac_with_its_waveform(client: TestClient) -> None:
     response = upload(client, tone(2.0, quiet=((1.0, 2.0),)))
     assert response.status_code == 201, response.text
@@ -268,9 +265,6 @@ def test_deleting_a_recording_takes_its_file_and_transcripts(
     assert len(fake_audio.transcriptions) == 1
     assert client.get("/api/audio/recordings").json() == []
     assert client.delete(f"/api/audio/recordings/{item['id']}").status_code == 404
-
-
-# ── transcription ────────────────────────────────────────────────────────────
 
 
 def test_a_transcription_keeps_its_words_and_costs_by_the_minute(
@@ -446,9 +440,6 @@ def test_only_the_lease_holder_writes_a_transcript(
     assert job.status_code == 422
 
 
-# ── speech ───────────────────────────────────────────────────────────────────
-
-
 def test_speech_is_kept_as_a_recording_and_billed_by_the_character(
     client: TestClient, fake_audio: FakeAudio
 ) -> None:
@@ -549,9 +540,6 @@ def test_providers_that_cannot_hear_or_speak_are_refused(client: TestClient) -> 
     assert client.post("/api/audio/speech", json=body).status_code == 422
     missing = {"provider_id": openai["id"], "model": "whisper-1"}
     assert client.post("/api/audio/recordings/gone/transcriptions", json=missing).status_code == 404
-
-
-# ── Gemini ───────────────────────────────────────────────────────────────────
 
 
 def test_gemini_hears_and_speaks_through_generate_content(

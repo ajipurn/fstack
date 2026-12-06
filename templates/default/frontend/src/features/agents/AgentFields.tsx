@@ -3,10 +3,7 @@ import type { AgentTool, Provider } from "../../lib/types";
 import { Checkbox, Chip, Field, Input, ModelPicker, Select, Skeleton } from "../../ui";
 import { formProblems, type AgentForm } from "./form";
 
-/**
- * An agent's settings: name, description, provider and model, tools, turns and the model's
- * settings. `children` go after the description (the new agent's instructions).
- */
+/** `children` go after the description (the new agent's instructions). */
 export function AgentFields({
   form,
   onChange,

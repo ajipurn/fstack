@@ -13,7 +13,6 @@ import { useMicrophone } from "./useMicrophone";
 
 type Tab = "recordings" | "speech";
 
-/** What the forms last held, kept in this browser. */
 type Saved = { transcribe: TranscribeForm; speech: SpeechForm };
 
 const SAVED_KEY = "audio.v1";
@@ -51,10 +50,6 @@ const COLUMNS: TableColumn<Recording>[] = [
   },
 ];
 
-/**
- * Recordings (uploads, the microphone, speech made here) to play and transcribe, and speech
- * made from text. The tab and the open recording are in the URL (?tab=, ?recording=).
- */
 export function AudioPage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get("tab") === "speech" ? "speech" : "recordings";
@@ -185,7 +180,6 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
   );
 }
 
-/** Seconds since `since`, ticking. */
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

@@ -51,7 +51,6 @@ def supports(kind: str, base_url: str, capability: str) -> bool:
 
 
 def why_not(kind: str, base_url: str, capability: str) -> str | None:
-    """Why a provider of this kind can't do `capability` here, or None when it can."""
     what = _LABEL[capability]
     if kind == "openai" and WORKERS_AI_URL.match(base_url):
         return f"Workers AI providers can't {what} here yet."
@@ -64,7 +63,6 @@ def why_not(kind: str, base_url: str, capability: str) -> str | None:
 
 
 def support(kind: str, base_url: str) -> dict[str, str | None]:
-    """Each capability → None when this provider has it, else why not (for the pages)."""
     return {capability: why_not(kind, base_url, capability) for capability in MEDIA}
 
 
@@ -243,7 +241,6 @@ def _google_speak(
 
 
 def _wav(pcm: bytes, rate: int) -> bytes:
-    """16-bit mono PCM as a WAV file."""
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as out:
         out.setnchannels(1)

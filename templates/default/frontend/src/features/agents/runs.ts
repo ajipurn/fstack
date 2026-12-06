@@ -1,7 +1,6 @@
 import type { AgentRunDetail, AgentRunStatus, AgentStep, AgentToolCall } from "../../lib/types";
 import type { Tone } from "../../ui";
 
-/** How a run's status reads, in the runs table and on the run's page. */
 export const RUN_STATUS: Record<AgentRunStatus, { label: string; tone: Tone }> = {
   queued: { label: "Queued", tone: "neutral" },
   running: { label: "Running", tone: "info" },
@@ -17,14 +16,12 @@ export function runStatus(status: string): { label: string; tone: Tone } {
   return RUN_STATUS[status as AgentRunStatus] ?? { label: status, tone: "neutral" };
 }
 
-/** The worker is carrying it on. */
 export const isMoving = (status: string) => status === "queued" || status === "running";
 
 export const canCancel = (status: string) => isMoving(status) || status === "waiting";
 
 const firstLine = (text: string) => text.trim().split("\n", 1)[0];
 
-/** A step in one line: what the model said or called, what a tool answered, what a person decided. */
 export function stepSummary(step: AgentStep): string {
   switch (step.kind) {
     case "model": {

@@ -148,7 +148,6 @@ function ApprovalCard({ run }: { run: AgentRunDetail }) {
   );
 }
 
-/** The answer, the error, or where the run is. */
 function Outcome({ run }: { run: AgentRunDetail }) {
   const worker = useHealth().data?.worker;
   if (run.status === "completed") {

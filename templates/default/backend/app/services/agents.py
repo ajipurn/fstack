@@ -30,11 +30,7 @@ from app.workers.handlers import JobContext
 JOB_KIND = "agent.run"
 APPROVED, REJECTED = "approved", "rejected"
 ACTIVE = ("queued", "running")
-# What a run shows while its job stopped without finishing it (Resume carries on).
 STOPPED_JOBS = ("failed", "interrupted", "cancelled")
-
-
-# ── agents ───────────────────────────────────────────────────────────────────
 
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
@@ -78,7 +74,6 @@ def _check_tools(names: list[str]) -> None:
 
 
 def _prompt_key(db: Connection, name: str) -> str:
-    """`agent-<name>`, free among the prompts (a number added when it is taken)."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "agent"
     base = f"agent-{slug}"
     key, n = base, 1
@@ -174,9 +169,6 @@ def delete(db: Connection, actor: dict[str, Any], agent_id: str) -> None:
     get_row(db, agent_id)
     db.execute("DELETE FROM master_agents WHERE id=?", (agent_id,))
     audit.record(db, actor, f"agent:{agent_id}", "agent.deleted")
-
-
-# ── runs ─────────────────────────────────────────────────────────────────────
 
 
 def _run_row(db: Connection, run_id: str) -> dict[str, Any]:
@@ -365,9 +357,6 @@ def cancel(db: Connection, run_id: str) -> dict[str, Any]:
         (now, now, run_id),
     )
     return run_detail(db, run_id)
-
-
-# ── the worker's side ────────────────────────────────────────────────────────
 
 
 def _fenced(ctx: JobContext) -> tuple[str, tuple[str, str]]:

@@ -10,7 +10,6 @@ import { capable, MAX_SPEECH, voicesFor, type SpeechForm } from "./audio";
 
 const OTHER = "__other";
 
-/** Text spoken by a provider's speech model, kept as a recording. */
 export function SpeechTab({
   form,
   onForm,

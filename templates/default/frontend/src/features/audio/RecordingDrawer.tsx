@@ -36,7 +36,6 @@ import {
 } from "../../ui";
 import { capable, isTranscribing, SOURCE, transcriptStatus, validLanguage, type TranscribeForm } from "./audio";
 
-/** A recording: its player, a form to transcribe it, its transcripts, download and delete. */
 export function RecordingDrawer({
   id,
   onClose,
@@ -250,7 +249,6 @@ function cost(t: Transcript): string {
   return t.usage.cost_usd === null ? "unpriced" : usd(t.usage.cost_usd, { precise: true });
 }
 
-/** The text; with word times, each word plays the recording from where it is said. */
 function TranscriptText({ transcript, player }: { transcript: Transcript; player: RefObject<PlayerHandle | null> }) {
   if (!transcript.text?.trim()) return <p className="text-sm text-muted">No speech was heard.</p>;
   if (!transcript.words.length) return <p className="whitespace-pre-wrap text-sm">{transcript.text}</p>;

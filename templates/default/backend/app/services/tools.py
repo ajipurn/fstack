@@ -24,7 +24,6 @@ from app.db.session import transaction
 from app.llm.backends import ToolDefinition
 from app.services import calls
 
-# The most text a tool's answer gives the model.
 MAX_OUTPUT_CHARS = 20_000
 
 
@@ -155,7 +154,6 @@ def describe(tool: AppTool, arguments: dict[str, Any]) -> str:
 
 
 def public_list() -> list[dict[str, Any]]:
-    """Every registered tool, read-only ones first."""
     listed = sorted(registered().values(), key=lambda t: (not t.read_only, t.name))
     return [tool.public() for tool in listed]
 

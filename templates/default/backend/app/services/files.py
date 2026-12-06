@@ -38,7 +38,6 @@ COLUMNS = "id, purpose, filename, content_type, bytes, sha256, storage, storage_
 
 
 def sniff(head: bytes) -> str | None:
-    """The type of a file from its first bytes, among TYPES; None for anything else."""
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if head.startswith(b"\xff\xd8\xff"):
@@ -162,7 +161,6 @@ def read(row: dict[str, Any]) -> bytes:
 
 
 def locate(row: dict[str, Any], download: bool = False) -> Path | str:
-    """Where to serve a stored file from: its path on disk, or a short-lived S3 link."""
     where = storage.backend(row["storage"])
     path = where.local_path(row["storage_key"])
     if path is not None:
@@ -182,6 +180,5 @@ def remove(db: Connection, file_id: str, purpose: str | None = None) -> dict[str
 
 def discard(row: dict[str, Any]) -> None:
     """Remove a deleted file's bytes. A failure leaves an orphan, never a broken row."""
-    # The row is gone already: nothing points at the bytes any more.
     with contextlib.suppress(Exception):
         storage.backend(row["storage"]).delete(row["storage_key"])

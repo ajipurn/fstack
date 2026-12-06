@@ -263,8 +263,6 @@ class AgentDecision(Model):
 
 
 class ManualPrice(Model):
-    """Token rates (input and output together, USD per 1M), unit rates, or both."""
-
     catalog_id: str = Field(min_length=1, max_length=80)
     model_id: str = Field(min_length=1, max_length=200)
     name: str = Field(default="", max_length=200)

@@ -34,7 +34,6 @@ export function Dropzone({
   );
 }
 
-/** A button that opens the file picker for the `accept` types (MIME). */
 export function FileButton({
   accept,
   onFiles,

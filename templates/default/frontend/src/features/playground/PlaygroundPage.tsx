@@ -36,7 +36,6 @@ const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const NO_PROMPT = "__none";
 const SAVED_KEY = "playground.v1";
 
-/** A message as the page keeps it: what the API takes, plus what it showed. */
 type Shown = ChatMessage & { files?: StoredFile[]; tools?: ToolRun[]; stats?: Pick<PlaygroundReply, "latency_ms" | "usage" | "cost_usd" | "model"> };
 
 type Saved = {

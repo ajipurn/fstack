@@ -27,7 +27,6 @@ export type Provider = {
   updated_at: string;
 };
 
-/** What a request did: a model answered (text), heard audio, or spoke text. */
 export type Capability = "text" | MediaCapability;
 export type MediaCapability = "transcribe" | "speech";
 
@@ -44,7 +43,6 @@ export type ProbeResult = {
  * minute of audio heard, per 1M characters spoken. */
 export type UnitRates = Partial<Record<"input_audio" | "output_audio" | "input_image" | "audio_minute" | "characters", number>>;
 
-/** A file uploaded or made (GET `url` serves it). */
 export type StoredFile = {
   id: string;
   purpose: "attachment" | "recording" | "speech";
@@ -200,7 +198,6 @@ export type LlmCall = {
   cache_read_tokens: number;
   cache_write_tokens: number;
   capability: Capability;
-  /** Billed by other units: seconds of audio heard, characters spoken. */
   audio_seconds: number;
   characters: number;
   cost_usd: number | null;
@@ -277,7 +274,6 @@ export type WorkspaceSettings = { nav_position: NavPosition };
 /** A tool a model may call (GET /playground/tools). Only read-only ones run in the Playground. */
 export type PlaygroundTool = { name: string; description: string; read_only: boolean };
 
-/** A message of a Playground conversation as the API takes it. */
 export type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: string[] };
 
 export type PlaygroundChat = {
@@ -369,13 +365,11 @@ export type AgentToolCall = { id: string; name: string; arguments: Record<string
 
 type StepTimes = { name: string; started_at: string; finished_at: string };
 
-/** One entry of a run's journal: a model turn, a tool call, or a person's decision on one. */
 export type AgentStep =
   | (StepTimes & { kind: "model"; output: { text: string; calls: AgentToolCall[] } })
   | (StepTimes & { kind: "tool"; output: { name: string; arguments: Record<string, unknown>; output: string } })
   | (StepTimes & { kind: "approval"; output: { decision: "approved" | "rejected"; by: string } });
 
-/** What a run's tools saved (the `save_note` tool). */
 export type AgentNote = { id: string; step: string; body: string; created_at: string };
 
 export type AgentRunDetail = AgentRunSummary & {
@@ -459,7 +453,6 @@ export type MediaUsage = Partial<
   >
 >;
 
-/** POST /audio/speech: the speech, kept as a recording. */
 export type SpeechResult = {
   recording: Recording;
   usage: MediaUsage;

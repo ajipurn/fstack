@@ -55,7 +55,6 @@ class Settings(BaseSettings):
     s3_endpoint_url: str = ""  # an S3-compatible service (MinIO, R2); blank = AWS
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
-    # The largest upload of each kind, in MiB.
     image_max_mb: int = Field(default=20, ge=1, le=100)
     audio_max_mb: int = Field(default=500, ge=1, le=2048)
     # The longest a recording may last (an upload, or speech a model made), in minutes.

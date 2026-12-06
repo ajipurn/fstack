@@ -1,7 +1,5 @@
 """Receiving a large request body: streamed to a temporary file as it arrives, never held
-in memory. A route that takes one has no body parameter (so the access key is checked
-first) and lives under /api/uploads, the one prefix with a large body limit (uploads.py):
-every JSON route keeps the 1 MiB limit, even signed out."""
+in memory."""
 
 import os
 import tempfile

@@ -195,7 +195,6 @@ function RunsTab({ agent }: { agent: Agent }) {
   );
 }
 
-/** An input and its images (drop, paste or pick them, as in the Playground); a run starts on them. */
 function RunComposer({ agent }: { agent: Agent }) {
   const providers = useProviders();
   const worker = useHealth().data?.worker;

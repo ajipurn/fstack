@@ -123,7 +123,6 @@ class Usage:
         }
 
     def detail(self) -> dict[str, int]:
-        """The audio and image token counts that aren't zero (trans_llm_calls.usage_detail)."""
         names = ("input_audio_tokens", "output_audio_tokens", "input_image_tokens")
         return {name: value for name in names if (value := getattr(self, name))}
 
@@ -402,8 +401,6 @@ def _google(spec: ModelSpec) -> BaseAIModel:
     return model
 
 
-# The media capabilities beside text: hearing audio (transcription) and speaking text.
-# Which providers can do each is `app/llm/media.supports`.
 TRANSCRIBE, SPEECH = "transcribe", "speech"
 MEDIA = (TRANSCRIBE, SPEECH)
 # Media models by name, in a catalog that lists every model (OpenAI-style, Gemini). Live
@@ -417,14 +414,11 @@ _MEDIA_NAMES = {
 
 @dataclass(frozen=True)
 class Listing:
-    """An endpoint's models: the text ones, and the ones each media capability can use."""
-
     text: list[str]
     media: dict[str, list[str]]
 
 
 def model_ids(spec: ModelSpec, deployments: Sequence[str] = ()) -> list[str]:
-    """Text models the endpoint serves, sorted (`model_listing().text`)."""
     return model_listing(spec, deployments).text
 
 
@@ -464,7 +458,6 @@ def _tidy(ids: Sequence[str]) -> list[str]:
 
 
 def _named(ids: Sequence[str], capability: str) -> list[str]:
-    """The ids whose name says they serve `capability`."""
     pattern = _MEDIA_NAMES[capability]
     return [i for i in ids if pattern.search(i) and not _LIVE.search(i)]
 
@@ -608,8 +601,6 @@ def secret_values(secret: dict[str, str]) -> tuple[str, ...]:
     return tuple(value for value in secret.values() if value)
 
 
-# ── conversations: messages, images, tools ───────────────────────────────────
-
 # llmfy's image formats (Bedrock and Anthropic name them; the rest read a data URI).
 IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp"}
 
@@ -640,7 +631,7 @@ class Turn:
     user: `text` and any `images` (bytes, mime type); assistant: `text` and the `calls` it
     made; tool: the `result` of the assistant's call `call_id` (`name`)."""
 
-    role: str  # user | assistant | tool
+    role: str
     text: str = ""
     images: tuple[tuple[bytes, str], ...] = ()
     calls: tuple[CalledTool, ...] = ()
@@ -729,7 +720,7 @@ def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> lis
     builder = MessageBufferBuilder()
     if system:
         builder.add_system_message(system)
-    asked = ""  # the assistant message the next tool results answer
+    asked = ""
     for turn in turns:
         if turn.role == "user":
             content: Any = turn.text

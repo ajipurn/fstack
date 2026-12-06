@@ -191,7 +191,6 @@ function isPrompt(request: NonNullable<LlmCallDetail["request"]>): request is { 
   return typeof request.system === "string" && typeof request.user === "string";
 }
 
-/** The rates a call was priced at: tokens per 1M, then any unit rates. */
 function rateLine(input: number | null, output: number | null, units: UnitRates = {}): string {
   const parts = input !== null || output !== null ? [`in ${perMillion(input)} · out ${perMillion(output)} /1M`] : [];
   if (units.audio_minute !== undefined) parts.push(`${perMillion(units.audio_minute)}/min`);

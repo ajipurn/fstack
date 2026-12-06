@@ -16,9 +16,7 @@ import av
 import numpy as np
 
 RATE = 16_000
-# The loudness envelope's step, in seconds.
 STEP_S = 0.01
-# How long a pause `quiet_cuts` looks for: the quietest stretch this long wins.
 PAUSE_S = 0.2
 
 
@@ -96,7 +94,6 @@ def extract_audio(
 
 
 def _blocks(path: Path, fmt: str, rate: int) -> Iterator[np.ndarray]:
-    """A file's audio as mono sample arrays, in the order they decode."""
     try:
         with av.open(str(path)) as container:
             for frame in _resampled(container, fmt, rate):
@@ -169,8 +166,6 @@ def quiet_cuts(levels: np.ndarray, every_s: float, step_s: float = STEP_S) -> li
 
 
 class _FlacWriter:
-    """Mono s16 samples, block by block, into a FLAC file."""
-
     def __init__(self, path: Path, rate: int) -> None:
         self.rate = rate
         self.written = 0
