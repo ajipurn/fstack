@@ -134,7 +134,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   ConfirmDialog, Drawer, Menu,
   Tooltip · Panel, Card, PageHeader, SectionHeader, Tabs, Field, Disclosure, Chip, Dot, Kbd,
   Empty, Skeleton, Spinner, Progress, Stat, BarChart, Meter, CodeBlock, CopyButton, Morph,
-  ScrollArea · Table, Pagination, ActionBar, SaveBar.
+  AudioPlayer, ScrollArea · Table, Pagination, ActionBar, SaveBar.
 - Lists are a `Table` (react-aria grid: arrow keys, Enter opens a row) with `columns` and
   `rows`: `sortValue` sorts in the browser, `sortable` leaves it to the server; `loading`
   draws skeleton rows, `empty` an `<Empty>` (shown alone when there are no rows),
