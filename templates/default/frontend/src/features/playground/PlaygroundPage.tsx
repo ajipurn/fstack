@@ -97,6 +97,7 @@ export function PlaygroundPage() {
   const [saved, setSaved] = useState<Saved>(readSaved);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<StoredFile[]>([]);
+  const [uploading, setUploading] = useState(0);
   const [saving, setSaving] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -195,12 +196,17 @@ export function PlaygroundPage() {
   }
 
   function addFiles(list: File[]) {
+    // mutateAsync per file: a per-call onSuccess of `mutate` fires for the last call only.
     for (const file of list) {
-      attach.mutate(file, { onSuccess: (stored) => setFiles((f) => [...f, stored]) });
+      setUploading((n) => n + 1);
+      void attach
+        .mutateAsync(file)
+        .then((stored) => setFiles((f) => [...f, stored]), () => undefined)
+        .finally(() => setUploading((n) => n - 1));
     }
   }
 
-  const canSend = !!provider && !!model && (draft.trim() !== "" || files.length > 0) && !attach.isPending;
+  const canSend = !!provider && !!model && (draft.trim() !== "" || files.length > 0) && uploading === 0;
   const last = saved.messages[saved.messages.length - 1];
   const failed = !chat.isPending && chat.isError && last?.role === "user";
 
@@ -357,7 +363,7 @@ export function PlaygroundPage() {
             <div ref={bottom} />
           </div>
           <Dropzone accept={IMAGES} onFiles={addFiles} label="Drop images to attach" className="m-3 mt-0 space-y-2 border border-line p-2">
-            {(files.length > 0 || attach.isPending) && (
+            {(files.length > 0 || uploading > 0) && (
               <div className="flex flex-wrap gap-2">
                 {files.map((file) => (
                   <span key={file.id} className="relative">
@@ -371,7 +377,9 @@ export function PlaygroundPage() {
                     </PlainButton>
                   </span>
                 ))}
-                {attach.isPending && <Skeleton className="size-14" />}
+                {Array.from({ length: uploading }, (_, i) => (
+                  <Skeleton key={i} className="size-14" />
+                ))}
               </div>
             )}
             {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
