@@ -161,6 +161,24 @@ read-only ones and answers up to five rounds of calls in a turn; a bad argument 
 failing tool is the model's to read, not an error. Every request is a row in Usage,
 recorded under the prompt version the system message came from, else `:playground`.
 
+## Agents
+
+An agent works on an input with tools until it answers. Its instructions are a prompt,
+`agent-<name>`, that **New agent** creates and publishes with `{{input}}` as its user
+message. Change the instructions in **Prompts**: a new version applies to runs started
+after it is active. An agent also names a provider, a model, the tools it may call
+(`app/services/tools.py`) and how many turns it gets.
+
+Each input is a run, and a run can carry images. The worker advances it, so start
+`uv run tasks.py worker`. Every model turn, tool call and approval is a step in the run's
+journal (`trans_agent_steps`). A run that starts again replays its journal instead of
+asking the model again. A tool that changes something waits for a person: `save_note`
+ships as the example. The run stops as `waiting`, and **Approve** or **Reject** queues it
+to carry on. A job that lost its worker shows `interrupted`. **Resume** runs it again,
+and only a model turn that was in flight is asked again, which the provider may bill
+twice. `POST /api/agents/{id}/runs` starts a run from code, and
+`GET /api/agent-runs/{id}` reads it.
+
 ## Files
 
 Uploads and what models make (images, speech) are files: a row in `trans_stored_files`

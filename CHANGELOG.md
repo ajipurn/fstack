@@ -16,9 +16,9 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
-The default template is growing toward a model platform: a chat Playground, Agents, Audio
-(transcription, speech, a recordings library) and Images. This release lays their
-groundwork and brings the Playground. The TypeScript template gets them later.
+The default template is growing toward a model platform: a chat Playground, Agents and
+Audio (transcription, speech, a recordings library). The TypeScript template gets them
+later.
 
 - **Usage counts more than tokens.** `trans_llm_calls` records what each request did
   (`capability`: text, transcribe, speech, image), seconds of audio heard, characters
@@ -56,7 +56,14 @@ groundwork and brings the Playground. The TypeScript template gets them later.
     with images and tool calls in each provider's format and returns the calls unrun;
     `runs.call_with_retries` gives any request a run's throttle, retries and Usage row.
   - The kit has `Dropzone` and `FileButton` for files.
-- Projects must act: `uv run tasks.py migrate` (revision 0006), then `uv run tasks.py
+- **Agents.** An agent is instructions (a published `agent-<name>` prompt), a provider's
+  model, the tools it may call and a number of turns. Each input is a run, with images if
+  you like, advanced by `agent.run` jobs in the worker. A run journals every model turn,
+  tool call and approval once (`trans_agent_steps`), so a run that starts again replays
+  them instead of asking the model twice. A tool that changes something (`save_note`
+  ships) waits for **Approve** or **Reject**, and an interrupted run has **Resume**.
+  Requests carry their run (`trans_llm_calls.run_id`).
+- Projects must act: `uv run tasks.py migrate` (revisions 0006 and 0007), then `uv run tasks.py
   prices` for the new prices. In Docker, mount a volume at `/data` for the API and the
   worker (the image now sets `APP_DATA_DIR=/data`), or set `APP_S3_BUCKET`; the frontend's
   nginx streams `/api/uploads/` with a 2 GB body limit.
