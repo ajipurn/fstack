@@ -10,9 +10,16 @@ router = APIRouter(prefix="/api/usage", tags=["usage"])
 
 
 @router.get("/summary")
-def summary(db: DB, _: Actor, days: int = Query(default=30, ge=1, le=365), provider: str = ""):
-    """`provider` (a provider id) narrows every figure to the calls made through it."""
-    return calls.summary(db, days, provider_id=provider)
+def summary(
+    db: DB,
+    _: Actor,
+    days: int = Query(default=30, ge=1, le=365),
+    provider: str = "",
+    capability: str = "",
+):
+    """`provider` (a provider id) narrows every figure to the calls made through it,
+    `capability` (text, transcribe, speech, image) to the calls that did that."""
+    return calls.summary(db, days, provider_id=provider, capability=capability)
 
 
 @router.get("/calls")
@@ -24,9 +31,16 @@ def recent_calls(
     provider: str = "",
     status: str = "",
     before: str = "",
+    capability: str = "",
 ):
     return calls.recent(
-        db, limit=limit, prompt_key=prompt, provider_id=provider, status=status, before=before
+        db,
+        limit=limit,
+        prompt_key=prompt,
+        provider_id=provider,
+        status=status,
+        before=before,
+        capability=capability,
     )
 
 

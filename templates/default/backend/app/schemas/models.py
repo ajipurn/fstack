@@ -170,14 +170,42 @@ class RunPrompt(Model):
 # ── models / jobs ────────────────────────────────────────────────────────────
 
 
+class UnitRates(Model):
+    """Rates for what isn't text tokens (pricing.UNIT_KEYS). USD per 1M audio or image
+    tokens, per minute of audio heard, per 1M characters spoken, per image made."""
+
+    input_audio: float | None = Field(default=None, ge=0, le=100_000)
+    output_audio: float | None = Field(default=None, ge=0, le=100_000)
+    input_image: float | None = Field(default=None, ge=0, le=100_000)
+    output_image: float | None = Field(default=None, ge=0, le=100_000)
+    audio_minute: float | None = Field(default=None, ge=0, le=100_000)
+    characters: float | None = Field(default=None, ge=0, le=100_000)
+    image: float | None = Field(default=None, ge=0, le=100_000)
+
+
 class ManualPrice(Model):
+    """Token rates (input and output together, USD per 1M), unit rates, or both."""
+
     catalog_id: str = Field(min_length=1, max_length=80)
     model_id: str = Field(min_length=1, max_length=200)
     name: str = Field(default="", max_length=200)
-    input: float = Field(ge=0, le=100_000)
-    output: float = Field(ge=0, le=100_000)
+    input: float | None = Field(default=None, ge=0, le=100_000)
+    output: float | None = Field(default=None, ge=0, le=100_000)
     cache_read: float | None = Field(default=None, ge=0, le=100_000)
     cache_write: float | None = Field(default=None, ge=0, le=100_000)
+    units: UnitRates = Field(default_factory=UnitRates)
+
+    @property
+    def unit_rates(self) -> dict[str, float]:
+        return {key: rate for key, rate in self.units.model_dump().items() if rate is not None}
+
+    @model_validator(mode="after")
+    def some_price(self) -> "ManualPrice":
+        if (self.input is None) != (self.output is None):
+            raise ValueError("Enter both the input and the output rate, or neither.")
+        if self.input is None and not self.unit_rates:
+            raise ValueError("Enter token rates or a unit rate.")
+        return self
 
 
 class JobCreate(Model):

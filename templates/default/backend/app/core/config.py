@@ -36,11 +36,28 @@ class Settings(BaseSettings):
 
     log_llm_payloads: bool = False
     models_dev_url: str = "https://models.dev/api.json"
+    # models.dev's per-provider catalog with audio, image and per-unit prices (minutes,
+    # characters), which api.json leaves out. `{catalog}` is the provider id; blank = skip.
+    models_dev_v2_url: str = "https://models.dev/experimental/v2.0/providers/{catalog}.json"
     llm_timeout_seconds: float = Field(default=120, gt=0)
     # Requests in flight to one provider model from this process, at most. Below it, each
     # model's allowance halves on a rate limit and grows back on success (app/llm/throttle.py).
     llm_max_in_flight: int = Field(default=32, ge=1, le=1024)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
+
+    # Uploaded and generated files (images, audio). On disk under data_dir unless
+    # s3_bucket is set; then in that bucket, under s3_prefix. Blank S3 keys use the AWS
+    # default credential chain (an instance role, AWS_PROFILE…).
+    data_dir: Path = BACKEND_ROOT / ".data" / "files"
+    s3_bucket: str = ""
+    s3_prefix: str = "files/"
+    s3_region: str = ""
+    s3_endpoint_url: str = ""  # an S3-compatible service (MinIO, R2); blank = AWS
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    # The largest upload of each kind, in MiB.
+    image_max_mb: int = Field(default=20, ge=1, le=100)
+    audio_max_mb: int = Field(default=500, ge=1, le=2048)
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

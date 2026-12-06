@@ -12,8 +12,11 @@ def main() -> None:
     check_schema()
     try:
         data = pricing.fetch_catalog()
+        with transaction(write=False) as db:
+            used = pricing.catalogs_in_use(db)
+        units = pricing.fetch_units(used)  # best effort: audio, image and unit prices
         with transaction() as db:
-            result = pricing.sync_catalog(db, data)
+            result = pricing.sync_catalog(db, data, units=units)
     except AppError as exc:
         sys.exit(str(exc.detail))
     print(

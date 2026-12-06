@@ -3,7 +3,7 @@
 import time
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from llmfy import LLMfy, llmfy_usage_tracker
 
@@ -13,7 +13,7 @@ from app.llm.backends import (
     Usage,
     build_model,
     foundry_root,
-    model_ids,
+    model_listing,
     secret_values,
     usage_from,
     watch,
@@ -75,6 +75,8 @@ class Catalog:
     models: list[str]
     latency_ms: int
     deployments: bool = False  # typed in (Foundry), not listed by the provider
+    # Models for transcription, speech and images (backends.MEDIA), by capability.
+    media: dict[str, list[str]] = field(default_factory=dict)
 
 
 def list_models(spec: ModelSpec, deployments: Sequence[str] = ()) -> Catalog:
@@ -83,12 +85,17 @@ def list_models(spec: ModelSpec, deployments: Sequence[str] = ()) -> Catalog:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            models = model_ids(spec, deployments)
+            listing = model_listing(spec, deployments)
     except Exception as exc:  # noqa: BLE001 — every failure becomes a safe CallFailed
         elapsed = round((time.monotonic() - started) * 1000)
         raise CallFailed(public_message(exc, secret_values(spec.secret)), Usage(), elapsed) from exc
     elapsed = round((time.monotonic() - started) * 1000)
-    return Catalog(models, elapsed, deployments=bool(foundry_root(spec.kind, spec.base_url)))
+    return Catalog(
+        listing.text,
+        elapsed,
+        deployments=bool(foundry_root(spec.kind, spec.base_url)),
+        media=listing.media,
+    )
 
 
 def complete(

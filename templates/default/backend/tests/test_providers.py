@@ -282,3 +282,87 @@ def test_foundry_runs_on_the_deployment_and_prices_from_azure(
     assert fake_openai.requests[-1]["model"] == "gpt-5.4-mini"  # the deployment name
     with transaction(database) as db:
         assert pricing.find_rates(db, "azure", "gpt-5.4-mini").input == 0.4
+
+
+# ── media model lists ────────────────────────────────────────────────────────
+
+
+def test_a_test_lists_the_models_each_media_capability_can_use(
+    client: TestClient, fake_openai: FakeOpenAI, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        FakeOpenAI,
+        "catalog",
+        (
+            "gpt-test-mini",
+            "whisper-1",
+            "gpt-test-transcribe",
+            "tts-1",
+            "gpt-test-mini-tts",
+            "gpt-image-test",
+            "dall-e-3",
+            "gpt-realtime-whisper",
+            "gpt-test-realtime",
+        ),
+    )
+    provider = add_provider(client, models=[])
+    assert provider["media_models"] == {"transcribe": [], "speech": [], "image": []}
+    assert provider["media_support"] == {"transcribe": None, "speech": None, "image": None}
+    result = client.post(
+        "/api/providers/probe",
+        json={
+            "provider_id": provider["id"],
+            "name": "OpenAI",
+            "kind": "openai",
+            "base_url": provider["base_url"],
+        },
+    ).json()
+    assert result["models"] == ["gpt-test-mini"]
+    assert result["media_models"] == {
+        "transcribe": ["gpt-test-transcribe", "whisper-1"],
+        "speech": ["gpt-test-mini-tts", "tts-1"],
+        "image": ["dall-e-3", "gpt-image-test"],
+    }
+    saved = next(p for p in client.get("/api/providers").json() if p["id"] == provider["id"])
+    assert saved["media_models"] == result["media_models"]
+
+
+class GeminiModel:
+    def __init__(self, name: str, *actions: str) -> None:
+        self.name = f"models/{name}"
+        self.supported_actions = list(actions)
+
+
+def test_gemini_text_and_media_models_are_told_apart() -> None:
+    text, media = backends._google_listing(
+        [
+            GeminiModel("gemini-test-flash", "generateContent"),
+            GeminiModel("gemini-test-flash-tts", "generateContent"),
+            GeminiModel("gemini-test-flash-image", "generateContent"),
+            GeminiModel("gemini-test-transcribe", "generateContent"),
+            GeminiModel("gemini-test-live", "bidiGenerateContent"),
+            GeminiModel("imagen-test", "predict"),
+            GeminiModel("text-embedding-test", "embedContent"),
+        ]
+    )
+    assert text == ["gemini-test-flash"]
+    assert media == {
+        "transcribe": ["gemini-test-flash", "gemini-test-transcribe"],
+        "speech": ["gemini-test-flash-tts"],
+        "image": ["gemini-test-flash-image", "imagen-test"],
+    }
+
+
+def test_providers_say_which_media_they_can_do(client: TestClient) -> None:
+    from app.llm import media
+
+    assert media.supports("openai", "https://api.openai.com/v1", "image")
+    assert media.supports("google", "", "speech")
+    assert not media.supports("anthropic", "", "transcribe")
+    assert "Bedrock" in (media.why_not("bedrock", "", "image") or "")
+    assert "Workers AI" in (media.why_not("openai", WORKERS_AI, "speech") or "")
+    assert "OpenAI v1" in (
+        media.why_not("anthropic", "https://res.services.ai.azure.com/anthropic", "image") or ""
+    )
+    claude = add_provider(client, name="Claude", kind="anthropic", base_url="", catalog_id="")
+    assert all(claude["media_support"].values())

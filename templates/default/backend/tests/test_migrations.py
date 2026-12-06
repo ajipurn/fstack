@@ -254,6 +254,84 @@ def test_revision_0005_can_be_written_out_offline() -> None:
     assert "ADD COLUMN retry_succeeded INTEGER" in sql
 
 
+def test_revision_0006_comes_off_and_back_keeping_the_rows(any_database: str) -> None:
+    from app.llm.backends import Usage
+    from app.services import calls
+
+    url = any_database
+    with transaction(url) as db:
+        call = calls.record(
+            db,
+            provider={"id": "p", "name": "P", "kind": "openai"},
+            model="m",
+            prompt_key="k",
+            version=None,
+            usage=Usage(10, 2),
+            cost_usd=None,
+            rates=None,
+            latency_ms=1,
+            status="ok",
+        )
+    command.downgrade(alembic_config(url), "0005")
+    assert "trans_stored_files" not in tables(url)
+    assert not {"capability", "audio_seconds", "usage_detail"} & columns(url, "trans_llm_calls")
+    assert "unit_rates" not in columns(url, "master_model_prices")
+    assert "media_models" not in columns(url, "master_providers")
+
+    # MySQL commits each statement of a revision: one stopped half-way is run again.
+    execute(url, "ALTER TABLE trans_llm_calls ADD COLUMN images INTEGER NOT NULL DEFAULT 0")
+    migrate(url)
+    assert at_head(url)
+    assert schema_diff(url) == []
+    with transaction(url) as db:
+        row = db.execute(
+            "SELECT capability, audio_seconds, characters, images, input_tokens"
+            " FROM trans_llm_calls WHERE id=?",
+            (call,),
+        ).fetchone()
+    assert dict(row) == {
+        "capability": "text",
+        "audio_seconds": 0,
+        "characters": 0,
+        "images": 0,
+        "input_tokens": 10,
+    }
+
+
+@pytest.mark.parametrize(
+    ("statement", "named"),
+    [
+        (
+            "ALTER TABLE trans_llm_calls ADD COLUMN capability INTEGER NULL",
+            "trans_llm_calls.capability",
+        ),
+        ("ALTER TABLE master_providers ADD COLUMN media_models VARCHAR(20) NULL", "media_models"),
+        ("CREATE TABLE trans_stored_files (id VARCHAR(80) PRIMARY KEY)", "trans_stored_files"),
+    ],
+)
+def test_revision_0006_stops_at_a_project_column_or_table_of_its_name(
+    any_database: str, statement: str, named: str
+) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0005")
+    execute(url, statement)
+    with pytest.raises(RuntimeError, match=re.escape(named)):
+        migrate(url)
+    assert "unit_rates" not in columns(url, "master_model_prices")  # nothing was changed
+
+
+def test_revision_0006_can_be_written_out_offline() -> None:
+    config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
+    config.output_buffer = io.StringIO()
+    command.upgrade(config, "0005:0006", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "ADD COLUMN capability VARCHAR(20) NOT NULL DEFAULT 'text'" in sql
+    assert "ADD COLUMN audio_seconds DOUBLE" in sql and "ADD COLUMN unit_rates LONGTEXT" in sql
+    assert "ADD COLUMN media_models LONGTEXT" in sql
+    assert "CREATE TABLE trans_stored_files" in sql
+    assert "CREATE INDEX ix_stored_files_purpose" in sql
+
+
 # A project revision written under 0.6.0, before `fstack update` brought 0004: it names the
 # fstack_* tables, and its file sorts before 0004's.
 OWN_REVISION = """

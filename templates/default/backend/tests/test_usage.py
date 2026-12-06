@@ -174,3 +174,50 @@ def test_delete_ids_takes_any_number_of_calls(database: str) -> None:
         ids = [record(db) for _ in range(1100)]
         assert calls.delete_ids(db, ids[:-1]) == 1099
         assert [c["id"] for c in calls.recent(db)] == [ids[-1]]
+
+
+def test_usage_counts_units_and_narrows_to_a_capability(client: TestClient, database: str) -> None:
+    with transaction(database) as db:
+        record(db)
+        calls.record(
+            db,
+            provider=OPENAI,
+            model="whisper-1",
+            prompt_key=":audio.transcribe",
+            version=None,
+            usage=Usage(audio_seconds=61.25),
+            cost_usd=0.006125,
+            rates=None,
+            latency_ms=900,
+            status="ok",
+            capability="transcribe",
+        )
+        calls.record(
+            db,
+            provider=OPENAI,
+            model="gpt-image-test",
+            prompt_key=":images.generate",
+            version=None,
+            usage=Usage(100, 4000, output_image_tokens=4000, images=1),
+            cost_usd=0.12,
+            rates=None,
+            latency_ms=9000,
+            status="ok",
+            capability="image",
+        )
+    everything = client.get("/api/usage/summary?days=7").json()
+    assert everything["totals"]["audio_seconds"] == 61.25
+    assert everything["totals"]["images"] == 1 and everything["totals"]["characters"] == 0
+    assert {r["capability"]: r["calls"] for r in everything["by_capability"]} == {
+        "text": 1,
+        "transcribe": 1,
+        "image": 1,
+    }
+    heard = client.get("/api/usage/summary?days=7&capability=transcribe").json()
+    assert heard["totals"]["calls"] == 1 and heard["capability"] == "transcribe"
+    listed = client.get("/api/usage/calls?capability=image").json()
+    assert [(c["model"], c["images"]) for c in listed] == [("gpt-image-test", 1)]
+    detail = client.get(f"/api/usage/calls/{listed[0]['id']}").json()
+    assert detail["usage_detail"] == {"output_image_tokens": 4000}
+    text_call = client.get("/api/usage/calls?capability=text").json()[0]
+    assert client.get(f"/api/usage/calls/{text_call['id']}").json()["usage_detail"] == {}

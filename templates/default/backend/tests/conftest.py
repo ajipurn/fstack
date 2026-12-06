@@ -25,9 +25,11 @@ PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
 
 @pytest.fixture(autouse=True)
-def settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     get_settings.cache_clear()
     monkeypatch.setenv("APP_ENVIRONMENT", "test")
+    monkeypatch.setenv("APP_DATA_DIR", str(tmp_path / "files"))
+    monkeypatch.setenv("APP_S3_BUCKET", "")
     monkeypatch.setenv("APP_ACCESS_KEY", ACCESS_KEY)
     monkeypatch.setenv(
         "APP_ENCRYPTION_KEY", base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
@@ -58,6 +60,7 @@ def offline_prices(monkeypatch: pytest.MonkeyPatch) -> None:
         raise ProviderError("models.dev is offline in tests.")
 
     monkeypatch.setattr(pricing, "fetch_catalog", offline)
+    monkeypatch.setattr(pricing, "fetch_units", lambda catalogs, url=None: {})
 
 
 @pytest.fixture()

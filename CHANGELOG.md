@@ -14,6 +14,37 @@ or template changes a project has to act on (a migration, a new dependency, a
   stay on 0.7.0 (`uv tool install git+https://github.com/ajipurn/fstack@v0.7.0`).
   Overlays (`extends`) stay supported for your own templates.
 
+### Template (default)
+
+The default template is growing toward a model platform: a chat Playground, Agents, Audio
+(transcription, speech, a recordings library) and Images arrive over the next releases.
+This one lays their groundwork. The TypeScript template gets them later.
+
+- **Usage counts more than tokens.** `trans_llm_calls` records what each request did
+  (`capability`: text, transcribe, speech, image), seconds of audio heard, characters
+  spoken, images made, and how many of its tokens were audio or images (`usage_detail`).
+  `Usage` and `pricing.cost_usd` take them: a unit the model's rates lack leaves the call
+  unpriced. Usage narrows to a capability, its table's Tokens column is now Usage, and a
+  call's drawer shows the units and the rates they were priced at.
+- **Audio and image prices.** The price sync also reads models.dev's per-provider catalog
+  (`APP_MODELS_DEV_V2_URL`, best effort) for prices per minute, per 1M characters and per
+  image, and audio and image tokens' own rates (`master_model_prices.unit_rates`); models
+  only it lists (whisper-1, tts-1, gpt-image) get rows of their own. `PUT
+  /api/models/manual` takes `units`, and token rates are optional when it has them.
+- **Providers list their media models.** Load models also keeps which listed models can
+  transcribe, speak or make images (`master_providers.media_models`; OpenAI-style catalogs
+  and Gemini), and a provider says which of those it can do (`media_support`). Gemini's
+  text list no longer includes its `-tts` and `-image` models.
+- **Stored files.** `trans_stored_files` and `app/core/storage.py` keep uploads and what
+  models make on disk (`APP_DATA_DIR`, default `backend/.data/files`) or in S3
+  (`APP_S3_BUCKET`…). `POST /api/uploads/attachments` takes an image as a raw body,
+  streamed to disk and capped at `APP_IMAGE_MAX_MB`; `GET /api/files/{id}` serves a file
+  back, with Range. A file is kept only if its bytes are a known image or audio type.
+- Projects must act: `uv run tasks.py migrate` (revision 0006), then `uv run tasks.py
+  prices` for the new prices. In Docker, mount a volume at `/data` for the API and the
+  worker (the image now sets `APP_DATA_DIR=/data`), or set `APP_S3_BUCKET`; the frontend's
+  nginx streams `/api/uploads/` with a 2 GB body limit.
+
 ## 0.7.0 — 2026-12-05
 
 ### fstack

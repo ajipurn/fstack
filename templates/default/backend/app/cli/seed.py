@@ -60,8 +60,11 @@ def seed_prices() -> None:
     except AppError as exc:
         say(f"prices: skipped ({exc.detail})")
         return
+    with transaction(write=False) as db:
+        used = pricing.catalogs_in_use(db)
+    units = pricing.fetch_units(used)
     with transaction() as db:
-        result = pricing.sync_catalog(db, data)
+        result = pricing.sync_catalog(db, data, units=units)
     say(f"prices: {result['models']} models across {result['catalogs']} catalogs (models.dev)")
 
 

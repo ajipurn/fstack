@@ -2,7 +2,7 @@ import { Ellipsis, PlugConnection, Plus } from "@gravity-ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { ago } from "../../lib/format";
 import { useDeleteProvider, useProbe, useProviders, useSaveProvider, type ProviderInput } from "../../lib/hooks";
-import type { Provider, ProviderKind } from "../../lib/types";
+import type { MediaCapability, Provider, ProviderKind } from "../../lib/types";
 import {
   Button,
   Chip,
@@ -295,6 +295,7 @@ function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () 
         {p.models.length > CARD_MODELS && <Chip>+{p.models.length - CARD_MODELS} more</Chip>}
         {!p.models.length && <span className="text-xs text-muted">{isFoundry(p) ? "No deployments entered" : "No models loaded yet"}</span>}
       </div>
+      <MediaModels provider={p} />
       <div className="text-xs text-muted">
         {p.secret_configured ? (
           <>
@@ -615,5 +616,21 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
         )}
       </div>
     </Dialog>
+  );
+}
+
+const MEDIA_LABEL: Record<MediaCapability, string> = { transcribe: "transcribe", speech: "speech", image: "image" };
+
+/** How many models each media capability can use, for a provider that has any of them. */
+function MediaModels({ provider }: { provider: Provider }) {
+  const listed = (Object.keys(MEDIA_LABEL) as MediaCapability[]).filter(
+    (cap) => provider.media_support[cap] === null && provider.media_models[cap].length,
+  );
+  if (!listed.length) return null;
+  return (
+    <div className="text-xs text-muted">
+      Audio & images ·{" "}
+      {listed.map((cap) => `${provider.media_models[cap].length} ${MEDIA_LABEL[cap]}`).join(" · ")}
+    </div>
   );
 }

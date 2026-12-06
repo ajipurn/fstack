@@ -8,7 +8,7 @@ import re
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
+from dataclasses import astuple, dataclass, replace
 from typing import Any
 
 import httpx
@@ -89,16 +89,46 @@ class ModelSpec:
 
 @dataclass(frozen=True)
 class Usage:
-    """Normalised so `input_tokens` always INCLUDES cached tokens."""
+    """What a provider billed for one request. Normalised so `input_tokens` always
+    INCLUDES cached tokens, and the audio and image tokens are the part of `input_tokens`
+    / `output_tokens` that was audio or images (priced at their own rate when known).
+    Requests a provider bills by something other than tokens report that instead:
+    seconds of audio heard (transcription), characters spoken (speech), images made."""
 
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    input_audio_tokens: int = 0
+    output_audio_tokens: int = 0
+    input_image_tokens: int = 0
+    output_image_tokens: int = 0
+    audio_seconds: float = 0.0
+    characters: int = 0
+    images: int = 0
 
     @property
     def total(self) -> int:
         return self.input_tokens + self.output_tokens
+
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(*(a + b for a, b in zip(astuple(self), astuple(other), strict=True)))
+
+    def tokens(self) -> dict[str, int]:
+        """The token counts a run reports (`RunResult.public`), as they always were."""
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cache_read_tokens": self.cache_read_tokens,
+            "cache_write_tokens": self.cache_write_tokens,
+            "total_tokens": self.total,
+        }
+
+    def detail(self) -> dict[str, int]:
+        """The audio and image token counts that aren't zero (trans_llm_calls.usage_detail)."""
+        names = ("input_audio_tokens", "output_audio_tokens")
+        names += ("input_image_tokens", "output_image_tokens")
+        return {name: value for name in names if (value := getattr(self, name))}
 
 
 def build_model(spec: ModelSpec) -> BaseAIModel:
@@ -375,35 +405,92 @@ def _google(spec: ModelSpec) -> BaseAIModel:
     return model
 
 
+# The media capabilities beside text: hearing audio (transcription), speaking text, and
+# making images. Which providers can do each is `app/llm/media.supports`.
+TRANSCRIBE, SPEECH, IMAGE = "transcribe", "speech", "image"
+MEDIA = (TRANSCRIBE, SPEECH, IMAGE)
+# Media models by name, in a catalog that lists every model (OpenAI-style, Gemini). Live
+# and realtime models only answer over a streaming session, which nothing here opens.
+_LIVE = re.compile(r"realtime|live", re.IGNORECASE)
+_MEDIA_NAMES = {
+    TRANSCRIBE: re.compile(r"whisper|transcri", re.IGNORECASE),
+    SPEECH: re.compile(r"tts", re.IGNORECASE),
+    IMAGE: re.compile(r"dall-e|gpt-image|imagen|-image", re.IGNORECASE),
+}
+
+
+@dataclass(frozen=True)
+class Listing:
+    """An endpoint's models: the text ones, and the ones each media capability can use."""
+
+    text: list[str]
+    media: dict[str, list[str]]
+
+
 def model_ids(spec: ModelSpec, deployments: Sequence[str] = ()) -> list[str]:
-    """Text models the endpoint serves, sorted. Lists only: never generates text.
+    """Text models the endpoint serves, sorted (`model_listing().text`)."""
+    return model_listing(spec, deployments).text
+
+
+def model_listing(spec: ModelSpec, deployments: Sequence[str] = ()) -> Listing:
+    """The models the endpoint serves, sorted. Lists only: never generates anything.
 
     Uses the same clients as generation (timeout, retries off), so the stored
     key only ever goes to the endpoint it was saved for. A Foundry resource can't
-    list its deployments, so its `deployments` (typed in) come back once the key works.
+    list its deployments, so its `deployments` (typed in) come back once the key works:
+    which of them speak or draw nobody can tell, so its media lists stay empty and the
+    pages take a typed deployment name.
     """
     listing = replace(spec, model=spec.model or "list-models")  # SDK wrappers want a name
+    media: dict[str, list[str]] = {}
     if foundry := foundry_root(spec.kind, spec.base_url):
         _check_foundry_key(spec, foundry)
         ids = list(deployments)
     elif spec.kind == "openai" and (workers_ai := WORKERS_AI_URL.match(spec.base_url)):
         ids = _workers_ai_model_ids(spec, workers_ai.group(1))
     elif spec.kind == "openai":
-        ids = [m.id for m in _openai(listing).client.models.list()]  # type: ignore[attr-defined]
-        ids = [i for i in ids if not _NOT_TEXT.search(i)]
+        listed = [m.id for m in _openai(listing).client.models.list()]  # type: ignore[attr-defined]
+        ids = [i for i in listed if not _NOT_TEXT.search(i)]
+        media = {cap: _named(listed, cap) for cap in MEDIA}
     elif spec.kind == "anthropic":
         ids = [m.id for m in _anthropic(listing).client.models.list(limit=1000)]  # type: ignore[attr-defined]
     elif spec.kind == "google":
-        ids = [
-            (m.name or "").removeprefix("models/")
-            for m in _google(listing).client.models.list()  # type: ignore[attr-defined]
-            if "generateContent" in (m.supported_actions or [])
-        ]
+        ids, media = _google_listing(_google(listing).client.models.list())  # type: ignore[attr-defined]
     elif spec.kind == "bedrock":
         ids = _bedrock_model_ids(spec)
     else:
         raise ValueError(f"Unsupported provider kind: {spec.kind}")
+    return Listing(_tidy(ids), {cap: _tidy(media.get(cap, [])) for cap in MEDIA})
+
+
+def _tidy(ids: Sequence[str]) -> list[str]:
     return sorted({i for i in ids if 0 < len(i) <= 200})[:MAX_MODELS]
+
+
+def _named(ids: Sequence[str], capability: str) -> list[str]:
+    """The ids whose name says they serve `capability`."""
+    pattern = _MEDIA_NAMES[capability]
+    return [i for i in ids if pattern.search(i) and not _LIVE.search(i)]
+
+
+def _google_listing(models: Any) -> tuple[list[str], dict[str, list[str]]]:
+    """Gemini's text models, and its media ones by name. Any text model also hears audio,
+    so transcription lists them too, besides models named for it. Imagen answers
+    `predict` instead of `generateContent`."""
+    text: list[str] = []
+    every: list[str] = []
+    for model in models:
+        name = (model.name or "").removeprefix("models/")
+        actions = model.supported_actions or []
+        if "generateContent" in actions:
+            every.append(name)
+            if not _NOT_TEXT.search(name):
+                text.append(name)
+        elif "predict" in actions and "imagen" in name.lower():
+            every.append(name)
+    media = {cap: _named(every, cap) for cap in MEDIA}
+    media[TRANSCRIBE] = [*text, *media[TRANSCRIBE]]
+    return text, media
 
 
 def _bedrock_model_ids(spec: ModelSpec) -> list[str]:

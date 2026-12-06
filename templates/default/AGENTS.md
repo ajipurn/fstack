@@ -50,6 +50,16 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   has returned, so two runs of one job never overlap).
 - Runs can be stopped: `runs.run(..., stop=callable)`; the API stops a run when its client
   disconnects, the worker when its job is cancelled. Keep long loops checking `stop()`.
+- Files (uploads, what models make) go through `services/files.py`: `files.store(path, …,
+  accept=files.IMAGES)` keeps a file only if its first bytes are one of the listed types,
+  writes the bytes (`core/storage.py`: `APP_DATA_DIR`, or S3 with `APP_S3_BUCKET`) before its
+  row and removes them if the row fails; deleting takes the row first and the bytes after
+  commit (`files.remove`, then `files.discard`). Storage keys are made by the server, never
+  taken from a request.
+- Large bodies only under `/api/uploads` (`routes/uploads.py`, the one `MAX_BODY_BYTES`
+  above 1 MiB): raw-body routes with no body parameter, streamed to a temp file with
+  `_upload.receive(request, limit)` after `Actor`. Every JSON route keeps 1 MiB, signed
+  out too (FastAPI reads a body parameter before the access key is checked).
 
 ## LLM rules (provider-agnostic)
 
@@ -78,14 +88,21 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (`runs.py`): overload 1/2/4 s…, rate limits 5/10/20/40 s… or the provider's Retry-After
   (≤ 120 s), an endpoint that couldn't be reached 5/10/20 s…; a run's waits add up to
   `MAX_WAIT_SECONDS` (180 s) at most. Tests that skip the waits zero all three schedules.
-- Only `app/llm/backends.py` knows SDK specifics (llmfy models, timeouts, retries off).
-  `backends.watch` reads each answer's finish reason from the SDK call llmfy makes, so
+- Only `app/llm/backends.py` (and `media.py`) knows SDK specifics (llmfy models, timeouts,
+  retries off). `backends.watch` reads each answer's finish reason from the SDK call llmfy makes, so
   it works with a client built per call (as shipped) or shared between calls.
 - Prompts are versioned: draft → published (immutable, SHA-256 digest) → active pointer.
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
 - Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate
   snapshot, latency, prompt version). Cost uses models.dev prices; unknown = NULL
-  ("unpriced"), never 0.
+  ("unpriced"), never 0. A request that hears, speaks or draws records its `capability`
+  and what it was billed for in `Usage` (`audio_seconds`, `characters`, `images`, the
+  audio/image share of its tokens); `pricing.cost_usd` prices those from `unit_rates`, and
+  a unit the rates lack leaves the whole call unpriced.
+- Transcription, speech and images aren't llmfy's: `app/llm/media.py` calls the providers'
+  SDKs for them (the one other module that may), and `media.supports(kind, base_url,
+  capability)` says which providers can. A probe lists each capability's models
+  (`master_providers.media_models`) beside the text ones.
 
 ## Frontend rules
 

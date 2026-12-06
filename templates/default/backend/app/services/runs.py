@@ -123,7 +123,7 @@ class RunResult:
             "prompt": self.prompt,
             "text": self.text,
             "data": self.data,
-            "usage": vars(self.usage) | {"total_tokens": self.usage.total},
+            "usage": self.usage.tokens(),
             "cost_usd": self.cost_usd,
             "latency_ms": self.latency_ms,
             "model": self.model,
@@ -271,7 +271,7 @@ def run(
         completion, spec = _complete(
             plan, spec, prompt_system, user, text_values, request, record, body, stop, patience
         )
-        total = _add(total, completion.usage)
+        total += completion.usage
         latency += completion.latency_ms
         call_cost = pricing.cost_usd(plan.rates, completion.usage)
         cost = None if cost is None or call_cost is None else cost + call_cost
@@ -496,15 +496,6 @@ def _pause(seconds: float, stop: Stop) -> bool:
             return True
         time.sleep(min(0.25, left))
     return stop()
-
-
-def _add(a: Usage, b: Usage) -> Usage:
-    return Usage(
-        a.input_tokens + b.input_tokens,
-        a.output_tokens + b.output_tokens,
-        a.cache_read_tokens + b.cache_read_tokens,
-        a.cache_write_tokens + b.cache_write_tokens,
-    )
 
 
 class Recorder:

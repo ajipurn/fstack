@@ -125,6 +125,9 @@ providers = sa.Table(
     # models.dev provider id used for price lookup (openai, anthropic, amazon-bedrock…)
     sa.Column("catalog_id", sa.String(80), nullable=False, server_default=""),
     sa.Column("models", large_text(), nullable=False),  # JSON list[str]
+    # JSON {"transcribe": [...], "speech": [...], "image": [...]}: the listed models each
+    # media capability can use. NULL = none listed (a provider saved before 0006).
+    sa.Column("media_models", large_text(), nullable=True),
     sa.Column("encrypted_secret", large_text(), nullable=False),
     sa.Column("secret_hint", sa.String(40), nullable=False, server_default=""),
     sa.Column("enabled", sa.Integer(), nullable=False, server_default=sa.text("1")),
@@ -200,6 +203,9 @@ model_prices = sa.Table(
     sa.Column("cache_read", sa.Double(), nullable=True),
     sa.Column("cache_write", sa.Double(), nullable=True),
     sa.Column("tiers", large_text(), nullable=True),  # JSON, context-size price tiers
+    # JSON: audio and image tokens' own rates (USD per 1M), and prices per unit for models
+    # billed by something else: audio_minute, characters (per 1M), image (pricing.UNIT_KEYS).
+    sa.Column("unit_rates", large_text(), nullable=True),
     sa.Column("context_limit", sa.Integer(), nullable=True),
     sa.Column("output_limit", sa.Integer(), nullable=True),
     sa.Column("reasoning", sa.Integer(), nullable=False, server_default=sa.text("0")),
@@ -227,6 +233,14 @@ llm_calls = sa.Table(
     sa.Column("output_tokens", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("cache_read_tokens", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("cache_write_tokens", sa.Integer(), nullable=False, server_default=sa.text("0")),
+    # What the request did: text (a model answered) | transcribe | speech | image.
+    sa.Column("capability", sa.String(20), nullable=False, server_default="text"),
+    # JSON: how many of the tokens above were audio or images (Usage.detail()), else NULL.
+    sa.Column("usage_detail", large_text(), nullable=True),
+    # Billed by other units: seconds of audio heard, characters spoken, images made.
+    sa.Column("audio_seconds", sa.Double(), nullable=False, server_default=sa.text("0")),
+    sa.Column("characters", sa.Integer(), nullable=False, server_default=sa.text("0")),
+    sa.Column("images", sa.Integer(), nullable=False, server_default=sa.text("0")),
     # NULL = no price known for this model (shown as "unpriced", never as $0).
     sa.Column("cost_usd", sa.Double(), nullable=True),
     sa.Column("pricing", large_text(), nullable=True),  # rate snapshot used for cost_usd
@@ -244,6 +258,28 @@ llm_calls = sa.Table(
     sa.Index("ix_llm_calls_model", "model", "created_at"),
     sa.Index("ix_llm_calls_job_id", "job_id"),  # a job's calls (calls.by_job)
     sa.CheckConstraint("status IN ('ok','error')", name="valid_status"),
+    **MYSQL,
+)
+
+# ── Files: uploads and what models make ─────────────────────────────────────
+
+# The bytes live in app/core/storage.py (disk or S3), under storage_key; a row per file.
+stored_files = sa.Table(
+    "trans_stored_files",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    # attachment (sent to a model) | recording | speech | image (services/files.PURPOSES)
+    sa.Column("purpose", sa.String(20), nullable=False),
+    sa.Column("filename", sa.String(255), nullable=False, server_default=""),
+    sa.Column("content_type", sa.String(100), nullable=False),
+    sa.Column("bytes", sa.BigInteger(), nullable=False),
+    sa.Column("sha256", sa.String(64), nullable=False),
+    sa.Column("storage", sa.String(10), nullable=False),  # local | s3
+    sa.Column("storage_key", sa.String(500), nullable=False),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    sa.Index("ix_stored_files_purpose", "purpose", "created_at"),
+    sa.CheckConstraint("storage IN ('local','s3')", name="valid_storage"),
     **MYSQL,
 )
 

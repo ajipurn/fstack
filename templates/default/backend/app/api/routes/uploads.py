@@ -1,0 +1,37 @@
+"""Uploads: raw request bodies (the file's bytes, `upload()` in lib/api.ts), streamed to
+disk. This prefix alone takes large bodies; its routes have no body parameter, so a
+request without the access key is refused before its body is read."""
+
+import asyncio
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
+
+from app.api.deps import Actor, DatabaseUrl
+from app.api.routes._upload import MIB, receive
+from app.core.config import get_settings
+from app.services import files
+
+router = APIRouter(prefix="/api/uploads", tags=["uploads"])
+# The most any upload here may be (APP_AUDIO_MAX_MB's ceiling); each route caps its own.
+MAX_BODY_BYTES = 2048 * MIB
+
+Name = Annotated[str, Query(max_length=255)]
+
+
+@router.post("/attachments", status_code=201)
+async def attachment(request: Request, actor: Actor, url: DatabaseUrl, name: Name = ""):
+    """An image to send to a model with a message (PNG, JPEG, GIF, WebP)."""
+    path = await receive(request, get_settings().image_max_mb * MIB)
+    try:
+        return await asyncio.to_thread(
+            files.store,
+            path,
+            purpose="attachment",
+            filename=name,
+            accept=files.IMAGES,
+            actor=actor,
+            database_url=url,
+        )
+    finally:
+        path.unlink(missing_ok=True)

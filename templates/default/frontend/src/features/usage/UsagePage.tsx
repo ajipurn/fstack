@@ -1,8 +1,8 @@
 import { TrashBin } from "@gravity-ui/icons";
 import { useState } from "react";
-import { count, ms, percent, shortDay, tokens, usd } from "../../lib/format";
+import { clock, count, ms, percent, shortDay, tokens, usd } from "../../lib/format";
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";
-import type { UsageSummary } from "../../lib/types";
+import type { Capability, UsageSummary } from "../../lib/types";
 import { BarChart, Button, Chip, ConfirmDialog, Meter, PageHeader, Panel, SectionHeader, Segmented, Select, Stat } from "../../ui";
 import { CallsTable } from "./CallsTable";
 
@@ -14,6 +14,12 @@ const RANGES = [
 ] as const;
 // A Select needs a value for "no filter".
 const ALL = "__all";
+const CAPABILITIES: { value: Capability; label: string }[] = [
+  { value: "text", label: "Text" },
+  { value: "transcribe", label: "Transcription" },
+  { value: "speech", label: "Speech" },
+  { value: "image", label: "Images" },
+];
 
 export function UsagePage() {
   const [days, setDays] = useState<"7" | "30" | "90">("30");
@@ -22,10 +28,12 @@ export function UsagePage() {
   const clear = useClearUsage();
   // The whole page (totals, charts, requests) narrows to one provider; "" = all of them.
   const [provider, setProvider] = useState("");
+  // …and to what the requests did (text, transcription, speech, images); "" = everything.
+  const [capability, setCapability] = useState<Capability | "">("");
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState<"" | "ok" | "error">("");
-  const usage = useUsage(Number(days), provider);
-  const calls = useCalls({ prompt, provider, status });
+  const usage = useUsage(Number(days), provider, capability);
+  const calls = useCalls({ prompt, provider, status, capability });
   const prompts = usePrompts();
   const providers = useProviders();
   const data = usage.data;
@@ -35,12 +43,20 @@ export function UsagePage() {
     <>
       <PageHeader
         title="Usage"
-        description="Every model request with tokens, cost and latency. Prices come from models.dev and are frozen on each call."
+        description="Every model request with what it was billed for, cost and latency. Prices come from models.dev and are frozen on each call."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onPress={() => setClearing(true)}>
               <TrashBin /> Clear usage
             </Button>
+            <div className="w-40">
+              <Select
+                aria-label="What the requests did"
+                value={capability || ALL}
+                onChange={(v) => setCapability(v === ALL ? "" : (v as Capability))}
+                options={[{ value: ALL, label: "Everything" }, ...CAPABILITIES]}
+              />
+            </div>
             <div className="w-44">
               <Select
                 aria-label="Provider"
@@ -72,12 +88,20 @@ export function UsagePage() {
           hint={t?.unpriced_calls ? <Chip tone="warn">{t.unpriced_calls} unpriced</Chip> : `${days} days`}
         />
         <Stat label="Requests" loading={!t} value={count(t?.calls ?? 0)} hint={t ? `${percent(t.error_rate)} errors` : undefined} />
-        <Stat
-          label="Tokens"
-          loading={!t}
-          value={tokens((t?.input_tokens ?? 0) + (t?.output_tokens ?? 0))}
-          hint={t ? `${tokens(t.input_tokens)} in · ${tokens(t.output_tokens)} out` : undefined}
-        />
+        {capability === "transcribe" ? (
+          <Stat label="Audio heard" loading={!t} value={clock(t?.audio_seconds ?? 0)} hint={t ? `${tokens(t.input_tokens)} tokens in` : undefined} />
+        ) : capability === "speech" ? (
+          <Stat label="Characters spoken" loading={!t} value={count(t?.characters ?? 0)} hint={t ? `${tokens(t.output_tokens)} tokens out` : undefined} />
+        ) : capability === "image" ? (
+          <Stat label="Images made" loading={!t} value={count(t?.images ?? 0)} hint={t ? `${tokens(t.output_tokens)} tokens out` : undefined} />
+        ) : (
+          <Stat
+            label="Tokens"
+            loading={!t}
+            value={tokens((t?.input_tokens ?? 0) + (t?.output_tokens ?? 0))}
+            hint={t ? `${tokens(t.input_tokens)} in · ${tokens(t.output_tokens)} out` : undefined}
+          />
+        )}
         <Stat label="Latency p95" loading={!t} value={ms(t?.p95_latency_ms ?? 0)} hint={t ? `p50 ${ms(t.p50_latency_ms)}` : undefined} />
       </div>
 

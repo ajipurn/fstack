@@ -22,8 +22,9 @@ def load_prices(url: str) -> None:
         return
     try:
         data = pricing.fetch_catalog()
+        units = pricing.fetch_units(missing)
         with transaction(url) as db:
-            pricing.sync_catalog(db, data, only=missing)
+            pricing.sync_catalog(db, data, only=missing, units=units)
     except AppError as exc:
         log.warning("prices for %s not loaded: %s", ", ".join(sorted(missing)), exc.detail)
 

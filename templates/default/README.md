@@ -131,6 +131,30 @@ pricing catalog, which loads when the provider is saved. Manual overrides surviv
 **Usage** narrows to one provider; **Clear usage** deletes every recorded call (prompts,
 providers and prices stay), and `calls.delete_ids(db, result.call_ids)` only a run's own.
 
+Requests that hear, speak or draw are recorded the same way, with what they did
+(`capability`: text, transcribe, speech, image) and what they were billed for besides
+tokens: seconds of audio heard, characters spoken, images made, and how many of the tokens
+were audio or images. Their prices (per minute, per 1M characters, per image, and audio
+and image tokens' own rates) come from models.dev's per-provider catalog, which
+`APP_MODELS_DEV_V2_URL` points at and the price sync reads on a best-effort basis. A model
+it doesn't price stays "unpriced" until you set one: `PUT /api/models/manual` takes token
+rates, `units` (`audio_minute`, `characters`, `image`, `input_audio`…) or both. **Usage**
+also narrows to one capability, and Configure → Providers shows how many of a provider's
+listed models can transcribe, speak or draw.
+
+## Files
+
+Uploads and what models make (images, speech) are files: a row in `trans_stored_files`
+and the bytes on disk under `APP_DATA_DIR` (`backend/.data/files`, git-ignored), or in an
+S3 bucket when `APP_S3_BUCKET` is set (`APP_S3_PREFIX`, `APP_S3_REGION`,
+`APP_S3_ENDPOINT_URL` for an S3-compatible service; blank keys use the AWS credential
+chain). A file is kept only if its first bytes are a type the app knows (PNG, JPEG, GIF,
+WebP; FLAC, MP3, WAV, Ogg, WebM, M4A), whatever its name says, and `GET /api/files/{id}`
+serves it back from disk (with Range, so audio seeks) or through a five-minute S3 link.
+Uploads stream to `/api/uploads/...` as raw bodies (`upload()` in `lib/api.ts`), capped at
+`APP_IMAGE_MAX_MB` (20) and `APP_AUDIO_MAX_MB` (500). In Docker, mount a volume at `/data`
+for the API and the worker, or set `APP_S3_BUCKET`.
+
 ## Updating from fstack
 
 After `fstack update`, run `uv run tasks.py migrate`. If the update brought migrations and

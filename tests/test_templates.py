@@ -1,6 +1,7 @@
 """The templates fstack ships: each one loads and renders without leftover tokens, and an
 overlay sits on its base the way `fstack update` can keep up with."""
 
+import ast
 import functools
 import json
 import os
@@ -100,8 +101,13 @@ def test_the_default_template_ships_no_modules():
     a project's own: in default every registry is the core one, which its tests can't tell
     from a project's modules."""
     _, tree = _render(cli.DEFAULT_TEMPLATE)
-    router = tree["backend/app/api/router.py"].data.decode("utf-8")
-    registered = re.search(r"^from app\.api\.routes import (.+)$", router, re.MULTILINE).group(1)
+    router = ast.parse(tree["backend/app/api/router.py"].data.decode("utf-8"))
+    registered = {
+        alias.name
+        for node in ast.walk(router)
+        if isinstance(node, ast.ImportFrom) and node.module == "app.api.routes"
+        for alias in node.names
+    }
     module = re.compile(
         r"frontend/src/features/[^/]+/module\.ts"
         r"|backend/app/(db/tables|workers/handlers|llm/outputs)_[^/]*\.py"
@@ -110,7 +116,7 @@ def test_the_default_template_ships_no_modules():
     found = [
         rel
         for rel in tree
-        if (match := module.fullmatch(rel)) and match["route"] not in registered.split(", ")
+        if (match := module.fullmatch(rel)) and match["route"] not in registered
     ]
     assert found == []
 

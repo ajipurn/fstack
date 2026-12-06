@@ -38,14 +38,16 @@ export const usePrompt = (key: string) =>
     enabled: !!key,
   });
 /** `provider` (an id) narrows every figure to the calls made through it; "" = all. */
-export const useUsage = (days: number, provider = "") =>
+export const useUsage = (days: number, provider = "", capability = "") =>
   useQuery({
-    queryKey: keys.usage(days, provider),
+    queryKey: keys.usage(days, provider, capability),
     queryFn: () =>
-      get<UsageSummary>(`/usage/summary?${new URLSearchParams({ days: String(days), ...(provider ? { provider } : {}) })}`),
+      get<UsageSummary>(
+        `/usage/summary?${new URLSearchParams({ days: String(days), ...(provider ? { provider } : {}), ...(capability ? { capability } : {}) })}`,
+      ),
     placeholderData: (previous) => previous,
   });
-export const useCalls = (filters: { prompt?: string; provider?: string; status?: string; limit?: number }) => {
+export const useCalls = (filters: { prompt?: string; provider?: string; status?: string; capability?: string; limit?: number }) => {
   const params = new URLSearchParams(
     Object.entries({ limit: "50", ...filters }).filter(([, v]) => v !== undefined && v !== "") as [string, string][],
   );
@@ -131,7 +133,17 @@ export function useSaveSettings() {
 
 export type ProviderInput = Omit<
   Provider,
-  "id" | "revision" | "secret_configured" | "secret_hint" | "last_tested_at" | "last_test_ok" | "last_test_ms" | "last_test_message" | "updated_at"
+  | "id"
+  | "revision"
+  | "secret_configured"
+  | "secret_hint"
+  | "last_tested_at"
+  | "last_test_ok"
+  | "last_test_ms"
+  | "last_test_message"
+  | "updated_at"
+  | "media_models"
+  | "media_support"
 > & { api_key?: string; aws_access_key_id?: string; aws_secret_access_key?: string };
 
 const refreshConfig = () => void queryClient.invalidateQueries({ queryKey: keys.providers });

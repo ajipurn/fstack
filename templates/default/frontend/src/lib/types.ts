@@ -12,6 +12,10 @@ export type Provider = {
   region: string;
   catalog_id: string;
   models: string[];
+  /** The listed models each media capability can use (empty when none were listed). */
+  media_models: Record<MediaCapability, string[]>;
+  /** Each media capability → null when this provider has it, else why not. */
+  media_support: Record<MediaCapability, string | null>;
   enabled: boolean;
   revision: number;
   secret_configured: boolean;
@@ -23,8 +27,36 @@ export type Provider = {
   updated_at: string;
 };
 
-/** A connection test loads the provider's model list (no tokens spent). */
-export type ProbeResult = { ok: boolean; latency_ms: number; message: string; models?: string[] };
+/** What a request did: a model answered (text), heard audio, spoke text, or made images. */
+export type Capability = "text" | MediaCapability;
+export type MediaCapability = "transcribe" | "speech" | "image";
+
+/** A connection test loads the provider's model lists (no tokens spent). */
+export type ProbeResult = {
+  ok: boolean;
+  latency_ms: number;
+  message: string;
+  models?: string[];
+  media_models?: Record<MediaCapability, string[]>;
+};
+
+/** Prices for what isn't text tokens: USD per 1M audio or image tokens, per minute of
+ * audio heard, per 1M characters spoken, per image made. */
+export type UnitRates = Partial<
+  Record<"input_audio" | "output_audio" | "input_image" | "output_image" | "audio_minute" | "characters" | "image", number>
+>;
+
+/** A file uploaded or made (GET `url` serves it). */
+export type StoredFile = {
+  id: string;
+  purpose: "attachment" | "recording" | "speech" | "image";
+  filename: string;
+  content_type: string;
+  bytes: number;
+  sha256: string;
+  created_at: string;
+  url: string;
+};
 
 export type PromptVersion = {
   id: string;
@@ -70,6 +102,7 @@ export type Rates = {
   cache_read: number | null;
   cache_write: number | null;
   source: string;
+  units?: UnitRates;
 };
 
 /** POST /runs and the payload of an llm.run job. Blank optionals = the model's defaults. */
@@ -115,6 +148,7 @@ export type CatalogModel = {
   context_limit: number | null;
   output_limit: number | null;
   reasoning: boolean;
+  unit_rates: UnitRates;
   source: "models.dev" | "manual";
   updated_at: string;
 };
@@ -131,6 +165,8 @@ export type UsageSummary = {
   days: number;
   /** The provider every figure is narrowed to (`?provider=`), or null for all of them. */
   provider_id: string | null;
+  /** The capability every figure is narrowed to (`?capability=`), or null for all. */
+  capability: Capability | null;
   totals: {
     calls: number;
     errors: number;
@@ -138,6 +174,9 @@ export type UsageSummary = {
     input_tokens: number;
     output_tokens: number;
     cache_read_tokens: number;
+    audio_seconds: number;
+    characters: number;
+    images: number;
     cost_usd: number;
     unpriced_calls: number;
     p50_latency_ms: number;
@@ -146,6 +185,7 @@ export type UsageSummary = {
   by_day: (UsageRow & { day: string })[];
   by_model: (UsageRow & { model: string; provider_name: string })[];
   by_prompt: (UsageRow & { prompt_key: string })[];
+  by_capability: (UsageRow & { capability: Capability })[];
 };
 
 export type LlmCall = {
@@ -162,6 +202,11 @@ export type LlmCall = {
   output_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
+  capability: Capability;
+  /** Billed by other units: seconds of audio heard, characters spoken, images made. */
+  audio_seconds: number;
+  characters: number;
+  images: number;
   cost_usd: number | null;
   latency_ms: number;
   source: string;
@@ -172,7 +217,10 @@ export type LlmCall = {
 export type LlmCallDetail = LlmCall & {
   prompt_digest: string | null;
   pricing: Rates | null;
-  request: { system: string; user: string } | null;
+  /** How many of the tokens were audio or images (only the ones that weren't zero). */
+  usage_detail: Partial<Record<"input_audio_tokens" | "output_audio_tokens" | "input_image_tokens" | "output_image_tokens", number>>;
+  /** A prompt run's `{system, user}`; other requests log their own shape. */
+  request: ({ system: string; user: string } & Record<string, unknown>) | Record<string, unknown> | null;
   response: string | null;
 };
 
