@@ -22,17 +22,17 @@ export const isMoving = (status: string) => status === "queued" || status === "r
 
 export const canCancel = (status: string) => isMoving(status) || status === "waiting";
 
-const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
+const firstLine = (text: string) => text.trim().split("\n", 1)[0];
 
 /** A step in one line: what the model said or called, what a tool answered, what a person decided. */
 export function stepSummary(step: AgentStep): string {
   switch (step.kind) {
     case "model": {
-      const calls = step.output.calls ?? [];
-      return calls.length ? `Calls ${calls.map((call) => call.name).join(", ")}` : firstLine(step.output.text ?? "");
+      const { calls, text } = step.output;
+      return calls.length ? `Calls ${calls.map((call) => call.name).join(", ")}` : firstLine(text);
     }
     case "tool":
-      return firstLine(String(step.output.output ?? ""));
+      return firstLine(step.output.output);
     case "approval":
       return step.output.decision === "approved" ? "Approved" : "Rejected";
   }
@@ -43,5 +43,5 @@ export function pendingCall(run: Pick<AgentRunDetail, "approval_label" | "steps"
   const match = /^(\d+)\.(\d+)$/.exec(run.approval_label ?? "");
   if (!match) return undefined;
   const turn = run.steps.find((step) => step.name === `model turn ${match[1]}`);
-  return turn?.kind === "model" ? turn.output.calls?.[Number(match[2]) - 1] : undefined;
+  return turn?.kind === "model" ? turn.output.calls[Number(match[2]) - 1] : undefined;
 }

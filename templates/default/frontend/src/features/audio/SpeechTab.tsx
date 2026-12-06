@@ -31,7 +31,7 @@ export function SpeechTab({
   const ready = !!provider && model.trim() !== "" && !!voice && form.text.trim() !== "";
 
   function submit() {
-    if (!ready || !provider || speak.isPending) return;
+    if (!ready || speak.isPending) return;
     const instructions = form.instructions.trim();
     speak.mutate(
       { provider_id: provider.id, model: model.trim(), voice, text: form.text, ...(instructions ? { instructions } : {}) },

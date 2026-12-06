@@ -65,7 +65,7 @@ function barMask(peaks: number[], width: number, height: number): string | null 
     const from = Math.floor((i * peaks.length) / count);
     const to = Math.max(from + 1, Math.floor(((i + 1) * peaks.length) / count));
     let level = 0;
-    for (let j = from; j < to; j++) level = Math.max(level, peaks[j] ?? 0);
+    for (let j = from; j < to; j++) level = Math.max(level, peaks[j]);
     const h = Math.max(2, Math.round(level * height));
     rects.push(`<rect x="${i * (BAR + GAP)}" y="${(height - h) / 2}" width="${BAR}" height="${h}" rx="1"/>`);
   }

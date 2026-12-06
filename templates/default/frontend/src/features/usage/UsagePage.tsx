@@ -52,7 +52,7 @@ export function UsagePage() {
               <Select
                 aria-label="What the requests did"
                 value={capability || ALL}
-                onChange={(v) => setCapability(v === ALL ? "" : (v as Capability))}
+                onChange={(v) => setCapability(v === ALL ? "" : v)}
                 options={[{ value: ALL, label: "Everything" }, ...CAPABILITIES]}
               />
             </div>

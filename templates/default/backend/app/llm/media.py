@@ -52,8 +52,6 @@ def supports(kind: str, base_url: str, capability: str) -> bool:
 
 def why_not(kind: str, base_url: str, capability: str) -> str | None:
     """Why a provider of this kind can't do `capability` here, or None when it can."""
-    if capability not in MEDIA:
-        raise ValueError(f"Unknown capability: {capability}")
     what = _LABEL[capability]
     if kind == "openai" and WORKERS_AI_URL.match(base_url):
         return f"Workers AI providers can't {what} here yet."

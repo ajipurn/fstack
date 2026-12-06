@@ -18,6 +18,7 @@ export const keys = {
   agent: (id: string) => ["agents", id] as const,
   agentRuns: (id: string) => ["agents", id, "runs"] as const,
   agentTools: ["agent-tools"] as const,
+  playgroundTools: ["playground-tools"] as const,
   agentRun: (id: string) => ["agent-run", id] as const,
   recordings: ["recordings"] as const,
   recording: (id: string) => ["recordings", id] as const,

@@ -93,9 +93,11 @@ export const useJobs = () =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,
   });
 
-// The worker moves a queued or running agent run on; nothing else changes it.
-const moving = (status: AgentRunStatus | undefined) => status === "queued" || status === "running";
+// The worker moves a queued or running agent run or transcript on; nothing else changes it.
+const moving = (status: AgentRunStatus | TranscriptStatus | undefined) => status === "queued" || status === "running";
 
+export const usePlaygroundTools = () =>
+  useQuery({ queryKey: keys.playgroundTools, queryFn: () => get<PlaygroundTool[]>("/playground/tools"), staleTime: Infinity });
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => get<AgentSummary[]>("/agents") });
 export const useAgentTools = () =>
   useQuery({ queryKey: keys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
@@ -140,16 +142,13 @@ export const useWaveform = (id: string, buckets = 200) =>
     staleTime: Infinity,
   });
 
-// The worker moves a queued or running transcript on; nothing else changes it.
-const transcribing = (status: TranscriptStatus | undefined) => status === "queued" || status === "running";
-
 /** Newest first, polled while any of them is queued or running. */
 export const useTranscripts = (recordingId: string) =>
   useQuery({
     queryKey: keys.recordingTranscripts(recordingId),
     queryFn: () => get<TranscriptSummary[]>(`/audio/recordings/${encodeURIComponent(recordingId)}/transcriptions`),
     enabled: !!recordingId,
-    refetchInterval: (query) => (query.state.data?.some((t) => transcribing(t.status)) ? 1500 : false),
+    refetchInterval: (query) => (query.state.data?.some((t) => moving(t.status)) ? 1500 : false),
   });
 /** Polled while queued or running. */
 export const useTranscript = (id: string) =>
@@ -157,7 +156,7 @@ export const useTranscript = (id: string) =>
     queryKey: keys.transcript(id),
     queryFn: () => get<Transcript>(`/audio/transcriptions/${encodeURIComponent(id)}`),
     enabled: !!id,
-    refetchInterval: (query) => (transcribing(query.state.data?.status) ? 1500 : false),
+    refetchInterval: (query) => (moving(query.state.data?.status) ? 1500 : false),
   });
 
 // The last settings this browser saw, so the shell paints in the right layout before
@@ -302,9 +301,6 @@ export function useRun() {
   const stopped = mutation.error instanceof DOMException && mutation.error.name === "AbortError";
   return { ...mutation, stop, retry, stopped };
 }
-
-export const usePlaygroundTools = () =>
-  useQuery({ queryKey: ["playground-tools"], queryFn: () => get<PlaygroundTool[]>("/playground/tools"), staleTime: Infinity });
 
 /** One Playground turn: the whole conversation goes each time. Like `useRun`: silent (the
  * page shows the error), `stop()` aborts the request, which stops the turn on the server. */

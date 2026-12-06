@@ -21,8 +21,7 @@ CONNECTION_FIELDS = ("kind", "protocol", "base_url", "region")
 def public(row: dict[str, Any]) -> dict[str, Any]:
     item = {k: v for k, v in row.items() if k != "encrypted_secret"}
     item["models"] = loads(row["models"], [])
-    item["media_models"] = media_models(row.get("media_models"))
-    # Each media capability → None when this provider has it, else why not.
+    item["media_models"] = media_models(row["media_models"])
     item["media_support"] = media.support(row["kind"], row["base_url"])
     item["enabled"] = bool(row["enabled"])
     item["secret_configured"] = bool(row["encrypted_secret"])
@@ -34,11 +33,7 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
 def media_models(raw: str | None) -> dict[str, list[str]]:
     """The stored media model lists, one per capability (empty when none were listed)."""
     data = loads(raw, {})
-    data = data if isinstance(data, dict) else {}
-    return {
-        capability: [m for m in data.get(capability) or [] if isinstance(m, str)]
-        for capability in MEDIA
-    }
+    return {capability: data.get(capability, []) for capability in MEDIA}
 
 
 def get_row(db: Connection, provider_id: str) -> dict[str, Any]:

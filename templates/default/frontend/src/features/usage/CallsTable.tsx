@@ -125,7 +125,7 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
                   <Row label="· cache read">{tokens(call.cache_read_tokens)}</Row>
                   <Row label="· cache write">{tokens(call.cache_write_tokens)}</Row>
                   {DETAIL.map(([key, label]) =>
-                    call.usage_detail?.[key] ? (
+                    call.usage_detail[key] ? (
                       <Row key={key} label={label}>
                         {tokens(call.usage_detail[key])}
                       </Row>

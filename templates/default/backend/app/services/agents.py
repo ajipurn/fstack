@@ -25,6 +25,7 @@ from app.llm.client import Reply, chat
 from app.llm.templates import render
 from app.schemas.models import AgentRunCreate, AgentUpdate, AgentWrite, PromptCreate, Publish
 from app.services import audit, calls, files, jobs, pricing, prompts, providers, runs, tools
+from app.workers.handlers import JobContext
 
 JOB_KIND = "agent.run"
 APPROVED, REJECTED = "approved", "rejected"
@@ -38,7 +39,7 @@ STOPPED_JOBS = ("failed", "interrupted", "cancelled")
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
     item = dict(row)
-    item["tools"] = [t for t in loads(row["tools"], []) if isinstance(t, str)]
+    item["tools"] = loads(row["tools"], [])
     return item
 
 
@@ -76,10 +77,6 @@ def _check_tools(names: list[str]) -> None:
         raise Unprocessable(f"There's no tool named {', '.join(unknown)}.")
 
 
-def _check_provider(db: Connection, provider_id: str) -> dict[str, Any]:
-    return providers.get_row(db, provider_id)
-
-
 def _prompt_key(db: Connection, name: str) -> str:
     """`agent-<name>`, free among the prompts (a number added when it is taken)."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "agent"
@@ -94,7 +91,7 @@ def _prompt_key(db: Connection, name: str) -> str:
 def create(db: Connection, actor: dict[str, Any], body: AgentWrite) -> dict[str, Any]:
     """The agent, and its instructions as a published prompt (`agent-<name>`)."""
     _check_tools(body.tools)
-    _check_provider(db, body.provider_id)
+    providers.get_row(db, body.provider_id)
     key = _prompt_key(db, body.name)
     created = prompts.create(
         db,
@@ -144,7 +141,7 @@ def update(
     """Everything but the instructions, which change in Prompts (a new version)."""
     get_row(db, agent_id)
     _check_tools(body.tools)
-    _check_provider(db, body.provider_id)
+    providers.get_row(db, body.provider_id)
     try:
         changed = db.execute(
             "UPDATE master_agents SET name=?, description=?, provider_id=?, model=?, tools=?,"
@@ -373,7 +370,7 @@ def cancel(db: Connection, run_id: str) -> dict[str, Any]:
 # ── the worker's side ────────────────────────────────────────────────────────
 
 
-def _fenced(ctx: Any) -> tuple[str, tuple[str, str]]:
+def _fenced(ctx: JobContext) -> tuple[str, tuple[str, str]]:
     """The clause that makes a write the lease holder's alone."""
     return (
         " FROM trans_jobs WHERE id=? AND status='running' AND lease_token=?",
@@ -381,7 +378,7 @@ def _fenced(ctx: Any) -> tuple[str, tuple[str, str]]:
     )
 
 
-def _step(ctx: Any, run_id: str, name: str, kind: str, output: Any, started: str) -> None:
+def _step(ctx: JobContext, run_id: str, name: str, kind: str, output: Any, started: str) -> None:
     """Journal a step, as the lease holder: nothing is written once the job isn't ours."""
     clause, fence = _fenced(ctx)
     with transaction(ctx.database_url) as db:
@@ -394,7 +391,7 @@ def _step(ctx: Any, run_id: str, name: str, kind: str, output: Any, started: str
         raise Cancelled("The job was cancelled or interrupted; the step wasn't saved.")
 
 
-def _close(ctx: Any, run_id: str, status: str, turns: int, **fields: Any) -> Any:
+def _close(ctx: JobContext, run_id: str, status: str, turns: int, **fields: Any) -> Any:
     """The run's outcome and the job's success, in one transaction: both or neither."""
     now = stamp()
     values = {
@@ -426,10 +423,10 @@ def _unusable(reply: Reply) -> str | None:
     return None
 
 
-def advance(payload: dict[str, Any], ctx: Any) -> Any:
+def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
     """The `agent.run` job: carry the run on from its journal until it answers, waits for
     a person, fails, or uses its turns."""
-    run_id = str(payload.get("run_id") or "")
+    run_id = payload["run_id"]
     with transaction(ctx.database_url) as db:
         run = _run_row(db, run_id)
         if run["status"] not in ACTIVE or run["job_id"] != ctx.job_id:
@@ -443,11 +440,7 @@ def advance(payload: dict[str, Any], ctx: Any) -> Any:
         provider = db.execute(
             "SELECT * FROM master_providers WHERE id=?", (run["provider_id"],)
         ).fetchone()
-        attached = [
-            files.get(db, file_id)
-            for file_id in loads(run["attachments"], [])
-            if isinstance(file_id, str)
-        ]
+        attached = [files.get(db, file_id) for file_id in loads(run["attachments"], [])]
         journal = {
             step["name"]: loads(step["output"])
             for step in db.execute(
@@ -470,7 +463,7 @@ def advance(payload: dict[str, Any], ctx: Any) -> Any:
         return _close(ctx, run_id, "failed", run["turns"], error="Its provider or prompt is gone.")
     provider = dict(provider)
     version = dict(version)
-    names = [t for t in loads(agent["tools"], []) if isinstance(t, str)] if agent else []
+    names = loads(agent["tools"], []) if agent else []
     known = tools.registered()
     offered = {name: known[name] for name in names if name in known}
     definitions = [tool.definition() for tool in offered.values()]
@@ -534,10 +527,10 @@ def advance(payload: dict[str, Any], ctx: Any) -> Any:
             record(reply.usage, reply.latency_ms, "ok", None, request, answer)
             said = {"text": reply.text, "calls": [asdict(c) for c in reply.calls]}
             _step(ctx, run_id, name, "model", said, started)
-        called = tuple(CalledTool(**c) for c in said.get("calls") or [])
+        called = tuple(CalledTool(**c) for c in said["calls"])
         if not called:
-            return _close(ctx, run_id, "completed", n, answer=said.get("text") or "")
-        turns.append(Turn("assistant", said.get("text") or "", calls=called))
+            return _close(ctx, run_id, "completed", n, answer=said["text"])
+        turns.append(Turn("assistant", said["text"], calls=called))
         for i, call in enumerate(called, 1):
             label = f"{n}.{i}"
             step = f"tool {label} {call.name}"[:120]
@@ -555,7 +548,7 @@ def advance(payload: dict[str, Any], ctx: Any) -> Any:
                         return _close(
                             ctx, run_id, "waiting", n, approval_label=label, awaiting=awaiting
                         )
-                    if decided.get("decision") == APPROVED:
+                    if decided["decision"] == APPROVED:
                         context = tools.ToolContext(ctx.database_url, run_id, step)
                         output, _ = tools.run(tool, call.arguments, context)
                     else:

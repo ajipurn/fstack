@@ -14,7 +14,7 @@ from typing import Any
 from app.core.exceptions import Cancelled, Conflict, NotFound, ProviderError, Unprocessable
 from app.core.utils import dumps
 from app.db.session import transaction
-from app.llm.backends import FILTERED, CalledTool, Turn, default_catalog
+from app.llm.backends import FILTERED, Turn, Usage, default_catalog
 from app.llm.client import Reply, chat
 from app.llm.templates import missing, placeholders, render
 from app.schemas.models import PlaygroundChat
@@ -93,7 +93,7 @@ def chat_turn(
     ran: list[dict[str, Any]] = []
     cost: float | None = 0.0
     latency = 0
-    usage = None
+    usage = Usage()
     for round_ in range(MAX_TOOL_ROUNDS + 1):
         request = {"system": system, "messages": logged, "tools": list(offered)}
         reply, spec = runs.call_with_retries(
@@ -106,7 +106,7 @@ def chat_turn(
             stop=stop,
             patience=patience,
         )
-        usage = reply.usage if usage is None else usage + reply.usage
+        usage += reply.usage
         latency += reply.latency_ms
         call_cost = pricing.cost_usd(rates, reply.usage)
         cost = None if cost is None or call_cost is None else cost + call_cost
@@ -128,12 +128,12 @@ def chat_turn(
         for call in reply.calls:
             if stop():
                 raise Cancelled("Run stopped.")
-            output, ok = _call(offered, call, database_url)
+            context = tools.ToolContext(database_url)
+            output, ok = tools.run(offered[call.name], call.arguments, context)
             ran.append({"name": call.name, "arguments": call.arguments, "output": output, "ok": ok})
             turns.append(Turn(role="tool", call_id=call.id, name=call.name, result=output))
             logged.append({"role": "tool", "name": call.name, "content": output[:2000]})
 
-    assert usage is not None
     return {
         "message": {"role": "assistant", "content": reply.text},
         "tool_calls": ran,
@@ -187,12 +187,6 @@ def _unusable(reply: Reply, offered: dict[str, tools.AppTool]) -> str | None:
     if unknown:
         return f"The model called a tool it wasn't offered: {', '.join(unknown)}."
     return None
-
-
-def _call(
-    offered: dict[str, tools.AppTool], call: CalledTool, database_url: str | None
-) -> tuple[str, bool]:
-    return tools.run(offered[call.name], call.arguments, tools.ToolContext(database_url))
 
 
 def available() -> list[dict[str, Any]]:

@@ -182,7 +182,7 @@ def chat(
             CalledTool(call.tool_call_id, call.name, dict(call.arguments or {}))
             for call in response.tool_calls or []
         )
-        text = (response.content or "").strip() if isinstance(response.content, str) else ""
+        text = response.content.strip() if isinstance(response.content, str) else ""
     except Exception as exc:  # noqa: BLE001 — every failure becomes a recorded CallFailed
         elapsed = round((time.monotonic() - started) * 1000)
         raise CallFailed(

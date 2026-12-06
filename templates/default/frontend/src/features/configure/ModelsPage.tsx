@@ -117,8 +117,7 @@ export function ModelsPage() {
 }
 
 /** A model's audio and image-input prices, short: $0.006/min, $15/1M chars, image in $8. */
-function unitLine(units: UnitRates | undefined): string {
-  if (!units) return "—";
+function unitLine(units: UnitRates): string {
   const parts: string[] = [];
   if (units.audio_minute !== undefined) parts.push(`${perMillion(units.audio_minute)}/min`);
   if (units.characters !== undefined) parts.push(`${perMillion(units.characters)}/1M chars`);

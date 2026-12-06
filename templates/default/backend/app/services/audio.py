@@ -47,6 +47,7 @@ from app.llm import media
 from app.llm.backends import SPEECH, TRANSCRIBE, default_catalog
 from app.schemas.models import SpeechCreate, TranscriptionCreate
 from app.services import audit, calls, files, jobs, pricing, providers, runs
+from app.workers.handlers import JobContext
 
 JOB_KIND = "audio.transcribe"
 TRANSCRIBE_KEY, SPEECH_KEY = ":audio.transcribe", ":audio.speech"
@@ -81,7 +82,7 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
     item["bytes"] = int(row["bytes"])
     item["url"] = f"/api/files/{row['file_id']}"
     item["content_type"] = "audio/flac"
-    item["transcripts"] = int(row.get("transcripts") or 0)
+    item["transcripts"] = int(row["transcripts"])
     return item
 
 
@@ -333,7 +334,7 @@ def transcript(db: Connection, transcript_id: str) -> dict[str, Any]:
 # ── the worker's side ────────────────────────────────────────────────────────
 
 
-def _update(db: Connection, ctx: Any, transcript_id: str, sets: str, values: tuple) -> None:
+def _update(db: Connection, ctx: JobContext, transcript_id: str, sets: str, values: tuple) -> None:
     """Change the transcript as the job holding the lease: nothing is written, and the job
     stops, once it isn't ours."""
     changed = db.execute(
@@ -345,7 +346,7 @@ def _update(db: Connection, ctx: Any, transcript_id: str, sets: str, values: tup
         raise Cancelled("The job was cancelled or interrupted; nothing was saved.")
 
 
-def _fail(ctx: Any, transcript_id: str, error: AppError) -> NoReturn:
+def _fail(ctx: JobContext, transcript_id: str, error: AppError) -> NoReturn:
     """Say why on the transcript, and fail the job with it (it can be requeued)."""
     with transaction(ctx.database_url) as db:
         message = str(error.detail)[:1000]
@@ -353,10 +354,10 @@ def _fail(ctx: Any, transcript_id: str, error: AppError) -> NoReturn:
     raise error
 
 
-def run_transcription(payload: dict[str, Any], ctx: Any) -> Any:
+def run_transcription(payload: dict[str, Any], ctx: JobContext) -> Any:
     """The `audio.transcribe` job: every part of the recording not transcribed yet, one
     request each, then the transcript, written with the job's success."""
-    transcript_id = str(payload.get("transcript_id") or "")
+    transcript_id = payload["transcript_id"]
     with transaction(ctx.database_url) as db:
         row = db.execute("SELECT * FROM trans_transcripts WHERE id=?", (transcript_id,)).fetchone()
         if not row or row["status"] == "completed" or row["job_id"] != ctx.job_id:
@@ -390,7 +391,7 @@ def run_transcription(payload: dict[str, Any], ctx: Any) -> Any:
         capability=TRANSCRIBE,
     )
     patience = runs.Patience(runs.MAX_WAIT_SECONDS)
-    finished = {(p["start"], p["end"]): p for p in loads(row["parts"], []) if isinstance(p, dict)}
+    finished = {(p["start"], p["end"]): p for p in loads(row["parts"], [])}
     parts: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="transcribe-") as folder:
         planned = _plan(_local(stored, Path(folder)), recording, Path(folder))
