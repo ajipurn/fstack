@@ -14,6 +14,11 @@ export const keys = {
   call: (id: string) => ["call", id] as const,
   jobs: ["jobs"] as const,
   settings: ["settings"] as const,
+  agents: ["agents"] as const,
+  agent: (id: string) => ["agents", id] as const,
+  agentRuns: (id: string) => ["agents", id, "runs"] as const,
+  agentTools: ["agent-tools"] as const,
+  agentRun: (id: string) => ["agent-run", id] as const,
 };
 
 export const queryClient = new QueryClient({

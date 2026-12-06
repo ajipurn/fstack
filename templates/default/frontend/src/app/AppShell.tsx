@@ -9,6 +9,7 @@ import {
   House,
   Moon,
   Person,
+  Persons,
   Sun,
   Volume,
   VolumeXmark,
@@ -28,6 +29,7 @@ import { useSignOut } from "./session";
 const TABS: Tab[] = [
   { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace" },
   { to: "/playground", label: "Playground", icon: <Comments />, group: "Workspace" },
+  { to: "/agents", label: "Agents", icon: <Persons />, group: "Workspace" },
   { to: "/prompts", label: "Prompts", icon: <FileText />, group: "Workspace" },
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
   { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },

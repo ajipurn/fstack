@@ -16,6 +16,9 @@ export const router = createBrowserRouter([
       ...MODULE_ROUTES,
       { index: true, lazy: async () => ({ Component: (await import("../features/overview/OverviewPage")).OverviewPage }) },
       { path: "playground", lazy: async () => ({ Component: (await import("../features/playground/PlaygroundPage")).PlaygroundPage }) },
+      { path: "agents", lazy: async () => ({ Component: (await import("../features/agents/AgentsPage")).AgentsPage }) },
+      { path: "agents/:agentId", lazy: async () => ({ Component: (await import("../features/agents/AgentDetailPage")).AgentDetailPage }) },
+      { path: "agents/:agentId/runs/:runId", lazy: async () => ({ Component: (await import("../features/agents/AgentRunPage")).AgentRunPage }) },
       // The Run page became the Playground: old links (and ?prompt=) land there.
       { path: "run", loader: ({ request }) => redirect(`/playground${new URL(request.url).search}`) },
       { path: "prompts", lazy: async () => ({ Component: (await import("../features/prompts/PromptsPage")).PromptsPage }) },

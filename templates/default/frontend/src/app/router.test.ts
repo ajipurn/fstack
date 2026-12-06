@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { RouteObject } from "react-router";
+import { matchRoutes, type RouteObject } from "react-router";
 import { expect, it } from "vitest";
 import { router } from "./router";
 
@@ -30,4 +30,14 @@ it("sends the old Run page, and the prompt it was asked for, to the Playground",
   const response = await loader({ request: new Request("http://app.test/run?prompt=summarize") });
   expect(response.status).toBe(302);
   expect(response.headers.get("Location")).toBe("/playground?prompt=summarize");
+});
+
+it("opens Agents, an agent and one of its runs", () => {
+  const match = (url: string) => matchRoutes(router.routes, url)?.at(-1);
+  expect(match("/agents")?.route.path).toBe("agents");
+  expect(match("/agents/a1")).toMatchObject({ route: { path: "agents/:agentId" }, params: { agentId: "a1" } });
+  expect(match("/agents/a1/runs/r1")).toMatchObject({
+    route: { path: "agents/:agentId/runs/:runId" },
+    params: { agentId: "a1", runId: "r1" },
+  });
 });

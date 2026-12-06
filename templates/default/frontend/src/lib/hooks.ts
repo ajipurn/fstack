@@ -2,11 +2,19 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
-import { del, get, post, put, upload } from "./api";
+import { ApiError, del, get, post, put, upload } from "./api";
 import { notify } from "./notify";
 import { keys, queryClient } from "./query";
 import { withTransition } from "./theme";
 import type {
+  Agent,
+  AgentCreate,
+  AgentRunDetail,
+  AgentRunStatus,
+  AgentRunSummary,
+  AgentSettings,
+  AgentSummary,
+  AgentTool,
   Health,
   Job,
   LlmCall,
@@ -75,6 +83,31 @@ export const useJobs = () =>
     queryFn: () => get<{ worker: WorkerStatus; jobs: Job[] }>("/jobs"),
     refetchInterval: (query) =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,
+  });
+
+// The worker moves a queued or running agent run on; nothing else changes it.
+const moving = (status: AgentRunStatus | undefined) => status === "queued" || status === "running";
+
+export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => get<AgentSummary[]>("/agents") });
+export const useAgentTools = () =>
+  useQuery({ queryKey: keys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
+export const useAgent = (id: string) =>
+  useQuery({ queryKey: keys.agent(id), queryFn: () => get<Agent>(`/agents/${encodeURIComponent(id)}`), enabled: !!id });
+/** The latest 50, polled while any of them is queued or running. */
+export const useAgentRuns = (agentId: string) =>
+  useQuery({
+    queryKey: keys.agentRuns(agentId),
+    queryFn: () => get<AgentRunSummary[]>(`/agents/${encodeURIComponent(agentId)}/runs?limit=50`),
+    enabled: !!agentId,
+    refetchInterval: (query) => (query.state.data?.some((run) => moving(run.status)) ? 1500 : false),
+  });
+/** Polled while queued or running. A waiting run stays as it is until a person decides. */
+export const useAgentRun = (runId: string) =>
+  useQuery({
+    queryKey: keys.agentRun(runId),
+    queryFn: () => get<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}`),
+    enabled: !!runId,
+    refetchInterval: (query) => (moving(query.state.data?.status) ? 1500 : false),
   });
 
 // The last settings this browser saw, so the shell paints in the right layout before
@@ -371,6 +404,105 @@ export function useActivate(key: string) {
       const v = prompt.versions.find((x) => x.id === prompt.active_version_id);
       notify.success(`v${v?.version} is now active`);
     },
+  });
+}
+
+const setAgent = (agent: Agent) => {
+  queryClient.setQueryData(keys.agent(agent.id), agent);
+  void queryClient.invalidateQueries({ queryKey: keys.agents, exact: true });
+};
+
+export function useCreateAgent() {
+  return useMutation({
+    mutationFn: (body: AgentCreate) => post<Agent>("/agents", body),
+    onSuccess: (agent) => {
+      setAgent(agent);
+      void queryClient.invalidateQueries({ queryKey: keys.prompts, exact: true }); // its instructions are a new prompt
+      notify.success(`Created ${agent.name}`);
+    },
+  });
+}
+
+/** Silent: the form's SaveBar says what went wrong. A conflict (409: someone saved first)
+ * reloads the agent, so Discard starts again from what is saved now. */
+export function useSaveAgent(id: string) {
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (body: AgentSettings & { revision: number }) => put<Agent>(`/agents/${encodeURIComponent(id)}`, body),
+    onSuccess: (agent) => {
+      setAgent(agent);
+      notify.success(`Saved ${agent.name}`);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: keys.agent(id), exact: true });
+    },
+  });
+}
+
+/** Its runs stay (Usage keeps their calls); its prompt stays in Prompts. */
+export function useDeleteAgent(id: string) {
+  return useMutation({
+    mutationFn: () => del(`/agents/${encodeURIComponent(id)}`),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: keys.agent(id) });
+      void queryClient.invalidateQueries({ queryKey: keys.agents, exact: true });
+      notify.success("Agent deleted");
+    },
+  });
+}
+
+const setRun = (run: AgentRunDetail) => {
+  queryClient.setQueryData(keys.agentRun(run.id), run);
+  void queryClient.invalidateQueries({ queryKey: keys.agentRuns(run.agent_id) });
+  void queryClient.invalidateQueries({ queryKey: keys.jobs });
+};
+
+/** Queue a run on an input and its images (ids from `useAttach`); the worker carries it on. */
+export function useStartAgentRun(agentId: string) {
+  return useMutation({
+    mutationFn: (body: { input: string; attachments: string[] }) =>
+      post<AgentRunDetail>(`/agents/${encodeURIComponent(agentId)}/runs`, body),
+    onSuccess: (run) => {
+      setRun(run);
+      void queryClient.invalidateQueries({ queryKey: keys.agents, exact: true }); // its run count
+    },
+  });
+}
+
+// Decide, resume and cancel answer 409 when the run has moved on (another tab, the worker):
+// the error says so, and the run reloads to show where it is.
+const reloadRun = (runId: string) => void queryClient.invalidateQueries({ queryKey: keys.agentRun(runId) });
+
+/** Approve or reject the call a waiting run asks about; the run is queued to carry on. */
+export function useDecideAgentRun(runId: string) {
+  return useMutation({
+    mutationFn: (decision: "approved" | "rejected") =>
+      post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, { decision }),
+    onSuccess: setRun,
+    onError: () => reloadRun(runId),
+  });
+}
+
+/** Requeue a run whose job stopped part-way: it replays its journal and carries on. */
+export function useResumeAgentRun(runId: string) {
+  return useMutation({
+    mutationFn: () => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/resume`),
+    onSuccess: (run) => {
+      setRun(run);
+      notify.info("Queued again");
+    },
+    onError: () => reloadRun(runId),
+  });
+}
+
+export function useCancelAgentRun(runId: string) {
+  return useMutation({
+    mutationFn: () => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/cancel`),
+    onSuccess: (run) => {
+      setRun(run);
+      notify.info("Run cancelled");
+    },
+    onError: () => reloadRun(runId),
   });
 }
 
