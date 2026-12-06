@@ -14,6 +14,8 @@ dependencies = [
     "cryptography>=50",
     "httpx>=0.28,<1",
     "llmfy[openai,anthropic,boto3,google-genai]>=0.11,<0.12",
+    "av>=19,<20",
+    "numpy>=2.5,<3",
 ]
 
 [dependency-groups]

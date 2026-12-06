@@ -363,6 +363,38 @@ def test_revision_0007_can_be_written_out_offline() -> None:
     assert "ADD COLUMN run_id VARCHAR(80)" in sql
 
 
+def test_revision_0008_comes_off_and_back(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0007")
+    assert not {"trans_recordings", "trans_transcripts"} & tables(url)
+    # MySQL commits each table of a revision: one stopped after the first is run again.
+    command.upgrade(alembic_config(url), "0008")
+    execute(url, "DROP TABLE trans_transcripts", f"UPDATE {VERSION_TABLE} SET version_num='0007'")
+    migrate(url)
+    assert at_head(url)
+    assert "ix_transcripts_recording_id" in indexes(url, "trans_transcripts")
+    assert schema_diff(url) == []
+
+
+def test_revision_0008_stops_at_a_project_table_of_its_name(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0007")
+    execute(url, "CREATE TABLE trans_transcripts (id VARCHAR(80) PRIMARY KEY)")
+    with pytest.raises(RuntimeError, match="trans_transcripts"):
+        migrate(url)
+    assert "trans_recordings" not in tables(url)  # nothing was changed
+
+
+def test_revision_0008_can_be_written_out_offline() -> None:
+    config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
+    config.output_buffer = io.StringIO()
+    command.upgrade(config, "0007:0008", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "CREATE TABLE trans_recordings" in sql and "CREATE TABLE trans_transcripts" in sql
+    assert "CREATE INDEX ix_recordings_created_at ON trans_recordings (created_at)" in sql
+    assert "peaks LONGTEXT NOT NULL" in sql
+
+
 # A project revision written under 0.6.0, before `fstack update` brought 0004: it names the
 # fstack_* tables, and its file sorts before 0004's.
 OWN_REVISION = """

@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     agents,
+    audio,
     auth,
     files,
     health,
@@ -26,6 +27,7 @@ for module in (
     runs,
     playground,
     agents,
+    audio,
     models,
     usage,
     jobs,
