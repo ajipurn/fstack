@@ -78,6 +78,13 @@ later.
   worker (the image now sets `APP_DATA_DIR=/data`), or set `APP_S3_BUCKET`; the frontend's
   nginx streams `/api/uploads/` with a 2 GB body limit.
 
+### Template (typescript)
+
+- **The migration test that compares index names reads them in order.** `names()` in
+  `backend/tests/migrate.test.ts` listed them from `information_schema` without `ORDER BY`,
+  so MySQL could return the same names in another order on the second read and fail
+  "a new name another app already uses stops it before anything changes" now and then.
+
 ## 0.7.0 — 2026-12-05
 
 ### fstack

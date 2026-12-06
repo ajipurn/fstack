@@ -136,7 +136,7 @@ async function tables(connection: Connection) {
 async function names(connection: Connection, view: "statistics" | "table_constraints") {
   const column = view === "statistics" ? "index_name" : "constraint_name";
   const [rows] = await connection.query<RowDataPacket[]>(
-    `SELECT DISTINCT table_name AS t, ${column} AS n FROM information_schema.${view} WHERE table_schema = DATABASE()`,
+    `SELECT DISTINCT table_name AS t, ${column} AS n FROM information_schema.${view} WHERE table_schema = DATABASE() ORDER BY 1, 2`,
   );
   return rows.map((row) => `${row.t}.${row.n}`);
 }
