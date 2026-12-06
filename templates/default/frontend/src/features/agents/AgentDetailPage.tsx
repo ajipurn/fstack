@@ -3,18 +3,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ago } from "../../lib/format";
-import {
-  useAgent,
-  useAgentRuns,
-  useAgentTools,
-  useAttach,
-  useDeleteAgent,
-  useHealth,
-  useProviders,
-  useSaveAgent,
-  useStartAgentRun,
-} from "../../lib/hooks";
-import type { Agent, AgentRunSummary, StoredFile } from "../../lib/types";
+import { useAttach, useHealth, useProviders } from "../../lib/hooks";
+import type { StoredFile } from "../../lib/types";
 import {
   Button,
   buttonClass,
@@ -40,7 +30,9 @@ import {
 } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
+import { useAgent, useAgentRuns, useAgentTools, useDeleteAgent, useSaveAgent, useStartAgentRun } from "./hooks";
 import { RunStatusChip } from "./RunStatusChip";
+import type { Agent, AgentRunSummary } from "./types";
 
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const MAX_IMAGES = 8;

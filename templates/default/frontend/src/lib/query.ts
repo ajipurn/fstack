@@ -14,17 +14,6 @@ export const keys = {
   call: (id: string) => ["call", id] as const,
   jobs: ["jobs"] as const,
   settings: ["settings"] as const,
-  agents: ["agents"] as const,
-  agent: (id: string) => ["agents", id] as const,
-  agentRuns: (id: string) => ["agents", id, "runs"] as const,
-  agentTools: ["agent-tools"] as const,
-  playgroundTools: ["playground-tools"] as const,
-  agentRun: (id: string) => ["agent-run", id] as const,
-  recordings: ["recordings"] as const,
-  recording: (id: string) => ["recordings", id] as const,
-  recordingTranscripts: (id: string) => ["recordings", id, "transcripts"] as const,
-  waveform: (id: string, buckets: number) => ["waveform", id, buckets] as const,
-  transcript: (id: string) => ["transcript", id] as const,
 };
 
 export const queryClient = new QueryClient({

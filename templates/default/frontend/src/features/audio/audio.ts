@@ -1,5 +1,6 @@
-import type { Job, Provider, ProviderKind, Recording, TranscriptStatus } from "../../lib/types";
+import type { Job, Provider, ProviderKind } from "../../lib/types";
 import type { Tone } from "../../ui";
+import type { Recording, TranscriptStatus } from "./types";
 
 /** What a browser calls the audio and video files the API keeps (it checks their bytes). */
 export const AUDIO_TYPES = [

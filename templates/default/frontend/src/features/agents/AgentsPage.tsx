@@ -2,11 +2,12 @@ import { Persons, Plus } from "@gravity-ui/icons";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ago } from "../../lib/format";
-import { useAgents, useAgentTools, useCreateAgent, useProviders } from "../../lib/hooks";
-import type { AgentSummary } from "../../lib/types";
+import { useProviders } from "../../lib/hooks";
 import { Button, buttonClass, Dialog, Empty, Field, PageHeader, Panel, Table, Textarea, type TableColumn } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { EMPTY_FORM, formProblems, settingsOf, type AgentForm } from "./form";
+import { useAgents, useAgentTools, useCreateAgent } from "./hooks";
+import type { AgentSummary } from "./types";
 
 const COLUMNS: TableColumn<AgentSummary>[] = [
   {

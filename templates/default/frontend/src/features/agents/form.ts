@@ -1,4 +1,4 @@
-import type { AgentSettings } from "../../lib/types";
+import type { AgentSettings } from "./types";
 
 /** An agent's settings as its form holds them: numbers as typed, "" for the model's default. */
 export type AgentForm = {

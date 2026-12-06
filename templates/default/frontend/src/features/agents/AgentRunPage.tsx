@@ -2,11 +2,12 @@ import { ArrowLeft, ArrowRotateRight, Check, CircleStop, ShieldExclamation, Spar
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ago, count, dateTime, ms, tokens, usd } from "../../lib/format";
-import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useHealth, useResumeAgentRun } from "../../lib/hooks";
-import type { AgentRunDetail, AgentStep } from "../../lib/types";
+import { useHealth } from "../../lib/hooks";
 import { Button, buttonClass, Card, CodeBlock, CopyButton, Disclosure, Empty, Morph, PageHeader, Panel, Skeleton, Spinner } from "../../ui";
+import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun } from "./hooks";
 import { canCancel, isMoving, pendingCall, stepSummary } from "./runs";
 import { RunStatusChip } from "./RunStatusChip";
+import type { AgentRunDetail, AgentStep } from "./types";
 
 export function AgentRunPage() {
   const { agentId = "", runId = "" } = useParams();

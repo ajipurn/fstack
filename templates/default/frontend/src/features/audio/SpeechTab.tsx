@@ -2,11 +2,12 @@ import { ArrowRotateLeft, Microphone, PersonSpeaker, Square } from "@gravity-ui/
 import { Link } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { clock, count, ms, usd } from "../../lib/format";
-import { useProviders, useSpeak, useWaveform } from "../../lib/hooks";
+import { useProviders } from "../../lib/hooks";
 import { play } from "../../lib/sound";
-import type { SpeechResult } from "../../lib/types";
 import { AudioPlayer, Button, buttonClass, Empty, Field, Input, Kbd, ModelPicker, Morph, Panel, Select, Skeleton, Textarea } from "../../ui";
 import { capable, MAX_SPEECH, voicesFor, type SpeechForm } from "./audio";
+import { useSpeak, useWaveform } from "./hooks";
+import type { SpeechResult } from "./types";
 
 const OTHER = "__other";
 

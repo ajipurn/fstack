@@ -1,5 +1,5 @@
-import type { AgentRunDetail, AgentRunStatus, AgentStep, AgentToolCall } from "../../lib/types";
 import type { Tone } from "../../ui";
+import type { AgentRunDetail, AgentRunStatus, AgentStep, AgentToolCall } from "./types";
 
 export const RUN_STATUS: Record<AgentRunStatus, { label: string; tone: Tone }> = {
   queued: { label: "Queued", tone: "neutral" },

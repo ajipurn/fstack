@@ -2,18 +2,7 @@ import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "@gravity-ui/icons";
 import { Fragment, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { ago, bytes, clock, dateTime, usd } from "../../lib/format";
-import {
-  useDeleteRecording,
-  useHealth,
-  useProviders,
-  useRecording,
-  useResumeTranscript,
-  useTranscribe,
-  useTranscript,
-  useTranscripts,
-  useWaveform,
-} from "../../lib/hooks";
-import type { Recording, Transcript, TranscriptSummary } from "../../lib/types";
+import { useHealth, useProviders } from "../../lib/hooks";
 import {
   AudioPlayer,
   Button,
@@ -35,6 +24,16 @@ import {
   type PlayerHandle,
 } from "../../ui";
 import { capable, isTranscribing, SOURCE, transcriptStatus, validLanguage, type TranscribeForm } from "./audio";
+import {
+  useDeleteRecording,
+  useRecording,
+  useResumeTranscript,
+  useTranscribe,
+  useTranscript,
+  useTranscripts,
+  useWaveform,
+} from "./hooks";
+import type { Recording, Transcript, TranscriptSummary } from "./types";
 
 export function RecordingDrawer({
   id,

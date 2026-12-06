@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ms, tokens, usd } from "../../lib/format";
-import { useAttach, useCreatePrompt, usePlaygroundChat, usePlaygroundTools, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
+import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
 import { play } from "../../lib/sound";
-import type { ChatMessage, PlaygroundChat, PlaygroundReply, StoredFile, ToolRun } from "../../lib/types";
+import type { StoredFile } from "../../lib/types";
 import {
   Button,
   buttonClass,
@@ -30,6 +30,8 @@ import {
   Skeleton,
   Textarea,
 } from "../../ui";
+import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
+import type { ChatMessage, PlaygroundChat, PlaygroundReply, ToolRun } from "./types";
 
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;

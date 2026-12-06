@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import type { AgentTool, Provider } from "../../lib/types";
+import type { Provider } from "../../lib/types";
 import { Checkbox, Chip, Field, Input, ModelPicker, Select, Skeleton } from "../../ui";
 import { formProblems, type AgentForm } from "./form";
+import type { AgentTool } from "./types";
 
 /** `children` go after the description (the new agent's instructions). */
 export function AgentFields({

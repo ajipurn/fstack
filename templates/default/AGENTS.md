@@ -122,8 +122,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 
 ## Frontend rules
 
-- Server state lives in TanStack Query (`lib/hooks.ts`, or a module's own
-  `features/<m>/hooks.ts`, owns keys + endpoints). No global stores.
+- Server state lives in TanStack Query. `lib/hooks.ts` owns the keys + endpoints that core
+  pages or more than one feature use, and a feature's or module's own
+  `features/<m>/hooks.ts` owns the rest. No global stores.
 - UI primitives come from `src/ui` (react-aria-components, OverlayScrollbars, torph,
   notch-toast). Pages compose them; don't restyle primitives inside features. Buttons take
   `onPress` and `isDisabled`; a Menu or Tooltip trigger must be a ui `Button`/`PlainButton`

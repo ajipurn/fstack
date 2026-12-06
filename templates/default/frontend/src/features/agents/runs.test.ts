@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { AgentRunStatus, AgentStep } from "../../lib/types";
 import { canCancel, isMoving, pendingCall, RUN_STATUS, runStatus, stepSummary } from "./runs";
+import type { AgentRunStatus, AgentStep } from "./types";
 
 const STATUSES: AgentRunStatus[] = ["queued", "running", "waiting", "completed", "failed", "cancelled", "interrupted"];
 const at = { started_at: "2026-12-01T10:00:00Z", finished_at: "2026-12-01T10:00:02Z" };

@@ -2,13 +2,13 @@ import { ArrowUpFromLine, Microphone, Square } from "@gravity-ui/icons";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
-import { useRecordings, useSpeak, useUploadRecording } from "../../lib/hooks";
 import { notify } from "../../lib/notify";
-import type { Recording } from "../../lib/types";
 import { Button, Chip, Dropzone, Empty, FileButton, Morph, PageHeader, Panel, Spinner, Table, Tabs, type TableColumn } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
+import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
 import { RecordingDrawer } from "./RecordingDrawer";
 import { SpeechTab } from "./SpeechTab";
+import type { Recording } from "./types";
 import { useMicrophone } from "./useMicrophone";
 
 type Tab = "recordings" | "speech";

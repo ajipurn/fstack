@@ -13,6 +13,14 @@ or template changes a project has to act on (a migration, a new dependency, a
   fstack now has one template, the default one, and new capabilities become features of
   it instead of templates of their own.
 
+### Template (default)
+
+- **Agents, Audio and Playground keep their own query hooks and types.** They moved from
+  `frontend/src/lib/hooks.ts`, `lib/query.ts` and `lib/types.ts` to
+  `frontend/src/features/<name>/hooks.ts` and `types.ts`. What core pages or more than one
+  feature use stays in `lib/`. Code of your own that imports a moved hook or type now
+  imports it from the feature's folder.
+
 ## 0.8.0 — 2026-12-06
 
 ### fstack
