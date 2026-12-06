@@ -41,7 +41,7 @@ checked out.
    CHANGELOG alone and goes out with the next release.
 3. Make sure `uv run pytest` passes. It renders every template and fails on leftover
    starter tokens. CI runs it on Linux and Windows, and builds and checks a new project
-   from the default template and one from the assess template on both.
+   from the default template on both.
    - Windows has no file modes or easy symlinks: tests that need them use `@posix_only`.
    - Read and write text with `encoding="utf-8"` (and `newline="\n"` when writing): the
      Windows default is the local code page and CRLF.

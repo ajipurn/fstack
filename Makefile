@@ -2,10 +2,10 @@
 # `fstack` only knows released templates; these tasks run the one in this checkout, so
 # uncommitted template changes count too.
 #
-#   make try T=assess            a project from templates/assess in $(TRY)/try-assess, migrated
-#   make try-dev T=assess        run it (API and dashboard), after its address and access key
+#   make try T=typescript        a project from templates/typescript in $(TRY)/try-typescript, migrated
+#   make try-dev T=typescript    run it (API and dashboard), after its address and access key
 #   make try-update P=~/x        what `fstack update` would change in a project (APPLY=1 writes)
-#   make retry T=assess          delete the trial project and its database, make them again
+#   make retry T=typescript      delete the trial project and its database, make them again
 #
 # T is the template (default), TRY the folder trial projects go in, NAME the project's name
 # (try-<T>; its database is try_<t>). ACCENT=#hex and PM=pnpm pass on to `fstack new`.

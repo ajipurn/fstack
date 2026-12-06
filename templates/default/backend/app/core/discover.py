@@ -1,6 +1,6 @@
 """Modules: a feature plugs into the app by adding files next to a registry, instead of
-editing it. The project's own features can, and a template overlay (fstack's assess)
-does, so `fstack update` never has to merge into the registries:
+editing it. The project's own features do, and so can a template overlay, so `fstack update`
+never has to merge into the registries:
 
 - `app/api/routes/<m>.py` with a `router`: mounted after the core routes (api/modules.py)
 - `app/db/tables_<m>.py`: tables on `app.db.tables.metadata`, which imports them

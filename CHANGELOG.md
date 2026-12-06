@@ -5,6 +5,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased (minor)
+
+### fstack
+
+- **The assess template is gone.** `fstack new -t assess` is no longer a choice, and
+  `fstack update` can't rebuild a project made from it. Such a project can
+  stay on 0.7.0 (`uv tool install git+https://github.com/ajipurn/fstack@v0.7.0`).
+  Overlays (`extends`) stay supported for your own templates.
+
 ## 0.7.0 — 2026-12-05
 
 ### fstack

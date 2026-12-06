@@ -169,7 +169,7 @@ project has none; every hook is then a no-op. `<m>` is the module's name:
   loads with the shell: pages behind `lazy`, icons with `createElement`, types imported as
   types.
 - Revisions: fstack's are four digits, default's 0001–0999 and an overlay template's its
-  own thousand (assess 1001–1999); a project's own, its modules' too, are Alembic's hex.
+  own thousand (1001–1999 for the first); a project's own, its modules' too, are Alembic's hex.
 
 The API and the worker load every module as they start, so a job kind or output key
 defined twice, a module without its `HANDLERS` or `OUTPUTS`, or one that reads its registry
