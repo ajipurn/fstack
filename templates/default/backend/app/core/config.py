@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     # The largest upload of each kind, in MiB.
     image_max_mb: int = Field(default=20, ge=1, le=100)
     audio_max_mb: int = Field(default=500, ge=1, le=2048)
+    # The longest a recording may last (an upload, or speech a model made), in minutes.
+    audio_max_minutes: int = Field(default=240, ge=1, le=1440)
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

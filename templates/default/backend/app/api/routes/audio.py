@@ -61,6 +61,13 @@ def get_transcription(transcript_id: str, db: DB, _: Actor):
     return audio.transcript(db, transcript_id)
 
 
+@router.post("/transcriptions/{transcript_id}/resume")
+def resume_transcription(transcript_id: str, db: DB, _: Actor):
+    """Requeue a transcription whose job stopped part-way; it carries on after the parts
+    it finished."""
+    return audio.resume(db, transcript_id)
+
+
 @router.post("/speech", status_code=201)
 async def speech(body: SpeechCreate, request: Request, url: DatabaseUrl, actor: Actor):
     """Speech made while the request waits, kept as a recording. Closing the request stops

@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core import audio as core_audio
 from app.core.audio import load_pcm
 from app.core.config import get_settings
 from app.db.session import transaction
@@ -197,6 +198,54 @@ def test_a_file_without_audio_is_refused_and_nothing_is_kept(client: TestClient)
     assert client.get("/api/audio/recordings").json() == []
 
 
+def limit_minutes(monkeypatch: pytest.MonkeyPatch, minutes: int) -> None:
+    monkeypatch.setenv("APP_AUDIO_MAX_MINUTES", str(minutes))
+    get_settings.cache_clear()
+
+
+def counting_decodes(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The samples of every frame decoded from now on."""
+    decoded: list[int] = []
+    original = core_audio._resampled
+
+    def counted(container, fmt: str, rate: int):
+        for frame in original(container, fmt, rate):
+            decoded.append(frame.samples)
+            yield frame
+
+    monkeypatch.setattr(core_audio, "_resampled", counted)
+    return decoded
+
+
+def test_audio_longer_than_the_limit_is_refused_before_anything_is_stored(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    limit_minutes(monkeypatch, 1)
+    decoded = counting_decodes(monkeypatch)
+    refused = upload(client, tone(61.0, rate=8000))
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "That audio is longer than 1 minute, the longest a recording may be."
+    )
+    assert decoded == []  # the WAV header says how long it is: nothing was decoded
+    assert stored() == [] and client.get("/api/audio/recordings").json() == []
+    kept = upload(client, tone(59.0, rate=8000))
+    assert kept.status_code == 201, kept.text
+
+
+def test_decoding_stops_once_past_the_limit_when_the_container_does_not_say(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    source, dest = tmp_path / "long.wav", tmp_path / "out.flac"
+    source.write_bytes(tone(5.0, rate=8000))
+    monkeypatch.setattr(core_audio, "declared_seconds", lambda container: 0.0)
+    decoded = counting_decodes(monkeypatch)
+    with pytest.raises(core_audio.TooLong):
+        core_audio.extract_audio(source, dest, max_seconds=1.0)
+    assert not dest.exists()
+    assert 16000 < sum(decoded) < 2 * 16000
+
+
 def test_deleting_a_recording_takes_its_file_and_transcripts(
     any_client: TestClient, fake_audio: FakeAudio, any_database: str
 ) -> None:
@@ -334,6 +383,52 @@ def test_a_requeued_transcription_skips_the_parts_it_finished(
     assert done["usage"]["calls"] == 4 and done["usage"]["errors"] == 1
 
 
+def test_a_stopped_transcription_resumes_after_the_parts_it_finished(
+    any_client: TestClient,
+    fake_audio: FakeAudio,
+    any_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, database = any_client, any_database
+    monkeypatch.setattr(audio, "CHUNK_SECONDS", 1.0)
+    provider = add_provider(client)
+    item = upload(client, tone(2.5, quiet=((0.7, 1.0), (1.6, 1.9)))).json()
+    fake_audio.failures = {2: 400}
+    queued = transcribe(client, item, provider)
+    assert queued["resumable"] is False
+    waiting = client.post(f"/api/audio/transcriptions/{queued['id']}/resume")
+    assert waiting.status_code == 409
+    worker.process_one(database)
+    failed = transcript(client, queued)
+    assert failed["status"] == "failed" and failed["resumable"] is True
+
+    resumed = client.post(f"/api/audio/transcriptions/{queued['id']}/resume")
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["status"] == "queued" and resumed.json()["resumable"] is False
+    assert resumed.json()["job_id"] == queued["job_id"]
+    worker.process_one(database)
+    done = transcript(client, queued)
+    assert done["status"] == "completed" and done["text"] == "part 1 part 3 part 4"
+    assert len(fake_audio.transcriptions) == 4 and done["resumable"] is False
+    finished = client.post(f"/api/audio/transcriptions/{queued['id']}/resume")
+    assert finished.status_code == 409
+    assert client.post("/api/audio/transcriptions/gone/resume").status_code == 404
+
+
+def test_a_cancelled_transcription_can_be_resumed(
+    client: TestClient, fake_audio: FakeAudio, database: str
+) -> None:
+    provider = add_provider(client)
+    queued = transcribe(client, upload(client, tone(1.0)).json(), provider)
+    assert client.post(f"/api/jobs/{queued['job_id']}/cancel").status_code == 200
+    cancelled = transcript(client, queued)
+    assert cancelled["status"] == "failed" and cancelled["resumable"] is True
+    resumed = client.post(f"/api/audio/transcriptions/{queued['id']}/resume")
+    assert resumed.status_code == 200 and resumed.json()["status"] == "queued"
+    worker.process_one(database)
+    assert transcript(client, queued)["text"] == "part 1"
+
+
 def test_only_the_lease_holder_writes_a_transcript(
     client: TestClient, fake_audio: FakeAudio, database: str
 ) -> None:
@@ -406,6 +501,21 @@ def test_speech_that_cannot_be_decoded_is_recorded_as_an_error(
     [call] = client.get("/api/usage/calls?capability=speech").json()
     assert call["status"] == "error" and call["characters"] == 2
     assert stored() == []
+
+
+def test_speech_longer_than_the_limit_is_refused_and_recorded(
+    client: TestClient, fake_audio: FakeAudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = add_provider(client)
+    limit_minutes(monkeypatch, 1)
+    fake_audio.speech = tone(61.0, rate=8000)
+    body = {"provider_id": provider["id"], "model": "tts-test", "text": "Hi", "voice": "alloy"}
+    response = client.post("/api/audio/speech", json=body)
+    assert response.status_code == 422
+    assert "longer than 1 minute," in response.json()["detail"]
+    [call] = client.get("/api/usage/calls?capability=speech").json()
+    assert call["status"] == "error" and call["characters"] == 2
+    assert stored() == [] and client.get("/api/audio/recordings").json() == []
 
 
 def test_providers_that_cannot_hear_or_speak_are_refused(client: TestClient) -> None:

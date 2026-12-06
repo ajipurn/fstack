@@ -26,6 +26,10 @@ class AudioError(ValueError):
     """The file can't be used as audio (no audio stream, undecodable, empty)."""
 
 
+class TooLong(AudioError):
+    """The audio lasts longer than the caller allows."""
+
+
 @dataclass(frozen=True)
 class AudioInfo:
     duration_s: float
@@ -33,9 +37,24 @@ class AudioInfo:
     bytes: int
 
 
+def _audio_stream(container: Any) -> Any:
+    return next((s for s in container.streams if s.type == "audio"), None)
+
+
+def declared_seconds(container: Any) -> float:
+    """How long the container says its audio lasts: 0 when it doesn't say (a stream, a
+    recording a browser made) or has no audio."""
+    stream = _audio_stream(container)
+    if stream is None:
+        return 0.0
+    if stream.duration and stream.time_base:
+        return float(stream.duration * stream.time_base)
+    return container.duration / av.time_base if container.duration else 0.0
+
+
 def _resampled(container: Any, fmt: str, rate: int) -> Iterator[av.AudioFrame]:
     """The first audio stream as mono `fmt` at `rate`, the resampler's tail included."""
-    stream = next((s for s in container.streams if s.type == "audio"), None)
+    stream = _audio_stream(container)
     if stream is None:
         raise AudioError("The file has no audio stream.")
     resampler = av.AudioResampler(format=fmt, layout="mono", rate=rate)
@@ -44,16 +63,26 @@ def _resampled(container: Any, fmt: str, rate: int) -> Iterator[av.AudioFrame]:
     yield from resampler.resample(None)
 
 
-def extract_audio(source: Path, dest: Path, rate: int = RATE) -> AudioInfo:
-    """Decode any audio or video file and write its audio as mono FLAC at `rate`."""
+def extract_audio(
+    source: Path, dest: Path, rate: int = RATE, max_seconds: float | None = None
+) -> AudioInfo:
+    """Decode any audio or video file and write its audio as mono FLAC at `rate`. Audio
+    longer than `max_seconds` raises TooLong: at once when the container says so, else
+    as soon as decoding passes it."""
     samples = 0
+    most = None if max_seconds is None else round(max_seconds * rate)
     try:
-        with av.open(str(source)) as container, av.open(str(dest), "w", format="flac") as out:
-            encoder = out.add_stream("flac", rate=rate, layout="mono")
-            for frame in _resampled(container, "s16", rate):
-                samples += frame.samples
-                out.mux(encoder.encode(frame))
-            out.mux(encoder.encode(None))
+        with av.open(str(source)) as container:
+            if max_seconds is not None and declared_seconds(container) > max_seconds:
+                raise TooLong("The audio is too long.")
+            with av.open(str(dest), "w", format="flac") as out:
+                encoder = out.add_stream("flac", rate=rate, layout="mono")
+                for frame in _resampled(container, "s16", rate):
+                    samples += frame.samples
+                    if most is not None and samples > most:
+                        raise TooLong("The audio is too long.")
+                    out.mux(encoder.encode(frame))
+                out.mux(encoder.encode(None))
     except AudioError:
         dest.unlink(missing_ok=True)
         raise

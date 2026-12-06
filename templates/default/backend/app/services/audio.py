@@ -3,13 +3,14 @@
 A recording keeps only its audio, decoded to mono FLAC (app/core/audio.py) and stored as a
 file (services/files.py), with its loudness worked out once for a waveform. Decoding takes
 a while, so it holds no transaction. Only files whose first bytes are a known audio or
-video type are decoded: FFmpeg's playlist formats would read other files.
+video type are decoded: FFmpeg's playlist formats would read other files. Audio longer
+than APP_AUDIO_MAX_MINUTES is refused before anything is stored.
 
 A transcription is an `audio.transcribe` job. A recording longer than a provider takes in
 one request (CHUNK_SECONDS, CHUNK_BYTES) is cut at quiet moments and sent in parts; each
 part is saved in `parts` by the job holding the lease, so a requeued job carries on after
 the parts it finished, and the words of every part keep their time in the recording. A
-transcript whose job stopped before finishing it reads `failed` until it is requeued.
+transcript whose job stopped before finishing it reads `failed` until it is resumed.
 
 Speech is made while the request waits, and kept as a recording (source 'speech').
 """
@@ -24,12 +25,14 @@ from app.core.audio import (
     RATE,
     AudioError,
     AudioInfo,
+    TooLong,
     envelope,
     extract_audio,
     peaks,
     quiet_cuts,
     split,
 )
+from app.core.config import get_settings
 from app.core.exceptions import (
     AppError,
     Cancelled,
@@ -117,22 +120,30 @@ def ingest(
     """Keep the audio of the file at `source` (the caller removes the file) as a recording.
     A file without audio is refused, and nothing is kept."""
     with tempfile.TemporaryDirectory(prefix="audio-") as folder:
-        flac, info, levels = _decode(source, Path(folder), RATE)
+        try:
+            flac, info, levels = _decode(source, Path(folder), RATE)
+        except TooLong:
+            raise Unprocessable(_too_long()) from None
+        except AudioError:
+            raise Unprocessable(NO_AUDIO) from None
         return _keep(flac, info, levels, name, "upload", actor, database_url)
 
 
 def _decode(source: Path, folder: Path, rate: int) -> tuple[Path, AudioInfo, list[float]]:
-    """The audio as mono FLAC in `folder`, what it is, and its waveform."""
+    """The audio as mono FLAC in `folder`, what it is, and its waveform. Raises AudioError,
+    TooLong when it lasts longer than APP_AUDIO_MAX_MINUTES."""
     with source.open("rb") as handle:
         if files.sniff(handle.read(files.HEAD_BYTES)) not in files.AUDIO:
-            raise Unprocessable(NO_AUDIO)
+            raise AudioError(NO_AUDIO)
     flac = folder / "audio.flac"
-    try:
-        info = extract_audio(source, flac, rate)
-        levels = peaks(envelope(flac, rate), PEAKS)
-    except AudioError:
-        raise Unprocessable(NO_AUDIO) from None
-    return flac, info, levels
+    info = extract_audio(source, flac, rate, max_seconds=get_settings().audio_max_minutes * 60)
+    return flac, info, peaks(envelope(flac, rate), PEAKS)
+
+
+def _too_long() -> str:
+    minutes = get_settings().audio_max_minutes
+    unit = "minute" if minutes == 1 else "minutes"
+    return f"That audio is longer than {minutes} {unit}, the longest a recording may be."
 
 
 def _keep(
@@ -230,11 +241,13 @@ def _shown(row: dict[str, Any]) -> dict[str, Any]:
     item = dict(row)
     job_status, job_error = item.pop("job_status"), item.pop("job_error")
     item["progress"] = loads(item.pop("job_progress"))
+    stopped = item["status"] != "completed" and job_status in jobs.RERUNNABLE
     if item["status"] != "completed" and job_status in ("queued", "running"):
         item["status"], item["error"] = job_status, None
-    elif item["status"] != "completed" and job_status in jobs.RERUNNABLE:
+    elif stopped:
         item["status"], item["error"] = "failed", item["error"] or job_error
     item["job_status"] = job_status
+    item["resumable"] = stopped
     return item
 
 
@@ -266,6 +279,22 @@ def start_transcription(
             stamp(),
         ),
     )
+    return transcript(db, transcript_id)
+
+
+def resume(db: Connection, transcript_id: str) -> dict[str, Any]:
+    """Carry on with a transcript whose job stopped part-way: the job runs again under its
+    id and sends only the parts it hadn't finished."""
+    row = db.execute(
+        "SELECT t.status, t.job_id, j.status AS job_status FROM trans_transcripts t"
+        " LEFT JOIN trans_jobs j ON j.id = t.job_id WHERE t.id=?",
+        (transcript_id,),
+    ).fetchone()
+    if not row:
+        raise NotFound("Transcript not found.")
+    if row["status"] == "completed" or row["job_status"] not in jobs.RERUNNABLE:
+        raise Conflict("Only a transcription whose job stopped part-way can be resumed.")
+    jobs.requeue(db, row["job_id"])
     return transcript(db, transcript_id)
 
 
@@ -506,7 +535,10 @@ def speak(
         made.write_bytes(spoken.audio)
         try:
             flac, info, levels = _decode(made, Path(folder), SPEECH_RATE)
-        except Unprocessable:
+        except TooLong:
+            record(spoken.usage, spoken.latency_ms, "error", _too_long(), request)
+            raise Unprocessable(_too_long()) from None
+        except AudioError:
             record(spoken.usage, spoken.latency_ms, "error", UNREADABLE, request)
             raise ProviderError(UNREADABLE) from None
         record(spoken.usage, spoken.latency_ms, "ok", None, request)
