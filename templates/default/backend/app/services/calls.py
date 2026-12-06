@@ -32,17 +32,23 @@ def record(
     source: str = "api",
     user_id: str | None = None,
     job_id: str | None = None,
-    request: dict[str, str] | None = None,
+    request: dict[str, Any] | None = None,
     response: str | None = None,
+    capability: str = "text",
+    run_id: str | None = None,
 ) -> str:
+    """`capability`: what the request did (text, or backends.MEDIA). `request` and
+    `response` are kept only with APP_LOG_LLM_PAYLOADS; never put file bytes in them."""
     keep = get_settings().log_llm_payloads
     call_id = uid()
+    detail = usage.detail()
     db.execute(
         "INSERT INTO trans_llm_calls (id, provider_id, provider_name, provider_kind, model,"
         " prompt_key, prompt_version_id, prompt_version, prompt_digest, status, error,"
-        " input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, pricing,"
-        " latency_ms, source, job_id, user_id, request, response, created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, capability,"
+        " usage_detail, audio_seconds, characters, cost_usd, pricing,"
+        " latency_ms, source, job_id, user_id, run_id, request, response, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             call_id,
             provider.get("id"),
@@ -59,12 +65,17 @@ def record(
             usage.output_tokens,
             usage.cache_read_tokens,
             usage.cache_write_tokens,
+            capability,
+            dumps(detail) if detail else None,
+            round(usage.audio_seconds, 3),
+            usage.characters,
             cost_usd,
             dumps(rates.snapshot()) if rates else None,
             latency_ms,
             source,
             job_id,
             user_id,
+            run_id,
             dumps(request) if keep and request else None,
             response if keep else None,
             stamp(),
@@ -151,18 +162,28 @@ def _percentile(values: list[int], q: float) -> int:
     return ordered[index]
 
 
-def summary(db: Connection, days: int = 30, provider_id: str = "") -> dict[str, Any]:
+def summary(
+    db: Connection, days: int = 30, provider_id: str = "", capability: str = ""
+) -> dict[str, Any]:
     """Totals and breakdowns since `days` ago; `provider_id` narrows every figure to the
-    calls made through that provider."""
+    calls made through that provider, `capability` to the calls that did that."""
     since = _since(days)
-    scope = "created_at >= ?" + (" AND provider_id=?" if provider_id else "")
-    params: tuple[Any, ...] = (since, provider_id) if provider_id else (since,)
+    scope = "created_at >= ?"
+    params: tuple[Any, ...] = (since,)
+    if provider_id:
+        scope += " AND provider_id=?"
+        params += (provider_id,)
+    if capability:
+        scope += " AND capability=?"
+        params += (capability,)
     totals = db.execute(
         "SELECT COUNT(*) AS calls,"
         " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
         " COALESCE(SUM(input_tokens),0) AS input_tokens,"
         " COALESCE(SUM(output_tokens),0) AS output_tokens,"
         " COALESCE(SUM(cache_read_tokens),0) AS cache_read_tokens,"
+        " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
+        " COALESCE(SUM(characters),0) AS characters,"
         " COALESCE(SUM(cost_usd),0) AS cost_usd,"
         " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
         f" FROM trans_llm_calls WHERE {scope}",
@@ -197,11 +218,17 @@ def summary(db: Connection, days: int = 30, provider_id: str = "") -> dict[str, 
         " GROUP BY prompt_key ORDER BY cost_usd DESC, calls DESC LIMIT 20",
         params,
     ).fetchall()
+    by_capability = db.execute(
+        f"SELECT capability, {group} FROM trans_llm_calls WHERE {scope}"
+        " GROUP BY capability ORDER BY cost_usd DESC, calls DESC",
+        params,
+    ).fetchall()
     calls = int(totals["calls"] or 0)
     return {
         "days": days,
         "since": since,
         "provider_id": provider_id or None,
+        "capability": capability or None,
         "generated_at": stamp(),
         "totals": {
             "calls": calls,
@@ -210,6 +237,8 @@ def summary(db: Connection, days: int = 30, provider_id: str = "") -> dict[str, 
             "input_tokens": int(totals["input_tokens"]),
             "output_tokens": int(totals["output_tokens"]),
             "cache_read_tokens": int(totals["cache_read_tokens"]),
+            "audio_seconds": round(float(totals["audio_seconds"] or 0), 3),
+            "characters": int(totals["characters"]),
             "cost_usd": float(totals["cost_usd"] or 0),
             "unpriced_calls": int(totals["unpriced"] or 0),
             "p50_latency_ms": _percentile(latencies, 0.5),
@@ -218,6 +247,7 @@ def summary(db: Connection, days: int = 30, provider_id: str = "") -> dict[str, 
         "by_day": _fill_days([dict(r) for r in by_day], days),
         "by_model": [_num(dict(r)) for r in by_model],
         "by_prompt": [_num(dict(r)) for r in by_prompt],
+        "by_capability": [_num(dict(r)) for r in by_capability],
     }
 
 
@@ -258,13 +288,18 @@ def recent(
     provider_id: str = "",
     status: str = "",
     before: str = "",
+    capability: str = "",
 ) -> list[dict[str, Any]]:
     sql = (
         "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
         " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
+        " capability, audio_seconds, characters,"
         " cost_usd, latency_ms, source, job_id, created_at FROM trans_llm_calls WHERE 1=1"
     )
     values: list[Any] = []
+    if capability:
+        sql += " AND capability=?"
+        values.append(capability)
     if prompt_key:
         sql += " AND prompt_key=?"
         values.append(prompt_key)
@@ -280,6 +315,24 @@ def recent(
     sql += " ORDER BY created_at DESC LIMIT ?"
     values.append(max(1, min(limit, 200)))
     return [dict(r) for r in db.execute(sql, values).fetchall()]
+
+
+def by_run(db: Connection, run_id: str) -> dict[str, Any]:
+    """An agent run's requests: how many, tokens and cost (None once any is unpriced)."""
+    row = db.execute(
+        "SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens),0) AS input_tokens,"
+        " COALESCE(SUM(output_tokens),0) AS output_tokens, SUM(cost_usd) AS cost_usd,"
+        " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
+        " FROM trans_llm_calls WHERE run_id=?",
+        (run_id,),
+    ).fetchone()
+    unpriced = int(row["unpriced"] or 0)
+    return {
+        "calls": int(row["calls"] or 0),
+        "input_tokens": int(row["input_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "cost_usd": None if unpriced else float(row["cost_usd"] or 0),
+    }
 
 
 def clear(db: Connection) -> int:
@@ -303,4 +356,5 @@ def detail(db: Connection, call_id: str) -> dict[str, Any] | None:
     item = dict(row)
     item["pricing"] = loads(item["pricing"])
     item["request"] = loads(item["request"])
+    item["usage_detail"] = loads(item["usage_detail"], {})
     return item

@@ -98,12 +98,42 @@ def check_llm_run(payload: dict[str, Any]) -> None:
         raise Unprocessable(f"Invalid llm.run payload: {fields}.") from None
 
 
+def agent_run(payload: dict[str, Any], ctx: JobContext) -> Any:
+    """Payload = {"run_id": …}: carry an agent run on (services/agents.advance)."""
+    from app.services import agents  # agents imports the jobs service, which imports this
+
+    return agents.advance(payload, ctx)
+
+
+def check_agent_run(payload: dict[str, Any]) -> None:
+    if set(payload) != {"run_id"} or not isinstance(payload["run_id"], str):
+        raise Unprocessable('An agent.run payload is {"run_id": …}; start runs from Agents.')
+
+
+def audio_transcribe(payload: dict[str, Any], ctx: JobContext) -> Any:
+    """Payload = {"transcript_id": …}: transcribe a recording (services/audio)."""
+    from app.services import audio  # audio imports the jobs service, which imports this
+
+    return audio.run_transcription(payload, ctx)
+
+
+def check_audio_transcribe(payload: dict[str, Any]) -> None:
+    if set(payload) != {"transcript_id"} or not isinstance(payload["transcript_id"], str):
+        raise Unprocessable(
+            'An audio.transcribe payload is {"transcript_id": …}; start transcriptions from Audio.'
+        )
+
+
 HANDLERS: dict[str, Callable[[dict[str, Any], JobContext], Any]] = {
     "llm.run": llm_run,
+    "agent.run": agent_run,
+    "audio.transcribe": audio_transcribe,
 }
 
 CHECKS: dict[str, Callable[[dict[str, Any]], None]] = {
     "llm.run": check_llm_run,
+    "agent.run": check_agent_run,
+    "audio.transcribe": check_audio_transcribe,
 }
 
 

@@ -177,3 +177,138 @@ def test_usage_normalisation_per_backend() -> None:
     assert usage_from(details, "openai").input_tokens == 100
     # Anthropic/Bedrock report them separately
     assert usage_from(details, "anthropic").input_tokens == 150
+
+
+# ── audio, image input and other units ───────────────────────────────────────
+
+V2 = {
+    "openai": {
+        "whisper-1": {"cost": {"audio": {"input": {"unit": "minute", "price": 0.006}}}},
+        "tts-1": {"cost": {"text": {"input": {"unit": "character", "price": 15}}}},
+        "gpt-test-transcribe": {
+            "cost": {
+                "text": {"input": {"price": 2.5}, "output": {"price": 10}},
+                "audio": {"input": {"price": 2.5}},
+            }
+        },
+        "gpt-test-image": {
+            "cost": {
+                "text": {"input": {"price": 5, "cache": {"read": 1.25}}},
+                "image": {"input": {"price": 8}, "output": {"price": 30}},
+            }
+        },
+        "gpt-test-mini": {"cost": {"image": {"input": {"price": 0.5}}}},
+        "per-second": {"cost": {"audio": {"input": {"unit": "second", "price": 0.0002}}}},
+        "nothing": {"cost": {"web_search": {"price": 14}}},
+        "broken": {"cost": {"audio": {"input": {"unit": "minute", "price": "free"}}}},
+    },
+    "not-in-use": {"whisper-1": {"cost": {"audio": {"input": {"unit": "minute", "price": 9}}}}},
+}
+
+
+@pytest.fixture()
+def media_priced(database: str) -> str:
+    with transaction(database) as db:
+        pricing.sync_catalog(db, MODELS_DEV, units=V2)
+    return database
+
+
+def test_v2_adds_unit_rates_and_the_models_only_it_lists(media_priced: str) -> None:
+    with transaction(media_priced) as db:
+        whisper = pricing.find_rates(db, "openai", "whisper-1")
+        tts = pricing.find_rates(db, "openai", "tts-1")
+        image = pricing.find_rates(db, "openai", "gpt-test-image")
+        mini = pricing.find_rates(db, "openai", "gpt-test-mini")
+        seconds = pricing.find_rates(db, "openai", "per-second")
+        assert pricing.find_rates(db, "openai", "nothing") is None
+        assert pricing.find_rates(db, "openai", "broken") is None
+        assert "not-in-use" not in {row["catalog_id"] for row in pricing.list_catalogs(db)}
+    assert whisper and whisper.units == {"audio_minute": 0.006} and whisper.input is None
+    assert tts and tts.units == {"characters": 15}
+    assert image and (image.input, image.output, image.cache_read) == (5, None, 1.25)
+    assert image.units == {"input_image": 8}
+    # api.json's own token rates stay; v2 only adds what it lacked.
+    assert mini and (mini.input, mini.output) == (0.25, 2.0) and mini.units == {"input_image": 0.5}
+    assert seconds and seconds.units["audio_minute"] == pytest.approx(0.012)
+
+
+def test_unit_costs(media_priced: str) -> None:
+    with transaction(media_priced) as db:
+        whisper = pricing.find_rates(db, "openai", "whisper-1")
+        tts = pricing.find_rates(db, "openai", "tts-1")
+        mini = pricing.find_rates(db, "openai", "gpt-test-mini")
+        transcribe = pricing.find_rates(db, "openai", "gpt-test-transcribe")
+    assert pricing.cost_usd(whisper, Usage(audio_seconds=90)) == pytest.approx(0.009)
+    assert pricing.cost_usd(tts, Usage(characters=2000)) == pytest.approx(0.03)
+    # Billed by a unit the rates lack: unpriced, never a partial sum.
+    assert pricing.cost_usd(whisper, Usage(characters=10)) is None
+    assert pricing.cost_usd(mini, Usage(audio_seconds=1)) is None
+    assert pricing.cost_usd(whisper, Usage(input_tokens=10)) is None  # no token rates
+    # Image and audio tokens at their own rate; without one, at the text rate of their side.
+    usage = Usage(input_tokens=1_000_000, output_tokens=1_000_000, input_image_tokens=400_000)
+    assert pricing.cost_usd(mini, usage) == pytest.approx(0.6 * 0.25 + 0.4 * 0.5 + 1 * 2.0)
+    heard = Usage(input_tokens=1_000_000, output_tokens=0, input_audio_tokens=1_000_000)
+    assert pricing.cost_usd(transcribe, heard) == pytest.approx(2.5)
+    spoken = Usage(input_tokens=1_000_000, output_tokens=1_000_000, output_audio_tokens=1_000_000)
+    assert pricing.cost_usd(mini, spoken) == pytest.approx(0.25 + 2.0)
+    assert pricing.cost_usd(mini, Usage()) == 0  # priced, nothing billed
+
+
+def test_usage_adds_up_and_reports_tokens_as_before() -> None:
+    total = Usage(10, 5, input_audio_tokens=4, audio_seconds=1.5) + Usage(1, 1, characters=2)
+    assert total == Usage(11, 6, input_audio_tokens=4, audio_seconds=1.5, characters=2)
+    assert total.tokens() == {
+        "input_tokens": 11,
+        "output_tokens": 6,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_tokens": 17,
+    }
+    assert total.detail() == {"input_audio_tokens": 4}
+
+
+def test_a_manual_price_can_be_per_unit(client: TestClient, database: str) -> None:
+    body = {"catalog_id": "openai", "model_id": "my-whisper", "units": {"audio_minute": 0.01}}
+    saved = client.put("/api/models/manual", json=body)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()[0]["unit_rates"] == {"audio_minute": 0.01}
+    assert saved.json()[0]["input"] is None
+    with transaction(database) as db:
+        rates = pricing.find_rates(db, "openai", "my-whisper")
+    assert pricing.cost_usd(rates, Usage(audio_seconds=60)) == pytest.approx(0.01)
+
+    for wrong in (
+        {"catalog_id": "openai", "model_id": "x"},  # no price at all
+        {"catalog_id": "openai", "model_id": "x", "input": 1.0},  # input without output
+        {"catalog_id": "openai", "model_id": "x", "units": {"audio_minute": -1}},
+        {"catalog_id": "openai", "model_id": "x", "units": {"per_day": 1}},
+    ):
+        assert client.put("/api/models/manual", json=wrong).status_code == 422, wrong
+
+
+def test_v2_downloads_are_best_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from app.services import pricing as real
+
+    monkeypatch.undo()  # the real fetch_units, not the offline stand-in
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if "openai" in request.url.path:
+            return httpx.Response(200, json={"models": {"whisper-1": {"cost": {}}}})
+        return httpx.Response(500)
+
+    original = httpx.Client
+
+    def client(*args, **kwargs):
+        return original(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", client)
+    found = real.fetch_units(
+        {"openai", "google", "../etc", "Bad Name"}, url="https://v2.test/{catalog}.json"
+    )
+    assert found == {"openai": {"whisper-1": {"cost": {}}}}
+    assert sorted(asked) == ["/google.json", "/openai.json"]  # odd ids never reach a URL
+    assert real.fetch_units({"openai"}, url="") == {}

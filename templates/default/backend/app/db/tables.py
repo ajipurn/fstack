@@ -125,6 +125,9 @@ providers = sa.Table(
     # models.dev provider id used for price lookup (openai, anthropic, amazon-bedrock…)
     sa.Column("catalog_id", sa.String(80), nullable=False, server_default=""),
     sa.Column("models", large_text(), nullable=False),  # JSON list[str]
+    # JSON {"transcribe": [...], "speech": [...]}: the listed models each
+    # media capability can use. NULL = none listed (a provider saved before 0006).
+    sa.Column("media_models", large_text(), nullable=True),
     sa.Column("encrypted_secret", large_text(), nullable=False),
     sa.Column("secret_hint", sa.String(40), nullable=False, server_default=""),
     sa.Column("enabled", sa.Integer(), nullable=False, server_default=sa.text("1")),
@@ -200,6 +203,9 @@ model_prices = sa.Table(
     sa.Column("cache_read", sa.Double(), nullable=True),
     sa.Column("cache_write", sa.Double(), nullable=True),
     sa.Column("tiers", large_text(), nullable=True),  # JSON, context-size price tiers
+    # JSON: audio and image tokens' own rates (USD per 1M), and prices per unit for models
+    # billed by something else: audio_minute, characters (per 1M) (pricing.UNIT_KEYS).
+    sa.Column("unit_rates", large_text(), nullable=True),
     sa.Column("context_limit", sa.Integer(), nullable=True),
     sa.Column("output_limit", sa.Integer(), nullable=True),
     sa.Column("reasoning", sa.Integer(), nullable=False, server_default=sa.text("0")),
@@ -227,6 +233,12 @@ llm_calls = sa.Table(
     sa.Column("output_tokens", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("cache_read_tokens", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("cache_write_tokens", sa.Integer(), nullable=False, server_default=sa.text("0")),
+    # What the request did: text (a model answered) | transcribe | speech.
+    sa.Column("capability", sa.String(20), nullable=False, server_default="text"),
+    # JSON: how many of the tokens above were audio or images (Usage.detail()), else NULL.
+    sa.Column("usage_detail", large_text(), nullable=True),
+    sa.Column("audio_seconds", sa.Double(), nullable=False, server_default=sa.text("0")),
+    sa.Column("characters", sa.Integer(), nullable=False, server_default=sa.text("0")),
     # NULL = no price known for this model (shown as "unpriced", never as $0).
     sa.Column("cost_usd", sa.Double(), nullable=True),
     sa.Column("pricing", large_text(), nullable=True),  # rate snapshot used for cost_usd
@@ -234,6 +246,8 @@ llm_calls = sa.Table(
     sa.Column("source", sa.String(20), nullable=False, server_default="api"),  # api|job|dashboard
     sa.Column("job_id", sa.String(80), nullable=True),
     sa.Column("user_id", sa.String(80), nullable=True),
+    # The agent run (trans_agent_runs) that made the request, if one did.
+    sa.Column("run_id", sa.String(80), nullable=True),
     # 1 on a failed attempt that a later attempt of the same run made up for.
     sa.Column("retry_succeeded", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("request", large_text(), nullable=True),  # only with APP_LOG_LLM_PAYLOADS
@@ -243,7 +257,169 @@ llm_calls = sa.Table(
     sa.Index("ix_llm_calls_prompt_key", "prompt_key", "created_at"),
     sa.Index("ix_llm_calls_model", "model", "created_at"),
     sa.Index("ix_llm_calls_job_id", "job_id"),  # a job's calls (calls.by_job)
+    sa.Index("ix_llm_calls_run_id", "run_id"),
     sa.CheckConstraint("status IN ('ok','error')", name="valid_status"),
+    **MYSQL,
+)
+
+# ── Files: uploads and what models make ─────────────────────────────────────
+
+# The bytes live in app/core/storage.py (disk or S3), under storage_key; a row per file.
+stored_files = sa.Table(
+    "trans_stored_files",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    # attachment (sent to a model) | recording | speech (services/files.PURPOSES)
+    sa.Column("purpose", sa.String(20), nullable=False),
+    sa.Column("filename", sa.String(255), nullable=False, server_default=""),
+    sa.Column("content_type", sa.String(100), nullable=False),
+    sa.Column("bytes", sa.BigInteger(), nullable=False),
+    sa.Column("sha256", sa.String(64), nullable=False),
+    sa.Column("storage", sa.String(10), nullable=False),
+    sa.Column("storage_key", sa.String(500), nullable=False),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    sa.Index("ix_stored_files_purpose", "purpose", "created_at"),
+    sa.CheckConstraint("storage IN ('local','s3')", name="valid_storage"),
+    **MYSQL,
+)
+
+# ── Agents ───────────────────────────────────────────────────────────────────
+
+# An agent: its instructions are a prompt (`prompt_key`, versioned in Prompts), and it
+# runs on a provider's model with the tools it may call (services/tools.py names).
+agents = sa.Table(
+    "master_agents",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("name", sa.String(160), nullable=False, unique=True),
+    sa.Column("description", sa.String(500), nullable=False, server_default=""),
+    sa.Column("prompt_key", sa.String(80), nullable=False),
+    sa.Column("provider_id", sa.String(80), nullable=False),
+    sa.Column("model", sa.String(200), nullable=False),
+    sa.Column("tools", large_text(), nullable=False),  # JSON list[str]
+    sa.Column("max_turns", sa.Integer(), nullable=False, server_default=sa.text("8")),
+    sa.Column("temperature", sa.Double(), nullable=True),
+    sa.Column("max_tokens", sa.Integer(), nullable=True),
+    sa.Column("revision", sa.Integer(), nullable=False, server_default=sa.text("1")),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    ts("updated_at"),
+    **MYSQL,
+)
+
+# A run of an agent on one input. Its prompt version, provider and model are fixed when it
+# is queued, so a run that waits days for an approval goes on as it started.
+agent_runs = sa.Table(
+    "trans_agent_runs",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("agent_id", sa.String(80), nullable=False),
+    sa.Column("agent_name", sa.String(160), nullable=False, server_default=""),
+    sa.Column("input", large_text(), nullable=False),
+    # JSON list of stored images (trans_stored_files ids) sent with the input.
+    sa.Column("attachments", large_text(), nullable=True),
+    sa.Column("status", sa.String(20), nullable=False),
+    sa.Column("prompt_key", sa.String(80), nullable=False),
+    sa.Column("prompt_version_id", sa.String(80), nullable=False),
+    sa.Column("provider_id", sa.String(80), nullable=False),
+    sa.Column("model", sa.String(200), nullable=False),
+    sa.Column("answer", large_text(), nullable=True),
+    sa.Column("error", sa.String(1000), nullable=True),
+    # While it waits for a person: the call (`3.1`) and what it would do.
+    sa.Column("approval_label", sa.String(40), nullable=True),
+    sa.Column("awaiting", sa.String(1000), nullable=True),
+    sa.Column("turns", sa.Integer(), nullable=False, server_default=sa.text("0")),
+    sa.Column("job_id", sa.String(80), nullable=True),  # the job advancing it now, or last
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    ts("updated_at"),
+    ts("finished_at", nullable=True),
+    sa.Index("ix_agent_runs_agent_id", "agent_id", "created_at"),
+    sa.Index("ix_agent_runs_status", "status", "created_at"),
+    sa.CheckConstraint(
+        "status IN ('queued','running','waiting','completed','failed','cancelled')",
+        name="valid_status",
+    ),
+    **MYSQL,
+)
+
+# A run's journal: every model turn, tool call and approval, once each (`name` is unique
+# in its run), so a run that starts again replays them instead of doing them twice.
+agent_steps = sa.Table(
+    "trans_agent_steps",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("run_id", sa.String(80), nullable=False),
+    sa.Column("name", sa.String(120), nullable=False),  # model turn 2 | tool 2.1 x | approval 2.1
+    sa.Column("kind", sa.String(20), nullable=False),
+    sa.Column("output", large_text(), nullable=False),  # JSON
+    sa.Column("job_id", sa.String(80), nullable=True),
+    ts("started_at"),
+    ts("finished_at"),
+    sa.UniqueConstraint("run_id", "name"),
+    sa.CheckConstraint("kind IN ('model','tool','approval')", name="valid_kind"),
+    **MYSQL,
+)
+
+# What the save_note tool keeps: one note per run step, so a replayed step finds its own.
+agent_notes = sa.Table(
+    "trans_agent_notes",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("run_id", sa.String(80), nullable=False),
+    sa.Column("step", sa.String(120), nullable=False),
+    sa.Column("body", large_text(), nullable=False),
+    ts("created_at"),
+    sa.UniqueConstraint("run_id", "step"),
+    **MYSQL,
+)
+
+# ── Audio ────────────────────────────────────────────────────────────────────
+
+# A recording: the audio of an upload (or of speech a model made), kept as mono FLAC in
+# trans_stored_files, with its loudness for a waveform worked out once.
+recordings = sa.Table(
+    "trans_recordings",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("name", sa.String(255), nullable=False, server_default=""),
+    sa.Column("file_id", sa.String(80), nullable=False),  # the FLAC (trans_stored_files)
+    sa.Column("source", sa.String(20), nullable=False),
+    sa.Column("duration_s", sa.Double(), nullable=False),
+    sa.Column("sample_rate", sa.Integer(), nullable=False),
+    sa.Column("bytes", sa.BigInteger(), nullable=False),
+    sa.Column("peaks", large_text(), nullable=False),  # JSON: 1000 loudness values, 0–1
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    sa.Index("ix_recordings_created_at", "created_at"),
+    sa.CheckConstraint("source IN ('upload','speech')", name="valid_source"),
+    **MYSQL,
+)
+
+# A transcription of a recording, made by an `audio.transcribe` job. A long recording is
+# sent in parts; `parts` keeps the ones done, so a requeued job carries on after them.
+transcripts = sa.Table(
+    "trans_transcripts",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("recording_id", sa.String(80), nullable=False),
+    sa.Column("provider_id", sa.String(80), nullable=False),
+    sa.Column("provider_name", sa.String(160), nullable=False, server_default=""),
+    sa.Column("model", sa.String(200), nullable=False),
+    sa.Column("language", sa.String(20), nullable=True),  # asked for; NULL = the model tells
+    sa.Column("status", sa.String(20), nullable=False),
+    sa.Column("text", large_text(), nullable=True),
+    sa.Column("words", large_text(), nullable=True),  # JSON [{text, start, end}], seconds
+    sa.Column("segments", large_text(), nullable=True),  # JSON [{text, start, end}]
+    sa.Column("parts", large_text(), nullable=True),  # JSON: the parts transcribed so far
+    sa.Column("error", sa.String(1000), nullable=True),
+    sa.Column("job_id", sa.String(80), nullable=True),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    ts("finished_at", nullable=True),
+    sa.Index("ix_transcripts_recording_id", "recording_id", "created_at"),
+    sa.CheckConstraint("status IN ('queued','running','completed','failed')", name="valid_status"),
     **MYSQL,
 )
 

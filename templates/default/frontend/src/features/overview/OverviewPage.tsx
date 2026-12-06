@@ -15,8 +15,8 @@ export function OverviewPage() {
         title="Overview"
         description="Spend and requests at a glance, from the trans_llm_calls log, and any background jobs with how far each got."
         actions={
-          <Link to="/run" className={buttonClass({ variant: "primary" })}>
-            Run a prompt
+          <Link to="/playground" className={buttonClass({ variant: "primary" })}>
+            Open the Playground
           </Link>
         }
       />

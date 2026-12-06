@@ -50,6 +50,16 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   has returned, so two runs of one job never overlap).
 - Runs can be stopped: `runs.run(..., stop=callable)`; the API stops a run when its client
   disconnects, the worker when its job is cancelled. Keep long loops checking `stop()`.
+- Files (uploads, what models make) go through `services/files.py`: `files.store(path, …,
+  accept=files.IMAGES)` keeps a file only if its first bytes are one of the listed types,
+  writes the bytes (`core/storage.py`: `APP_DATA_DIR`, or S3 with `APP_S3_BUCKET`) before its
+  row and removes them if the row fails; deleting takes the row first and the bytes after
+  commit (`files.remove`, then `files.discard`). Storage keys are made by the server, never
+  taken from a request.
+- Large bodies only under `/api/uploads` (`routes/uploads.py`, the one `MAX_BODY_BYTES`
+  above 1 MiB): raw-body routes with no body parameter, streamed to a temp file with
+  `_upload.receive(request, limit)` after `Actor`. Every JSON route keeps 1 MiB, signed
+  out too (FastAPI reads a body parameter before the access key is checked).
 
 ## LLM rules (provider-agnostic)
 
@@ -78,14 +88,37 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (`runs.py`): overload 1/2/4 s…, rate limits 5/10/20/40 s… or the provider's Retry-After
   (≤ 120 s), an endpoint that couldn't be reached 5/10/20 s…; a run's waits add up to
   `MAX_WAIT_SECONDS` (180 s) at most. Tests that skip the waits zero all three schedules.
-- Only `app/llm/backends.py` knows SDK specifics (llmfy models, timeouts, retries off).
-  `backends.watch` reads each answer's finish reason from the SDK call llmfy makes, so
+- Only `app/llm/backends.py` (and `media.py`) knows SDK specifics (llmfy models, timeouts,
+  retries off). `backends.watch` reads each answer's finish reason from the SDK call llmfy makes, so
   it works with a client built per call (as shipped) or shared between calls.
 - Prompts are versioned: draft → published (immutable, SHA-256 digest) → active pointer.
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
 - Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate
   snapshot, latency, prompt version). Cost uses models.dev prices; unknown = NULL
-  ("unpriced"), never 0.
+  ("unpriced"), never 0. A request that hears or speaks records its `capability` and what
+  it was billed for in `Usage` (`audio_seconds`, `characters`, the audio and image share
+  of its tokens); `pricing.cost_usd` prices those from `unit_rates`, and
+  a unit the rates lack leaves the whole call unpriced.
+- A conversation (`client.chat(spec, system, turns, tools)`) sends `backends.Turn`s (user
+  text and images, assistant text and tool calls, tool results) in each provider's format
+  and returns the model's `Reply`: tool calls come back unrun, for the caller to run (or to
+  ask a person first). Tools are `services/tools.py` entries (or a `tools_<m>.py` module's
+  TOOLS): typed arguments, `read_only` for ones that change nothing, `describe` for the
+  sentence a person approves; a tool answers with text, never raises at the model.
+  `runs.call_with_retries` gives any provider request a run's throttle, retries and
+  `Recorder` row. Requests that aren't a prompt's are recorded under a reserved key that
+  starts with ":" (`:playground`), which no prompt key can.
+- Agents (`services/agents.py`) run as `agent.run` jobs. A step of a run (model turn,
+  tool call, approval) is written once per name, by the lease holder only
+  (`INSERT … SELECT … FROM trans_jobs WHERE … lease_token=?`), and a run replays its
+  journal before it asks the model anything. Keep a tool that writes idempotent per
+  `(run, step)`: `ToolContext.step` names the step.
+- Transcription and speech aren't llmfy's: `app/llm/media.py` calls the providers' SDKs
+  for them (the one other module that may), and `media.supports(kind, base_url,
+  capability)` says which providers can. A probe lists each capability's models
+  (`master_providers.media_models`) beside the text ones. Audio is decoded only by
+  `core/audio.py` (PyAV), and only after `services/files.sniff` names an audio or video
+  type: FFmpeg's playlist formats can open other files.
 
 ## Frontend rules
 
@@ -97,10 +130,11 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (or `Focusable`). Inside `<Field label>` an Input, Textarea, Select or ModelPicker is
   labelled automatically — no ids.
 - The kit (`src/ui/index.ts`): Button, PlainButton, Input, Textarea, Select, ModelPicker,
-  SearchField, Switch, Checkbox, Segmented, Radio · Dialog, ConfirmDialog, Drawer, Menu,
+  SearchField, Switch, Checkbox, Segmented, Radio, Dropzone, FileButton · Dialog,
+  ConfirmDialog, Drawer, Menu,
   Tooltip · Panel, Card, PageHeader, SectionHeader, Tabs, Field, Disclosure, Chip, Dot, Kbd,
   Empty, Skeleton, Spinner, Progress, Stat, BarChart, Meter, CodeBlock, CopyButton, Morph,
-  ScrollArea · Table, Pagination, ActionBar, SaveBar.
+  AudioPlayer, ScrollArea · Table, Pagination, ActionBar, SaveBar.
 - Lists are a `Table` (react-aria grid: arrow keys, Enter opens a row) with `columns` and
   `rows`: `sortValue` sorts in the browser, `sortable` leaves it to the server; `loading`
   draws skeleton rows, `empty` an `<Empty>` (shown alone when there are no rows),

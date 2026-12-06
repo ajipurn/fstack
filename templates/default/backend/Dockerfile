@@ -20,6 +20,11 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 APP_ENVIRONMENT=production
 # or every client's failed sign-ins count against that proxy's one address. Never publish
 # port 8000: a client that reaches it from a trusted address could name its own.
 ENV FORWARDED_ALLOW_IPS="172.16.0.0/12,192.168.0.0/16"
+# Uploaded and generated files (images, audio) when APP_S3_BUCKET isn't set: mount a
+# volume here, shared by the API and the worker, or they go with the container.
+ENV APP_DATA_DIR=/data
+RUN mkdir -p /data && chown app:app /data
+VOLUME /data
 USER app
 EXPOSE 8000
 # Run migrations as a release step (`python -m app.cli.seed --skip-prices` or alembic upgrade head).

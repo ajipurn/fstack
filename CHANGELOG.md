@@ -14,6 +14,70 @@ or template changes a project has to act on (a migration, a new dependency, a
   stay on 0.7.0 (`uv tool install git+https://github.com/ajipurn/fstack@v0.7.0`).
   Overlays (`extends`) stay supported for your own templates.
 
+### Template (default)
+
+The default template is growing toward a model platform: a chat Playground, Agents and
+Audio (transcription, speech, a recordings library). The TypeScript template gets them
+later.
+
+- **Usage counts more than tokens.** `trans_llm_calls` records what each request did
+  (`capability`: text, transcribe, speech), seconds of audio heard, characters spoken,
+  and how many of its tokens were audio or images (`usage_detail`).
+  `Usage` and `pricing.cost_usd` take them: a unit the model's rates lack leaves the call
+  unpriced. Usage narrows to a capability, its table's Tokens column is now Usage, and a
+  call's drawer shows the units and the rates they were priced at.
+- **Audio and image-input prices.** The price sync also reads models.dev's per-provider
+  catalog (`APP_MODELS_DEV_V2_URL`, best effort) for prices per minute and per 1M
+  characters, and audio and image tokens' own rates (`master_model_prices.unit_rates`);
+  models only it lists (whisper-1, tts-1) get rows of their own. `PUT
+  /api/models/manual` takes `units`, and token rates are optional when it has them.
+- **Providers list their media models.** Load models also keeps which listed models can
+  transcribe or speak (`master_providers.media_models`; OpenAI-style catalogs
+  and Gemini), and a provider says which of those it can do (`media_support`). Gemini's
+  text list no longer includes its `-tts` and `-image` models.
+- **Stored files.** `trans_stored_files` and `app/core/storage.py` keep uploads and what
+  models make on disk (`APP_DATA_DIR`, default `backend/.data/files`) or in S3
+  (`APP_S3_BUCKET`…). `POST /api/uploads/attachments` takes an image as a raw body,
+  streamed to disk and capped at `APP_IMAGE_MAX_MB`; `GET /api/files/{id}` serves a file
+  back, with Range. A file is kept only if its bytes are a known image or audio type.
+- **Playground replaces Run.** A conversation with any provider's model: a system
+  message (or a published prompt to start from), `{{placeholders}}` with a field each,
+  images (attach, drop or paste; `POST /api/uploads/attachments`), read-only tools, and the
+  model's settings. **Save as prompt** keeps the system message and the first user
+  message as a new prompt; Prompts → **Open in Playground** starts from one. Every request
+  is in Usage under the prompt version it started from, else `:playground`.
+  `POST /api/playground/chat` takes the whole conversation each turn.
+  - `/run` and `/run?prompt=` now open the Playground. `features/run/RunPage.tsx` is gone:
+    if your project changed it, `fstack update` keeps your file (`! kept`); put its route
+    back in `app/router.tsx` (on a path of its own) and its tab in `AppShell.tsx` if you
+    want both. `useRun()` and `POST /api/runs` stay as they were.
+  - Tools a model may call live in `app/services/tools.py` (`current_time` and
+    `usage_summary` ship), or a `tools_<m>.py` module. `client.chat` sends a conversation
+    with images and tool calls in each provider's format and returns the calls unrun;
+    `runs.call_with_retries` gives any request a run's throttle, retries and Usage row.
+  - The kit has `Dropzone` and `FileButton` for files.
+- **Audio.** A recordings library: upload audio or video files (or record from the
+  microphone), kept as mono FLAC with a waveform (`trans_recordings`), played with seeking.
+  **Transcribe** runs an `audio.transcribe` job on an OpenAI-style or Gemini model; whisper
+  models give word times, so a word seeks the player. A recording over about 24 MB or 10
+  minutes is cut at quiet moments and sent in parts, and a requeued job skips the parts
+  it finished (`trans_transcripts`, **Resume**). **Speech** speaks text in a voice and
+  keeps the result as a recording. Uploads are capped at `APP_AUDIO_MAX_MB` (500) and
+  `APP_AUDIO_MAX_MINUTES` (240); only audio and video types FFmpeg can't misread are
+  decoded.
+- **Agents.** An agent is instructions (a published `agent-<name>` prompt), a provider's
+  model, the tools it may call and a number of turns. Each input is a run, with images if
+  you like, advanced by `agent.run` jobs in the worker. A run journals every model turn,
+  tool call and approval once (`trans_agent_steps`), so a run that starts again replays
+  them instead of asking the model twice. A tool that changes something (`save_note`
+  ships) waits for **Approve** or **Reject**, and an interrupted run has **Resume**.
+  Requests carry their run (`trans_llm_calls.run_id`).
+- Projects must act: `uv run tasks.py setup` (new dependencies `av` and `numpy`), then
+  `uv run tasks.py migrate` (revisions 0006, 0007 and 0008), then `uv run tasks.py
+  prices` for the new prices. In Docker, mount a volume at `/data` for the API and the
+  worker (the image now sets `APP_DATA_DIR=/data`), or set `APP_S3_BUCKET`; the frontend's
+  nginx streams `/api/uploads/` with a 2 GB body limit.
+
 ## 0.7.0 — 2026-12-05
 
 ### fstack

@@ -2,6 +2,7 @@ import { ArrowsRotateRight } from "@gravity-ui/icons";
 import { useDeferredValue, useState } from "react";
 import { ago, perMillion, tokens } from "../../lib/format";
 import { useModels, useSyncPrices } from "../../lib/hooks";
+import type { UnitRates } from "../../lib/types";
 import { Button, Chip, cn, Empty, PageHeader, Panel, SearchField, SectionHeader, Select, Skeleton } from "../../ui";
 
 export function ModelsPage() {
@@ -18,7 +19,7 @@ export function ModelsPage() {
         title="Models & pricing"
         description={
           <>
-            USD per 1M tokens from <a className="text-ink underline decoration-line-3 underline-offset-2" href="https://models.dev" target="_blank" rel="noreferrer">models.dev</a>.
+            USD per 1M tokens (and per minute or character for audio) from <a className="text-ink underline decoration-line-3 underline-offset-2" href="https://models.dev" target="_blank" rel="noreferrer">models.dev</a>.
             Each call stores the rate it was billed at, so refreshing never rewrites history.
           </>
         }
@@ -74,6 +75,7 @@ export function ModelsPage() {
                   <th className="num">Input</th>
                   <th className="num">Output</th>
                   <th className="num">Cache read</th>
+                  <th className="num">Audio & images</th>
                   <th className="num">Context</th>
                 </tr>
               </thead>
@@ -94,12 +96,13 @@ export function ModelsPage() {
                     <td className="num">{perMillion(m.input)}</td>
                     <td className="num">{perMillion(m.output)}</td>
                     <td className="num text-ink-2">{perMillion(m.cache_read)}</td>
+                    <td className="num whitespace-nowrap text-xs text-ink-2">{unitLine(m.unit_rates)}</td>
                     <td className="num text-ink-2">{m.context_limit ? tokens(m.context_limit) : "—"}</td>
                   </tr>
                 ))}
                 {models.data && models.data.models.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-muted">
+                    <td colSpan={7} className="py-10 text-center text-muted">
                       No matches.
                     </td>
                   </tr>
@@ -111,4 +114,15 @@ export function ModelsPage() {
       </Panel>
     </>
   );
+}
+
+/** A model's audio and image-input prices, short: $0.006/min, $15/1M chars, image in $8. */
+function unitLine(units: UnitRates): string {
+  const parts: string[] = [];
+  if (units.audio_minute !== undefined) parts.push(`${perMillion(units.audio_minute)}/min`);
+  if (units.characters !== undefined) parts.push(`${perMillion(units.characters)}/1M chars`);
+  if (units.input_audio !== undefined || units.output_audio !== undefined)
+    parts.push(`audio in ${perMillion(units.input_audio)} · out ${perMillion(units.output_audio)}`);
+  if (units.input_image !== undefined) parts.push(`image in ${perMillion(units.input_image)}`);
+  return parts.join(" · ") || "—";
 }

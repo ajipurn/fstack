@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { act, useState, type ReactNode } from "react";
+import { act, createRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionBar } from "./ActionBar";
+import { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
 import { Checkbox } from "./Checkbox";
 import { Progress } from "./Progress";
 import { SaveBar } from "./SaveBar";
@@ -279,5 +280,38 @@ describe("SaveBar focus", () => {
       expect(bar.hasAttribute("inert")).toBe(true);
       expect(document.activeElement).toBe(input);
     }
+  });
+});
+
+describe("AudioPlayer", () => {
+  it("seeks from outside, and players of one source share their position", async () => {
+    const RealAudio = window.Audio;
+    const made: HTMLAudioElement[] = [];
+    vi.stubGlobal("Audio", function Audio() {
+      const el = new RealAudio();
+      made.push(el);
+      return el;
+    });
+    const ref = createRef<PlayerHandle>();
+    await render(
+      <>
+        <AudioPlayer src="/api/files/a" duration={90} label="Interview" ref={ref} />
+        <AudioPlayer src="/api/files/a" duration={90} label="Interview" peaks={null} />
+      </>,
+    );
+    const [first, second] = [...host.querySelectorAll<HTMLInputElement>("input[type=range]")];
+    expect(first.getAttribute("aria-label")).toBe("Seek Interview");
+    expect(buttonNamed("").getAttribute("aria-label")).toBe("Play Interview");
+    expect(host.querySelectorAll(".scrubber-tall")).toHaveLength(1); // room kept for a waveform on its way
+
+    await act(() => ref.current!.seek(61, false));
+    expect(first.value).toBe("61");
+    expect(first.getAttribute("aria-valuetext")).toBe("1:01 of 1:30");
+    expect(first.style.getPropertyValue("--p")).toBe(String(61 / 90));
+    expect(made).toHaveLength(1);
+    await act(() => made[0].dispatchEvent(new Event("seeked"))); // the browser says the seek landed
+    expect(second.getAttribute("aria-valuetext")).toBe("1:01 of 1:30");
+    await act(() => ref.current!.seek(500, false));
+    expect(first.getAttribute("aria-valuetext")).toBe("1:30 of 1:30");
   });
 });

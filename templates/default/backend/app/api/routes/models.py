@@ -20,8 +20,11 @@ def search(db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100):
 @router.post("/sync")
 def sync(url: DatabaseUrl, actor: Actor):
     data = pricing.fetch_catalog()  # download outside the transaction
+    with transaction(url, write=False) as db:
+        used = pricing.catalogs_in_use(db)
+    units = pricing.fetch_units(used)
     with transaction(url) as db:
-        result = pricing.sync_catalog(db, data)
+        result = pricing.sync_catalog(db, data, units=units)
         audit.record(db, actor, "models.dev", "prices.synced", result)
     return result
 
@@ -34,6 +37,7 @@ def manual_price(body: ManualPrice, db: DB, actor: Actor):
         body.model_id,
         body.model_dump(include={"input", "output", "cache_read", "cache_write"}),
         body.name,
+        body.unit_rates,
     )
     audit.record(db, actor, f"{body.catalog_id}/{body.model_id}", "prices.manual_set")
     return pricing.search_models(db, body.catalog_id, body.model_id, 1)

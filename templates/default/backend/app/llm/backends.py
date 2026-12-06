@@ -8,8 +8,8 @@ import re
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
-from typing import Any
+from dataclasses import astuple, dataclass, replace
+from typing import Any, Literal
 
 import httpx
 import llmfy
@@ -89,16 +89,42 @@ class ModelSpec:
 
 @dataclass(frozen=True)
 class Usage:
-    """Normalised so `input_tokens` always INCLUDES cached tokens."""
+    """What a provider billed for one request. Normalised so `input_tokens` always
+    INCLUDES cached tokens, and the audio and image tokens are the part of `input_tokens`
+    / `output_tokens` that was audio or images sent (priced at their own rate when known).
+    Requests a provider bills by something other than tokens report that instead:
+    seconds of audio heard (transcription), characters spoken (speech)."""
 
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    input_audio_tokens: int = 0
+    output_audio_tokens: int = 0
+    input_image_tokens: int = 0
+    audio_seconds: float = 0.0
+    characters: int = 0
 
     @property
     def total(self) -> int:
         return self.input_tokens + self.output_tokens
+
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(*(a + b for a, b in zip(astuple(self), astuple(other), strict=True)))
+
+    def tokens(self) -> dict[str, int]:
+        """The token counts a run reports (`RunResult.public`), as they always were."""
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cache_read_tokens": self.cache_read_tokens,
+            "cache_write_tokens": self.cache_write_tokens,
+            "total_tokens": self.total,
+        }
+
+    def detail(self) -> dict[str, int]:
+        names = ("input_audio_tokens", "output_audio_tokens", "input_image_tokens")
+        return {name: value for name in names if (value := getattr(self, name))}
 
 
 def build_model(spec: ModelSpec) -> BaseAIModel:
@@ -375,35 +401,82 @@ def _google(spec: ModelSpec) -> BaseAIModel:
     return model
 
 
+TRANSCRIBE, SPEECH = "transcribe", "speech"
+MEDIA = (TRANSCRIBE, SPEECH)
+# Media models by name, in a catalog that lists every model (OpenAI-style, Gemini). Live
+# and realtime models only answer over a streaming session, which nothing here opens.
+_LIVE = re.compile(r"realtime|live", re.IGNORECASE)
+_MEDIA_NAMES = {
+    TRANSCRIBE: re.compile(r"whisper|transcri", re.IGNORECASE),
+    SPEECH: re.compile(r"tts", re.IGNORECASE),
+}
+
+
+@dataclass(frozen=True)
+class Listing:
+    text: list[str]
+    media: dict[str, list[str]]
+
+
 def model_ids(spec: ModelSpec, deployments: Sequence[str] = ()) -> list[str]:
-    """Text models the endpoint serves, sorted. Lists only: never generates text.
+    return model_listing(spec, deployments).text
+
+
+def model_listing(spec: ModelSpec, deployments: Sequence[str] = ()) -> Listing:
+    """The models the endpoint serves, sorted. Lists only: never generates anything.
 
     Uses the same clients as generation (timeout, retries off), so the stored
     key only ever goes to the endpoint it was saved for. A Foundry resource can't
-    list its deployments, so its `deployments` (typed in) come back once the key works.
+    list its deployments, so its `deployments` (typed in) come back once the key works:
+    which of them hear or speak nobody can tell, so its media lists stay empty and the
+    pages take a typed deployment name.
     """
     listing = replace(spec, model=spec.model or "list-models")  # SDK wrappers want a name
+    media: dict[str, list[str]] = {}
     if foundry := foundry_root(spec.kind, spec.base_url):
         _check_foundry_key(spec, foundry)
         ids = list(deployments)
     elif spec.kind == "openai" and (workers_ai := WORKERS_AI_URL.match(spec.base_url)):
         ids = _workers_ai_model_ids(spec, workers_ai.group(1))
     elif spec.kind == "openai":
-        ids = [m.id for m in _openai(listing).client.models.list()]  # type: ignore[attr-defined]
-        ids = [i for i in ids if not _NOT_TEXT.search(i)]
+        listed = [m.id for m in _openai(listing).client.models.list()]  # type: ignore[attr-defined]
+        ids = [i for i in listed if not _NOT_TEXT.search(i)]
+        media = {cap: _named(listed, cap) for cap in MEDIA}
     elif spec.kind == "anthropic":
         ids = [m.id for m in _anthropic(listing).client.models.list(limit=1000)]  # type: ignore[attr-defined]
     elif spec.kind == "google":
-        ids = [
-            (m.name or "").removeprefix("models/")
-            for m in _google(listing).client.models.list()  # type: ignore[attr-defined]
-            if "generateContent" in (m.supported_actions or [])
-        ]
+        ids, media = _google_listing(_google(listing).client.models.list())  # type: ignore[attr-defined]
     elif spec.kind == "bedrock":
         ids = _bedrock_model_ids(spec)
     else:
         raise ValueError(f"Unsupported provider kind: {spec.kind}")
+    return Listing(_tidy(ids), {cap: _tidy(media.get(cap, [])) for cap in MEDIA})
+
+
+def _tidy(ids: Sequence[str]) -> list[str]:
     return sorted({i for i in ids if 0 < len(i) <= 200})[:MAX_MODELS]
+
+
+def _named(ids: Sequence[str], capability: str) -> list[str]:
+    pattern = _MEDIA_NAMES[capability]
+    return [i for i in ids if pattern.search(i) and not _LIVE.search(i)]
+
+
+def _google_listing(models: Any) -> tuple[list[str], dict[str, list[str]]]:
+    """Gemini's text models, and its media ones by name. Any text model also hears audio,
+    so transcription lists them too, besides models named for it."""
+    text: list[str] = []
+    every: list[str] = []
+    for model in models:
+        name = (model.name or "").removeprefix("models/")
+        actions = model.supported_actions or []
+        if "generateContent" in actions:
+            every.append(name)
+            if not _NOT_TEXT.search(name):
+                text.append(name)
+    media = {cap: _named(every, cap) for cap in MEDIA}
+    media[TRANSCRIBE] = [*text, *media[TRANSCRIBE]]
+    return text, media
 
 
 def _bedrock_model_ids(spec: ModelSpec) -> list[str]:
@@ -526,3 +599,157 @@ def usage_from(details: list[dict[str, Any]], kind: str) -> Usage:
 
 def secret_values(secret: dict[str, str]) -> tuple[str, ...]:
     return tuple(value for value in secret.values() if value)
+
+
+# llmfy's image formats (Bedrock and Anthropic name them; the rest read a data URI).
+IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp"}
+
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    """A function the model may call: its name, what it does, and its arguments as a JSON
+    schema object (`{"type": "object", "properties": …, "required": […]}`)."""
+
+    name: str
+    description: str
+    schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class CalledTool:
+    """A function call the model asked for. `id` is the provider's, kept to answer it."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One message of a conversation sent to a model.
+
+    user: `text` and any `images` (bytes, mime type); assistant: `text` and the `calls` it
+    made; tool: the `result` of the assistant's call `call_id` (`name`)."""
+
+    role: Literal["user", "assistant", "tool"]
+    text: str = ""
+    images: tuple[tuple[bytes, str], ...] = ()
+    calls: tuple[CalledTool, ...] = ()
+    call_id: str = ""
+    name: str = ""
+    result: str = ""
+
+
+def tool_definitions(model: BaseAIModel, tools: Sequence[ToolDefinition]) -> list[dict[str, Any]]:
+    """`tools` in the shape `model`'s llmfy backend sends them (llmfy's own @Tool output)."""
+    from llmfy.llmfy_core.model_backend import ModelBackend
+
+    backend = model.backend
+    defined = []
+    for tool in tools:
+        schema = _plain_schema(tool.schema)
+        if backend in (ModelBackend.OPENAI_CHAT, ModelBackend.OPENAI_RESPONSES):
+            parameters = {**schema, "additionalProperties": False}
+            defined.append(
+                {"name": tool.name, "description": tool.description, "parameters": parameters}
+            )
+        elif backend == ModelBackend.ANTHROPIC_MESSAGES:
+            defined.append(
+                {"name": tool.name, "description": tool.description, "input_schema": schema}
+            )
+        elif backend == ModelBackend.BEDROCK_CONVERSE:
+            defined.append(
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "inputSchema": {"json": schema},
+                }
+            )
+        elif backend == ModelBackend.GOOGLE_GENERATE:
+            defined.append(
+                {"name": tool.name, "description": tool.description, "parameters": schema}
+            )
+        else:
+            raise ValueError(f"Tools aren't supported for {backend}")
+    return defined
+
+
+def _plain_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """A JSON schema object every provider takes: properties of plain types, no titles,
+    no $defs or additionalProperties (Gemini refuses them)."""
+    properties = {}
+    for name, prop in (schema.get("properties") or {}).items():
+        kept = {k: v for k, v in prop.items() if k in ("type", "description", "enum", "items")}
+        if "anyOf" in prop:  # Optional[X] → X
+            first = next((p for p in prop["anyOf"] if p.get("type") != "null"), {})
+            kept = {"type": first.get("type", "string"), **kept}
+        kept.setdefault("type", "string")
+        properties[name] = kept
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(schema.get("required") or []),
+    }
+
+
+def image_content(model: BaseAIModel, data: bytes, mime: str) -> Any:
+    """One image as llmfy content for `model`: bytes and a format for Bedrock and Anthropic,
+    a data URI for the rest (Gemini reads its type from it; given bytes it says JPEG)."""
+    import base64
+
+    from llmfy import Content, ContentType
+    from llmfy.llmfy_core.model_backend import ModelBackend
+
+    if mime not in IMAGE_FORMATS:
+        raise ValueError(f"Unsupported image type: {mime}")
+    if model.backend in (ModelBackend.BEDROCK_CONVERSE, ModelBackend.ANTHROPIC_MESSAGES):
+        return Content(type=ContentType.IMAGE, value=data, format=IMAGE_FORMATS[mime])
+    encoded = base64.b64encode(data).decode("ascii")
+    return Content(type=ContentType.IMAGE, value=f"data:{mime};base64,{encoded}")
+
+
+def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> list[dict[str, Any]]:
+    """The conversation in `model`'s wire format, through llmfy's message builder: tool
+    results answer the assistant message just before them (llmfy groups them per backend)."""
+    from uuid import uuid4
+
+    from llmfy import Content, ContentType
+    from llmfy.llmfy_core.messages.message_buffer_builder import MessageBufferBuilder
+    from llmfy.llmfy_core.messages.tool_call import ToolCall
+
+    builder = MessageBufferBuilder()
+    if system:
+        builder.add_system_message(system)
+    last_assistant_id = ""
+    for turn in turns:
+        if turn.role == "user":
+            content: Any = turn.text
+            if turn.images:
+                content = [image_content(model, data, mime) for data, mime in turn.images]
+                if turn.text:
+                    content.insert(0, Content(type=ContentType.TEXT, value=turn.text))
+            builder.add_user_message(str(uuid4()), content)
+        elif turn.role == "assistant":
+            last_assistant_id = str(uuid4())
+            calls = [
+                ToolCall(
+                    tool_call_id=c.id,
+                    request_call_id=last_assistant_id,
+                    name=c.name,
+                    arguments=c.arguments,
+                )
+                for c in turn.calls
+            ]
+            builder.add_assistant_message(last_assistant_id, turn.text or None, calls or None)
+        elif turn.role == "tool":
+            builder.add_tool_message(
+                id=str(uuid4()),
+                tool_call_id=turn.call_id,
+                name=turn.name,
+                result=turn.result,
+                backend=model.backend,
+                request_call_id=last_assistant_id,
+            )
+        else:
+            raise ValueError(f"Unknown role: {turn.role}")
+    return builder.get_messages(backend=model.backend)

@@ -1,0 +1,228 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.exceptions import Cancelled
+from app.db.session import transaction
+from app.services import agents
+from app.workers import worker
+from tests.conftest import FakeOpenAI, add_provider
+
+
+@pytest.fixture()
+def agent(client: TestClient) -> dict:
+    provider = add_provider(client)
+    body = {
+        "name": "Ops Helper",
+        "instructions": "Help the team. Use tools when they help.",
+        "provider_id": provider["id"],
+        "model": "gpt-test-mini",
+        "tools": ["current_time", "save_note"],
+    }
+    response = client.post("/api/agents", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def start(client: TestClient, agent: dict, text: str = "What time is it?") -> dict:
+    response = client.post(f"/api/agents/{agent['id']}/runs", json={"input": text})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def detail(client: TestClient, run: dict) -> dict:
+    return client.get(f"/api/agent-runs/{run['id']}").json()
+
+
+def test_an_agent_answers_with_its_tools(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    assert agent["prompt_key"] == "agent-ops-helper"
+    prompt = client.get("/api/prompts/agent-ops-helper").json()
+    active = next(v for v in prompt["versions"] if v["id"] == prompt["active_version_id"])
+    assert active["user_template"] == "{{input}}"
+    assert agent["prompt"]["version"] == active["version"]
+
+    fake_openai.replies = [[("current_time", {})], "It's noon."]
+    run = start(client, agent)
+    assert run["status"] == "queued"
+    assert worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "completed" and done["answer"] == "It's noon."
+    assert done["turns"] == 2 and done["provider"] == "OpenAI"
+    assert [s["name"] for s in done["steps"]] == [
+        "model turn 1",
+        "tool 1.1 current_time",
+        "model turn 2",
+    ]
+    assert done["usage"]["calls"] == 2
+    first = fake_openai.requests[0]
+    assert [m["role"] for m in first["messages"]] == ["system", "user"]
+    assert first["messages"][1]["content"] == "What time is it?"
+    assert [t["function"]["name"] for t in first["tools"]] == ["current_time", "save_note"]
+    listed = client.get("/api/usage/calls?prompt=agent-ops-helper").json()
+    assert len(listed) == 2 and {c["source"] for c in listed} == {"job"}
+
+
+def test_a_change_waits_for_a_person_then_carries_on(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.replies = [[("save_note", {"text": "The launch moves to Friday."})], "Saved it."]
+    run = start(client, agent, "Note that the launch moves to Friday.")
+    assert worker.process_one(database)
+    waiting = detail(client, run)
+    assert waiting["status"] == "waiting" and waiting["approval_label"] == "1.1"
+    assert waiting["awaiting"] == "Save a note: “The launch moves to Friday.”"
+    assert waiting["notes"] == [] and len(fake_openai.requests) == 1
+
+    decided = client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"})
+    assert decided.status_code == 200, decided.text
+    assert decided.json()["status"] == "queued" and decided.json()["awaiting"] is None
+    assert (
+        client.post(
+            f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"}
+        ).status_code
+        == 409
+    )
+    assert worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "completed" and done["answer"] == "Saved it."
+    assert len(fake_openai.requests) == 2  # the first turn was replayed, not asked again
+    assert [n["body"] for n in done["notes"]] == ["The launch moves to Friday."]
+    assert [s["kind"] for s in done["steps"]] == ["model", "approval", "tool", "model"]
+    assert fake_openai.requests[1]["messages"][-1]["content"].startswith("Saved note")
+
+
+def test_a_rejected_change_is_not_made(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.replies = [[("save_note", {"text": "x"})], "Understood."]
+    run = start(client, agent)
+    worker.process_one(database)
+    client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "rejected"})
+    worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "completed" and done["notes"] == []
+    assert fake_openai.requests[1]["messages"][-1]["content"] == "The person rejected this action."
+
+
+def test_an_interrupted_run_resumes_from_its_journal(
+    client: TestClient,
+    agent: dict,
+    fake_openai: FakeOpenAI,
+    database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_openai.replies = [[("current_time", {})], "Done."]
+    original = agents._step
+
+    def interrupted(ctx, run_id, name, *args):
+        original(ctx, run_id, name, *args)
+        if name == "model turn 1":  # the worker goes away right after the first turn
+            with transaction(database) as db:
+                db.execute(
+                    "UPDATE trans_jobs SET status='interrupted', lease_token=NULL WHERE id=?",
+                    (ctx.job_id,),
+                )
+            raise Cancelled("lease lost")
+
+    monkeypatch.setattr(agents, "_step", interrupted)
+    run = start(client, agent)
+    worker.process_one(database)
+    stopped = detail(client, run)
+    assert stopped["status"] == "interrupted" and stopped["resumable"] is True
+    monkeypatch.setattr(agents, "_step", original)
+
+    assert client.post(f"/api/agent-runs/{run['id']}/resume").status_code == 200
+    assert worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "completed" and done["answer"] == "Done."
+    assert len(fake_openai.requests) == 2  # turn 1 came from the journal
+    assert client.post(f"/api/agent-runs/{run['id']}/resume").status_code == 409
+
+
+def test_only_the_lease_holder_writes_steps(client: TestClient, agent: dict, database: str) -> None:
+    from app.workers.handlers import JobContext
+
+    run = start(client, agent)
+    stale = JobContext(run["job_id"], database, None, lambda: False, lease_token="not-mine")
+    with pytest.raises(Cancelled):
+        agents._step(stale, run["id"], "model turn 1", "model", {"text": "x"}, "2026-01-01")
+    assert detail(client, run)["steps"] == []
+
+
+def test_a_cancelled_run_never_runs(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    run = start(client, agent)
+    cancelled = client.post(f"/api/agent-runs/{run['id']}/cancel")
+    assert cancelled.json()["status"] == "cancelled"
+    assert not worker.process_one(database)  # its job was cancelled too
+    assert fake_openai.requests == []
+    assert client.post(f"/api/agent-runs/{run['id']}/cancel").status_code == 409
+
+
+def test_an_agent_has_a_number_of_turns(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    body = {**{k: agent[k] for k in ("name", "provider_id", "model", "tools")}}
+    updated = client.put(
+        f"/api/agents/{agent['id']}", json={**body, "max_turns": 2, "revision": agent["revision"]}
+    )
+    assert updated.status_code == 200, updated.text
+    fake_openai.replies = [[("current_time", {})]] * 5
+    run = start(client, agent)
+    worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "failed" and "2 turns" in done["error"]
+    assert len(fake_openai.requests) == 2
+
+
+def test_a_provider_failure_fails_the_run(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.failures = [400]
+    run = start(client, agent)
+    worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "failed" and "simulated failure" in done["error"]
+
+
+def test_agents_are_checked_before_they_are_saved(client: TestClient, agent: dict) -> None:
+    base = {"name": "Other", "instructions": "x", "provider_id": agent["provider_id"], "model": "m"}
+    assert client.post("/api/agents", json={**base, "tools": ["nope"]}).status_code == 422
+    assert client.post("/api/agents", json={**base, "provider_id": "gone"}).status_code == 404
+    assert client.post("/api/agents", json={**base, "instructions": "{{ Bad }}"}).status_code == 422
+    assert client.post("/api/agents", json={**base, "name": "Ops Helper"}).status_code == 409
+    second = client.post("/api/agents", json={**base, "name": "Ops helper!"}).json()
+    assert second["prompt_key"] == "agent-ops-helper-2"
+    tools = client.get("/api/agents/tools").json()
+    assert {t["name"]: t["read_only"] for t in tools}["save_note"] is False
+    job = client.post("/api/jobs", json={"kind": "agent.run", "payload": {"run_id": 1}})
+    assert job.status_code == 422
+    assert client.delete(f"/api/agents/{second['id']}").status_code == 204
+    assert [a["name"] for a in client.get("/api/agents").json()] == ["Ops Helper"]
+
+
+def test_an_agent_sees_the_images_sent_with_its_input(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    png = b"\x89PNG\r\n\x1a\n" + b"\x02" * 32
+    image = client.post("/api/uploads/attachments?name=chart.png", content=png).json()
+    response = client.post(
+        f"/api/agents/{agent['id']}/runs",
+        json={"input": "Read this chart.", "attachments": [image["id"]]},
+    )
+    assert response.status_code == 201, response.text
+    run = response.json()
+    assert [a["id"] for a in run["attachments"]] == [image["id"]]
+    worker.process_one(database)
+    [user] = [m for m in fake_openai.requests[0]["messages"] if m["role"] == "user"]
+    assert user["content"][0] == {"type": "text", "text": "Read this chart."}
+    assert user["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+    only_image = client.post(f"/api/agents/{agent['id']}/runs", json={"attachments": [image["id"]]})
+    assert only_image.status_code == 201
+    assert client.post(f"/api/agents/{agent['id']}/runs", json={"input": " "}).status_code == 422
+    missing = client.post(
+        f"/api/agents/{agent['id']}/runs", json={"input": "x", "attachments": ["gone"]}
+    )
+    assert missing.status_code == 404

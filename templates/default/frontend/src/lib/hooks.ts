@@ -1,25 +1,45 @@
 /** Query/mutation hooks. One place for keys, endpoints and cache updates. */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
-import { del, get, post, put } from "./api";
+import { ApiError, del, get, post, put, upload } from "./api";
 import { notify } from "./notify";
 import { keys, queryClient } from "./query";
 import { withTransition } from "./theme";
 import type {
+  Agent,
+  AgentCreate,
+  AgentRunDetail,
+  AgentRunStatus,
+  AgentRunSummary,
+  AgentSettings,
+  AgentSummary,
+  AgentTool,
   Health,
   Job,
   LlmCall,
   LlmCallDetail,
   ModelsResponse,
+  PlaygroundChat,
+  PlaygroundReply,
+  PlaygroundTool,
   ProbeResult,
   PromptDetail,
   PromptSummary,
   PromptVersion,
   Provider,
+  Recording,
   RunInput,
   RunResult,
+  SpeechCreate,
+  SpeechResult,
+  StoredFile,
+  Transcript,
+  TranscriptionCreate,
+  TranscriptStatus,
+  TranscriptSummary,
   UsageSummary,
+  Waveform,
   WorkerStatus,
   WorkspaceSettings,
 } from "./types";
@@ -38,14 +58,16 @@ export const usePrompt = (key: string) =>
     enabled: !!key,
   });
 /** `provider` (an id) narrows every figure to the calls made through it; "" = all. */
-export const useUsage = (days: number, provider = "") =>
+export const useUsage = (days: number, provider = "", capability = "") =>
   useQuery({
-    queryKey: keys.usage(days, provider),
+    queryKey: keys.usage(days, provider, capability),
     queryFn: () =>
-      get<UsageSummary>(`/usage/summary?${new URLSearchParams({ days: String(days), ...(provider ? { provider } : {}) })}`),
+      get<UsageSummary>(
+        `/usage/summary?${new URLSearchParams({ days: String(days), ...(provider ? { provider } : {}), ...(capability ? { capability } : {}) })}`,
+      ),
     placeholderData: (previous) => previous,
   });
-export const useCalls = (filters: { prompt?: string; provider?: string; status?: string; limit?: number }) => {
+export const useCalls = (filters: { prompt?: string; provider?: string; status?: string; capability?: string; limit?: number }) => {
   const params = new URLSearchParams(
     Object.entries({ limit: "50", ...filters }).filter(([, v]) => v !== undefined && v !== "") as [string, string][],
   );
@@ -69,6 +91,68 @@ export const useJobs = () =>
     queryFn: () => get<{ worker: WorkerStatus; jobs: Job[] }>("/jobs"),
     refetchInterval: (query) =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,
+  });
+
+// The worker moves a queued or running agent run or transcript on; nothing else changes it.
+const moving = (status: AgentRunStatus | TranscriptStatus | undefined) => status === "queued" || status === "running";
+
+export const usePlaygroundTools = () =>
+  useQuery({ queryKey: keys.playgroundTools, queryFn: () => get<PlaygroundTool[]>("/playground/tools"), staleTime: Infinity });
+export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => get<AgentSummary[]>("/agents") });
+export const useAgentTools = () =>
+  useQuery({ queryKey: keys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
+export const useAgent = (id: string) =>
+  useQuery({ queryKey: keys.agent(id), queryFn: () => get<Agent>(`/agents/${encodeURIComponent(id)}`), enabled: !!id });
+export const useAgentRuns = (agentId: string) =>
+  useQuery({
+    queryKey: keys.agentRuns(agentId),
+    queryFn: () => get<AgentRunSummary[]>(`/agents/${encodeURIComponent(agentId)}/runs?limit=50`),
+    enabled: !!agentId,
+    refetchInterval: (query) => (query.state.data?.some((run) => moving(run.status)) ? 1500 : false),
+  });
+/** Polled while queued or running. A waiting run stays as it is until a person decides. */
+export const useAgentRun = (runId: string) =>
+  useQuery({
+    queryKey: keys.agentRun(runId),
+    queryFn: () => get<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}`),
+    enabled: !!runId,
+    refetchInterval: (query) => (moving(query.state.data?.status) ? 1500 : false),
+  });
+
+export const RECORDINGS_PAGE = 50;
+
+export const useRecordings = () =>
+  useInfiniteQuery({
+    queryKey: keys.recordings,
+    queryFn: ({ pageParam }) =>
+      get<Recording[]>(`/audio/recordings?${new URLSearchParams({ limit: String(RECORDINGS_PAGE), ...(pageParam ? { before: pageParam } : {}) })}`),
+    initialPageParam: "",
+    getNextPageParam: (page) => (page.length < RECORDINGS_PAGE ? undefined : page[page.length - 1].created_at),
+  });
+export const useRecording = (id: string) =>
+  useQuery({ queryKey: keys.recording(id), queryFn: () => get<Recording>(`/audio/recordings/${encodeURIComponent(id)}`), enabled: !!id });
+/** A recording's audio never changes, so neither does its waveform. */
+export const useWaveform = (id: string, buckets = 200) =>
+  useQuery({
+    queryKey: keys.waveform(id, buckets),
+    queryFn: () => get<Waveform>(`/audio/recordings/${encodeURIComponent(id)}/waveform?buckets=${buckets}`),
+    enabled: !!id,
+    staleTime: Infinity,
+  });
+
+export const useTranscripts = (recordingId: string) =>
+  useQuery({
+    queryKey: keys.recordingTranscripts(recordingId),
+    queryFn: () => get<TranscriptSummary[]>(`/audio/recordings/${encodeURIComponent(recordingId)}/transcriptions`),
+    enabled: !!recordingId,
+    refetchInterval: (query) => (query.state.data?.some((t) => moving(t.status)) ? 1500 : false),
+  });
+export const useTranscript = (id: string) =>
+  useQuery({
+    queryKey: keys.transcript(id),
+    queryFn: () => get<Transcript>(`/audio/transcriptions/${encodeURIComponent(id)}`),
+    enabled: !!id,
+    refetchInterval: (query) => (moving(query.state.data?.status) ? 1500 : false),
   });
 
 // The last settings this browser saw, so the shell paints in the right layout before
@@ -131,7 +215,17 @@ export function useSaveSettings() {
 
 export type ProviderInput = Omit<
   Provider,
-  "id" | "revision" | "secret_configured" | "secret_hint" | "last_tested_at" | "last_test_ok" | "last_test_ms" | "last_test_message" | "updated_at"
+  | "id"
+  | "revision"
+  | "secret_configured"
+  | "secret_hint"
+  | "last_tested_at"
+  | "last_test_ok"
+  | "last_test_ms"
+  | "last_test_message"
+  | "updated_at"
+  | "media_models"
+  | "media_support"
 > & { api_key?: string; aws_access_key_id?: string; aws_secret_access_key?: string };
 
 const refreshConfig = () => void queryClient.invalidateQueries({ queryKey: keys.providers });
@@ -202,6 +296,35 @@ export function useRun() {
   }, [mutate]);
   const stopped = mutation.error instanceof DOMException && mutation.error.name === "AbortError";
   return { ...mutation, stop, retry, stopped };
+}
+
+/** One Playground turn: the whole conversation goes each time. Like `useRun`: silent (the
+ * page shows the error), `stop()` aborts the request, which stops the turn on the server. */
+export function usePlaygroundChat() {
+  const controller = useRef<AbortController | null>(null);
+  const mutation = useMutation({
+    meta: { silent: true },
+    mutationFn: (body: PlaygroundChat) => {
+      controller.current?.abort();
+      const current = new AbortController();
+      controller.current = current;
+      return post<PlaygroundReply>("/playground/chat", body, current.signal);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["usage"] });
+      void queryClient.invalidateQueries({ queryKey: ["calls"] });
+    },
+  });
+  const stop = useCallback(() => controller.current?.abort(), []);
+  const stopped = mutation.error instanceof DOMException && mutation.error.name === "AbortError";
+  return { ...mutation, stop, stopped };
+}
+
+/** Upload an image to send with a message (raw body; the server checks its bytes). */
+export function useAttach() {
+  return useMutation({
+    mutationFn: (file: File) => upload<StoredFile>(`/uploads/attachments?${new URLSearchParams({ name: file.name })}`, file),
+  });
 }
 
 export function useCancelJob() {
@@ -324,6 +447,180 @@ export function useActivate(key: string) {
       notify.success(`v${v?.version} is now active`);
     },
   });
+}
+
+const setAgent = (agent: Agent) => {
+  queryClient.setQueryData(keys.agent(agent.id), agent);
+  void queryClient.invalidateQueries({ queryKey: keys.agents, exact: true });
+};
+
+export function useCreateAgent() {
+  return useMutation({
+    mutationFn: (body: AgentCreate) => post<Agent>("/agents", body),
+    onSuccess: (agent) => {
+      setAgent(agent);
+      void queryClient.invalidateQueries({ queryKey: keys.prompts, exact: true }); // its instructions are a new prompt
+      notify.success(`Created ${agent.name}`);
+    },
+  });
+}
+
+/** Silent: the form's SaveBar says what went wrong. A conflict (409: someone saved first)
+ * reloads the agent, so Discard starts again from what is saved now. */
+export function useSaveAgent(id: string) {
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (body: AgentSettings & { revision: number }) => put<Agent>(`/agents/${encodeURIComponent(id)}`, body),
+    onSuccess: (agent) => {
+      setAgent(agent);
+      notify.success(`Saved ${agent.name}`);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: keys.agent(id), exact: true });
+    },
+  });
+}
+
+/** Its runs stay (Usage keeps their calls); its prompt stays in Prompts. */
+export function useDeleteAgent(id: string) {
+  return useMutation({
+    mutationFn: () => del(`/agents/${encodeURIComponent(id)}`),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: keys.agent(id) });
+      void queryClient.invalidateQueries({ queryKey: keys.agents, exact: true });
+      notify.success("Agent deleted");
+    },
+  });
+}
+
+const setRun = (run: AgentRunDetail) => {
+  queryClient.setQueryData(keys.agentRun(run.id), run);
+  void queryClient.invalidateQueries({ queryKey: keys.agentRuns(run.agent_id) });
+  void queryClient.invalidateQueries({ queryKey: keys.jobs });
+};
+
+/** Queue a run on an input and its images (ids from `useAttach`); the worker carries it on. */
+export function useStartAgentRun(agentId: string) {
+  return useMutation({
+    mutationFn: (body: { input: string; attachments: string[] }) =>
+      post<AgentRunDetail>(`/agents/${encodeURIComponent(agentId)}/runs`, body),
+    onSuccess: (run) => {
+      setRun(run);
+      void queryClient.invalidateQueries({ queryKey: keys.agents, exact: true }); // its run count
+    },
+  });
+}
+
+// Decide, resume and cancel answer 409 when the run has moved on (another tab, the worker):
+// the error says so, and the run reloads to show where it is.
+const reloadRun = (runId: string) => void queryClient.invalidateQueries({ queryKey: keys.agentRun(runId) });
+
+export function useDecideAgentRun(runId: string) {
+  return useMutation({
+    mutationFn: (decision: "approved" | "rejected") =>
+      post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, { decision }),
+    onSuccess: setRun,
+    onError: () => reloadRun(runId),
+  });
+}
+
+export function useResumeAgentRun(runId: string) {
+  return useMutation({
+    mutationFn: () => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/resume`),
+    onSuccess: (run) => {
+      setRun(run);
+      notify.info("Queued again");
+    },
+    onError: () => reloadRun(runId),
+  });
+}
+
+export function useCancelAgentRun(runId: string) {
+  return useMutation({
+    mutationFn: () => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/cancel`),
+    onSuccess: (run) => {
+      setRun(run);
+      notify.info("Run cancelled");
+    },
+    onError: () => reloadRun(runId),
+  });
+}
+
+/** Keep an audio or video file's audio as a recording. Use `mutateAsync` per file: a
+ * per-call `onSuccess` of `mutate` fires for the last call only. */
+export function useUploadRecording() {
+  return useMutation({
+    mutationFn: (file: File) => upload<Recording>(`/uploads/recordings?${new URLSearchParams({ name: file.name })}`, file),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.recordings, exact: true }),
+  });
+}
+
+/** Its transcripts go with it, and their jobs still queued or running are cancelled. Its
+ * cached detail stays, so a drawer showing it can close without asking for it again. */
+export function useDeleteRecording() {
+  return useMutation({
+    mutationFn: (id: string) => del(`/audio/recordings/${encodeURIComponent(id)}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.recordings, exact: true });
+      void queryClient.invalidateQueries({ queryKey: keys.jobs });
+      notify.success("Recording deleted");
+    },
+  });
+}
+
+const setTranscript = (transcript: Transcript) => {
+  queryClient.setQueryData(keys.transcript(transcript.id), transcript);
+  void queryClient.invalidateQueries({ queryKey: keys.recordingTranscripts(transcript.recording_id) });
+  void queryClient.invalidateQueries({ queryKey: keys.jobs });
+};
+
+export function useTranscribe(recordingId: string) {
+  return useMutation({
+    mutationFn: (body: TranscriptionCreate) =>
+      post<Transcript>(`/audio/recordings/${encodeURIComponent(recordingId)}/transcriptions`, body),
+    onSuccess: (transcript) => {
+      setTranscript(transcript);
+      void queryClient.invalidateQueries({ queryKey: keys.recordings, exact: true }); // its transcript count
+      void queryClient.invalidateQueries({ queryKey: keys.recording(recordingId), exact: true });
+      notify.info("Queued for the worker");
+    },
+  });
+}
+
+/** Requeue a transcription whose job stopped part-way: it carries on after the parts it finished.
+ * A 409 (it has moved on meanwhile) reloads it. */
+export function useResumeTranscript(id: string) {
+  return useMutation({
+    mutationFn: () => post<Transcript>(`/audio/transcriptions/${encodeURIComponent(id)}/resume`),
+    onSuccess: (transcript) => {
+      setTranscript(transcript);
+      notify.info("Queued again");
+    },
+    onError: () => void queryClient.invalidateQueries({ queryKey: keys.transcript(id) }),
+  });
+}
+
+/** Speech made while the request waits, kept as a recording. Silent (the page shows the
+ * error); `stop()` aborts the request, which stops it on the server. */
+export function useSpeak() {
+  const controller = useRef<AbortController | null>(null);
+  const mutation = useMutation({
+    meta: { silent: true },
+    mutationFn: (body: SpeechCreate) => {
+      controller.current?.abort();
+      const current = new AbortController();
+      controller.current = current;
+      return post<SpeechResult>("/audio/speech", body, current.signal);
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.recordings, exact: true }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["usage"] });
+      void queryClient.invalidateQueries({ queryKey: ["calls"] });
+    },
+  });
+  const stop = useCallback(() => controller.current?.abort(), []);
+  const stopped = mutation.error instanceof DOMException && mutation.error.name === "AbortError";
+  return { ...mutation, stop, stopped };
 }
 
 export function useSyncPrices() {

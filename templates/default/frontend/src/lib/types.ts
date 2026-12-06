@@ -12,6 +12,10 @@ export type Provider = {
   region: string;
   catalog_id: string;
   models: string[];
+  /** The listed models each media capability can use (empty when none were listed). */
+  media_models: Record<MediaCapability, string[]>;
+  /** Each media capability → null when this provider has it, else why not. */
+  media_support: Record<MediaCapability, string | null>;
   enabled: boolean;
   revision: number;
   secret_configured: boolean;
@@ -23,8 +27,32 @@ export type Provider = {
   updated_at: string;
 };
 
-/** A connection test loads the provider's model list (no tokens spent). */
-export type ProbeResult = { ok: boolean; latency_ms: number; message: string; models?: string[] };
+export type Capability = "text" | MediaCapability;
+export type MediaCapability = "transcribe" | "speech";
+
+/** A connection test loads the provider's model lists (no tokens spent). */
+export type ProbeResult = {
+  ok: boolean;
+  latency_ms: number;
+  message: string;
+  models?: string[];
+  media_models?: Record<MediaCapability, string[]>;
+};
+
+/** Prices for what isn't text tokens: USD per 1M audio tokens or image tokens sent, per
+ * minute of audio heard, per 1M characters spoken. */
+export type UnitRates = Partial<Record<"input_audio" | "output_audio" | "input_image" | "audio_minute" | "characters", number>>;
+
+export type StoredFile = {
+  id: string;
+  purpose: "attachment" | "recording" | "speech";
+  filename: string;
+  content_type: string;
+  bytes: number;
+  sha256: string;
+  created_at: string;
+  url: string;
+};
 
 export type PromptVersion = {
   id: string;
@@ -70,6 +98,7 @@ export type Rates = {
   cache_read: number | null;
   cache_write: number | null;
   source: string;
+  units?: UnitRates;
 };
 
 /** POST /runs and the payload of an llm.run job. Blank optionals = the model's defaults. */
@@ -115,6 +144,7 @@ export type CatalogModel = {
   context_limit: number | null;
   output_limit: number | null;
   reasoning: boolean;
+  unit_rates: UnitRates;
   source: "models.dev" | "manual";
   updated_at: string;
 };
@@ -131,6 +161,8 @@ export type UsageSummary = {
   days: number;
   /** The provider every figure is narrowed to (`?provider=`), or null for all of them. */
   provider_id: string | null;
+  /** The capability every figure is narrowed to (`?capability=`), or null for all. */
+  capability: Capability | null;
   totals: {
     calls: number;
     errors: number;
@@ -138,6 +170,8 @@ export type UsageSummary = {
     input_tokens: number;
     output_tokens: number;
     cache_read_tokens: number;
+    audio_seconds: number;
+    characters: number;
     cost_usd: number;
     unpriced_calls: number;
     p50_latency_ms: number;
@@ -146,6 +180,7 @@ export type UsageSummary = {
   by_day: (UsageRow & { day: string })[];
   by_model: (UsageRow & { model: string; provider_name: string })[];
   by_prompt: (UsageRow & { prompt_key: string })[];
+  by_capability: (UsageRow & { capability: Capability })[];
 };
 
 export type LlmCall = {
@@ -162,6 +197,9 @@ export type LlmCall = {
   output_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
+  capability: Capability;
+  audio_seconds: number;
+  characters: number;
   cost_usd: number | null;
   latency_ms: number;
   source: string;
@@ -172,7 +210,10 @@ export type LlmCall = {
 export type LlmCallDetail = LlmCall & {
   prompt_digest: string | null;
   pricing: Rates | null;
-  request: { system: string; user: string } | null;
+  /** How many of the tokens were audio or images (only the ones that weren't zero). */
+  usage_detail: Partial<Record<"input_audio_tokens" | "output_audio_tokens" | "input_image_tokens", number>>;
+  /** A prompt run's `{system, user}`; other requests log their own shape. */
+  request: ({ system: string; user: string } & Record<string, unknown>) | Record<string, unknown> | null;
   response: string | null;
 };
 
@@ -229,3 +270,195 @@ export type JobUsage = {
 /** Workspace settings (Configure → Layout), shared by everyone who signs in. */
 export type NavPosition = "top" | "side";
 export type WorkspaceSettings = { nav_position: NavPosition };
+
+/** A tool a model may call (GET /playground/tools). Only read-only ones run in the Playground. */
+export type PlaygroundTool = { name: string; description: string; read_only: boolean };
+
+export type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: string[] };
+
+export type PlaygroundChat = {
+  provider_id: string;
+  model: string;
+  system: string;
+  messages: ChatMessage[];
+  variables: Record<string, string>;
+  prompt_version_id?: string;
+  tools: string[];
+  temperature?: number;
+  max_tokens?: number;
+  retries?: number;
+};
+
+export type ToolRun = { name: string; arguments: Record<string, unknown>; output: string; ok: boolean };
+
+export type PlaygroundReply = {
+  message: { role: "assistant"; content: string };
+  tool_calls: ToolRun[];
+  finish_reason: string | null;
+  usage: RunResult["usage"];
+  cost_usd: number | null;
+  latency_ms: number;
+  model: string;
+  provider: string;
+  prompt: { key: string; version: number } | null;
+  call_ids: string[];
+};
+
+/** A tool an agent may be given (GET /agents/tools). `read_only: false` ones change
+ * something: the run waits for a person to approve each call. */
+export type AgentTool = { name: string; description: string; read_only: boolean };
+
+/** What a person sets on an agent. Blank temperature and max tokens = the model's defaults. */
+export type AgentSettings = {
+  name: string;
+  description: string;
+  provider_id: string;
+  model: string;
+  tools: string[];
+  /** 1–20 model turns before a run gives up. */
+  max_turns: number;
+  temperature: number | null;
+  max_tokens: number | null;
+};
+
+/** POST /agents: the instructions become a published prompt (`prompt_key`), edited in Prompts. */
+export type AgentCreate = AgentSettings & { instructions: string };
+
+export type AgentSummary = AgentSettings & {
+  id: string;
+  prompt_key: string;
+  revision: number;
+  runs: number;
+  last_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** `prompt` is the active version of its instructions, or null when there is none (runs can't start). */
+export type Agent = AgentSummary & { prompt: { id: string; version: number; digest: string; system: string } | null };
+
+/** `waiting`: a call that changes something waits for a person. A run whose job stopped
+ * part-way shows how it stopped (`interrupted`, `failed`, `cancelled`) and is `resumable`. */
+export type AgentRunStatus = "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted";
+
+export type AgentRunSummary = {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  /** The first 300 characters in a list; all of it in a run's detail. */
+  input: string;
+  status: AgentRunStatus;
+  model: string;
+  turns: number;
+  error: string | null;
+  approval_label: string | null;
+  /** While waiting: the call to approve, as a sentence (`Save a note: "…"`). */
+  awaiting: string | null;
+  job_id: string | null;
+  job_status: Job["status"] | null;
+  resumable: boolean;
+  created_at: string;
+  finished_at: string | null;
+};
+
+export type AgentToolCall = { id: string; name: string; arguments: Record<string, unknown> };
+
+type StepTimes = { name: string; started_at: string; finished_at: string };
+
+export type AgentStep =
+  | (StepTimes & { kind: "model"; output: { text: string; calls: AgentToolCall[] } })
+  | (StepTimes & { kind: "tool"; output: { name: string; arguments: Record<string, unknown>; output: string } })
+  | (StepTimes & { kind: "approval"; output: { decision: "approved" | "rejected"; by: string } });
+
+export type AgentNote = { id: string; step: string; body: string; created_at: string };
+
+export type AgentRunDetail = AgentRunSummary & {
+  answer: string | null;
+  provider: string | null;
+  prompt_key: string;
+  prompt_version: number | null;
+  steps: AgentStep[];
+  notes: AgentNote[];
+  /** The run's provider requests; `cost_usd` is null once any of them is unpriced. */
+  usage: { calls: number; input_tokens: number; output_tokens: number; cost_usd: number | null };
+  attachments: StoredFile[];
+};
+
+/** A recording: the audio of an upload, or speech a model made, kept as mono FLAC (`url`
+ * serves it, with Range). `transcripts` counts the transcripts made of it. */
+export type Recording = {
+  id: string;
+  name: string;
+  file_id: string;
+  source: "upload" | "speech";
+  duration_s: number;
+  sample_rate: number;
+  bytes: number;
+  created_by: string | null;
+  created_at: string;
+  url: string;
+  content_type: string;
+  transcripts: number;
+};
+
+/** Loudness per bar, 0–1, over the whole recording. */
+export type Waveform = { duration_s: number; peaks: number[] };
+
+/** A transcript whose job stopped part-way reads `failed` and is `resumable`. */
+export type TranscriptStatus = "queued" | "running" | "completed" | "failed";
+
+/** A word or a segment, in seconds from the start of the recording. */
+export type TimedText = { text: string; start: number; end: number };
+
+export type TranscriptSummary = {
+  id: string;
+  recording_id: string;
+  provider_id: string;
+  provider_name: string;
+  model: string;
+  language: string | null;
+  status: TranscriptStatus;
+  error: string | null;
+  job_id: string | null;
+  job_status: Job["status"] | null;
+  progress: JobProgress | null;
+  resumable: boolean;
+  /** The first 300 characters in a list; all of it in a transcript's detail (null until done). */
+  text: string | null;
+  created_by: string | null;
+  created_at: string;
+  finished_at: string | null;
+};
+
+/** `words` is empty when the model gives no times (only Whisper models do). */
+export type Transcript = TranscriptSummary & { words: TimedText[]; segments: TimedText[]; usage: JobUsage | null };
+
+export type TranscriptionCreate = { provider_id: string; model: string; language?: string };
+
+export type SpeechCreate = { provider_id: string; model: string; text: string; voice: string; instructions?: string };
+
+/** What a speech request was billed for (only what isn't zero). */
+export type MediaUsage = Partial<
+  Record<
+    | "input_tokens"
+    | "output_tokens"
+    | "cache_read_tokens"
+    | "cache_write_tokens"
+    | "input_audio_tokens"
+    | "output_audio_tokens"
+    | "input_image_tokens"
+    | "audio_seconds"
+    | "characters",
+    number
+  >
+>;
+
+export type SpeechResult = {
+  recording: Recording;
+  usage: MediaUsage;
+  cost_usd: number | null;
+  latency_ms: number;
+  model: string;
+  provider: string;
+  call_ids: string[];
+};

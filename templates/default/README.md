@@ -44,10 +44,17 @@ Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
    deployments for an API key: type their names, and pick a deployment name on a run.
 2. **Prompts**: create one here, or add `backend/prompts/<key>.md` and run
    `uv run tasks.py seed`.
-3. **Run**: pick a prompt, a provider and a model (temperature and max output tokens
-   optional). This page is the project's own: add its inputs and output in
-   `frontend/src/features/run/RunPage.tsx` and run with `useRun()`. **Usage** shows
-   tokens, cost and latency per call.
+3. **Playground**: talk to any provider's model. Pick a provider and a model, write a
+   system message (or start from a published prompt), and send messages, with images
+   (attach, drop or paste them) and read-only tools if you like. `{{placeholders}}` get a
+   field each. **Save as prompt** keeps the system message and the first user message as
+   a new prompt. The conversation stays in the browser; **Usage** shows every request
+   with tokens, cost and latency, under the prompt version it started from or
+   `:playground`.
+
+A page of the project's own runs a prompt with `useRun()` (`lib/hooks.ts`):
+`run.mutate({ prompt_key, provider_id, model, variables })`, `run.stop()`, `run.retry()`;
+`useEnqueue()` queues the same as an `llm.run` job for long work.
 
 ## Calling a model from code
 
@@ -130,6 +137,74 @@ catalogs in use: OpenAI, Anthropic, Google, Bedrock and Workers AI, plus each pr
 pricing catalog, which loads when the provider is saved. Manual overrides survive syncs. Set `APP_LOG_LLM_PAYLOADS=true` to keep rendered prompts and outputs.
 **Usage** narrows to one provider; **Clear usage** deletes every recorded call (prompts,
 providers and prices stay), and `calls.delete_ids(db, result.call_ids)` only a run's own.
+
+Requests that hear or speak are recorded the same way, with what they did (`capability`:
+text, transcribe, speech) and what they were billed for besides tokens: seconds of audio
+heard, characters spoken, and how many of the tokens were audio or images. Their prices
+(per minute, per 1M characters, and audio and image tokens' own rates) come from
+models.dev's per-provider catalog, which
+`APP_MODELS_DEV_V2_URL` points at and the price sync reads on a best-effort basis. A model
+it doesn't price stays "unpriced" until you set one: `PUT /api/models/manual` takes token
+rates, `units` (`audio_minute`, `characters`, `input_audio`, `input_image`…) or both.
+**Usage** also narrows to one capability, and Configure → Providers shows how many of a
+provider's listed models can transcribe or speak.
+
+## Playground
+
+`POST /api/playground/chat` takes the whole conversation each turn (`messages`, the
+`system` message, `variables`, `tools`, optional `prompt_version_id` and the model's
+settings) and answers with the model's message, the tools it ran and what it cost.
+Images go by stored-file id (`POST /api/uploads/attachments` first), so the request stays
+small. The tools a model may call live in `app/services/tools.py` (`TOOLS`): a function
+with typed arguments (a pydantic model), `read_only` or not. The Playground offers only
+read-only ones and answers up to five rounds of calls in a turn; a bad argument or a
+failing tool is the model's to read, not an error. Every request is a row in Usage,
+recorded under the prompt version the system message came from, else `:playground`.
+
+## Agents
+
+An agent works on an input with tools until it answers. Its instructions are a prompt,
+`agent-<name>`, that **New agent** creates and publishes with `{{input}}` as its user
+message. Change the instructions in **Prompts**: a new version applies to runs started
+after it is active. An agent also names a provider, a model, the tools it may call
+(`app/services/tools.py`) and how many turns it gets.
+
+Each input is a run, and a run can carry images. The worker advances it, so start
+`uv run tasks.py worker`. Every model turn, tool call and approval is a step in the run's
+journal (`trans_agent_steps`). A run that starts again replays its journal instead of
+asking the model again. A tool that changes something waits for a person: `save_note`
+ships as the example. The run stops as `waiting`, and **Approve** or **Reject** queues it
+to carry on. A job that lost its worker shows `interrupted`. **Resume** runs it again,
+and only a model turn that was in flight is asked again, which the provider may bill
+twice. `POST /api/agents/{id}/runs` starts a run from code, and
+`GET /api/agent-runs/{id}` reads it.
+
+## Audio
+
+**Audio** keeps recordings: upload audio or video files, or record from the microphone.
+Each one is decoded to mono 16 kHz FLAC with PyAV (FFmpeg comes with it), with a waveform
+computed once. Only audio and video types are decoded: FFmpeg's playlist formats could
+read other files. **Transcribe** queues an `audio.transcribe` job, so run the worker. It
+works on OpenAI and OpenAI-compatible endpoints and on Gemini. Whisper models give each
+word's time, and a word in the transcript seeks the player. A recording over about 24 MB
+or 10 minutes goes in parts, cut at quiet moments. A requeued job skips the parts it
+finished, and **Resume** on a transcript does that. **Speech** speaks text in a voice and
+keeps the result as a recording. A provider that can't transcribe or speak (Anthropic,
+Bedrock, Workers AI) answers 422 with the reason. Uploads are capped at `APP_AUDIO_MAX_MB`
+(500) and `APP_AUDIO_MAX_MINUTES` (240).
+
+## Files
+
+Uploads and what models make (speech) are files: a row in `trans_stored_files`
+and the bytes on disk under `APP_DATA_DIR` (`backend/.data/files`, git-ignored), or in an
+S3 bucket when `APP_S3_BUCKET` is set (`APP_S3_PREFIX`, `APP_S3_REGION`,
+`APP_S3_ENDPOINT_URL` for an S3-compatible service; blank keys use the AWS credential
+chain). A file is kept only if its first bytes are a type the app knows (PNG, JPEG, GIF,
+WebP; FLAC, MP3, WAV, Ogg, WebM, M4A), whatever its name says, and `GET /api/files/{id}`
+serves it back from disk (with Range, so audio seeks) or through a five-minute S3 link.
+Uploads stream to `/api/uploads/...` as raw bodies (`upload()` in `lib/api.ts`), capped at
+`APP_IMAGE_MAX_MB` (20) and `APP_AUDIO_MAX_MB` (500). In Docker, mount a volume at `/data`
+for the API and the worker, or set `APP_S3_BUCKET`.
 
 ## Updating from fstack
 

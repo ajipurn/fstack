@@ -9,7 +9,8 @@ from app.core.config import get_settings
 from app.core.exceptions import Conflict, InternalError, NotFound, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, IntegrityError
-from app.llm.backends import ModelSpec, default_catalog
+from app.llm import media
+from app.llm.backends import MEDIA, ModelSpec, default_catalog
 from app.llm.client import CallFailed, list_models
 from app.schemas.models import ProviderProbe, ProviderUpdate, ProviderWrite
 from app.services import audit
@@ -20,11 +21,18 @@ CONNECTION_FIELDS = ("kind", "protocol", "base_url", "region")
 def public(row: dict[str, Any]) -> dict[str, Any]:
     item = {k: v for k, v in row.items() if k != "encrypted_secret"}
     item["models"] = loads(row["models"], [])
+    item["media_models"] = media_models(row["media_models"])
+    item["media_support"] = media.support(row["kind"], row["base_url"])
     item["enabled"] = bool(row["enabled"])
     item["secret_configured"] = bool(row["encrypted_secret"])
     item["last_test_ok"] = None if row["last_test_ok"] is None else bool(row["last_test_ok"])
     item["catalog_id"] = row["catalog_id"] or default_catalog(row["kind"], row["base_url"])
     return item
+
+
+def media_models(raw: str | None) -> dict[str, list[str]]:
+    data = loads(raw, {})
+    return {capability: data.get(capability, []) for capability in MEDIA}
 
 
 def get_row(db: Connection, provider_id: str) -> dict[str, Any]:
@@ -225,13 +233,15 @@ def run_probe(spec: ModelSpec, deployments: Sequence[str] = ()) -> dict[str, Any
         "latency_ms": catalog.latency_ms,
         "message": f"Connected · {listed} · {catalog.latency_ms} ms",
         "models": catalog.models,
+        "media_models": {capability: catalog.media.get(capability, []) for capability in MEDIA},
     }
 
 
 def save_probe(db: Connection, actor: dict[str, Any], provider_id: str, result: dict) -> None:
-    """Record the test; a successful one also refreshes the cached model list. Neither is
+    """Record the test; a successful one also refreshes the cached model lists. Neither is
     an edit of the connection, so the revision stays (an open editor can still save)."""
-    models = ", models=?" if result["ok"] else ""
+    models = ", models=?, media_models=?" if result["ok"] else ""
+    listed = [dumps(result["models"]), dumps(result["media_models"])] if result["ok"] else []
     db.execute(
         "UPDATE master_providers SET last_tested_at=?, last_test_ok=?, last_test_ms=?,"
         f" last_test_message=?{models} WHERE id=?",
@@ -240,7 +250,7 @@ def save_probe(db: Connection, actor: dict[str, Any], provider_id: str, result: 
             int(result["ok"]),
             result["latency_ms"],
             result["message"][:500],
-            *([dumps(result["models"])] if result["ok"] else []),
+            *listed,
             provider_id,
         ),
     )

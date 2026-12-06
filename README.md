@@ -224,7 +224,12 @@ production FastAPI + React dashboards.
 <sub>React 19 · Vite 8 · TypeScript 7 · Tailwind v4</sub>
 
 - **Overview**: KPIs, a spend chart and the latest requests
-- **Run**: pick a prompt, provider and model and try it
+- **Playground**: a conversation with any provider's model, with a system message,
+  images and read-only tools
+- **Agents**: tool-using runs on an input with images, a journal that survives restarts,
+  and approval for tools that change something
+- **Audio**: a recordings library with a waveform player, transcription with word times,
+  and text-to-speech
 - **Prompts**: versions, editor, diff, publish and activate
 - **Usage**: cost, requests and tokens over time by model and prompt, with a drawer per
   call
@@ -254,10 +259,11 @@ production FastAPI + React dashboards.
 
 `fstack new my-app -t typescript` scaffolds the default template's app on a **Bun + Hono**
 backend: Zod/OpenAPI contracts, Drizzle on MySQL, Effect for runs and retries, and the
-official OpenAI, Anthropic, Google and AWS SDKs. It has the same features and the same
+official OpenAI, Anthropic, Google and AWS SDKs. It has the default template's core and
 React dashboard: Configure (providers of every kind with encrypted keys, models.dev and
 manual prices, the layout), versioned Prompts with `prompts/*.md`, Run, Usage, and
-background jobs on MySQL leases with a worker whose status shows in the header.
+background jobs on MySQL leases with a worker whose status shows in the header. The
+default template's Playground, Agents and Audio come to it later.
 
 ```bash
 fstack new my-app -t typescript

@@ -170,14 +170,119 @@ class RunPrompt(Model):
 # ── models / jobs ────────────────────────────────────────────────────────────
 
 
+class UnitRates(Model):
+    """Rates for what isn't text tokens (pricing.UNIT_KEYS). USD per 1M audio tokens or
+    image tokens sent, per minute of audio heard, per 1M characters spoken."""
+
+    input_audio: float | None = Field(default=None, ge=0, le=100_000)
+    output_audio: float | None = Field(default=None, ge=0, le=100_000)
+    input_image: float | None = Field(default=None, ge=0, le=100_000)
+    audio_minute: float | None = Field(default=None, ge=0, le=100_000)
+    characters: float | None = Field(default=None, ge=0, le=100_000)
+
+
+class ChatMessage(Model):
+    role: Literal["user", "assistant"]
+    content: str = Field(default="", max_length=100_000)
+    # Stored images (POST /api/uploads/attachments) sent with a user message.
+    attachments: list[str] = Field(default_factory=list, max_length=8)
+
+
+class PlaygroundChat(Model):
+    """One turn of a Playground conversation: the whole conversation so far, every time."""
+
+    provider_id: str = Field(min_length=1, max_length=160)  # id, or the provider's name
+    model: str = Field(min_length=1, max_length=200)
+    system: str = Field(default="", max_length=100_000)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=200)
+    # {{placeholders}} in the system message and the user messages take these values.
+    variables: dict[str, str] = Field(default_factory=dict, max_length=50)
+    # A prompt version the system message came from: its calls are recorded under it.
+    prompt_version_id: str | None = Field(default=None, max_length=80)
+    tools: list[str] = Field(default_factory=list, max_length=20)  # read-only ones only
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    retries: int = Field(default=2, ge=0, le=5)
+
+    @model_validator(mode="after")
+    def a_user_asks_last(self) -> "PlaygroundChat":
+        if self.messages[-1].role != "user":
+            raise ValueError("The last message must be the user's.")
+        if any(m.attachments for m in self.messages if m.role == "assistant"):
+            raise ValueError("Only user messages take attachments.")
+        if any(not m.content and not m.attachments for m in self.messages):
+            raise ValueError("A message needs text or an attachment.")
+        return self
+
+
+class AgentSettings(Model):
+    name: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=500)
+    provider_id: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=200)
+    tools: list[str] = Field(default_factory=list, max_length=20)
+    max_turns: int = Field(default=8, ge=1, le=20)
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+
+    @field_validator("tools")
+    @classmethod
+    def unique_tools(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(value))
+
+
+class AgentWrite(AgentSettings):
+    """A new agent; `instructions` become its prompt's system message."""
+
+    instructions: str = Field(min_length=1, max_length=100_000)
+
+    @model_validator(mode="after")
+    def plain_instructions(self) -> "AgentWrite":
+        check_template(self.instructions)
+        return self
+
+
+class AgentUpdate(AgentSettings):
+    revision: int = Field(ge=1)
+
+
+class AgentRunCreate(Model):
+    input: str = Field(default="", max_length=100_000)
+    # Stored images (POST /api/uploads/attachments) the agent sees with the input.
+    attachments: list[str] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def something_to_work_on(self) -> "AgentRunCreate":
+        if not self.input.strip() and not self.attachments:
+            raise ValueError("Give the agent an input or an image.")
+        return self
+
+
+class AgentDecision(Model):
+    decision: Literal["approved", "rejected"]
+
+
 class ManualPrice(Model):
     catalog_id: str = Field(min_length=1, max_length=80)
     model_id: str = Field(min_length=1, max_length=200)
     name: str = Field(default="", max_length=200)
-    input: float = Field(ge=0, le=100_000)
-    output: float = Field(ge=0, le=100_000)
+    input: float | None = Field(default=None, ge=0, le=100_000)
+    output: float | None = Field(default=None, ge=0, le=100_000)
     cache_read: float | None = Field(default=None, ge=0, le=100_000)
     cache_write: float | None = Field(default=None, ge=0, le=100_000)
+    units: UnitRates = Field(default_factory=UnitRates)
+
+    @property
+    def unit_rates(self) -> dict[str, float]:
+        return {key: rate for key, rate in self.units.model_dump().items() if rate is not None}
+
+    @model_validator(mode="after")
+    def some_price(self) -> "ManualPrice":
+        if (self.input is None) != (self.output is None):
+            raise ValueError("Enter both the input and the output rate, or neither.")
+        if self.input is None and not self.unit_rates:
+            raise ValueError("Enter token rates or a unit rate.")
+        return self
 
 
 class JobCreate(Model):
@@ -185,6 +290,25 @@ class JobCreate(Model):
     payload: dict[str, Any] = Field(default_factory=dict)
     # Higher is claimed first (-100 to 100, checked by the jobs service).
     priority: int = 0
+
+
+# ── audio ────────────────────────────────────────────────────────────────────
+
+
+class TranscriptionCreate(Model):
+    provider_id: str = Field(min_length=1, max_length=160)  # id, or the provider's name
+    model: str = Field(min_length=1, max_length=200)
+    # An ISO 639 code (en, pt, fil…), optionally with a region; left out, the model tells.
+    language: str | None = Field(default=None, pattern=r"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$")
+
+
+class SpeechCreate(Model):
+    provider_id: str = Field(min_length=1, max_length=160)  # id, or the provider's name
+    model: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=4096)
+    voice: str = Field(min_length=1, max_length=80)
+    # How to say it (tone, pace, accent); models that take no instructions ignore them.
+    instructions: str | None = Field(default=None, max_length=4096)
 
 
 # ── settings ─────────────────────────────────────────────────────────────────

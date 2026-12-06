@@ -1,9 +1,9 @@
 import { Gear, Person, Sparkles, TriangleExclamation } from "@gravity-ui/icons";
 import { useMemo, useState } from "react";
-import { ago, dateTime, ms, perMillion, tokens, usd } from "../../lib/format";
+import { ago, clock, count, dateTime, ms, perMillion, tokens, usageOf, usd } from "../../lib/format";
 import { formatJson, locateInputs } from "../../lib/highlight";
 import { useCall, usePrompt } from "../../lib/hooks";
-import type { LlmCall, LlmCallDetail } from "../../lib/types";
+import type { LlmCall, LlmCallDetail, UnitRates } from "../../lib/types";
 import { Chip, CodeBlock, CopyButton, Dot, Drawer, Empty, Skeleton, Table, type TableColumn } from "../../ui";
 
 const COLUMNS: TableColumn<LlmCall>[] = [
@@ -14,7 +14,7 @@ const COLUMNS: TableColumn<LlmCall>[] = [
       <div className="flex items-center gap-2">
         <Dot tone={call.status === "ok" ? "ok" : "danger"} />
         <span className="font-medium">{call.prompt_key}</span>
-        <span className="text-xs text-muted">v{call.prompt_version}</span>
+        {call.prompt_version !== null && <span className="text-xs text-muted">v{call.prompt_version}</span>}
         {call.source !== "api" && <Chip>{call.source}</Chip>}
       </div>
     ),
@@ -27,10 +27,11 @@ const COLUMNS: TableColumn<LlmCall>[] = [
   },
   { id: "provider", header: "Provider", cell: (call) => <span className="text-ink-2">{call.provider_name}</span> },
   {
-    id: "tokens",
-    header: "Tokens",
+    id: "usage",
+    header: "Usage",
     numeric: true,
-    cell: (call) => <span className="text-ink-2">{tokens(call.input_tokens + call.output_tokens)}</span>,
+    className: "whitespace-nowrap",
+    cell: (call) => <span className="text-ink-2">{usageOf(call)}</span>,
   },
   {
     id: "cost",
@@ -79,10 +80,10 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data: call } = useCall(id);
   // The prompt version's template tells which parts of the user message were inputs.
-  const { data: prompt } = usePrompt(call?.request ? call.prompt_key : "");
+  const { data: prompt } = usePrompt(call?.request && call.prompt_version !== null ? call.prompt_key : "");
   const inputs = useMemo(() => {
     const template = prompt?.versions.find((v) => v.version === call?.prompt_version)?.user_template;
-    return template && call?.request ? locateInputs(template, call.request.user) : [];
+    return template && call?.request && isPrompt(call.request) ? locateInputs(template, call.request.user) : [];
   }, [prompt, call]);
   const response = useMemo(() => formatJson(call?.response), [call?.response]);
   return (
@@ -106,26 +107,39 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
               </Row>
               <Row label="Provider">{call.provider_name || call.provider_kind}</Row>
               <Row label="Prompt">
-                {call.prompt_key} v{call.prompt_version}{" "}
+                {call.prompt_key}
+                {call.prompt_version !== null && ` v${call.prompt_version}`}{" "}
                 <span className="mono text-xs text-muted">{call.prompt_digest?.slice(0, 10)}</span>
               </Row>
+              {call.capability !== "text" && <Row label="Did">{CAPABILITY[call.capability]}</Row>}
               <Row label="Latency">{ms(call.latency_ms)}</Row>
               <Row label="Source">{call.source}</Row>
             </div>
           </section>
           <section>
-            <h3 className="mb-1 text-xs font-medium text-muted">Tokens & cost</h3>
+            <h3 className="mb-1 text-xs font-medium text-muted">Usage & cost</h3>
             <div className="divide-y divide-line">
-              <Row label="Input">{tokens(call.input_tokens)}</Row>
-              <Row label="· cache read">{tokens(call.cache_read_tokens)}</Row>
-              <Row label="· cache write">{tokens(call.cache_write_tokens)}</Row>
-              <Row label="Output">{tokens(call.output_tokens)}</Row>
+              {(call.input_tokens > 0 || call.output_tokens > 0 || call.capability === "text") && (
+                <>
+                  <Row label="Input">{tokens(call.input_tokens)}</Row>
+                  <Row label="· cache read">{tokens(call.cache_read_tokens)}</Row>
+                  <Row label="· cache write">{tokens(call.cache_write_tokens)}</Row>
+                  {DETAIL.map(([key, label]) =>
+                    call.usage_detail[key] ? (
+                      <Row key={key} label={label}>
+                        {tokens(call.usage_detail[key])}
+                      </Row>
+                    ) : null,
+                  )}
+                  <Row label="Output">{tokens(call.output_tokens)}</Row>
+                </>
+              )}
+              {call.audio_seconds > 0 && <Row label="Audio heard">{clock(call.audio_seconds)}</Row>}
+              {call.characters > 0 && <Row label="Characters spoken">{count(call.characters)}</Row>}
               <Row label="Cost">{call.cost_usd === null ? "unpriced" : usd(call.cost_usd, { precise: true })}</Row>
               {call.pricing && (
-                <Row label="Rates /1M">
-                  <span className="mono text-xs">
-                    in {perMillion(call.pricing.input)} · out {perMillion(call.pricing.output)} · {call.pricing.catalog_id}
-                  </span>
+                <Row label="Rates">
+                  <span className="mono text-xs">{rateLine(call.pricing.input, call.pricing.output, call.pricing.units)} · {call.pricing.catalog_id}</span>
                 </Row>
               )}
             </div>
@@ -135,8 +149,14 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
             {call.error && <CodeBlock title="Error" icon={<TriangleExclamation />} tone="danger" text={call.error} />}
             {call.request ? (
               <>
-                <CodeBlock title="System" icon={<Gear />} text={call.request.system} />
-                <CodeBlock title="User" icon={<Person />} tone="info" text={call.request.user} marks={inputs} />
+                {isPrompt(call.request) ? (
+                  <>
+                    <CodeBlock title="System" icon={<Gear />} text={call.request.system} />
+                    <CodeBlock title="User" icon={<Person />} tone="info" text={call.request.user} marks={inputs} />
+                  </>
+                ) : (
+                  <CodeBlock title="Request" icon={<Person />} tone="info" text={JSON.stringify(call.request, null, 2)} />
+                )}
                 {call.response !== null && (
                   <CodeBlock
                     title="Response"
@@ -159,6 +179,25 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
   );
 }
 
+const CAPABILITY = { transcribe: "Transcription", speech: "Speech" } as const;
+
+const DETAIL = [
+  ["input_audio_tokens", "· audio in"],
+  ["input_image_tokens", "· images in"],
+  ["output_audio_tokens", "· audio out"],
+] as const;
+
+function isPrompt(request: NonNullable<LlmCallDetail["request"]>): request is { system: string; user: string } {
+  return typeof request.system === "string" && typeof request.user === "string";
+}
+
+function rateLine(input: number | null, output: number | null, units: UnitRates = {}): string {
+  const parts = input !== null || output !== null ? [`in ${perMillion(input)} · out ${perMillion(output)} /1M`] : [];
+  if (units.audio_minute !== undefined) parts.push(`${perMillion(units.audio_minute)}/min`);
+  if (units.characters !== undefined) parts.push(`${perMillion(units.characters)}/1M chars`);
+  return parts.join(" · ") || "—";
+}
+
 /** The call as one JSON document, for pasting into an issue or another tool. */
 function callJson(call: LlmCallDetail): string {
   return JSON.stringify(
@@ -175,10 +214,15 @@ function callJson(call: LlmCallDetail): string {
         output_tokens: call.output_tokens,
         cache_read_tokens: call.cache_read_tokens,
         cache_write_tokens: call.cache_write_tokens,
+        ...call.usage_detail,
+        audio_seconds: call.audio_seconds,
+        characters: call.characters,
         cost_usd: call.cost_usd,
       },
-      system: call.request?.system ?? null,
-      user: call.request?.user ?? null,
+      capability: call.capability,
+      ...(call.request && isPrompt(call.request)
+        ? { system: call.request.system, user: call.request.user }
+        : { request: call.request ?? null }),
       response: call.response,
     },
     null,

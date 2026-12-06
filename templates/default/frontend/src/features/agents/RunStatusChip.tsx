@@ -1,0 +1,12 @@
+import { Chip, Dot } from "../../ui";
+import { isMoving, runStatus } from "./runs";
+
+export function RunStatusChip({ status }: { status: string }) {
+  const { label, tone } = runStatus(status);
+  return (
+    <Chip tone={tone}>
+      {isMoving(status) && <Dot tone={tone} pulse />}
+      {label}
+    </Chip>
+  );
+}
