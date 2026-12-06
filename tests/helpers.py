@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 from fstack import cli
+from fstack.answers import Answers, Names
+from fstack.template import MANIFEST, render_tree, write_tree
 
 # Windows files have no x bits, and its symlinks need a privilege and a file-or-folder flag.
 posix_only = pytest.mark.skipif(os.name == "nt", reason="needs POSIX file modes or symlinks")
@@ -28,7 +30,7 @@ TEMPLATE = {
     "backend/app/old.py": "old = True\n",
     "backend/uv.lock": "lock\n",  # never copied, never merged
     "scripts/tool.sh": "#!/bin/sh\necho fstack-starter\n",
-    cli.MANIFEST: """description = "API and dashboard"
+    MANIFEST: """description = "API and dashboard"
 answers = ["api_port", "web_port", "accent", "pm"]
 install = [{ dir = "backend", run = "uv sync" }, { dir = "frontend", run = "{pm} install" }]
 next = [["make dev", "api :{api_port} + web :{web_port}"]]
@@ -38,7 +40,7 @@ API_TEMPLATE = {
     "Makefile": "API_PORT ?= 8710\n",
     "README.md": "# Fstack Starter API\n\nmake api  # :8710, CORS for :5710\n",
     "backend/app/config.py": CONFIG,
-    cli.MANIFEST: 'description = "API only"\nanswers = ["api_port"]\n',
+    MANIFEST: 'description = "API only"\nanswers = ["api_port"]\n',
 }
 FULL = "templates/default"
 API = "templates/lite"
@@ -77,12 +79,12 @@ def new_project(tmp_path: Path, name: str = "Demo App", *extra: str) -> Path:
     return dest
 
 
-def legacy_project(tmp_path: Path, repo: Path, subject: str, title: str = "Legacy App") -> tuple[Path, cli.Answers]:
+def legacy_project(tmp_path: Path, repo: Path, subject: str, title: str = "Legacy App") -> tuple[Path, Answers]:
     """A project rendered by hand and committed the way older fstack did: no .fstack.json."""
-    names = cli.Names("legacy-app", "legacy_app", title)
-    answers = cli.Answers(names, 8300, 5300, "#2f3037", "bun", "1.2.3")
+    names = Names("legacy-app", "legacy_app", title)
+    answers = Answers(names, 8300, 5300, "#2f3037", "bun", "1.2.3")
     project = tmp_path / "legacy"
-    cli.write_tree(cli.render_tree(repo / FULL, answers), project)
+    write_tree(render_tree(repo / FULL, answers), project)
     git(project.parent, "init", "-q", "-b", "main", str(project))
     commit(project, subject)
     return project, answers

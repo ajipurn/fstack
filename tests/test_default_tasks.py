@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from fstack import cli
+from fstack.answers import Names
+from fstack.new import write_env
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "default"
 TASKS = TEMPLATE / "tasks.py"
@@ -77,7 +78,7 @@ def test_db_up_uses_the_password_fstack_new_wrote(tasks, docker):
     project = tasks.BACKEND.parent
     shutil.copy(TEMPLATE / "backend" / ".env.example", project / "backend" / ".env.example")
     password = "p@ss 'q\"$x`y:/%"
-    assert cli.write_env(project, None, cli.Names("demo-app", "demo_app", "Demo App"), password)
+    assert write_env(project, None, Names("demo-app", "demo_app", "Demo App"), password)
     tasks.db_up([])
     assert docker == [(("docker", "compose", "up", "-d", "--wait", "mysql"), {"DB_ROOT_PASSWORD": password})]
 

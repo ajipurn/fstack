@@ -33,7 +33,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))  # fstack itself, even outside `uv run`
 
-from fstack import cli, merge  # noqa: E402
+from fstack import merge
+from fstack.answers import STARTER, Answers, Names
+from fstack.output import FstackError, fail, ok, step, warn
+from fstack.source import installed_source
+from fstack.template import SKIP_DIRS, Layer, template_files
 
 OVERLAYS = ROOT / ".overlays"
 STATE = ".overlay-sync.json"  # path → sha256 of what the last sync wrote: tells template changes from edits here
@@ -44,16 +48,16 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def starter() -> cli.Answers:
+def starter() -> Answers:
     """Answers that leave every starter token as it is (no ports, accent or pm to set)."""
-    return cli.Answers(cli.Names(cli.STARTER["slug"], cli.STARTER["snake"], cli.STARTER["title"]))
+    return Answers(Names(STARTER["slug"], STARTER["snake"], STARTER["title"]))
 
 
-def lockfiles(layer: cli.Layer) -> list[str]:
+def lockfiles(layer: Layer) -> list[str]:
     """The lockfiles in `layer`'s folder that git sees (a render never holds them)."""
     found = []
     for top, dirs, files in os.walk(layer.path):
-        dirs[:] = sorted(d for d in dirs if d not in cli.SKIP_DIRS)
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in sorted(files):
             rel = (Path(top) / name).relative_to(layer.path).as_posix()
             if name in LOCKFILES and (layer.only is None or rel in layer.only):
@@ -72,10 +76,10 @@ def _remove(dest: Path, rel: str) -> None:
 
 def sync(name: str, dest: Path, *, force: bool = False) -> dict[str, list[str]]:
     """Bring `dest` up to date with overlay `name` on its base. Returns what it did, by kind."""
-    source = cli.installed_source()
+    source = installed_source()
     template = source.template(name)
     if template.base is None:
-        raise cli.FstackError(f"{name} isn't an overlay: it runs in place, in templates/{name}/")
+        raise FstackError(f"{name} isn't an overlay: it runs in place, in templates/{name}/")
     tree = source.render(template, starter())
     dest.mkdir(parents=True, exist_ok=True)
     state = dest / STATE
@@ -113,7 +117,7 @@ def sync(name: str, dest: Path, *, force: bool = False) -> dict[str, list[str]]:
             done["edited"].append(rel)
             synced[rel] = last[rel]
     known = tree.keys() | last.keys() | {STATE}
-    done["only here"] = sorted(rel.as_posix() for rel in cli.template_files(dest) if rel.as_posix() not in known)
+    done["only here"] = sorted(rel.as_posix() for rel in template_files(dest) if rel.as_posix() not in known)
     state.write_text(json.dumps(synced, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     if not (dest / ".git").exists() and shutil.which("git"):
         subprocess.run(["git", "init", "-q", "-b", "main"], cwd=dest, check=False)
@@ -128,13 +132,13 @@ def shown(dest: Path) -> str:
 def report(name: str, dest: Path, done: dict[str, list[str]]) -> None:
     where = shown(dest)
     counts = ", ".join(f"{len(done[k])} {k}" for k in ("written", "removed") if done[k]) or "up to date"
-    cli.ok(f"{where}: {name} on its base, {counts}")
+    ok(f"{where}: {name} on its base, {counts}")
     if done["locked"]:
-        cli.step(f"lockfiles copied from the templates: {', '.join(done['locked'])}")
+        step(f"lockfiles copied from the templates: {', '.join(done['locked'])}")
     if done["edited"]:
-        cli.warn(f"changed in {where}, left as they are (edit templates/ instead, or --force): {', '.join(done['edited'])}")
+        warn(f"changed in {where}, left as they are (edit templates/ instead, or --force): {', '.join(done['edited'])}")
     if done["only here"]:
-        cli.warn(f"only in {where} (move what you want to keep into templates/{name}/): {', '.join(done['only here'])}")
+        warn(f"only in {where} (move what you want to keep into templates/{name}/): {', '.join(done['only here'])}")
 
 
 def snapshot(folders: list[Path]) -> dict[str, tuple[int, int]]:
@@ -142,7 +146,7 @@ def snapshot(folders: list[Path]) -> dict[str, tuple[int, int]]:
     seen = {}
     for folder in folders:
         for top, dirs, files in os.walk(folder):
-            dirs[:] = [d for d in dirs if d not in cli.SKIP_DIRS]
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             for name in files:
                 path = Path(top) / name
                 try:
@@ -168,24 +172,25 @@ def main(argv: list[str] | None = None) -> int:
     first = not (dest / STATE).exists()
     try:
         report(args.name, dest, sync(args.name, dest, force=args.force))
-    except (cli.FstackError, RuntimeError) as exc:  # RuntimeError: a symlink there leads elsewhere
-        cli.fail(str(exc))
+    except (FstackError, RuntimeError) as exc:  # RuntimeError: a symlink there leads elsewhere
+        fail(str(exc))
         return 1
     if first:
-        base = cli.load_template(cli.templates_root(), args.name).base
+        base = installed_source().template(args.name).base
         print(f"\n  Run it in {shown(dest)} as you run templates/{base.name if base else '…'} (CONTRIBUTING.md):")
         print("  backend/.env with a database of its own, then setup, db-up, seed, dev and check.\n")
     if not args.watch:
         return 0
-    cli.step(f"watching templates/{args.name}/ and its base (Ctrl-C stops)")
-    folders = [t.path for t in cli.load_template(cli.templates_root(), args.name).layers]
+    step(f"watching templates/{args.name}/ and its base (Ctrl-C stops)")
+    source = installed_source()
+    folders = [t.path for t in source.template(args.name).layers]
     before = snapshot(folders)
     try:
         while True:
             time.sleep(1)
             try:  # the manifest can name another base meanwhile
-                folders = [t.path for t in cli.load_template(cli.templates_root(), args.name).layers]
-            except cli.FstackError:
+                folders = [t.path for t in source.template(args.name).layers]
+            except FstackError:
                 pass
             now = snapshot(folders)
             if now == before:
@@ -193,8 +198,8 @@ def main(argv: list[str] | None = None) -> int:
             before = now
             try:
                 report(args.name, dest, sync(args.name, dest, force=args.force))
-            except (cli.FstackError, RuntimeError) as exc:  # e.g. a half-edited manifest: wait for the next change
-                cli.fail(str(exc))
+            except (FstackError, RuntimeError) as exc:  # e.g. a half-edited manifest: wait for the next change
+                fail(str(exc))
     except KeyboardInterrupt:
         return 0
 

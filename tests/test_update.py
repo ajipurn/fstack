@@ -22,13 +22,18 @@ from helpers import (
     template_commit,
 )
 
-from fstack import cli, merge
+from fstack import __version__, cli, merge
+from fstack.answers import META, Answers, Names
+from fstack.output import FstackError
+from fstack.source import Source, _cached_clone
+from fstack.template import MANIFEST, load_template, read_entry, render_tree, write_tree
+from fstack.update import MERGE_HEADS, MIGRATIONS
 
 
 def test_new_records_where_the_project_came_from(repo, tmp_path):
     project = new_project(tmp_path)
     assert meta(project) == {
-        "fstack": cli.__version__,
+        "fstack": __version__,
         "commit": git(repo, "rev-parse", "HEAD"),
         "template": "default",
         "name": "demo-app",
@@ -113,7 +118,7 @@ def test_update_prints_the_hints_the_template_declares(repo, tmp_path, capsys):
   { paths = ["backend/migrations/*.sql"], run = "bun run db:migrate" },
 ]
 """
-    template_commit(repo, {cli.MANIFEST: TEMPLATE[cli.MANIFEST] + hints})
+    template_commit(repo, {MANIFEST: TEMPLATE[MANIFEST] + hints})
     project = new_project(tmp_path)
     template_commit(repo, {"backend/migrations/0002_more.sql": "select 1;\n", "frontend/package.json": TEMPLATE["frontend/package.json"] + "\n"})
     capsys.readouterr()
@@ -127,13 +132,13 @@ def test_update_prints_the_hints_the_template_declares(repo, tmp_path, capsys):
 
 @pytest.mark.parametrize("helper", [True, False])
 def test_update_says_how_to_merge_alembic_heads(repo, tmp_path, capsys, helper):
-    versions = cli.MIGRATIONS
+    versions = MIGRATIONS
     template_commit(repo, {f"{versions}0001_base.py": "revision = '0001'\n"})
     project = new_project(tmp_path)
     commit(project, "own revision", {f"{versions}abc_own.py": "revision = 'abc'\n"})
     template_commit(
         repo,
-        {f"{versions}0002_more.py": "revision = '0002'\n", **({cli.MERGE_HEADS: "# merge\n"} if helper else {})},
+        {f"{versions}0002_more.py": "revision = '0002'\n", **({MERGE_HEADS: "# merge\n"} if helper else {})},
     )
     capsys.readouterr()
 
@@ -144,9 +149,9 @@ def test_update_says_how_to_merge_alembic_heads(repo, tmp_path, capsys, helper):
 
 
 def test_update_hints_need_a_list_of_paths(repo, capsys):
-    template_commit(repo, {cli.MANIFEST: TEMPLATE[cli.MANIFEST] + 'update = [{ paths = "x", run = "y" }]\n'})
-    with pytest.raises(cli.FstackError, match="list of path globs"):
-        cli.load_template(repo / "templates", "default")
+    template_commit(repo, {MANIFEST: TEMPLATE[MANIFEST] + 'update = [{ paths = "x", run = "y" }]\n'})
+    with pytest.raises(FstackError, match="list of path globs"):
+        load_template(repo / "templates", "default")
 
 
 def test_up_to_date_project_stays_clean(repo, tmp_path, capsys):
@@ -165,7 +170,7 @@ def test_adopts_a_project_made_before_fstack_json(repo, tmp_path):
 
     config = (project / "backend/app/config.py").read_text(encoding="utf-8")
     assert config.startswith("setting_0 = 'here'\n") and config.endswith("added = 'Legacy App'\n")
-    assert cli.Answers.from_meta(meta(project)) == answers
+    assert Answers.from_meta(meta(project)) == answers
     assert meta(project)["commit"] == head
 
 
@@ -207,18 +212,18 @@ def test_from_rev_adopts_a_project_without_a_scaffold_commit(repo, tmp_path, cap
 
 def test_fetches_old_templates_from_a_remote_install(repo, tmp_path, monkeypatch):
     url = repo.as_uri()
-    cli._cached_clone(url)  # the cache only knows v1…
+    _cached_clone(url)  # the cache only knows v1…
     template_commit(repo, {"README.md": "# Fstack Starter\n\nv2\n"})
     project = new_project(tmp_path)  # …but the project starts from v2
     v3 = template_commit(repo, {"README.md": "# Fstack Starter\n\nv3\n"})
-    monkeypatch.setattr(cli, "installed_source", lambda: cli.Source(repo / "templates", url, v3))
+    monkeypatch.setattr("fstack.update.installed_source", lambda: Source(repo / "templates", url, v3))
     assert cli.main(["update", str(project)]) == 0
     assert (project / "README.md").read_text(encoding="utf-8") == "# Demo App\n\nv3\n"
     commit(project, "chore: update from fstack")
 
     # The second update rebuilds its base (v3) from the cached history.
     v4 = template_commit(repo, {"README.md": "# Fstack Starter\n\nv4\n"})
-    monkeypatch.setattr(cli, "installed_source", lambda: cli.Source(repo / "templates", url, v4))
+    monkeypatch.setattr("fstack.update.installed_source", lambda: Source(repo / "templates", url, v4))
     assert cli.main(["update", str(project)]) == 0
     assert (project / "README.md").read_text(encoding="utf-8") == "# Demo App\n\nv4\n"
 
@@ -226,12 +231,12 @@ def test_fetches_old_templates_from_a_remote_install(repo, tmp_path, monkeypatch
 def test_refetches_branch_names_from_a_remote_install(repo, tmp_path, monkeypatch):
     url = repo.as_uri()
     git(repo, "branch", "release")
-    cli._cached_clone(url)  # caches release → v1
+    _cached_clone(url)  # caches release → v1
     v2 = template_commit(repo, {"README.md": "# Fstack Starter\n\nv2\n"})
     git(repo, "branch", "-f", "release", v2)
     project = new_project(tmp_path)
     v3 = template_commit(repo, {"README.md": "# Fstack Starter\n\nv3\n"})
-    monkeypatch.setattr(cli, "installed_source", lambda: cli.Source(repo / "templates", url, v3))
+    monkeypatch.setattr("fstack.update.installed_source", lambda: Source(repo / "templates", url, v3))
 
     assert cli.main(["update", str(project), "--from", "release"]) == 0  # base = v2, not the stale v1
     assert (project / "README.md").read_text(encoding="utf-8") == "# Demo App\n\nv3\n"
@@ -281,7 +286,7 @@ def test_ignored_template_files_never_reach_projects(repo, tmp_path):
 
 def test_unreadable_scaffold_commit_is_an_error(repo, tmp_path, monkeypatch, capsys):
     project = new_project(tmp_path)
-    monkeypatch.setattr(cli, "extract", lambda *args: False)
+    monkeypatch.setattr("fstack.update.extract", lambda *args: False)
 
     assert cli.main(["update", str(project)]) == 1
     assert "couldn't read the scaffold commit" in capsys.readouterr().err
@@ -289,7 +294,8 @@ def test_unreadable_scaffold_commit_is_an_error(repo, tmp_path, monkeypatch, cap
 
 def test_pm_version_is_frozen_per_project(repo, tmp_path, monkeypatch):
     project = new_project(tmp_path)
-    monkeypatch.setattr(cli, "_tool_version", lambda tool: "9.9.9")
+    for module in ("fstack.answers.tool_version", "fstack.doctor.tool_version"):
+        monkeypatch.setattr(module, lambda tool: "9.9.9")
     template_commit(repo, {"frontend/package.json": TEMPLATE["frontend/package.json"].replace("}", '  "x": 1\n}')})
 
     assert cli.main(["update", str(project)]) == 0
@@ -379,7 +385,7 @@ def test_new_from_another_template_keeps_only_its_answers(repo, tmp_path, capsys
     assert cli.main([*args, "--web-port", "5200"]) == 0
     assert "doesn't use --web-port" in capsys.readouterr().out
     assert meta(dest) == {
-        "fstack": cli.__version__,
+        "fstack": __version__,
         "commit": git(repo, "rev-parse", "HEAD"),
         "template": "lite",
         "name": "demo-svc",
@@ -421,11 +427,11 @@ def test_update_bridges_the_move_from_template_to_templates(repo, tmp_path):
     # Older fstack kept its one template at template/; a project made then still updates.
     git(repo, "mv", FULL, "template")
     old = commit(repo, "the old layout")
-    names = cli.Names("old-app", "old_app", "Old App")
-    answers = cli.Answers(names, 8300, 5300, "#2f3037", "bun", "1.2.3")
+    names = Names("old-app", "old_app", "Old App")
+    answers = Answers(names, 8300, 5300, "#2f3037", "bun", "1.2.3")
     project = tmp_path / "old"
-    cli.write_tree(cli.render_tree(repo / "template", answers), project)
-    data = answers.to_meta(cli.load_template(repo, "template"), old)
+    write_tree(render_tree(repo / "template", answers), project)
+    data = answers.to_meta(load_template(repo, "template"), old)
     data.pop("template")  # written before templates had names
     (project / ".fstack.json").write_text(json.dumps(data), encoding="utf-8", newline="\n")
     git(project.parent, "init", "-q", "-b", "main", str(project))
@@ -514,14 +520,14 @@ def test_refuses_to_read_through_symlinks_to_untracked_files(repo, tmp_path, cap
     (project / "frontend/src/page.tsx").symlink_to(secret)
     commit(project, "point page.tsx at the secret")
     template_commit(repo, {"frontend/src/page.tsx": None, "frontend/src/pages/home.tsx": PAGE + "export const moved = 1;\n"})
-    entry = cli._entry
+    entry = read_entry
 
     def guarded(path: Path):
         if path.resolve() == secret.resolve():
             pytest.fail(f"read {path}, which leads to {secret}")
         return entry(path)
 
-    monkeypatch.setattr(cli, "_entry", guarded)
+    monkeypatch.setattr("fstack.update.read_entry", guarded)
 
     assert cli.main(["update", str(project)]) == 1
     assert "refusing to follow it" in capsys.readouterr().err
@@ -553,4 +559,4 @@ def test_new_force_refuses_symlinks_that_lead_outside_the_folder(repo, tmp_path,
     assert "leads outside the project" in capsys.readouterr().err
     assert not any(outside.iterdir())
     if link != ".fstack.json":  # refused before the first file is written
-        assert not (dest / "README.md").exists() and not (dest / cli.META).exists()
+        assert not (dest / "README.md").exists() and not (dest / META).exists()

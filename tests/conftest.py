@@ -3,8 +3,6 @@ from pathlib import Path
 import pytest
 from helpers import API, API_TEMPLATE, FULL, TEMPLATE, commit, git, write
 
-from fstack import cli
-
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
@@ -21,7 +19,8 @@ def isolated(tmp_path, monkeypatch):
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
     }.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.setattr(cli, "_tool_version", lambda tool: "1.2.3")
+    for module in ("fstack.answers.tool_version", "fstack.doctor.tool_version"):
+        monkeypatch.setattr(module, lambda tool: "1.2.3")
 
 
 @pytest.fixture
@@ -31,5 +30,6 @@ def repo(tmp_path, monkeypatch) -> Path:
     write(root / API, API_TEMPLATE)
     git(root.parent, "init", "-q", "-b", "main", str(root))
     commit(root, "template v1")
-    monkeypatch.setattr(cli, "templates_root", lambda: root / "templates")
+    for module in ("fstack.source.templates_root", "fstack.cli.templates_root"):
+        monkeypatch.setattr(module, lambda: root / "templates")
     return root

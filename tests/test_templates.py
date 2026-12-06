@@ -12,12 +12,16 @@ from pathlib import Path
 import pytest
 import template_rules as rules
 
-from fstack import cli, merge
+from fstack import merge
+from fstack.answers import Answers, Names
+from fstack.source import installed_source
+from fstack.template import DEFAULT_TEMPLATE, MANIFEST, Template, as_text, load_template, template_names, templates_root
+from fstack.update import MIGRATIONS
 
-ROOT = cli.templates_root()
-NAMES = cli.template_names(ROOT)
+ROOT = templates_root()
+NAMES = template_names(ROOT)
 # The templates whose projects have an Alembic history (an overlay may add to its base's).
-ALEMBIC = [n for n in NAMES if any((t.path / cli.MIGRATIONS).is_dir() for t in cli.load_template(ROOT, n).layers)]
+ALEMBIC = [n for n in NAMES if any((t.path / MIGRATIONS).is_dir() for t in load_template(ROOT, n).layers)]
 # A template answer → the starter token it replaces.
 TOKENS = {"api_port": "8710", "web_port": "5710", "accent": "#2f3037"}
 # The `make` targets every template's Makefile has.
@@ -25,30 +29,30 @@ STANDARD_TASKS = {"help", "setup", "db-up", "db-down", "migrate", "dev", "check"
 
 
 @functools.cache
-def _render(name: str) -> tuple[cli.Template, merge.Tree]:
+def _render(name: str) -> tuple[Template, merge.Tree]:
     """Template `name` and a project made from it, the way `fstack new` composes it."""
-    template = cli.load_template(ROOT, name)
-    names = cli.Names("demo-app", "demo_app", "Demo App")
+    template = load_template(ROOT, name)
+    names = Names("demo-app", "demo_app", "Demo App")
     pm = "bun" if "pm" in template.asks else None
-    answers = cli.Answers(names, 8123, 5123, "#ffbe25", pm, pm and "1.2.3")
-    return template, cli.installed_source().render(template, answers.with_defaults(template.asks))
+    answers = Answers(names, 8123, 5123, "#ffbe25", pm, pm and "1.2.3")
+    return template, installed_source().render(template, answers.with_defaults(template.asks))
 
 
 def test_ships_the_default_template():
-    assert cli.DEFAULT_TEMPLATE in NAMES
+    assert DEFAULT_TEMPLATE in NAMES
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_template_renders_without_leftover_tokens(name):
     template, tree = _render(name)
     assert template.description
-    assert cli.MANIFEST not in tree
+    assert MANIFEST not in tree
     for where, _ in template.install:
         assert where == "." or any(path.startswith(f"{where}/") for path in tree), (
             f"{name} installs in {where}/, which it lacks"
         )
     for rel, entry in tree.items():
-        text = cli._text(rel, entry.data)
+        text = as_text(rel, entry.data)
         if text is None:
             continue
         for leftover in ("fstack-starter", "fstack_starter", "Fstack Starter"):
@@ -75,7 +79,7 @@ def test_the_default_template_ships_no_modules():
     """Modules (backend/app/core/discover.py, frontend/src/app/modules.ts) are an overlay's or
     a project's own: in default every registry is the core one, which its tests can't tell
     from a project's modules."""
-    _, tree = _render(cli.DEFAULT_TEMPLATE)
+    _, tree = _render(DEFAULT_TEMPLATE)
     router = ast.parse(tree["backend/app/api/router.py"].data.decode("utf-8"))
     registered = {
         alias.name
@@ -105,7 +109,7 @@ def test_manifest_keys_are_known(name):
 def test_overlays_add_to_their_base_without_hiding_it(name):
     """An overlay's files don't replace its base's (unless pinned in [overrides]), its
     fstack-append/ fragments and [deps] have a target, and only overlays have those."""
-    assert rules.overlay_problems(cli.installed_source(), name) == []
+    assert rules.overlay_problems(installed_source(), name) == []
 
 
 @pytest.mark.parametrize("name", ALEMBIC)
@@ -113,7 +117,7 @@ def test_alembic_history_has_one_head(name):
     """A default revision needs an overlay's join revision in the same commit, or a project of
     the overlay would have two heads."""
     template, tree = _render(name)
-    overlay = rules.files(ROOT, name, cli.installed_source().files_of(name)) if template.base else set()
+    overlay = rules.files(ROOT, name, installed_source().files_of(name)) if template.base else set()
     assert rules.alembic_problems(name, tree, overlay, rules.numbered(template)) == []
 
 

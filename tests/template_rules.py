@@ -7,22 +7,34 @@ import re
 import tomllib
 from pathlib import Path
 
-from fstack import cli, merge
+from fstack import merge
+from fstack.source import Source
+from fstack.template import (
+    APPEND_DIR,
+    DEFAULT_TEMPLATE,
+    MANIFEST,
+    PYPROJECT,
+    Template,
+    load_template,
+    package_name,
+    template_files,
+)
+from fstack.update import MIGRATIONS
 
 # Every key a manifest may have. fstack ignores unknown keys, so a typo (`extend =`) fails here.
 MANIFEST_KEYS = {"description", "answers", "install", "next", "update", "extends", "deps", "overrides"}
 DEPS_KEYS = {"python"}
-APPEND = f"{cli.APPEND_DIR}/"
+APPEND = f"{APPEND_DIR}/"
 
 
 def manifest(root: Path, name: str) -> dict:
-    return tomllib.loads((root / name / cli.MANIFEST).read_text(encoding="utf-8"))
+    return tomllib.loads((root / name / MANIFEST).read_text(encoding="utf-8"))
 
 
 def files(root: Path, name: str, only: frozenset[str] | None) -> set[str]:
     """Template `name`'s files as fstack renders them, but its manifest."""
-    found = (rel.as_posix() for rel in cli.template_files(root / name))
-    return {rel for rel in found if rel != cli.MANIFEST and (only is None or rel in only)}
+    found = (rel.as_posix() for rel in template_files(root / name))
+    return {rel for rel in found if rel != MANIFEST and (only is None or rel in only)}
 
 
 def manifest_problems(root: Path, name: str) -> list[str]:
@@ -34,11 +46,11 @@ def manifest_problems(root: Path, name: str) -> list[str]:
     return problems
 
 
-def overlay_problems(source: cli.Source, name: str) -> list[str]:
+def overlay_problems(source: Source, name: str) -> list[str]:
     """How template `name` sits on its base, if it's an overlay. Other templates must not
     have an overlay's pieces: their fstack-append/ would reach projects as it is."""
     root = source.root
-    template = cli.load_template(root, name)
+    template = load_template(root, name)
     spec = manifest(root, name)
     own = files(root, name, source.files_of(name))
     fragments = {rel.removeprefix(APPEND) for rel in own if rel.startswith(APPEND)}
@@ -63,11 +75,11 @@ def overlay_problems(source: cli.Source, name: str) -> list[str]:
     problems += [f"[overrides] {rel}: {name} doesn't replace it: drop the pin" for rel in sorted(set(overrides) - shadowed)]
     problems += [f"templates/{name}/{APPEND}{rel}: {base} has no {rel}" for rel in sorted(fragments - theirs)]
     if template.python:
-        pyproject = root / base / cli.PYPROJECT
+        pyproject = root / base / PYPROJECT
         listed = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"].get("dependencies", []) if pyproject.is_file() else []
-        packages = {cli.package_name(requirement) for requirement in listed}
+        packages = {package_name(requirement) for requirement in listed}
         for requirement in template.python:
-            if (package := cli.package_name(requirement)) in packages:
+            if (package := package_name(requirement)) in packages:
                 problems.append(f"{base} now lists {package}: drop it from templates/{name} [deps]")
     return problems
 
@@ -93,10 +105,10 @@ def revision(source: str, rel: str) -> tuple[str, tuple[str, ...]]:
     return rev, () if down is None else (down,) if isinstance(down, str) else tuple(map(str, down))
 
 
-def numbered(template: cli.Template) -> bool:
+def numbered(template: Template) -> bool:
     """Whether fstack's four-digit Alembic ids apply: in the default template and its overlays
     (other templates keep the ids they have)."""
-    return cli.DEFAULT_TEMPLATE in {layer.name for layer in template.layers}
+    return DEFAULT_TEMPLATE in {layer.name for layer in template.layers}
 
 
 def alembic_problems(name: str, tree: merge.Tree, overlay: set[str], numbered: bool) -> list[str]:
@@ -106,7 +118,7 @@ def alembic_problems(name: str, tree: merge.Tree, overlay: set[str], numbered: b
     revisions: dict[str, tuple[str, tuple[str, ...], bool]] = {}
     problems = []
     for rel, entry in sorted(tree.items()):
-        if not rel.startswith(cli.MIGRATIONS) or "/" in rel.removeprefix(cli.MIGRATIONS) or not rel.endswith(".py"):
+        if not rel.startswith(MIGRATIONS) or "/" in rel.removeprefix(MIGRATIONS) or not rel.endswith(".py"):
             continue
         rev, parents = revision(entry.data.decode("utf-8"), rel)
         if rev in revisions:
@@ -126,7 +138,7 @@ def alembic_problems(name: str, tree: merge.Tree, overlay: set[str], numbered: b
             ids = [int(rev) for rev, (_, _, mine) in revisions.items() if mine and re.fullmatch(r"\d{4}", rev)]
             label = f"{max(ids) + 1:04}" if numbered and ids else "<id>"
             problems.append(
-                f"{name} has {len(heads)} heads ({', '.join(heads)}): add {cli.MIGRATIONS}<yyyymmdd>_{label}_after_"
+                f"{name} has {len(heads)} heads ({', '.join(heads)}): add {MIGRATIONS}<yyyymmdd>_{label}_after_"
                 f"{'_'.join(theirs)}.py to the overlay with revision = '{label}' and down_revision = "
                 f"{tuple(theirs + ours)!r}, and empty upgrade/downgrade (never edit a revision that has shipped)"
             )

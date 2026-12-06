@@ -1,0 +1,230 @@
+"""`fstack update`: merge what the template gained since into a project."""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from fstack import __version__, merge
+from fstack.answers import META, SLUG, Answers, infer_answers, json_object, parse_answers, read_meta, write_meta
+from fstack.new import composed_name, dirty_templates
+from fstack.output import FstackError, ok, shown, step, styled, warn
+from fstack.source import (
+    REV,
+    Source,
+    check_not_older,
+    checkout_layers,
+    extract,
+    fstack_repo,
+    git_list,
+    git_output,
+    installed_source,
+)
+from fstack.template import DEFAULT_TEMPLATE, Template, compose, read_entry, snapshot
+
+SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
+DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
+# The default template's `merge heads`, which orders a new database the way existing ones ran.
+MERGE_HEADS = "backend/app/cli/merge_heads.py"
+MIGRATIONS = "backend/alembic/versions/"
+REPORT = {
+    "added": ("32", "✓"),
+    "updated": ("32", "✓"),
+    "merged": ("32", "✓"),
+    "renamed": ("32", "✓"),
+    "removed": ("32", "✓"),
+    "conflict": ("31", "✗"),
+    "skipped": ("33", "!"),
+    "kept": ("33", "!"),
+}
+
+
+def scaffold_commit(root: Path) -> tuple[str, str] | None:
+    """The first commit `fstack new` made: (sha, fstack version)."""
+    for sha in git_output(root, "rev-list", "--max-parents=0", "HEAD").split():
+        if match := SCAFFOLD_SUBJECT.match(git_output(root, "log", "-1", "--format=%s", sha)):
+            return sha, match.group(2)
+    return None
+
+
+def project_template(meta: dict[str, object] | None) -> str:
+    """The template a project was made from (before there were several: the default)."""
+    name = DEFAULT_TEMPLATE if meta is None else meta.get("template", DEFAULT_TEMPLATE)
+    if not isinstance(name, str) or not SLUG.fullmatch(name):
+        raise FstackError(f"{META}: template {name!r} isn't a template name")
+    return name
+
+
+def resolve_base(
+    root: Path, source: Source, template: Template, meta: dict[str, object] | None, from_rev: str | None, tmp: Path
+) -> tuple[merge.Tree, Answers, str]:
+    """The template as the project last got it, the project's answers, and a label for it."""
+    scaffold = scaffold_commit(root)
+    scaffold_dir = tmp / "scaffold"
+    if scaffold and not extract(root, scaffold[0], scaffold_dir):
+        raise FstackError(f"couldn't read the scaffold commit {scaffold[0][:7]} (git archive failed)")
+
+    if meta is not None:
+        answers = parse_answers(meta, META)
+        rev = from_rev or meta.get("commit")
+        if not rev:
+            raise FstackError(f"{META} has no commit: pass --from <the fstack rev this project was made from>")
+        if not isinstance(rev, str) or not REV.fullmatch(rev):
+            raise FstackError(f"{META}: commit {rev!r} isn't a git revision")
+        made_from = str(meta.get("fstack", "?"))
+    elif scaffold or from_rev:
+        answers = infer_answers(scaffold_dir if scaffold else root)
+        rev, made_from = from_rev, scaffold[1] if scaffold else "?"
+        a, n = answers, answers.names
+        step(f"no {META} yet: {shown(n.slug)} · “{shown(n.title)}” · api :{a.api_port} · web :{a.web_port} · {a.accent} · {a.pm}")
+    else:
+        raise FstackError(f"no {META} and no `chore: scaffold … from fstack …` commit: pass --from <fstack rev>")
+    answers = answers.with_defaults(template.asks)  # what the template asks since it was made
+
+    # The scaffold commit is exactly what the project got, rendered by the fstack that made
+    # it: use it until the project's first update.
+    scaffold_meta = None
+    if scaffold:
+        in_scaffold = subprocess.run(["git", "show", f"{scaffold[0]}:{META}"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        scaffold_meta = json_object(in_scaffold.stdout, f"{META} in the scaffold commit") if in_scaffold.returncode == 0 else None
+    use_scaffold = bool(scaffold) and not from_rev and (meta is None or (scaffold_meta or {}).get("commit") == rev)
+
+    gitdir = None
+    if rev and (source.repo is not None or not use_scaffold):
+        gitdir = fstack_repo(source, rev, *filter(None, [source.commit]))
+        if source.commit:
+            check_not_older(gitdir, rev, source.commit)
+        else:
+            warn("can't tell which fstack commit is installed, so not checking it's newer than the project's")
+    elif rev:
+        warn("can't check that the installed fstack is newer than this project's template")
+    if meta and meta.get("dirty") and not use_scaffold:
+        warn("the last update used uncommitted template changes: they may show up again, or linger if discarded")
+
+    if use_scaffold:
+        assert scaffold is not None
+        return snapshot(scaffold_dir), answers, f"fstack {made_from} (scaffold {scaffold[0][:7]})"
+    assert gitdir is not None and rev
+    label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
+    return compose(checkout_layers(gitdir, rev, template.name, tmp / "old"), answers), answers, label
+
+
+def _short(rev: str | None) -> str:
+    return f" ({rev[:7]})" if rev else ""
+
+
+def _tracked_entry(root: Path, rel: str, tracked: set[str]) -> merge.Entry:
+    """The project's file at tracked path `rel`. A cloned repo's symlink may point anywhere:
+    follow one only to a file git tracks in the project, or an update could copy what it
+    points to (outside the project, in .git, an ignored .env) into a project file."""
+    try:
+        real = merge.resolve(root, rel)
+    except RuntimeError as exc:
+        raise FstackError(shown(exc)) from exc
+    target = real.relative_to(root.resolve()).as_posix()
+    if target not in tracked:
+        raise FstackError(f"{shown(rel)} leads to {shown(target)}, which git doesn't track: refusing to follow it")
+    return read_entry(real)
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    root = Path(args.path).expanduser().resolve()
+    return update(root, dry_run=args.dry_run, from_rev=args.from_rev, allow_dirty=args.allow_dirty)
+
+
+def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, allow_dirty: bool = False) -> int:
+    if not shutil.which("git"):
+        raise FstackError("git is required")
+    if not root.is_dir():
+        raise FstackError(f"{root} doesn't exist")
+    if Path(git_output(root, "rev-parse", "--show-toplevel")).resolve() != root:
+        raise FstackError(f"{root} isn't the root of a git repository")
+    if from_rev is not None and not REV.fullmatch(from_rev):
+        raise FstackError(f"--from {from_rev!r} isn't a git revision")
+    if not dry_run and git_output(root, "status", "--porcelain"):
+        raise FstackError("commit or stash your changes first, so the update lands as one diff you can review")
+    meta = read_meta(root)
+    source = installed_source()
+    template = source.template(project_template(meta))
+    dirty_in = source.dirty_layers(template)
+    dirty = bool(dirty_in)
+    if dirty and not (allow_dirty or dry_run):
+        raise FstackError(
+            f"fstack's {dirty_templates(template, dirty_in)} has uncommitted changes, which the next update couldn't rebuild: "
+            "commit them first (or pass --allow-dirty)"
+        )
+
+    with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
+        base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
+    base_label = shown(base_label)  # a version from .fstack.json or the scaffold commit: printed, and in conflict markers
+    new = source.render(template, answers)
+    new_label = f"fstack {__version__}{_short(source.commit)}"
+    tracked = set(git_list(root, "ls-files", "-z"))
+    present = {p for p in base.keys() | new.keys() if (root / p).is_file()}
+    ours = {p: _tracked_entry(root, p, tracked) for p in present & tracked}
+    try:
+        changes = merge.plan(base, new, ours, ("project", base_label, new_label), untracked=present - tracked)
+    except RuntimeError as exc:
+        raise FstackError(shown(exc)) from exc
+
+    # The title and the paths (the scaffold commit's too) come from the project: printed with
+    # control characters escaped.
+    print(f"\n  {styled('1', shown(answers.names.title))}  {styled('2', f'{composed_name(template)} · {base_label} → {new_label}')}\n")
+    for change in changes:
+        color, mark = REPORT[change.kind]
+        path = shown(f"{change.old} → {change.path}" if change.old else change.path)
+        note = shown(change.note or (f"{change.conflicts} conflict(s)" if change.conflicts else ""))
+        print(f"{styled(color, mark)} {change.kind:<9} {path}  {styled('2', note)}".rstrip())
+    conflicted = [c for c in changes if c.kind == "conflict"]
+    attention = [c for c in changes if c.kind in {"skipped", "kept"}]
+    if not changes:
+        ok("nothing to update")
+    if dry_run:
+        print(f"\n  {styled('2', 'Dry run: nothing written.')}\n")
+        return 1 if conflicted else 0
+
+    try:
+        merge.apply(changes, root)
+    except RuntimeError as exc:
+        raise FstackError(shown(exc)) from exc
+    write_meta(root, answers, template, source.commit, dirty)
+    if source.commit is None:
+        warn("can't tell which fstack commit this is: the next `fstack update` will need --from <rev>")
+    if attention:
+        warn(f"{len(attention)} file(s) marked ! were left as they are: check the project doesn't need the template's version")
+
+    touched = {c.path for c in changes if c.data is not None}
+    added_migrations = [c.path for c in changes if c.kind == "added" and c.path.startswith(MIGRATIONS)]
+    own_migrations = [p for p in (root / MIGRATIONS).glob("*.py") if f"{MIGRATIONS}{p.name}" not in new]
+    # One command per line, no `cd … &&`: Windows PowerShell 5 has no `&&`.
+    task = "uv run tasks.py" if (root / "tasks.py").is_file() else "make"
+    hints = []
+    if conflicted:
+        hints.append(("git diff --check", "# lists leftover conflict markers (✗): fix them by hand"))
+    # A template's `update` hints replace the built-in one; an overlay's add to its base's.
+    if not (template.base or template).update and touched & DEPENDENCY_FILES:
+        hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
+    for patterns, command, comment in template.update:  # the template says what to run
+        if any(fnmatch.fnmatchcase(path, pattern) for path in touched for pattern in patterns):
+            hints.append((command, f"# {comment}" if comment else ""))
+    if added_migrations and own_migrations:
+        if (root / MERGE_HEADS).is_file():  # the template's helper: the project's revisions run first
+            hints.append(("uv run --directory backend python -m app.cli.merge_heads", "# your revisions + the template's: one head again"))
+        else:
+            hints.append(("uv run --directory backend alembic heads", "# two heads? `alembic merge heads -m fstack`"))
+    if added_migrations:
+        hints.append((f"{task} migrate", "# new migrations from the template"))
+    hints.append(("git diff", "# review"))
+    hints.append(("git add -A", ""))
+    hints.append((f'git commit -m "chore: update from fstack {__version__}"', ""))
+    width = max(len(cmd) for cmd, comment in hints if comment)
+    print("\n  Next:")
+    for cmd, comment in hints:
+        print(f"    {cmd:<{width}}  {styled('2', comment)}".rstrip())
+    print()
+    return 1 if conflicted else 0
