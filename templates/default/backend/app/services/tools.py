@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from app.core.discover import collect
-from app.core.utils import dumps
+from app.core.utils import dumps, stamp, uid
 from app.db.session import transaction
 from app.llm.backends import ToolDefinition
 from app.services import calls
@@ -83,6 +83,30 @@ def _usage_summary(ctx: ToolContext, args: UsageArgs) -> str:
     )
 
 
+class NoteArgs(BaseModel):
+    text: str = Field(min_length=1, max_length=4000, description="What the note says")
+
+
+def _save_note(ctx: ToolContext, args: NoteArgs) -> str:
+    """One note per run step: a step that runs again finds the note it saved."""
+    if not ctx.run_id or not ctx.step:
+        return "Notes are saved by agent runs only."
+    with transaction(ctx.database_url) as db:
+        row = db.execute(
+            "SELECT id FROM trans_agent_notes WHERE run_id=? AND step=?", (ctx.run_id, ctx.step)
+        ).fetchone()
+        if row is None:
+            note_id = uid()
+            db.execute(
+                "INSERT INTO trans_agent_notes (id, run_id, step, body, created_at)"
+                " VALUES (?,?,?,?,?)",
+                (note_id, ctx.run_id, ctx.step, args.text, stamp()),
+            )
+        else:
+            note_id = row["id"]
+    return f"Saved note {note_id[:8]}."
+
+
 TOOLS: dict[str, AppTool] = {
     tool.name: tool
     for tool in (
@@ -98,6 +122,14 @@ TOOLS: dict[str, AppTool] = {
             UsageArgs,
             _usage_summary,
         ),
+        AppTool(
+            "save_note",
+            "Save a short note for the team. A person approves each note before it is saved.",
+            NoteArgs,
+            _save_note,
+            read_only=False,
+            describe=lambda args: f"Save a note: “{args.text[:300]}”",
+        ),
     )
 }
 
@@ -109,6 +141,23 @@ def registered() -> dict[str, AppTool]:
 
 def find(name: str) -> AppTool | None:
     return registered().get(name)
+
+
+def describe(tool: AppTool, arguments: dict[str, Any]) -> str:
+    """What a call would do, for a person to approve: the tool's own words when its
+    arguments are valid, else its name and the arguments as sent."""
+    if tool.describe is not None:
+        try:
+            return tool.describe(tool.args.model_validate(arguments))[:1000]
+        except ValidationError:
+            pass
+    return f"{tool.name} {dumps(arguments)}"[:1000]
+
+
+def public_list() -> list[dict[str, Any]]:
+    """Every registered tool, read-only ones first."""
+    listed = sorted(registered().values(), key=lambda t: (not t.read_only, t.name))
+    return [tool.public() for tool in listed]
 
 
 def run(tool: AppTool, arguments: dict[str, Any], ctx: ToolContext) -> tuple[str, bool]:

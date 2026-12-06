@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    agents,
     auth,
     files,
     health,
@@ -24,6 +25,7 @@ for module in (
     prompts,
     runs,
     playground,
+    agents,
     models,
     usage,
     jobs,
@@ -32,3 +34,4 @@ for module in (
     files,
 ):
     api_router.include_router(module.router)
+api_router.include_router(agents.runs_router)

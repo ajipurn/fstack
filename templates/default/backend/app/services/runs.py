@@ -551,7 +551,9 @@ class Recorder:
         user_id: str | None,
         job_id: str | None,
         capability: str = "text",
+        run_id: str | None = None,
     ) -> None:
+        self.run_id = run_id
         self.provider = provider
         self.model = model
         self.prompt_key = prompt_key
@@ -594,5 +596,6 @@ class Recorder:
                 request=request,
                 response=response,
                 capability=self.capability,
+                run_id=self.run_id,
             )
         self.call_ids.append(call_id)

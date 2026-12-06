@@ -98,12 +98,26 @@ def check_llm_run(payload: dict[str, Any]) -> None:
         raise Unprocessable(f"Invalid llm.run payload: {fields}.") from None
 
 
+def agent_run(payload: dict[str, Any], ctx: JobContext) -> Any:
+    """Payload = {"run_id": …}: carry an agent run on (services/agents.advance)."""
+    from app.services import agents  # agents imports the jobs service, which imports this
+
+    return agents.advance(payload, ctx)
+
+
+def check_agent_run(payload: dict[str, Any]) -> None:
+    if set(payload) != {"run_id"} or not isinstance(payload["run_id"], str):
+        raise Unprocessable('An agent.run payload is {"run_id": …}; start runs from Agents.')
+
+
 HANDLERS: dict[str, Callable[[dict[str, Any], JobContext], Any]] = {
     "llm.run": llm_run,
+    "agent.run": agent_run,
 }
 
 CHECKS: dict[str, Callable[[dict[str, Any]], None]] = {
     "llm.run": check_llm_run,
+    "agent.run": check_agent_run,
 }
 
 

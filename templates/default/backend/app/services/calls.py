@@ -35,6 +35,7 @@ def record(
     request: dict[str, Any] | None = None,
     response: str | None = None,
     capability: str = "text",
+    run_id: str | None = None,
 ) -> str:
     """`capability`: what the request did (text, or backends.MEDIA). `request` and
     `response` are kept only with APP_LOG_LLM_PAYLOADS; never put file bytes in them."""
@@ -46,8 +47,8 @@ def record(
         " prompt_key, prompt_version_id, prompt_version, prompt_digest, status, error,"
         " input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, capability,"
         " usage_detail, audio_seconds, characters, images, cost_usd, pricing,"
-        " latency_ms, source, job_id, user_id, request, response, created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " latency_ms, source, job_id, user_id, run_id, request, response, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             call_id,
             provider.get("id"),
@@ -75,6 +76,7 @@ def record(
             source,
             job_id,
             user_id,
+            run_id,
             dumps(request) if keep and request else None,
             response if keep else None,
             stamp(),
@@ -316,6 +318,24 @@ def recent(
     sql += " ORDER BY created_at DESC LIMIT ?"
     values.append(max(1, min(limit, 200)))
     return [dict(r) for r in db.execute(sql, values).fetchall()]
+
+
+def by_run(db: Connection, run_id: str) -> dict[str, Any]:
+    """An agent run's requests: how many, tokens and cost (None once any is unpriced)."""
+    row = db.execute(
+        "SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens),0) AS input_tokens,"
+        " COALESCE(SUM(output_tokens),0) AS output_tokens, SUM(cost_usd) AS cost_usd,"
+        " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
+        " FROM trans_llm_calls WHERE run_id=?",
+        (run_id,),
+    ).fetchone()
+    unpriced = int(row["unpriced"] or 0)
+    return {
+        "calls": int(row["calls"] or 0),
+        "input_tokens": int(row["input_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "cost_usd": None if unpriced else float(row["cost_usd"] or 0),
+    }
 
 
 def clear(db: Connection) -> int:

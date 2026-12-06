@@ -131,7 +131,13 @@ def test_tools_that_change_something_are_not_offered(
     assert refused.status_code == 422 and "read-only" in refused.json()["detail"]
     assert turn(client, provider, user("x"), tools=["nope"]).status_code == 422
     listed = client.get("/api/playground/tools").json()
-    assert [t["name"] for t in listed] == ["current_time", "usage_summary", "save_thing"]
+    assert [t["name"] for t in listed] == [
+        "current_time",
+        "usage_summary",
+        "save_note",
+        "save_thing",
+    ]
+    assert turn(client, provider, user("x"), tools=["save_note"]).status_code == 422
     assert fake_openai.requests == []
 
 

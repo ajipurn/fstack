@@ -197,5 +197,4 @@ def _call(
 
 def available() -> list[dict[str, Any]]:
     """Every registered tool, read-only ones first (the Playground offers only those)."""
-    listed = sorted(tools.registered().values(), key=lambda t: (not t.read_only, t.name))
-    return [tool.public() for tool in listed]
+    return tools.public_list()
