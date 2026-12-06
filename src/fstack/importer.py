@@ -68,7 +68,7 @@ def fetch(source: str, tmp: Path, ref: str | None = None) -> tuple[Path, str, st
         if ref is None and cli._git(repo, "status", "--porcelain", "--", "."):
             warn(f"{source} has uncommitted changes: only what's committed goes into the template")
         label = repo.name
-    elif re.match(r"(https?|ssh|git|file)://|[\w.-]+@[\w.-]+:", source):
+    elif cli.GIT_URL.match(source):
         repo = tmp / "clone"
         step(f"cloning {source}" + (f" at {ref}" if ref else ""))
         try:  # a branch or tag needs only its last commit…
@@ -351,6 +351,23 @@ def manifest(label: str, commit: str, description: str, keys: list[str], install
 # ── the command ──────────────────────────────────────────────────────────────
 
 
+def _checkout_of(catalog: cli.Catalog, name: str) -> cli.Source:
+    """Source `name` of sources.toml, which must be a local checkout to write a template into."""
+    specs = {spec.name: spec for spec in cli.configured_sources()}
+    if name not in specs:
+        known = ", ".join(specs) or f"none: add one to {cli.sources_file()}"
+        raise FstackError(f"--to {name!r} isn't a source (your sources: {known})")
+    if specs[name].path is None:
+        raise FstackError(
+            f"source {name} is a URL ({specs[name].url}): templates are added in a checkout. Clone it, "
+            f"point its url in {cli.sources_file()} at the clone, then commit and push the template from there"
+        )
+    for problem, why in catalog.problems:
+        if problem == name:
+            raise FstackError(why)
+    return catalog.source(name)
+
+
 def _show(items: list[str], limit: int = 8) -> str:
     more = f" … and {len(items) - limit} more" if len(items) > limit else ""
     return ", ".join(shown(item) for item in items[:limit]) + more
@@ -360,15 +377,23 @@ def add(args: argparse.Namespace) -> int:
     name = args.name
     if not cli.SLUG.fullmatch(name):
         raise FstackError(f"template name {name!r} must be a slug like survey or crm-lite")
-    source = cli.installed_source()
-    if source.repo is None or not Path(source.repo).is_dir():
-        raise FstackError(
-            "templates are added in a fstack checkout: `uv tool install --editable <your fstack clone>`, "
-            "add it there, then commit and push it"
-        )
+    catalog = cli.load_catalog()
+    if args.to is None:
+        source = catalog.fstack
+        if source.repo is None or not Path(source.repo).is_dir():
+            raise FstackError(
+                "templates are added in a fstack checkout: `uv tool install --editable <your fstack clone>`, "
+                "add it there, then commit and push it (or add it to a source's checkout with --to <source>)"
+            )
+    else:
+        source = _checkout_of(catalog, args.to)
     dest = source.root / name
     if dest.exists():
         raise FstackError(f"{dest} already exists: pick another name, or remove it first")
+    if others := [s.label for s in catalog.sources if s.name != source.name and s.has(name)]:
+        raise FstackError(f"{' and '.join(others)} already has a template {name!r}: pick another name")
+    for other, why in catalog.problems:
+        warn(f"source {other} can't be read, so it isn't checked for a template {name!r}: {why}")
 
     with tempfile.TemporaryDirectory(prefix="fstack-import-") as tmp:
         root, label, commit = fetch(args.source, Path(tmp), args.ref)
@@ -387,8 +412,11 @@ def add(args: argparse.Namespace) -> int:
     named_paths = [p for p in reversed_tree if a.names.slug in p.lower() or a.names.snake in p.lower()]
 
     origin = None
-    if found.origin and found.origin in cli.template_names(source.root):
-        origin = source.template(found.origin)
+    if found.origin:
+        try:
+            origin = catalog.template(found.origin)
+        except FstackError:  # a template of another fstack or source, or two of that name
+            origin = None
     install = [(d, r) for d, r in origin.install if d == "." or any(p.startswith(d + "/") for p in tree)] if origin else []
     install = install or detect_install(reversed_tree, a.pm)
     makefile = cli._text("Makefile", reversed_tree["Makefile"].data) if "Makefile" in reversed_tree else ""
@@ -426,7 +454,8 @@ def add(args: argparse.Namespace) -> int:
 
     cli.write_tree(reversed_tree, dest)
     (dest / cli.MANIFEST).write_text(manifest(label, commit, description, keys, install, steps), encoding="utf-8", newline="\n")
-    cli.load_template(source.root, name)  # the manifest must read back
+    cli.load_template(source.root, name, source=source.name)  # the manifest must read back
+    assert source.repo is not None
     rel = os.path.relpath(dest, Path(source.repo))
     print(
         f"""

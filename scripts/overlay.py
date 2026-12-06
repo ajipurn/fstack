@@ -8,6 +8,10 @@ which change nothing (the starter tokens stay). Run it there as you run template
     uv run scripts/overlay.py reports            # write it
     uv run scripts/overlay.py reports --watch    # and again whenever either template changes
 
+The overlay may be a source's (~/.config/fstack/sources.toml), such as a private one on
+assess: a local checkout renders as it is, uncommitted changes included, and a URL source
+at its latest commit. It still goes into fstack's .overlays/, which git ignores.
+
 - The base's lockfiles are copied in when missing, so installs start from its pins.
 - Only changed files are written, and files the templates dropped are removed. What a
   render never holds stays: .venv, node_modules, .data, .env, lockfiles.
@@ -70,12 +74,31 @@ def _remove(dest: Path, rel: str) -> None:
         parent = parent.parent
 
 
-def sync(name: str, dest: Path, *, force: bool = False) -> dict[str, list[str]]:
+def catalog(previous: cli.Catalog | None = None) -> cli.Catalog:
+    """fstack's templates and the sources', read again: fstack and a source's local checkout
+    as they are now, a URL source as `previous` fetched it (a watch fetches once). A source
+    that can't be read is left out."""
+    fetched = {s.name: s for s in previous.sources[1:] if not Path(s.repo or "").is_dir()} if previous else {}
+    sources, problems = [cli.installed_source()], []
+    for spec in cli.configured_sources():
+        try:
+            sources.append(fetched.get(spec.name) or cli.open_source(spec))
+        except cli.FstackError as exc:
+            problems.append((spec.name, str(exc)))
+    return cli.Catalog(tuple(sources), tuple(problems))
+
+
+def where(template: cli.Template) -> str:
+    """A template's folder, for messages: templates/<name>/ in fstack, its path in a source."""
+    return f"templates/{template.name}/" if template.source == cli.FSTACK else f"{template.path}/"
+
+
+def sync(name: str, dest: Path, *, force: bool = False, templates: cli.Catalog | None = None) -> dict[str, list[str]]:
     """Bring `dest` up to date with overlay `name` on its base. Returns what it did, by kind."""
-    source = cli.installed_source()
+    source = templates or catalog()
     template = source.template(name)
     if template.base is None:
-        raise cli.FstackError(f"{name} isn't an overlay: it runs in place, in templates/{name}/")
+        raise cli.FstackError(f"{name} isn't an overlay: it runs in place, in {where(template)}")
     tree = source.render(template, starter())
     dest.mkdir(parents=True, exist_ok=True)
     state = dest / STATE
@@ -125,16 +148,17 @@ def shown(dest: Path) -> str:
     return os.path.relpath(dest) if dest.is_relative_to(Path.cwd().resolve()) else str(dest)
 
 
-def report(name: str, dest: Path, done: dict[str, list[str]]) -> None:
+def report(name: str, dest: Path, done: dict[str, list[str]], folder: str | None = None) -> None:
+    folder = folder or f"templates/{name}/"
     where = shown(dest)
     counts = ", ".join(f"{len(done[k])} {k}" for k in ("written", "removed") if done[k]) or "up to date"
     cli.ok(f"{where}: {name} on its base, {counts}")
     if done["locked"]:
         cli.step(f"lockfiles copied from the templates: {', '.join(done['locked'])}")
     if done["edited"]:
-        cli.warn(f"changed in {where}, left as they are (edit templates/ instead, or --force): {', '.join(done['edited'])}")
+        cli.warn(f"changed in {where}, left as they are (edit {folder} instead, or --force): {', '.join(done['edited'])}")
     if done["only here"]:
-        cli.warn(f"only in {where} (move what you want to keep into templates/{name}/): {', '.join(done['only here'])}")
+        cli.warn(f"only in {where} (move what you want to keep into {folder}): {', '.join(done['only here'])}")
 
 
 def snapshot(folders: list[Path]) -> dict[str, tuple[int, int]]:
@@ -159,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         for stream in (sys.stdout, sys.stderr):
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("name", help="the overlay: templates/<name>/ with `extends` in its manifest")
+    parser.add_argument("name", help="the overlay: templates/<name>/ with `extends` in its manifest, in fstack or a source")
     parser.add_argument("--watch", action="store_true", help="sync again whenever the overlay or its base changes")
     parser.add_argument("--force", action="store_true", help="overwrite files changed in .overlays/<name>/")
     parser.add_argument("--dest", type=Path, help="where to write it (default: .overlays/<name>/)")
@@ -167,24 +191,28 @@ def main(argv: list[str] | None = None) -> int:
     dest = (args.dest or OVERLAYS / args.name).resolve()
     first = not (dest / STATE).exists()
     try:
-        report(args.name, dest, sync(args.name, dest, force=args.force))
+        templates = catalog()
+        for source, why in templates.problems:
+            cli.warn(f"source {source} left out: {why}")
+        template = templates.template(args.name)
+        report(args.name, dest, sync(args.name, dest, force=args.force, templates=templates), where(template))
     except (cli.FstackError, RuntimeError) as exc:  # RuntimeError: a symlink there leads elsewhere
         cli.fail(str(exc))
         return 1
     if first:
-        base = cli.load_template(cli.templates_root(), args.name).base
-        print(f"\n  Run it in {shown(dest)} as you run templates/{base.name if base else '…'} (CONTRIBUTING.md):")
+        base = template.layers[0]
+        print(f"\n  Run it in {shown(dest)} as you run {where(base)} (CONTRIBUTING.md):")
         print("  backend/.env with a database of its own, then setup, db-up, seed, dev and check.\n")
     if not args.watch:
         return 0
-    cli.step(f"watching templates/{args.name}/ and its base (Ctrl-C stops)")
-    folders = [t.path for t in cli.load_template(cli.templates_root(), args.name).layers]
+    cli.step(f"watching {where(template)} and its bases (Ctrl-C stops)")
+    folders = [t.path for t in template.layers]
     before = snapshot(folders)
     try:
         while True:
             time.sleep(1)
             try:  # the manifest can name another base meanwhile
-                folders = [t.path for t in cli.load_template(cli.templates_root(), args.name).layers]
+                folders = [t.path for t in templates.template(args.name).layers]
             except cli.FstackError:
                 pass
             now = snapshot(folders)
@@ -192,7 +220,8 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             before = now
             try:
-                report(args.name, dest, sync(args.name, dest, force=args.force))
+                templates = catalog(templates)  # what git sees in each checkout now
+                report(args.name, dest, sync(args.name, dest, force=args.force, templates=templates), where(template))
             except (cli.FstackError, RuntimeError) as exc:  # e.g. a half-edited manifest: wait for the next change
                 cli.fail(str(exc))
     except KeyboardInterrupt:

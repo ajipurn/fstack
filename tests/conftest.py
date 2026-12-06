@@ -19,6 +19,7 @@ def isolated(tmp_path, monkeypatch):
         "GIT_COMMITTER_EMAIL": "t@example.com",
         "DB_ROOT_PASSWORD": "pw",
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),  # no sources.toml but a test's own
     }.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(cli, "_tool_version", lambda tool: "1.2.3")

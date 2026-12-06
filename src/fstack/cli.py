@@ -7,14 +7,16 @@ Usage:
 
 Each template under ``templates/<name>/`` is a runnable project called
 "fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it), or an
-overlay (``extends`` in that file) rendered on top of one: its files win, its
+overlay (``extends`` in that file) rendered on top of another: its files win, its
 ``fstack-append/<path>`` files are appended to the base's ``<path>`` and its
-``[deps] python`` join the base's ``backend/pyproject.toml``.
+``[deps] python`` join the base's ``backend/pyproject.toml``. Besides fstack's own,
+templates come from the git repos listed in ``~/.config/fstack/sources.toml`` (each with
+its own ``templates/<name>/``), so private ones never enter fstack's repository.
 Scaffolding copies one, renames the starter tokens, writes a ``.env`` with fresh
 secrets when it has a backend, installs dependencies and makes the first commit.
-It also writes ``.fstack.json`` (fstack version + commit + template + the answers),
-which ``fstack update`` uses to rebuild the template the project started from and
-merge what changed since into the project.
+It also writes ``.fstack.json`` (fstack version + commit + template + the answers, and a
+source template's repo + commit), which ``fstack update`` uses to rebuild the template
+the project started from and merge what changed since into the project.
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ LEGACY_DIR = "template"  # where `default` lived before there were several templ
 MANIFEST = "fstack-template.toml"  # in each template; never copied into projects
 APPEND_DIR = "fstack-append"  # in an overlay: fstack-append/<path> is appended to the base's <path>
 PYPROJECT = "backend/pyproject.toml"  # where an overlay's [deps] python go
+FSTACK = "fstack"  # the source of fstack's own templates; the others are named in sources.toml
 
 
 def templates_root() -> Path:
@@ -228,19 +231,30 @@ class Template:
     next: tuple[tuple[str, str], ...]  # (command, comment) printed at the end
     # (path globs, command, comment): printed after `fstack update` touched a matching file
     update: tuple[tuple[tuple[str, ...], str, str], ...] = ()
-    # An overlay's base (`extends`). asks/install/next/update are then the base's, followed
-    # by the overlay's own install/next/update.
+    # An overlay's base (`extends`), which may be an overlay too. asks/install/next/update are
+    # then the base's, followed by the overlay's own install/next/update.
     base: Template | None = None
     python: tuple[str, ...] = ()  # [deps] python: added to the base's backend/pyproject.toml
+    source: str = FSTACK  # where it comes from: fstack, or a source's name in sources.toml
 
     @property
     def layers(self) -> tuple[Template, ...]:
-        """The templates a project of this one is rendered from, base first."""
-        return (self.base, self) if self.base else (self,)
+        """The templates a project of this one is rendered from, the bottom base first."""
+        return (*self.base.layers, self) if self.base else (self,)
 
 
 def template_names(root: Path) -> list[str]:
     return sorted(p.parent.name for p in root.glob(f"*/{MANIFEST}"))
+
+
+def _where(source: str, name: str) -> str:
+    """Template `name`'s manifest, for messages."""
+    where = f"{TEMPLATES}/{name}/{MANIFEST}"
+    return where if source == FSTACK else f"{where} in source {source}"
+
+
+# Where an overlay's base is: (its name, the overlay's source) → (templates root, its source).
+Finder = Callable[[str, str], "tuple[Path, str] | None"]
 
 
 # A PEP 508 requirement in [deps] python: a package name, then extras, versions or markers.
@@ -253,14 +267,19 @@ def package_name(requirement: str) -> str:
     return re.sub(r"[-_.]+", "-", match.group(1) if match else requirement.strip()).lower()
 
 
-def load_template(root: Path, name: str, *, base_of: str | None = None) -> Template:
-    """Template `name`, from its manifest. An overlay (`extends`) comes with its base. `base_of`:
-    the manifest of the overlay this one is loaded for, which it can't extend (one level)."""
+def load_template(
+    root: Path, name: str, *, source: str = FSTACK, find: Finder | None = None, _chain: tuple[str, ...] = ()
+) -> Template:
+    """Template `name` from `root`, from its manifest. An overlay (`extends`) comes with its base,
+    and that with its own if it is an overlay too. `find` says where a base is (default: `root`);
+    `_chain`: the overlays it is loaded for, outermost first, so a cycle is refused."""
     path = root / name
     if not SLUG.fullmatch(name) or not (path / MANIFEST).is_file():
         known = ", ".join(template_names(root)) or "none"
+        if source != FSTACK:
+            raise FstackError(f"no template {name!r} in source {source} (it has: {known})")
         raise FstackError(f"no template {name!r} in this fstack (it has: {known}): `uv tool upgrade fstack`?")
-    where = f"{TEMPLATES}/{name}/{MANIFEST}"
+    where = _where(source, name)
     try:
         spec = tomllib.loads((path / MANIFEST).read_text(encoding="utf-8"))
         parent = spec.get("extends")
@@ -282,15 +301,31 @@ def load_template(root: Path, name: str, *, base_of: str | None = None) -> Templ
     except (tomllib.TOMLDecodeError, KeyError, TypeError, ValueError) as exc:
         raise FstackError(f"{where} is malformed: {exc}") from exc
     if parent is None:
-        return Template(name, path, description, asks, install, steps, hints)
-    if base_of is not None:
-        raise FstackError(f"{base_of} is malformed: extends {name}, which extends {parent}: one level only")
-    if not (root / parent / MANIFEST).is_file():
-        raise FstackError(f"{where} extends {parent!r}, which this fstack doesn't have")
-    base = load_template(root, parent, base_of=where)
+        return Template(name, path, description, asks, install, steps, hints, source=source)
+    if find is not None:
+        found = find(parent, source)
+    else:
+        found = (root, source) if (root / parent / MANIFEST).is_file() else None
+    if found is None:
+        has = "which this fstack doesn't have" if source == FSTACK else f"which neither source {source} nor fstack has"
+        raise FstackError(f"{where} extends {parent!r}, {has}")
+    chain = (*_chain, f"{source}:{name}")
+    if f"{found[1]}:{parent}" in chain:
+        cycle = [key.split(":", 1)[1] for key in chain[chain.index(f"{found[1]}:{parent}") :]]
+        raise FstackError(f"{where} is malformed: extends {' → '.join([*cycle, parent])}, a cycle")
+    base = load_template(found[0], parent, source=found[1], find=find, _chain=chain)
     # An overlay asks what its base asks; lists concatenate, so the base's steps keep flowing in.
     return Template(
-        name, path, description, base.asks, base.install + install, base.next + steps, base.update + hints, base, python
+        name,
+        path,
+        description,
+        base.asks,
+        base.install + install,
+        base.next + steps,
+        base.update + hints,
+        base,
+        python,
+        source,
     )
 
 
@@ -382,10 +417,13 @@ class Answers:
         values = {k: getattr(self, k) for k in ANSWER_FLAGS if getattr(self, k) is not None}
         return {"name": self.names.slug, "title": self.names.title, **values}
 
-    def to_meta(self, template: Template, commit: str | None, dirty: bool = False) -> dict[str, object]:
-        meta: dict[str, object] = {
-            "fstack": __version__,
-            "commit": commit,
+    def to_meta(
+        self, template: Template, commit: str | None, dirty: bool = False, source: dict[str, str | None] | None = None
+    ) -> dict[str, object]:
+        meta: dict[str, object] = {"fstack": __version__, "commit": commit}
+        if source is not None:
+            meta["source"] = source  # a source's template: that repo's URL and commit
+        meta |= {
             "template": template.name,
             "name": self.names.slug,
             "title": self.names.title,
@@ -474,11 +512,12 @@ def _render_files(src: Path, rules: Rules, only: frozenset[str] | None) -> merge
 
 
 def compose(layers: Sequence[Layer], answers: Answers) -> merge.Tree:
-    """The project `answers` make from `layers` (one template, or a base and its overlay), in
-    memory. An overlay's file replaces the base's at the same path whole (bytes and x bit),
-    its fstack-append/<path> is appended to <path>, and its [deps] python join
-    backend/pyproject.toml. `fstack update` re-renders old bases with this, so what a rule
-    produces must never change: new behaviour gets a new manifest key."""
+    """The project `answers` make from `layers` (one template, or a base and the overlays on
+    it, bottom first), in memory. An overlay's file replaces the one below at the same path
+    whole (bytes and x bit), its fstack-append/<path> is appended to <path> after every
+    layer's files, in layer order, and its [deps] python join backend/pyproject.toml.
+    `fstack update` re-renders old bases with this, so what a rule produces must never
+    change: new behaviour gets a new manifest key."""
     rules, tree = answers.replacements(), {}
     fragments: list[tuple[Layer, str, merge.Entry]] = []
     prefix = f"{APPEND_DIR}/"
@@ -681,18 +720,31 @@ def run(cmd: list[str], cwd: Path, label: str) -> bool:
 
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 REV = re.compile(r"\w[\w./@{}^~-]*")  # no leading `-`: never an option to git
+GIT_URL = re.compile(r"(https?|ssh|git|file)://|[\w.-]+@[\w.-]+:")  # anything else is a local path
 
 
 @dataclass(frozen=True)
 class Source:
-    root: Path  # the templates this fstack ships: root/<name>/
+    """A repo's templates: fstack's own, or those of a source in sources.toml."""
+
+    root: Path  # its templates: root/<name>/
     repo: str | None  # git checkout or URL holding the templates' history
     commit: str | None  # the commit `root` is from
     dirty: frozenset[str] = frozenset()  # templates with changes `commit` doesn't have
     files: frozenset[str] | None = None  # in a checkout: the files git doesn't ignore, relative to root
+    name: str = FSTACK  # fstack, or the source's name in sources.toml
+    url: str | None = None  # a source's repo as projects record it (fstack's own: None)
+
+    @property
+    def label(self) -> str:
+        return FSTACK if self.name == FSTACK else f"source {self.name}"
+
+    def has(self, name: str) -> bool:
+        return bool(SLUG.fullmatch(name)) and (self.root / name / MANIFEST).is_file()
 
     def template(self, name: str) -> Template:
-        return load_template(self.root, name)
+        """Template `name`, its bases from this repo only (a Catalog looks further)."""
+        return load_template(self.root, name, source=self.name)
 
     def files_of(self, name: str) -> frozenset[str] | None:
         if self.files is None:
@@ -701,16 +753,86 @@ class Source:
         return frozenset(p.removeprefix(prefix) for p in self.files if p.startswith(prefix))
 
     def layers(self, template: Template) -> list[Layer]:
-        """`template`'s folders as this fstack has them, each limited to its own files git sees."""
+        """`template`'s folders as this repo has them, each limited to its own files git sees."""
         return [Layer(t.name, t.path, self.files_of(t.name), t.python) for t in template.layers]
 
     def render(self, template: Template, answers: Answers) -> merge.Tree:
-        """The project `answers` make from `template` as this fstack has it."""
+        """The project `answers` make from `template` as this repo has it."""
         return compose(self.layers(template), answers)
 
     def dirty_layers(self, template: Template) -> list[str]:
         """Which of the templates `template` is rendered from have uncommitted changes."""
         return [t.name for t in template.layers if t.name in self.dirty]
+
+
+def _place(source: Source, name: str) -> str:
+    """Where template `name` of `source` is, for messages."""
+    return f"fstack ({source.root / name})" if source.name == FSTACK else f"source {source.name} ({source.repo})"
+
+
+@dataclass(frozen=True)
+class Catalog:
+    """Every template `fstack new` can start from: fstack's own, and each source's. A
+    source's overlay finds its base in its own repo first, then in fstack."""
+
+    sources: tuple[Source, ...]  # fstack's own first
+    problems: tuple[tuple[str, str], ...] = ()  # (source, why its templates can't be read now)
+
+    @property
+    def fstack(self) -> Source:
+        return self.sources[0]
+
+    def source(self, name: str) -> Source:
+        for source in self.sources:
+            if source.name == name:
+                return source
+        raise FstackError(f"no source {name!r}")
+
+    def template(self, name: str, source: str | None = None) -> Template:
+        """Template `name` from `source`, else from wherever it is: a name two repos have is an
+        error that names both."""
+        if source is None:
+            found = [s for s in self.sources if s.has(name)]
+            if len(found) > 1:
+                places = " and in ".join(_place(s, name) for s in found)
+                raise FstackError(f"template {name!r} is in {places}: rename one of them")
+            if not found:
+                raise FstackError(self._unknown(name))
+            source = found[0].name
+        src = self.source(source)
+        return load_template(src.root, name, source=src.name, find=self._find)
+
+    def _unknown(self, name: str) -> str:
+        if len(self.sources) == 1 and not self.problems:  # no sources.toml: as before there were sources
+            known = ", ".join(template_names(self.fstack.root)) or "none"
+            return f"no template {name!r} in this fstack (it has: {known}): `uv tool upgrade fstack`?"
+        has = [f"{s.label} has {', '.join(template_names(s.root)) or 'none'}" for s in self.sources]
+        has += [f"source {source} can't be read" for source, _ in self.problems]
+        return f"no template {name!r} ({'; '.join(has)})"
+
+    def _find(self, parent: str, child: str) -> tuple[Path, str] | None:
+        """Where the base `parent` of a template from source `child` is."""
+        for src in [self.source(child)] + ([self.fstack] if child != FSTACK else []):
+            if src.has(parent):
+                return src.root, src.name
+        return None
+
+    def layers(self, template: Template) -> list[Layer]:
+        """`template`'s folders, each limited to the files git sees in its own repo."""
+        return [Layer(t.name, t.path, self.source(t.source).files_of(t.name), t.python) for t in template.layers]
+
+    def render(self, template: Template, answers: Answers) -> merge.Tree:
+        return compose(self.layers(template), answers)
+
+    def dirty_layers(self, template: Template) -> list[str]:
+        return [t.name for t in template.layers if t.name in self.source(t.source).dirty]
+
+    def record(self, template: Template) -> dict[str, str | None] | None:
+        """What .fstack.json records of a source's template: its repo and commit."""
+        if template.source == FSTACK:
+            return None
+        src = self.source(template.source)
+        return {"url": src.url, "commit": src.commit}
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -728,19 +850,25 @@ def _git_z(cwd: Path, *args: str) -> list[str]:
     return [p for p in proc.stdout.decode("utf-8", errors="surrogateescape").split("\0") if p]
 
 
+def _checkout_state(checkout: Path) -> tuple[str, frozenset[str], frozenset[str]]:
+    """A checkout's commit, its templates with uncommitted changes, and the files of
+    templates/ git doesn't ignore (relative to templates/)."""
+    commit = _git(checkout, "rev-parse", "HEAD")
+    changed = _git_z(checkout, "status", "--porcelain", "-z", "--no-renames", "-uall", "--", TEMPLATES)
+    listed = _git_z(checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", TEMPLATES)
+    # "XY templates/<name>/…": the templates with uncommitted changes
+    dirty = frozenset(entry[3:].split("/")[1] for entry in changed if entry[3:].count("/") >= 2)
+    return commit, dirty, frozenset(p.removeprefix(f"{TEMPLATES}/") for p in listed)
+
+
 def installed_source() -> Source:
     root = templates_root()
     checkout = root.parent
     if (checkout / ".git").exists() and shutil.which("git"):  # editable install / run from the repo
         try:
-            commit = _git(checkout, "rev-parse", "HEAD")
-            changed = _git_z(checkout, "status", "--porcelain", "-z", "--no-renames", "-uall", "--", TEMPLATES)
-            listed = _git_z(checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", TEMPLATES)
+            commit, dirty, files = _checkout_state(checkout)
         except FstackError:
             return Source(root, None, None)
-        # "XY templates/<name>/…": the templates with uncommitted changes
-        dirty = frozenset(entry[3:].split("/")[1] for entry in changed if entry[3:].count("/") >= 2)
-        files = frozenset(p.removeprefix(f"{TEMPLATES}/") for p in listed)
         return Source(root, str(checkout), commit, dirty, files)
     try:  # `uv tool install git+…` records the URL and commit (PEP 610)
         raw = importlib.metadata.distribution("fstack").read_text("direct_url.json") or "{}"
@@ -753,13 +881,202 @@ def installed_source() -> Source:
     return Source(root, None, None)
 
 
-def _cached_clone(url: str) -> Path:
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "fstack" / "repo.git"
+# ── sources: template repos besides fstack ───────────────────────────────────
+
+
+@dataclass(frozen=True)
+class SourceSpec:
+    """An entry of sources.toml: a git repo with its own templates/<name>/ folders."""
+
+    name: str
+    url: str  # a git URL, or a local checkout's path
+    ref: str | None = None  # a URL's branch or tag (default: its default branch)
+
+    @property
+    def path(self) -> Path | None:
+        """The local checkout, when `url` is one."""
+        return None if GIT_URL.match(self.url) else Path(self.url).expanduser()
+
+
+def _home(variable: str, default: str) -> Path:
+    return Path(os.environ.get(variable) or Path.home() / default) / FSTACK
+
+
+def sources_file() -> Path:
+    return _home("XDG_CONFIG_HOME", ".config") / "sources.toml"
+
+
+def configured_sources() -> list[SourceSpec]:
+    """The sources in sources.toml, in its order (none without the file)."""
+    path = sources_file()
+    if not path.is_file():
+        return []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise FstackError(f"{path} is malformed: {exc}") from exc
+    entries = data.get("source", [])
+    if set(data) - {"source"} or not isinstance(entries, list):
+        raise FstackError(f"{path}: expected [[source]] tables with a name and a url (see README)")
+    specs: list[SourceSpec] = []
+    for number, entry in enumerate(entries, 1):
+        where = f"{path}: [[source]] {number}"
+        if not isinstance(entry, dict):
+            raise FstackError(f"{where} must be a table with a name and a url")
+        if unknown := sorted(set(entry) - {"name", "url", "ref"}):
+            raise FstackError(f"{where}: unknown key {unknown[0]!r} (it takes name, url and ref)")
+        name, url, ref = entry.get("name"), entry.get("url"), entry.get("ref")
+        if not isinstance(name, str) or not SLUG.fullmatch(name) or name == FSTACK:
+            raise FstackError(f"{where}: name {name!r} must be a slug like private or acme-templates, and not fstack")
+        if not isinstance(url, str) or not url.strip() or url.lstrip().startswith("-"):
+            raise FstackError(f"{where}: url {url!r} must be a git URL or a local checkout's path")
+        if ref is not None and (not isinstance(ref, str) or not REV.fullmatch(ref)):
+            raise FstackError(f"{where}: ref {ref!r} isn't a branch or tag")
+        if ref is not None and not GIT_URL.match(url):
+            raise FstackError(f"{where}: ref is for a git URL; a local checkout uses what it has checked out")
+        if any(spec.name == name for spec in specs):
+            raise FstackError(f"{path}: two sources are called {name}")
+        specs.append(SourceSpec(name, url.strip(), ref))
+    return specs
+
+
+def _clone_dir(name: str, url: str) -> Path:
+    """The bare clone fstack keeps of a repo's history (fstack's own, or a source's per URL)."""
+    if name == FSTACK:
+        return _home("XDG_CACHE_HOME", ".cache") / "repo.git"
+    return _home("XDG_CACHE_HOME", ".cache") / "sources" / f"{name}-{hashlib.sha256(url.encode()).hexdigest()[:12]}.git"
+
+
+def _cached_clone(url: str, cache: Path | None = None, what: str = "fstack's history") -> Path:
+    cache = cache or _clone_dir(FSTACK, url)
     if not cache.exists():
-        step(f"fetching fstack's history from {url}")
+        step(f"fetching {what} from {url}")
         cache.parent.mkdir(parents=True, exist_ok=True)
         _git(cache.parent, "clone", "--bare", "--quiet", url, str(cache))
     return cache
+
+
+def _fetch(gitdir: Path, url: str) -> None:
+    """Every branch and tag of `url` into the bare clone `gitdir`: a name may have moved."""
+    _git(gitdir, "remote", "set-url", "origin", url)
+    _git(gitdir, "fetch", "--quiet", "--tags", "--force", "--prune", "origin", "+refs/heads/*:refs/heads/*")
+
+
+def _unreachable(name: str, url: str, exc: FstackError) -> FstackError:
+    why = " ".join(line.strip() for line in str(exc).splitlines() if line.strip())
+    return FstackError(
+        f"can't fetch source {name} from {url} ({why}): check that your git credentials can read it "
+        f"(git ls-remote {url})"
+    )
+
+
+def _origin(checkout: Path) -> str | None:
+    proc = subprocess.run(["git", "remote", "get-url", "origin"], cwd=checkout, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def open_source(spec: SourceSpec) -> Source:
+    """`spec`'s templates now: a local checkout's working tree (uncommitted changes noted, as
+    in an fstack checkout), or the latest commit of a URL's `ref`, fetched into fstack's cache
+    with your own git credentials."""
+    path = spec.path
+    if path is not None:
+        if not path.is_dir():
+            raise FstackError(f"source {spec.name}: {path} doesn't exist (in {sources_file()})")
+        checkout = path.resolve()
+        try:
+            top = Path(_git(checkout, "rev-parse", "--show-toplevel")).resolve()
+            state = _checkout_state(checkout) if top == checkout else None
+        except FstackError as exc:
+            raise FstackError(f"source {spec.name}: {checkout} isn't a git repository with a commit") from exc
+        if state is None:
+            raise FstackError(f"source {spec.name}: {checkout} isn't the root of its git repository ({top} is)")
+        commit, dirty, files = state
+        return Source(checkout / TEMPLATES, str(checkout), commit, dirty, files, spec.name, _origin(checkout) or str(checkout))
+    gitdir = _clone_dir(spec.name, spec.url)
+    try:
+        if gitdir.exists():
+            _fetch(gitdir, spec.url)
+        else:
+            _cached_clone(spec.url, gitdir, f"source {spec.name}")
+    except FstackError as exc:
+        raise _unreachable(spec.name, spec.url, exc) from exc
+    rev = spec.ref or "HEAD"
+    try:
+        commit = _git(gitdir, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    except FstackError as exc:
+        has = f"no branch or tag {spec.ref!r}" if spec.ref else "no commits"
+        raise FstackError(f"source {spec.name} ({spec.url}) has {has}") from exc
+    trees = gitdir.with_suffix("")  # its templates/ per commit: only the latest is kept
+    tree = trees / commit
+    if not (tree / TEMPLATES).is_dir():
+        shutil.rmtree(trees, ignore_errors=True)
+        partial = trees / f".{commit}-{os.getpid()}"
+        if not extract(gitdir, commit, partial, TEMPLATES):
+            raise FstackError(f"source {spec.name} ({spec.url}) has no {TEMPLATES}/ at {commit[:7]}: templates go in {TEMPLATES}/<name>/")
+        partial.rename(tree)
+    return Source(tree / TEMPLATES, spec.url, commit, name=spec.name, url=spec.url)
+
+
+def load_catalog(*, strict: bool = False) -> Catalog:
+    """fstack's templates and every source's. A source that can't be read is an error when
+    `strict`, else noted in `problems` and left out."""
+    sources, problems = [installed_source()], []
+    for spec in configured_sources():
+        try:
+            sources.append(open_source(spec))
+        except FstackError as exc:
+            if strict:
+                raise
+            problems.append((spec.name, str(exc)))
+    return Catalog(tuple(sources), tuple(problems))
+
+
+def _repo_id(url: str) -> str:
+    """`url` without what differs between spellings of one repo: scheme, user, `.git`, a
+    trailing `/` (git@github.com:me/x.git and https://github.com/me/x are github.com/me/x)."""
+    url = url.strip().rstrip("/").removesuffix(".git")
+    if url.startswith("file://"):
+        return url.removeprefix("file://")
+    if match := re.fullmatch(r"[a-z][a-z0-9+.-]*://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+)", url):
+        return f"{match[1].lower()}/{match[2]}"
+    if match := re.fullmatch(r"(?:[^@/]+@)?([\w.-]{2,}):(?!/)(.+)", url):  # scp-like; 2+ so C:\ stays a path
+        return f"{match[1].lower()}/{match[2]}"
+    return url
+
+
+def find_source(url: str) -> SourceSpec:
+    """The source in sources.toml that is the repo `url` (a project's .fstack.json says)."""
+    want = _repo_id(url)
+    for spec in configured_sources():
+        names = {spec.url}
+        if (path := spec.path) is not None and path.is_dir():
+            names |= {str(path.resolve()), *filter(None, [_origin(path)])}
+        if want in {_repo_id(name) for name in names}:
+            return spec
+    raise FstackError(
+        f"this project's template comes from {url}, which isn't in {sources_file()}: "
+        "add it as a [[source]] (README: Private templates)"
+    )
+
+
+def project_source(meta: dict[str, object] | None) -> tuple[str, str] | None:
+    """A source template's repo and commit, as .fstack.json records them (None: fstack's own)."""
+    raw = None if meta is None else meta.get("source")
+    if raw is None:
+        return None
+    url = raw.get("url") if isinstance(raw, dict) else None
+    commit = raw.get("commit") if isinstance(raw, dict) else None
+    if not isinstance(url, str) or not url.strip() or url.lstrip().startswith("-"):
+        raise FstackError(f'{META}: source must be {{"url": "<the source\'s git URL>", "commit": "<sha>"}}')
+    if not isinstance(commit, str) or not REV.fullmatch(commit):
+        raise FstackError(f"{META}: source commit {commit!r} isn't a git revision")
+    return url, commit
+
+
+# ── a template's history ─────────────────────────────────────────────────────
 
 
 def _has_commit(gitdir: Path, rev: str) -> bool:
@@ -767,36 +1084,49 @@ def _has_commit(gitdir: Path, rev: str) -> bool:
     return proc.returncode == 0
 
 
-def fstack_repo(source: Source, *revs: str) -> Path:
-    """A git dir with fstack's history that has every one of `revs`."""
+def history(source: Source, *revs: str) -> Path:
+    """A git dir with `source`'s history (fstack's or a source's) that has every one of `revs`."""
+    what = "fstack revision" if source.name == FSTACK else f"source {source.name} revision"
     if source.repo is None:
         raise FstackError(
             "this fstack wasn't installed from git, so older templates can't be fetched; "
             "reinstall with `uv tool install git+https://github.com/ajipurn/fstack`"
         )
-    if Path(source.repo).is_dir():  # editable install: the checkout itself, never fetched into
+    if Path(source.repo).is_dir():  # editable install or a local source: the checkout itself, never fetched into
         gitdir = Path(source.repo)
         if missing := [rev for rev in revs if not _has_commit(gitdir, rev)]:
-            raise FstackError(f"fstack revision {missing[0]!r} isn't in {gitdir}: pull it first (git -C {gitdir} pull)")
+            raise FstackError(f"{what} {missing[0]!r} isn't in {gitdir}: pull it first (git -C {gitdir} pull)")
         return gitdir
-    gitdir = _cached_clone(source.repo)
-    # A branch or tag name may have moved since the last fetch; a full SHA only matters when absent.
-    if any(not FULL_SHA.fullmatch(rev) or not _has_commit(gitdir, rev) for rev in revs):
-        _git(gitdir, "remote", "set-url", "origin", source.repo)
-        _git(gitdir, "fetch", "--quiet", "--tags", "--force", "--prune", "origin", "+refs/heads/*:refs/heads/*")
+    gitdir = _clone_dir(source.name, source.repo)
+    try:
+        _cached_clone(source.repo, gitdir, "fstack's history" if source.name == FSTACK else source.label)
+        # A branch or tag name may have moved since the last fetch; a full SHA only matters when absent.
+        if any(not FULL_SHA.fullmatch(rev) or not _has_commit(gitdir, rev) for rev in revs):
+            _fetch(gitdir, source.repo)
+    except FstackError as exc:
+        if source.name == FSTACK:
+            raise
+        raise _unreachable(source.name, source.repo, exc) from exc
     if missing := [rev for rev in revs if not _has_commit(gitdir, rev)]:
-        raise FstackError(f"fstack revision {missing[0]!r} not found in {source.repo}")
+        raise FstackError(f"{what} {missing[0]!r} not found in {source.repo}")
     return gitdir
 
 
-def check_not_older(gitdir: Path, base_rev: str, commit: str) -> None:
-    """Refuse when the installed fstack doesn't contain the project's template: the update
-    would undo template changes the project already has."""
+def check_not_older(gitdir: Path, base_rev: str, commit: str, source: Source | None = None) -> None:
+    """Refuse when the installed fstack (or a source now) doesn't contain the project's
+    template: the update would undo template changes the project already has."""
     proc = subprocess.run(["git", "merge-base", "--is-ancestor", base_rev, commit], cwd=gitdir, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode == 1:
+        if source is None or source.name == FSTACK:
+            raise FstackError(
+                f"the installed fstack ({commit[:7]}) is older than this project's template ({base_rev[:7]}) "
+                "or on another branch, so updating would undo template changes: `uv tool upgrade fstack` first"
+            )
+        local = source.repo is not None and Path(source.repo).is_dir()
+        fix = f"pull it first (git -C {source.repo} pull)" if local else f"check its ref in {sources_file()}"
         raise FstackError(
-            f"the installed fstack ({commit[:7]}) is older than this project's template ({base_rev[:7]}) "
-            "or on another branch, so updating would undo template changes: `uv tool upgrade fstack` first"
+            f"{source.label} ({commit[:7]}) is older than this project's template ({base_rev[:7]}) "
+            f"or on another branch, so updating would undo template changes: {fix}"
         )
     if proc.returncode != 0:
         raise FstackError(proc.stderr.strip() or "git merge-base failed")
@@ -813,33 +1143,64 @@ def extract(gitdir: Path, rev: str, dest: Path, *paths: str) -> bool:
     return True
 
 
-def checkout_template(gitdir: Path, rev: str, name: str, dest: Path) -> Path:
-    """Template `name` as it was at fstack revision `rev`, extracted under `dest`."""
-    paths = [f"{TEMPLATES}/{name}"] + ([LEGACY_DIR] if name == DEFAULT_TEMPLATE else [])
+@dataclass(frozen=True)
+class Revision:
+    """A repo's history at one revision, where a project's old template is rebuilt from."""
+
+    gitdir: Path
+    rev: str
+    source: str = FSTACK
+
+    @property
+    def label(self) -> str:
+        return f"{FSTACK if self.source == FSTACK else f'source {self.source}'} {self.rev[:7]}"
+
+    def has(self, name: str) -> bool:
+        spec = f"{self.rev}:{TEMPLATES}/{name}/{MANIFEST}"
+        return subprocess.run(["git", "cat-file", "-e", spec], cwd=self.gitdir, capture_output=True).returncode == 0
+
+
+def checkout_template(gitdir: Path, rev: str, name: str, dest: Path, source: str = FSTACK) -> Path:
+    """Template `name` as it was at revision `rev` of fstack (or of `source`), extracted under `dest`."""
+    paths = [f"{TEMPLATES}/{name}"] + ([LEGACY_DIR] if name == DEFAULT_TEMPLATE and source == FSTACK else [])
     for path in paths:
         if extract(gitdir, rev, dest, path):
             return dest / path
-    raise FstackError(f"fstack revision {rev!r} has no {TEMPLATES}/{name}/")
+    raise FstackError(f"{FSTACK if source == FSTACK else f'source {source}'} revision {rev!r} has no {TEMPLATES}/{name}/")
 
 
-def checkout_layers(gitdir: Path, rev: str, name: str, dest: Path) -> list[Layer]:
-    """Template `name` as it was at fstack revision `rev`, extracted under `dest`, as the
-    layers to compose: itself, or its base and itself if its manifest then had `extends`."""
-    top = checkout_template(gitdir, rev, name, dest)
-    parent, python = _composition(top / MANIFEST, name, rev)
-    if parent is None:
-        return [Layer(name, top)]
-    base = checkout_template(gitdir, rev, parent, dest)  # dest/templates/<parent> beside dest/templates/<name>
-    return [Layer(parent, base), Layer(name, top, python=python)]
+def checkout_layers(gitdir: Path, rev: str, name: str, dest: Path, source: Revision | None = None) -> list[Layer]:
+    """Template `name` as it was at fstack revision `rev` (or at `source`'s revision, its
+    bases there or else in fstack), extracted under `dest`, as the layers to compose: itself
+    and each base its manifest then had (`extends`), the bottom one first."""
+    fstack = Revision(gitdir, rev)
+    at = source or fstack
+    layers: list[Layer] = []
+    seen: list[str] = []
+    while True:
+        seen.append(f"{at.source}:{name}")
+        top = checkout_template(at.gitdir, at.rev, name, dest / at.source, at.source)
+        parent, python = _composition(top / MANIFEST, name, at)
+        layers.append(Layer(name, top, python=python))
+        if parent is None:
+            return layers[::-1]
+        here = at
+        if at.source != FSTACK and not at.has(parent):
+            at = fstack
+        if f"{at.source}:{parent}" in seen:
+            cycle = [key.split(":", 1)[1] for key in seen[seen.index(f"{at.source}:{parent}") :]]
+            where = f"{TEMPLATES}/{name}/{MANIFEST} at {here.label}"
+            raise FstackError(f"{where} is malformed: extends {' → '.join([*cycle, parent])}, a cycle")
+        name = parent
 
 
-def _composition(manifest: Path, name: str, rev: str) -> tuple[str | None, tuple[str, ...]]:
+def _composition(manifest: Path, name: str, at: Revision) -> tuple[str | None, tuple[str, ...]]:
     """What an old revision's manifest says about composing its template, `extends` and
     [deps] python, read leniently and nothing else: rules tightened since can't strand the
     projects made then. (None, ()) for a standalone template or the legacy template/."""
     if not manifest.is_file():
         return None, ()
-    where = f"{TEMPLATES}/{name}/{MANIFEST} at fstack {rev[:7]}"
+    where = f"{TEMPLATES}/{name}/{MANIFEST} at {at.label}"
     try:
         spec = tomllib.loads(manifest.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
@@ -856,8 +1217,15 @@ def _composition(manifest: Path, name: str, rev: str) -> tuple[str | None, tuple
     return parent, tuple(python)
 
 
-def write_meta(dest: Path, answers: Answers, template: Template, commit: str | None, dirty: bool = False) -> None:
-    text = json.dumps(answers.to_meta(template, commit, dirty), indent=2) + "\n"
+def write_meta(
+    dest: Path,
+    answers: Answers,
+    template: Template,
+    commit: str | None,
+    dirty: bool = False,
+    source: dict[str, str | None] | None = None,
+) -> None:
+    text = json.dumps(answers.to_meta(template, commit, dirty, source), indent=2) + "\n"
     try:
         merge.write(dest, META, text.encode("utf-8"))
     except RuntimeError as exc:
@@ -865,21 +1233,23 @@ def write_meta(dest: Path, answers: Answers, template: Template, commit: str | N
 
 
 def _composed(template: Template) -> str:
-    """`plus on default` for an overlay, else the template's name."""
-    return f"{template.name} on {template.base.name}" if template.base else template.name
+    """`plus on default` for an overlay (`a on b on default` for one on another), else the name."""
+    return " on ".join(t.name for t in reversed(template.layers))
 
 
 def _dirty_templates(template: Template, dirty: list[str]) -> str:
     """Which of `template`'s layers are `dirty`, for "the … has uncommitted changes"."""
     if template.base is None or dirty == [template.name]:
         return f"{template.name} template"
+    below = [name for name in dirty if name != template.name]
+    plural = "s" if len(below) > 1 else ""
     if template.name not in dirty:
-        return f"{template.base.name} template (which {template.name} extends)"
-    return f"{template.name} template (and the {template.base.name} template it extends)"
+        return f"{' and '.join(below)} template{plural} (which {template.name} extends)"
+    return f"{template.name} template (and the {' and '.join(below)} template{plural} it extends)"
 
 
 def _summary(template: Template, answers: Answers) -> str:
-    parts = [_composed(template)]
+    parts = [_composed(template) + ("" if template.source == FSTACK else f" (source {template.source})")]
     parts += [f"api :{answers.api_port}"] if answers.api_port is not None else []
     parts += [f"web :{answers.web_port}"] if answers.web_port is not None else []
     parts += [f"pm {answers.pm}"] if answers.pm is not None else []
@@ -895,8 +1265,10 @@ def cmd_new(args: argparse.Namespace) -> int:
     if args.accent and not HEX.fullmatch(args.accent):
         fail("--accent must be a 6-digit hex color, e.g. #ffbe25")
         return 1
-    source = installed_source()
-    template = source.template(args.template)
+    catalog = load_catalog()
+    for name, why in catalog.problems:
+        warn(f"source {name} left out: {why}")
+    template = catalog.template(args.template)
 
     given = {key: getattr(args, key) for key in ANSWER_FLAGS}
     for key, value in given.items():
@@ -904,7 +1276,7 @@ def cmd_new(args: argparse.Namespace) -> int:
             warn(f"the {template.name} template doesn't use {ANSWER_FLAGS[key]}: ignored")
     asked = {key: value for key, value in given.items() if key in template.asks}
     answers = Answers(names, **asked).with_defaults(template.asks)
-    tree = source.render(template, answers)
+    tree = catalog.render(template, answers)
 
     print(f"\n  {_c('1', names.title)}  {_c('2', str(dest))}\n")
     # Ask before writing anything, so Ctrl-C leaves no half-made project.
@@ -915,9 +1287,9 @@ def cmd_new(args: argparse.Namespace) -> int:
     new_env = env is not None and not args.database_url and not os.path.lexists(env)
     password, password_source = root_password() if new_env else ("", "")
     write_tree(tree, dest)
-    dirty_in = source.dirty_layers(template)
+    dirty_in = catalog.dirty_layers(template)
     dirty = bool(dirty_in)
-    write_meta(dest, answers, template, source.commit, dirty)
+    write_meta(dest, answers, template, catalog.fstack.commit, dirty, catalog.record(template))
     created_env = has_env and write_env(dest, args.database_url, names, password)
     ok(f"files written ({len(tree)})  {_summary(template, answers)}")
     if created_env:
@@ -927,10 +1299,11 @@ def cmd_new(args: argparse.Namespace) -> int:
             warn("for a MySQL that already runs, use its password: export DB_ROOT_PASSWORD before `fstack new`, or edit backend/.env")
         elif password_source:
             ok(f"MySQL root password {password_source}")
-    if source.commit is None:
+    if catalog.fstack.commit is None:
         warn("can't tell which fstack commit this is: `fstack update` will need --from <rev>")
     elif dirty:
-        warn(f"the {_dirty_templates(template, dirty_in)} has uncommitted changes (noted in .fstack.json): commit them in fstack")
+        where = " and ".join(dict.fromkeys(catalog.source(t.source).label for t in template.layers if t.name in dirty_in))
+        warn(f"the {_dirty_templates(template, dirty_in)} has uncommitted changes (noted in .fstack.json): commit them in {where}")
 
     fields = answers.fields()
     if not args.no_install:
@@ -1051,9 +1424,12 @@ def project_template(meta: dict[str, object] | None) -> str:
 
 
 def resolve_base(
-    root: Path, source: Source, template: Template, meta: dict[str, object] | None, from_rev: str | None, tmp: Path
+    root: Path, catalog: Catalog, template: Template, meta: dict[str, object] | None, from_rev: str | None, tmp: Path
 ) -> tuple[merge.Tree, Answers, str]:
-    """The template as the project last got it, the project's answers, and a label for it."""
+    """The template as the project last got it, the project's answers, and a label for it.
+    A source's template is rebuilt from that source's history and fstack's together."""
+    source = catalog.fstack
+    recorded = project_source(meta)
     scaffold = scaffold_commit(root)
     scaffold_dir = tmp / "scaffold"
     if scaffold and not extract(root, scaffold[0], scaffold_dir):
@@ -1082,17 +1458,26 @@ def resolve_base(
     if scaffold:
         in_scaffold = subprocess.run(["git", "show", f"{scaffold[0]}:{META}"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         scaffold_meta = _json_object(in_scaffold.stdout, f"{META} in the scaffold commit") if in_scaffold.returncode == 0 else None
-    use_scaffold = bool(scaffold) and not from_rev and (meta is None or (scaffold_meta or {}).get("commit") == rev)
+    made = scaffold_meta or {}
+    same = meta is None or (made.get("commit") == rev and made.get("source") == meta.get("source"))
+    use_scaffold = bool(scaffold) and not from_rev and same
 
     gitdir = None
     if rev and (source.repo is not None or not use_scaffold):
-        gitdir = fstack_repo(source, rev, *filter(None, [source.commit]))
+        gitdir = history(source, rev, *filter(None, [source.commit]))
         if source.commit:
             check_not_older(gitdir, rev, source.commit)
         else:
             warn("can't tell which fstack commit is installed, so not checking it's newer than the project's")
     elif rev:
         warn("can't check that the installed fstack is newer than this project's template")
+    old_source, also = None, ""
+    if recorded is not None:  # the source's history too: always fetched, so it can't go back either
+        src = catalog.source(template.source)
+        assert src.commit is not None
+        src_gitdir = history(src, recorded[1], src.commit)
+        check_not_older(src_gitdir, recorded[1], src.commit, src)
+        old_source, also = Revision(src_gitdir, recorded[1], src.name), f" + {src.name}{_short(recorded[1])}"
     if meta and meta.get("dirty") and not use_scaffold:
         warn("the last update used uncommitted template changes: they may show up again, or linger if discarded")
 
@@ -1100,8 +1485,8 @@ def resolve_base(
         assert scaffold is not None
         return snapshot(scaffold_dir), answers, f"fstack {made_from} (scaffold {scaffold[0][:7]})"
     assert gitdir is not None and rev
-    label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
-    return compose(checkout_layers(gitdir, rev, template.name, tmp / "old"), answers), answers, label
+    label = (f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}") + also
+    return compose(checkout_layers(gitdir, rev, template.name, tmp / "old", old_source), answers), answers, label
 
 
 def _short(rev: str | None) -> str:
@@ -1139,21 +1524,33 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     if not dry_run and _git(root, "status", "--porcelain"):
         raise FstackError("commit or stash your changes first, so the update lands as one diff you can review")
     meta = read_meta(root)
+    recorded = project_source(meta)
     source = installed_source()
-    template = source.template(project_template(meta))
-    dirty_in = source.dirty_layers(template)
+    if recorded is None:  # fstack's own template: no source is read, so none has to be reachable
+        catalog = Catalog((source,))
+        template = catalog.template(project_template(meta), FSTACK)
+    else:
+        src = open_source(find_source(recorded[0]))
+        catalog = Catalog((source, src))
+        template = catalog.template(project_template(meta), src.name)
+    dirty_in = catalog.dirty_layers(template)
     dirty = bool(dirty_in)
     if dirty and not (allow_dirty or dry_run):
+        where = list(dict.fromkeys(catalog.source(t.source).label for t in template.layers if t.name in dirty_in))
+        owner = "fstack's " if where == [FSTACK] else ""
+        inside = "" if where == [FSTACK] else f" in {' and '.join(where)}"
         raise FstackError(
-            f"fstack's {_dirty_templates(template, dirty_in)} has uncommitted changes, which the next update couldn't rebuild: "
+            f"{owner}{_dirty_templates(template, dirty_in)} has uncommitted changes{inside}, which the next update couldn't rebuild: "
             "commit them first (or pass --allow-dirty)"
         )
 
     with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
-        base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
+        base, answers, base_label = resolve_base(root, catalog, template, meta, from_rev, Path(tmp))
     base_label = shown(base_label)  # a version from .fstack.json or the scaffold commit: printed, and in conflict markers
-    new = source.render(template, answers)
+    new = catalog.render(template, answers)
     new_label = f"fstack {__version__}{_short(source.commit)}"
+    if recorded is not None:
+        new_label += f" + {template.source}{_short(catalog.source(template.source).commit)}"
     tracked = set(_git_z(root, "ls-files", "-z"))
     present = {p for p in base.keys() | new.keys() if (root / p).is_file()}
     ours = {p: _tracked_entry(root, p, tracked) for p in present & tracked}
@@ -1182,7 +1579,9 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
         merge.apply(changes, root)
     except RuntimeError as exc:
         raise FstackError(shown(exc)) from exc
-    write_meta(root, answers, template, source.commit, dirty)
+    # The URL as the project spells it: a teammate's https:// for the same repo changes nothing.
+    record = None if recorded is None else {"url": recorded[0], "commit": catalog.source(template.source).commit}
+    write_meta(root, answers, template, source.commit, dirty, record)
     if source.commit is None:
         warn("can't tell which fstack commit this is: the next `fstack update` will need --from <rev>")
     if attention:
@@ -1197,7 +1596,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     if conflicted:
         hints.append(("git diff --check", "# lists leftover conflict markers (✗): fix them by hand"))
     # A template's `update` hints replace the built-in one; an overlay's add to its base's.
-    if not (template.base or template).update and touched & DEPENDENCY_FILES:
+    if not template.layers[0].update and touched & DEPENDENCY_FILES:
         hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
     for patterns, command, comment in template.update:  # the template says what to run
         if any(fnmatch.fnmatchcase(path, pattern) for path in touched for pattern in patterns):
@@ -1250,23 +1649,36 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         ok(f"{'DB_ROOT_PASSWORD':<20} {_c('2', 'set: fstack new writes it into backend/.env')}")
     else:
         warn(f"{'DB_ROOT_PASSWORD':<20} {_c('2', 'not set: fstack new asks for MySQL’s root password, or generates one')}")
-    source = installed_source()
-    origin = f"{source.repo} @ {source.commit[:7]}" if source.repo and source.commit else "unknown origin"
-    print(f"\n  templates: {source.root}\n             {_c('2', origin)}")
-    for name in template_names(source.root):
-        dirty = [name] if name in source.dirty else []
-        try:
-            template = source.template(name)
-            about = template.description + (f" (extends {template.base.name})" if template.base else "")
-            dirty = source.dirty_layers(template)
-        except FstackError as exc:
-            about = str(exc)
-        if name in dirty:
-            about += " (uncommitted changes)"
-        elif dirty:
-            about += f" (uncommitted changes in {', '.join(dirty)})"
-        print(f"    {name:<12} {_c('2', about)}")
-    return 1 if missing else 0
+    try:
+        catalog = load_catalog()
+    except FstackError as exc:  # sources.toml is malformed: fstack's own templates still list
+        fail(str(exc))
+        catalog, missing = Catalog((installed_source(),)), missing + 1
+    for source in catalog.sources:
+        if source.name == FSTACK:
+            origin = f"{source.repo} @ {source.commit[:7]}" if source.repo and source.commit else "unknown origin"
+            print(f"\n  templates: {source.root}\n             {_c('2', origin)}")
+        else:
+            print(f"\n  {source.label}: {source.repo} @ {(source.commit or '?')[:7]}")
+        for name in template_names(source.root):
+            dirty = [name] if name in source.dirty else []
+            try:
+                template = catalog.template(name, source.name)
+                about = template.description + (f" (extends {template.base.name})" if template.base else "")
+                dirty = catalog.dirty_layers(template)
+            except FstackError as exc:
+                about = str(exc)
+            if name in dirty:
+                about += " (uncommitted changes)"
+            elif dirty:
+                about += f" (uncommitted changes in {', '.join(dirty)})"
+            if others := [s.label for s in catalog.sources if s is not source and s.has(name)]:
+                about += f" (also in {' and '.join(others)}: rename one)"
+            print(f"    {name:<12} {_c('2', about)}")
+    for name, why in catalog.problems:
+        print()
+        warn(f"source {name}: {why}")
+    return 1 if missing or catalog.problems else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1283,9 +1695,9 @@ def main(argv: list[str] | None = None) -> int:
     new.add_argument(
         "--template",
         "-t",
-        choices=template_names(templates_root()),
+        metavar="NAME",
         default=DEFAULT_TEMPLATE,
-        help=f"what to start from (default: {DEFAULT_TEMPLATE}; `fstack doctor` lists them)",
+        help=f"what to start from, fstack's or a source's (default: {DEFAULT_TEMPLATE}; `fstack doctor` lists them)",
     )
     new.add_argument("--dir", help="target directory (default: ./<slug>)")
     new.add_argument("--title", help="display name (default: derived from name)")
@@ -1318,12 +1730,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     upd.set_defaults(func=cmd_update)
 
-    tpl = sub.add_parser("template", help="add templates to this fstack checkout")
+    tpl = sub.add_parser("template", help="add templates to this fstack checkout, or a source's")
     tsub = tpl.add_subparsers(dest="template_command", required=True)
     add = tsub.add_parser("add", help="make a template from an existing repo (a folder or a git URL)")
     add.add_argument("name", help="the template's name: `fstack new <project> -t <name>`")
     add.add_argument("--from", dest="source", required=True, metavar="PATH|URL", help="the repo (committed files only)")
     add.add_argument("--ref", help="branch, tag or commit to take (default: the latest commit)")
+    add.add_argument(
+        "--to", metavar="SOURCE", help="write it into this source's checkout (sources.toml), not fstack's: a private template"
+    )
     add.add_argument("--dry-run", action="store_true", help="show what would be written, write nothing")
     add.add_argument("--description", help="shown by `fstack doctor` (default: where it came from)")
     add.add_argument("--source-name", help="the project's name as the source spells it (default: detected)")

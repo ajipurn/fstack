@@ -132,14 +132,47 @@ def test_refuses_a_malformed_overlay(repo, plus, manifest, message):
         cli.load_template(repo / "templates", "plus")
 
 
-def test_overlays_are_one_level_deep(repo, plus):
-    write(repo, {f"templates/deeper/{cli.MANIFEST}": 'description = "deeper"\nextends = "plus"\n'})
-    with pytest.raises(cli.FstackError, match="deeper/fstack-template.toml is malformed: extends plus, which extends default: one level only"):
-        cli.load_template(repo / "templates", "deeper")
+def test_an_overlay_can_extend_an_overlay(repo, plus, tmp_path):
+    deeper = {
+        cli.MANIFEST: 'description = "deeper"\nextends = "plus"\nnext = [["make deeper", ""]]\n\n[deps]\npython = ["rich>=13"]\n',
+        "backend/app/plus.py": "deeper = True\n",  # replaces plus's, which replaced nothing of default's
+        "fstack-append/README.md": "## Deeper\n",
+    }
+    template_commit(repo, deeper, where="templates/deeper")
+    template = cli.load_template(repo / "templates", "deeper")
+    assert [t.name for t in template.layers] == ["default", "plus", "deeper"]
+    assert template.asks == cli.load_template(repo / "templates", "default").asks
+    assert template.next[-2:] == (("make plus", "plus on :{api_port}"), ("make deeper", ""))
 
+    project = new_project(tmp_path, "Demo App", "-t", "deeper")
+    assert read(project, "backend/app/plus.py") == "deeper = True\n"
+    assert read(project, "README.md") == rendered(TEMPLATE["README.md"]) + FRAGMENT + "\n## Deeper\n"  # plus's, then deeper's
+    deeper_marker = MARKER.replace("plus template", "deeper template")
+    assert read(project, cli.PYPROJECT) == pyproject(BASE_DEPS + OPENPYXL + MARKER + RICH + deeper_marker)
+    assert meta(project)["template"] == "deeper"
+
+    # Updates rebuild all three layers as they were.
+    template_commit(repo, {"README.md": "# Fstack Starter\n\nv2\n"})
+    assert cli.main(["update", str(project)]) == 0
+    commit(project, "chore: update from fstack")
+    template_commit(repo, {"backend/app/plus.py": "deeper = 2\n"}, where="templates/deeper")
+    assert cli.main(["update", str(project)]) == 0
+    assert read(project, "README.md") == "# Demo App\n\nv2\n" + FRAGMENT + "\n## Deeper\n"
+    assert read(project, "backend/app/plus.py") == "deeper = 2\n"
+
+
+def test_an_extends_cycle_is_refused(repo, plus, tmp_path):
     write(repo, {f"templates/a/{cli.MANIFEST}": 'extends = "b"\n', f"templates/b/{cli.MANIFEST}": 'extends = "a"\n'})
-    with pytest.raises(cli.FstackError, match="extends b, which extends a: one level only"):
+    with pytest.raises(cli.FstackError, match="templates/b/fstack-template.toml is malformed: extends a → b → a, a cycle"):
         cli.load_template(repo / "templates", "a")
+    write(repo, {f"templates/c/{cli.MANIFEST}": 'extends = "a"\n'})
+    with pytest.raises(cli.FstackError, match="extends a → b → a, a cycle"):
+        cli.load_template(repo / "templates", "c")
+
+    # An old revision's manifests are read leniently, but a cycle there is refused too.
+    cycle = commit(repo, "a cycle")
+    with pytest.raises(cli.FstackError, match="extends b → a → b, a cycle"):
+        cli.checkout_layers(repo, cycle, "b", tmp_path / "old")
 
 
 # ── fstack new ───────────────────────────────────────────────────────────────

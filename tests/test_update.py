@@ -392,9 +392,9 @@ def test_new_from_another_template_keeps_only_its_answers(repo, tmp_path, capsys
 
 
 def test_unknown_template_is_refused(repo, tmp_path, capsys):
-    with pytest.raises(SystemExit):
-        cli.main(["new", "x", "--template", "nope", "--dir", str(tmp_path / "x")])
-    assert "invalid choice" in capsys.readouterr().err
+    assert cli.main(["new", "x", "--template", "nope", "--dir", str(tmp_path / "x")]) == 1
+    assert "no template 'nope' in this fstack (it has: default, lite)" in capsys.readouterr().err
+    assert not (tmp_path / "x").exists()
 
     project = new_project(tmp_path)
     commit(project, "hand edit", {".fstack.json": json.dumps(meta(project) | {"template": "gone"})})
