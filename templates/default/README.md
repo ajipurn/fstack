@@ -216,4 +216,5 @@ leave your applied revisions as they are.
 
 ## Layout
 
-See [AGENTS.md](AGENTS.md) for conventions. `uv run tasks.py help` lists every task.
+See [AGENTS.md](AGENTS.md) for conventions, and [frontend/AGENTS.md](frontend/AGENTS.md) for
+the dashboard's. `uv run tasks.py help` lists every task.

@@ -5,6 +5,16 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **The frontend rules moved to `frontend/AGENTS.md`.** Coding agents load them only when
+  they work under `frontend/` (`frontend/CLAUDE.md` imports the file for Claude Code), so
+  the root `AGENTS.md` that every session reads is about a fifth shorter. It points to the
+  new file. If your project edited the Frontend rules section, `fstack update` may stop on
+  a conflict there: keep your lines by moving them to `frontend/AGENTS.md`.
+
 ## 0.9.0 — 2026-12-06
 
 ### fstack
