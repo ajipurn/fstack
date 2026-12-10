@@ -4,7 +4,8 @@
 #
 #   make try                     a project in $(TRY)/try-default, its database seeded
 #   make try-dev                 run it (API and dashboard), after its address and access key
-#   make try-update P=~/x        what `fstack update` would change in a project (APPLY=1 writes)
+#   make try-update P=~/x        what `fstack update` would change in a project (APPLY=1 writes,
+#                                then runs the project's setup if its dependencies changed)
 #   make retry                   delete the trial project and its database, make them again
 #
 # `make try` sets the trial project up once. ACCENT=#hex and PM=pnpm pass on to `fstack new`;
@@ -120,9 +121,16 @@ try-drop: ## drop the trial project's database
 
 retry: try-drop try-clean try ## delete the trial project and its database, then make them again
 
-try-update: ## what `fstack update` would change in P=<project>; APPLY=1 writes it
+try-update: ## what `fstack update` would change in P=<project>; APPLY=1 writes it, then sets up new dependencies
 	@test -n "$(P)" || { echo "which project? make try-update P=~/code/my-app [APPLY=1]"; exit 1; }
-	$(FSTACK) update $(if $(APPLY),--allow-dirty,--dry-run) "$(patsubst ~/%,$(HOME)/%,$(P))"
+	@p="$(patsubst ~/%,$(HOME)/%,$(P))"; \
+	deps() { cat "$$p/backend/pyproject.toml" "$$p/frontend/package.json" 2>/dev/null | cksum; }; \
+	before=$$(deps); \
+	$(FSTACK) update $(if $(APPLY),--allow-dirty,--dry-run) "$$p" || exit $$?; \
+	if [ -n "$(APPLY)" ] && [ "$$(deps)" != "$$before" ]; then \
+	  echo "dependencies changed: make setup in $$p"; \
+	  $(MAKE) -C "$$p" setup; \
+	fi
 
 test: ## fstack's own tests
 	cd "$(ROOT)" && uv run pytest -q

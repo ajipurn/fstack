@@ -262,7 +262,7 @@ fstack checkout, uncommitted changes included, run make in the checkout:
 ```bash
 make try                     # a project in ~/fstack-try/try-default, its database seeded
 make try-dev                 # its API and dashboard
-make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it)
+make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it, then sets up new dependencies)
 make retry                   # delete the trial project and its database, make them again
 ```
 
