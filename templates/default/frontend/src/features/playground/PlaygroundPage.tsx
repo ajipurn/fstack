@@ -1,4 +1,5 @@
 import { ArrowRotateLeft, ArrowUp, FloppyDisk, Paperclip, Square, TrashBin, Wrench, Xmark } from "@gravity-ui/icons";
+import { GenerationStats } from "pui/generation-stats";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
@@ -31,14 +32,15 @@ import {
   Textarea,
 } from "../../ui";
 import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
-import type { ChatMessage, PlaygroundChat, PlaygroundReply, ToolRun } from "./types";
+import { modelFamily, replyStats, statsModel, type ReplyStats } from "./stats";
+import type { ChatMessage, PlaygroundChat, ToolRun } from "./types";
 
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const NO_PROMPT = "__none";
 const SAVED_KEY = "playground.v1";
 
-type Shown = ChatMessage & { files?: StoredFile[]; tools?: ToolRun[]; stats?: Pick<PlaygroundReply, "latency_ms" | "usage" | "cost_usd" | "model"> };
+type Shown = ChatMessage & { files?: StoredFile[]; tools?: ToolRun[]; stats?: ReplyStats };
 
 type Saved = {
   provider: string;
@@ -100,6 +102,7 @@ export function PlaygroundPage() {
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [uploading, setUploading] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [sentAt, setSentAt] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
 
   const update = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
@@ -162,6 +165,7 @@ export function PlaygroundPage() {
   function ask(messages: Shown[]) {
     const request = body(messages);
     if (!request || chat.isPending) return;
+    setSentAt(Date.now());
     chat.mutate(request, {
       onSuccess: (reply) => {
         play("success");
@@ -350,6 +354,7 @@ export function PlaygroundPage() {
               <div className="space-y-2.5">
                 <Skeleton className="h-4 w-3/4" />
                 <Skeleton className="h-4 w-2/3" />
+                <GenerationStats variant="inline" status="waiting" startedAt={sentAt} model={statsModel(model)} />
               </div>
             )}
             {chat.stopped && !chat.isPending && <div className="code fade-up">Stopped. A request already sent still finishes and shows up in Usage.</div>}
@@ -438,11 +443,7 @@ function Message({ message, onRemove }: { message: Shown; onRemove?: () => void 
     <div className="group fade-up space-y-1.5">
       <div className="flex items-center gap-2 text-xs">
         <span className="font-medium text-ink-2">{user ? "User" : "Assistant"}</span>
-        {message.stats && (
-          <span className="mono text-2xs text-muted">
-            {message.stats.model} · {ms(message.stats.latency_ms)} · {message.stats.cost_usd === null ? "unpriced" : usd(message.stats.cost_usd, { precise: true })}
-          </span>
-        )}
+        {message.stats && !modelFamily(message.stats.model) && <span className="mono text-2xs text-muted">{message.stats.model}</span>}
         <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           {!user && message.content && <CopyButton size="xs" text={message.content} />}
           {onRemove && (
@@ -481,6 +482,7 @@ function Message({ message, onRemove }: { message: Shown; onRemove?: () => void 
       {message.content && (
         <div className={user ? "whitespace-pre-wrap rounded-lg bg-surface-2 px-3 py-2 text-sm" : "whitespace-pre-wrap text-sm text-ink"}>{message.content}</div>
       )}
+      {message.stats && <GenerationStats variant="inline" {...replyStats(message.stats)} />}
     </div>
   );
 }

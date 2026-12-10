@@ -54,6 +54,7 @@ fstack update              # later: take what the template has gained since
 | [`uv`](https://docs.astral.sh/uv/) | installing fstack, and the Python backend |
 | [`bun`](https://bun.sh) or [`pnpm`](https://pnpm.io) | the frontend (`bun` unless you pass `--pm pnpm`) |
 | `git` | project history, and what `fstack update` merges against |
+| an SSH key GitHub accepts for `ajipurn/pui` | the default template's frontend installs pui from that private repository |
 | Docker, or Apple [`container`](https://github.com/apple/container) on macOS | local MySQL |
 
 <details>

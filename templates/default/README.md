@@ -206,6 +206,35 @@ Uploads stream to `/api/uploads/...` as raw bodies (`upload()` in `lib/api.ts`),
 `APP_IMAGE_MAX_MB` (20) and `APP_AUDIO_MAX_MB` (500). In Docker, mount a volume at `/data`
 for the API and the worker, or set `APP_S3_BUCKET`.
 
+## pui components
+
+The dashboard also installs [pui](https://github.com/ajipurn/pui), a private React
+component library, pinned to a release tag in `frontend/package.json`. Import each
+component from its own path (`import { Breadcrumb } from "pui/breadcrumb"`); its CSS comes
+with it. It follows the dashboard's light and dark theme and draws with its tokens (the `--pui-*`
+block at the end of `frontend/src/styles/tokens.css`), and its links go through React Router
+(`PuiProvider` in `frontend/src/app/Root.tsx`). The agent run page, the Playground and
+Usage use it. To move to another release:
+`bun add "pui@git+ssh://git@github.com/ajipurn/pui.git#vX.Y.Z"` in `frontend/`.
+
+The repository is private, so `bun install` fetches it over SSH, with a key that can read
+`ajipurn/pui`:
+
+- **Your machine**: the SSH key you use for GitHub (`ssh -T git@github.com` greets you).
+- **GitHub Actions** (`.github/workflows/check.yml`): a read-only deploy key on
+  `ajipurn/pui`, with its private half in this repository's `PUI_DEPLOY_KEY` secret. A
+  deploy key serves one repository, so each project makes its own:
+
+  ```bash
+  ssh-keygen -t ed25519 -N "" -C "fstack-starter CI" -f pui_deploy_key
+  gh repo deploy-key add pui_deploy_key.pub --repo ajipurn/pui --title "fstack-starter CI"
+  gh secret set PUI_DEPLOY_KEY < pui_deploy_key
+  rm pui_deploy_key pui_deploy_key.pub
+  ```
+
+- **Docker** (`frontend/Dockerfile`): build with BuildKit and your SSH agent,
+  `docker build --ssh default frontend`, after `ssh-add` of a key that can read the repository.
+
 ## Updating from fstack
 
 After `fstack update`, run `uv run tasks.py migrate`. If the update brought migrations and

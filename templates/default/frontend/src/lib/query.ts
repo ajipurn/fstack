@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "./api";
 import { notify } from "./notify";
+import type { DayRange } from "./types";
 
 export const keys = {
   session: ["session"] as const,
@@ -9,7 +10,7 @@ export const keys = {
   prompts: ["prompts"] as const,
   prompt: (key: string) => ["prompts", key] as const,
   models: (catalog: string, q: string) => ["models", catalog, q] as const,
-  usage: (days: number, provider = "", capability = "") => ["usage", days, provider, capability] as const,
+  usage: (period: number | DayRange, provider = "", capability = "") => ["usage", period, provider, capability] as const,
   calls: (filters: Record<string, string>) => ["calls", filters] as const,
   call: (id: string) => ["call", id] as const,
   jobs: ["jobs"] as const,

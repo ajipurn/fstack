@@ -1,9 +1,10 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query
 
 from app.api.deps import DB, Actor
-from app.core.exceptions import NotFound
+from app.core.exceptions import NotFound, Unprocessable
 from app.services import audit, calls
 
 router = APIRouter(prefix="/api/usage", tags=["usage"])
@@ -14,12 +15,24 @@ def summary(
     db: DB,
     _: Actor,
     days: int = Query(default=30, ge=1, le=365),
+    start: date | None = None,
+    end: date | None = None,
     provider: str = "",
     capability: str = "",
 ):
-    """`provider` (a provider id) narrows every figure to the calls made through it,
-    `capability` (text, transcribe, speech) to the calls that did that."""
-    return calls.summary(db, days, provider_id=provider, capability=capability)
+    """The last `days` days, or `start` to `end` (YYYY-MM-DD, whole UTC days, both
+    included, 365 at most) in their place. `provider` (a provider id) narrows every figure
+    to the calls made through it, `capability` (text, transcribe, speech) to the calls
+    that did that."""
+    if start is None and end is None:
+        return calls.summary(db, days, provider_id=provider, capability=capability)
+    if start is None or end is None:
+        raise Unprocessable("Give both start and end, or neither.")
+    if end < start:
+        raise Unprocessable("end is before start.")
+    if (end - start).days >= 365:
+        raise Unprocessable("A range covers 365 days at most.")
+    return calls.summary(db, (start, end), provider_id=provider, capability=capability)
 
 
 @router.get("/calls")

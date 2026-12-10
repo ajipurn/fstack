@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -63,4 +64,6 @@ export default defineConfig({
   // 315 KB gzip; pages are split per route. New projects get the newest minor versions (no
   // lockfile yet), so the warning keeps some room above that.
   build: { chunkSizeWarningLimit: 1200 },
+  // pui ships its CSS as imports in its JS: tests run it through Vite, as the app does.
+  test: { server: { deps: { inline: ["pui"] } } },
 });

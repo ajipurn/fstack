@@ -157,8 +157,14 @@ export type ModelsResponse = {
 
 export type UsageRow = { calls: number; cost_usd: number; tokens: number; errors: number; avg_latency_ms: number };
 
+/** Whole UTC days, both included, as YYYY-MM-DD. */
+export type DayRange = { start: string; end: string };
+
 export type UsageSummary = {
+  /** How many days the figures cover, from `since`. */
   days: number;
+  /** The first moment counted: `days` before the request, or the range's first day at 00:00 UTC. */
+  since: string;
   /** The provider every figure is narrowed to (`?provider=`), or null for all of them. */
   provider_id: string | null;
   /** The capability every figure is narrowed to (`?capability=`), or null for all. */

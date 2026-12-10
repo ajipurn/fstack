@@ -1,7 +1,10 @@
 """The trans_llm_calls ledger: per-job totals, the provider filter and deleting by id."""
 
+from datetime import UTC, date, datetime, timedelta
+
 from fastapi.testclient import TestClient
 
+from app.core.utils import stamp
 from app.db.session import transaction
 from app.llm.backends import Usage
 from app.services import calls, pricing, runs
@@ -221,3 +224,75 @@ def test_usage_counts_units_and_narrows_to_a_capability(client: TestClient, data
     assert detail["usage_detail"] == {"output_audio_tokens": 4000}
     text_call = client.get("/api/usage/calls?capability=text").json()[0]
     assert client.get(f"/api/usage/calls/{text_call['id']}").json()["usage_detail"] == {}
+
+
+def record_at(db, created_at: str, **kwargs) -> str:
+    call_id = record(db, **kwargs)
+    db.execute("UPDATE trans_llm_calls SET created_at=? WHERE id=?", (created_at, call_id))
+    return call_id
+
+
+def test_usage_covers_a_range_of_whole_days(any_database: str) -> None:
+    with transaction(any_database) as db:
+        record_at(db, "2025-03-01T23:59:59.999+00:00")  # the day before
+        record_at(db, "2025-03-02T00:00:00.000+00:00", cost=0.001)
+        record_at(db, "2025-03-04T09:00:00.000+00:00", cost=0.002)
+        record_at(db, "2025-03-04T18:00:00.000+00:00", cost=None)
+        record_at(db, "2025-03-06T23:59:59.999+00:00", provider=OTHER, cost=0.004)
+        record_at(db, "2025-03-07T00:00:00.000+00:00")  # the day after
+        week = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 6)))
+        mine = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 6)), provider_id=OPENAI["id"])
+        one = calls.summary(db, (date(2025, 3, 4), date(2025, 3, 4)))
+    assert week["days"] == 5 and week["since"] == "2025-03-02T00:00:00.000+00:00"
+    assert week["totals"]["calls"] == 4 and week["totals"]["unpriced_calls"] == 1
+    assert week["totals"]["cost_usd"] == 0.007
+    assert [(d["day"], d["calls"]) for d in week["by_day"]] == [
+        ("2025-03-02", 1),
+        ("2025-03-03", 0),
+        ("2025-03-04", 2),
+        ("2025-03-05", 0),
+        ("2025-03-06", 1),
+    ]
+    assert {r["provider_name"]: r["calls"] for r in week["by_model"]} == {"OpenAI": 3, "Other": 1}
+    assert mine["totals"]["calls"] == 3
+    assert one["days"] == 1 and [d["calls"] for d in one["by_day"]] == [2]
+
+
+def test_the_usage_api_takes_a_range_and_checks_it(client: TestClient, database: str) -> None:
+    with transaction(database) as db:
+        record_at(db, "2025-03-04T09:00:00.000+00:00")
+    summary = client.get("/api/usage/summary?start=2025-03-02&end=2025-03-06&days=7").json()
+    assert summary["days"] == 5 and len(summary["by_day"]) == 5
+    assert summary["totals"]["calls"] == 1
+    year = client.get("/api/usage/summary?start=2024-03-05&end=2025-03-04").json()
+    assert year["days"] == 365 and len(year["by_day"]) == 365 and year["totals"]["calls"] == 1
+
+    def refused(query: str) -> str:
+        response = client.get(f"/api/usage/summary?{query}")
+        assert response.status_code == 422
+        return response.json()["detail"]
+
+    assert refused("start=2024-03-04&end=2025-03-04") == "A range covers 365 days at most."
+    assert refused("start=2025-03-06&end=2025-03-02") == "end is before start."
+    assert refused("start=2025-03-02") == "Give both start and end, or neither."
+    assert refused("end=2025-03-02") == "Give both start and end, or neither."
+    refused("start=2025-02-30&end=2025-03-02")
+
+
+def test_days_still_counts_back_from_now(client: TestClient, database: str) -> None:
+    with transaction(database) as db:
+        record(db)
+        record_at(db, stamp(timedelta(days=-6, hours=-23)))
+        record_at(db, stamp(timedelta(days=-7, minutes=-1)))
+    before = datetime.now(UTC)
+    week = client.get("/api/usage/summary?days=7").json()
+    since = datetime.fromisoformat(week["since"])
+    assert before - timedelta(days=7, seconds=5) < since <= datetime.now(UTC) - timedelta(days=7)
+    assert week["days"] == 7 and week["totals"]["calls"] == 2
+    today = datetime.now(UTC).date()
+    assert [d["day"] for d in week["by_day"]] == [
+        (today - timedelta(days=n)).isoformat() for n in range(6, -1, -1)
+    ]
+    assert week["by_day"][-1]["calls"] == 1
+    month = client.get("/api/usage/summary").json()
+    assert month["days"] == 30 and len(month["by_day"]) == 30 and month["totals"]["calls"] == 3

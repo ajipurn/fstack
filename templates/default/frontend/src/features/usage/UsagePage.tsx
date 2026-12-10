@@ -1,17 +1,16 @@
 import { TrashBin } from "@gravity-ui/icons";
-import { useState } from "react";
+import { type DateRange, DateRangePicker } from "pui/date-range-picker";
+import { Sunburst } from "pui/sunburst";
+import { useMemo, useState } from "react";
 import { clock, count, ms, percent, shortDay, tokens, usd } from "../../lib/format";
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";
+import { notify } from "../../lib/notify";
 import type { Capability, UsageSummary } from "../../lib/types";
-import { BarChart, Button, Chip, ConfirmDialog, Meter, PageHeader, Panel, SectionHeader, Segmented, Select, Stat } from "../../ui";
+import { BarChart, Button, Chip, ConfirmDialog, Meter, PageHeader, Panel, SectionHeader, Segmented, Select, Skeleton, Stat } from "../../ui";
 import { CallsTable } from "./CallsTable";
+import { dayCount, lastDays, MAX_DAYS, PRESETS, spendTree, toDayRange, utcToday } from "./usage";
 
 type Metric = "cost" | "calls" | "tokens";
-const RANGES = [
-  { value: "7", label: "7d" },
-  { value: "30", label: "30d" },
-  { value: "90", label: "90d" },
-] as const;
 // A Select needs a value for "no filter".
 const ALL = "__all";
 const CAPABILITIES: { value: Capability; label: string }[] = [
@@ -21,7 +20,7 @@ const CAPABILITIES: { value: Capability; label: string }[] = [
 ];
 
 export function UsagePage() {
-  const [days, setDays] = useState<"7" | "30" | "90">("30");
+  const [range, setRange] = useState(() => lastDays(30));
   const [metric, setMetric] = useState<Metric>("cost");
   const [clearing, setClearing] = useState(false);
   const clear = useClearUsage();
@@ -31,12 +30,17 @@ export function UsagePage() {
   const [capability, setCapability] = useState<Capability | "">("");
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState<"" | "ok" | "error">("");
-  const usage = useUsage(Number(days), provider, capability);
+  const usage = useUsage(toDayRange(range), provider, capability);
   const calls = useCalls({ prompt, provider, status, capability });
   const prompts = usePrompts();
   const providers = useProviders();
   const data = usage.data;
   const t = data?.totals;
+  const days = dayCount(range);
+  const pickRange = (next: DateRange) => {
+    if (dayCount(next) > MAX_DAYS) notify.error(`Pick ${MAX_DAYS} days or fewer.`);
+    else setRange(next);
+  };
 
   return (
     <>
@@ -64,7 +68,7 @@ export function UsagePage() {
                 options={[{ value: ALL, label: "All providers" }, ...(providers.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
               />
             </div>
-            <Segmented aria-label="Range" value={days} onChange={setDays} options={[...RANGES]} />
+            <DateRangePicker label="Range" value={range} onChange={pickRange} presets={PRESETS} maxDate={utcToday()} />
           </div>
         }
       />
@@ -84,7 +88,7 @@ export function UsagePage() {
           label="Spend"
           loading={!t}
           value={usd(t?.cost_usd ?? 0)}
-          hint={t?.unpriced_calls ? <Chip tone="warn">{t.unpriced_calls} unpriced</Chip> : `${days} days`}
+          hint={t?.unpriced_calls ? <Chip tone="warn">{t.unpriced_calls} unpriced</Chip> : days === 1 ? "1 day" : `${days} days`}
         />
         <Stat label="Requests" loading={!t} value={count(t?.calls ?? 0)} hint={t ? `${percent(t.error_rate)} errors` : undefined} />
         {capability === "transcribe" ? (
@@ -124,6 +128,9 @@ export function UsagePage() {
       </Panel>
 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <Panel className="lg:row-span-2" title="Spend by provider" bodyClassName="p-4">
+          {data ? <SpendChart data={data} /> : <Skeleton className="h-64" />}
+        </Panel>
         <Breakdown
           title="By model"
           rows={(data?.by_model ?? []).map((r) => ({ key: `${r.provider_name}/${r.model}`, label: r.model, sub: r.provider_name, ...r }))}
@@ -185,6 +192,19 @@ function DailyChart({ data, metric }: { data: UsageSummary | undefined; metric: 
   );
 }
 
+function SpendChart({ data }: { data: UsageSummary }) {
+  const tree = useMemo(() => spendTree(data.by_model), [data.by_model]);
+  return (
+    <Sunburst
+      data={tree}
+      label="Spend by provider and model"
+      formatValue={(v) => usd(v)}
+      size={260}
+      emptyLabel={data.by_model.length ? "No priced spend" : "Nothing in this range"}
+    />
+  );
+}
+
 function Breakdown({
   title,
   rows,
@@ -208,7 +228,7 @@ function Breakdown({
               <div className="text-right text-sm tabular-nums">{usd(row.cost_usd)}</div>
               <Meter value={row.cost_usd} max={max} />
               <div className="text-right text-xs tabular-nums text-muted">
-                {count(row.calls)} req · {ms(row.avg_latency_ms)}
+                {count(row.calls)} req · {tokens(row.tokens)} tok · {ms(row.avg_latency_ms)}
               </div>
             </li>
           ))}

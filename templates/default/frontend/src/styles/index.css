@@ -1,6 +1,13 @@
-/* One entry point: foundations → kit → layout. Components never import CSS. */
+/* One entry point: foundations → kit → layout. Our components never import CSS (pui's do). */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+/* pui (pui/*) names Geist and Inter, in the weights it uses. */
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
 @import "overlayscrollbars/overlayscrollbars.css";
 /* Explicit source: scanning never depends on .gitignore files above the project. */
 @import "tailwindcss" source(none);

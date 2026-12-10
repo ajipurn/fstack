@@ -15,6 +15,26 @@ or template changes a project has to act on (a migration, a new dependency, a
   new file. If your project edited the Frontend rules section, `fstack update` may stop on
   a conflict there: keep your lines by moving them to `frontend/AGENTS.md`.
 
+- **The dashboard installs pui**, a private React component library (`pui` in
+  `frontend/package.json`, release `v0.2.0` of `ajipurn/pui`, fetched over SSH). Its
+  components import from their own paths (`pui/breadcrumb`, `pui/button`…). The agent run
+  page shows a Breadcrumb and an AgentStatus (in place of the status chip and Cancel run),
+  each Playground reply its GenerationStats, and Usage a DateRangePicker (in place of the
+  7/30/90 days switch) and a Sunburst of spend by provider and model. pui draws with the
+  dashboard's tokens (a `--pui-*` block at the end of `styles/tokens.css`), `PuiProvider` in
+  `frontend/src/app/Root.tsx` sends its links through React Router, the Geist and Inter
+  weights it uses load in `styles/index.css`, and Vitest loads it through Vite
+  (`vite.config.ts`).
+- **Usage takes a date range.** `GET /api/usage/summary` takes `start` and `end`
+  (`YYYY-MM-DD`, whole UTC days, both included, 365 at most) in place of `days`, which
+  works as before. `calls.summary(db, period)` takes the number of days or a
+  `(first, last)` pair of dates: code of your own that passes `days=` by name now passes it
+  by position. After `fstack update`, run `bun install`
+  in `frontend/`. Installing now needs an SSH key that can read `ajipurn/pui`: yours
+  locally, the new `PUI_DEPLOY_KEY` secret in GitHub Actions (`check.yml` loads it), and
+  `docker build --ssh default` for `frontend/Dockerfile`. The README's "pui components"
+  section says how to make the deploy key.
+
 ## 0.9.0 — 2026-12-06
 
 ### fstack

@@ -1,7 +1,7 @@
 """llm_calls: one row per provider request — the observability source of truth."""
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from app.core.config import get_settings
@@ -162,14 +162,31 @@ def _percentile(values: list[int], q: float) -> int:
     return ordered[index]
 
 
+def _midnight(day: date) -> str:
+    return datetime.combine(day, time(), UTC).isoformat(timespec="milliseconds")
+
+
 def summary(
-    db: Connection, days: int = 30, provider_id: str = "", capability: str = ""
+    db: Connection,
+    period: int | tuple[date, date] = 30,
+    provider_id: str = "",
+    capability: str = "",
 ) -> dict[str, Any]:
-    """Totals and breakdowns since `days` ago; `provider_id` narrows every figure to the
-    calls made through that provider, `capability` to the calls that did that."""
-    since = _since(days)
-    scope = "created_at >= ?"
-    params: tuple[Any, ...] = (since,)
+    """Totals and breakdowns over `period`: the last that many days, or `(first, last)`,
+    an inclusive range of whole UTC days. `provider_id` narrows every figure to the calls
+    made through that provider, `capability` to the calls that did that."""
+    params: tuple[Any, ...]
+    if isinstance(period, int):
+        since = _since(period)
+        last = datetime.now(UTC).date()
+        first = last - timedelta(days=period - 1)
+        scope = "created_at >= ?"
+        params = (since,)
+    else:
+        first, last = period
+        since = _midnight(first)
+        scope = "created_at >= ? AND created_at < ?"
+        params = (since, _midnight(last + timedelta(days=1)))
     if provider_id:
         scope += " AND provider_id=?"
         params += (provider_id,)
@@ -225,7 +242,7 @@ def summary(
     ).fetchall()
     calls = int(totals["calls"] or 0)
     return {
-        "days": days,
+        "days": (last - first).days + 1,
         "since": since,
         "provider_id": provider_id or None,
         "capability": capability or None,
@@ -244,7 +261,7 @@ def summary(
             "p50_latency_ms": _percentile(latencies, 0.5),
             "p95_latency_ms": _percentile(latencies, 0.95),
         },
-        "by_day": _fill_days([dict(r) for r in by_day], days),
+        "by_day": _fill_days([dict(r) for r in by_day], first, last),
         "by_model": [_num(dict(r)) for r in by_model],
         "by_prompt": [_num(dict(r)) for r in by_prompt],
         "by_capability": [_num(dict(r)) for r in by_capability],
@@ -259,13 +276,12 @@ def _num(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def _fill_days(rows: list[dict[str, Any]], days: int) -> list[dict[str, Any]]:
+def _fill_days(rows: list[dict[str, Any]], first: date, last: date) -> list[dict[str, Any]]:
     """Zero-filled series so charts don't skip quiet days."""
     seen = {r["day"]: _num(r) for r in rows}
-    today = datetime.now(UTC).date()
     out = []
-    for offset in range(days - 1, -1, -1):
-        day = (today - timedelta(days=offset)).isoformat()
+    for offset in range((last - first).days + 1):
+        day = (first + timedelta(days=offset)).isoformat()
         out.append(
             seen.get(day)
             or {

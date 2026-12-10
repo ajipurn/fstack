@@ -10,6 +10,12 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `onPress` and `isDisabled`; a Menu or Tooltip trigger must be a ui `Button`/`PlainButton`
   (or `Focusable`). Inside `<Field label>` an Input, Textarea, Select or ModelPicker is
   labelled automatically — no ids.
+- pui (`pui/<component>`) adds components the kit lacks: Breadcrumb and AgentStatus on a
+  run, GenerationStats in the Playground, DateRangePicker and Sunburst on Usage. Import each
+  from its own path; its CSS comes with it. It draws with the dashboard's tokens (the
+  `--pui-*` block at the end of `styles/tokens.css`) and its links go through React Router
+  (`PuiProvider` in `app/Root.tsx`). Always give it real data: several pui components play a
+  demo when `status` or `data` is missing. Tests load pui through Vite (`vite.config.ts`).
 - The kit (`src/ui/index.ts`): Button, PlainButton, Input, Textarea, Select, ModelPicker,
   SearchField, Switch, Checkbox, Segmented, Radio, Dropzone, FileButton · Dialog,
   ConfirmDialog, Drawer, Menu,

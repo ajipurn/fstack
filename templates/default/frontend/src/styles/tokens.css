@@ -181,3 +181,36 @@
   --sidebar-active-shadow: 0 0 0 1px #2a2a2f, inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4);
   --sheet-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.4);
 }
+
+/* pui (pui/*) draws with the dashboard's tokens, in both themes: its own sit in :where(), so these win. */
+:root {
+  --pui-font-body: var(--font-ui);
+  --pui-font-display: var(--font-ui);
+  --pui-background: var(--surface);
+  --pui-surface: var(--surface);
+  --pui-surface-raised: var(--surface);
+  --pui-surface-muted: var(--surface-2);
+  --pui-foreground: var(--ink);
+  --pui-text-secondary: var(--ink-2);
+  --pui-text-muted: var(--muted);
+  --pui-border: var(--line);
+  --pui-border-subtle: var(--line);
+  --pui-border-strong: var(--line-3);
+  --pui-accent: var(--accent);
+  --pui-accent-strong: color-mix(in oklab, var(--accent) 75%, var(--ink));
+  --pui-accent-subtle: var(--accent-soft);
+  --pui-accent-foreground: var(--accent-ink);
+  --pui-success: var(--ok);
+  --pui-warning: var(--warn);
+  --pui-danger: var(--danger);
+  --pui-info: var(--info);
+  --pui-shadow-resting: var(--shadow-xs);
+  --pui-shadow-raised: var(--shadow-raised);
+  --pui-shadow-floating: var(--shadow-popup);
+  --pui-control-height-sm: var(--control-h-sm);
+  --pui-control-height-md: var(--control-h);
+  --pui-control-height-lg: var(--control-h-lg);
+  --pui-radius-control: var(--radius-md);
+  --pui-radius-panel: var(--radius-lg);
+  --pui-radius-surface: var(--radius-xl);
+}

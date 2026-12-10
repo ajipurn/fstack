@@ -7,6 +7,7 @@ import { notify } from "./notify";
 import { keys, queryClient } from "./query";
 import { withTransition } from "./theme";
 import type {
+  DayRange,
   Health,
   Job,
   LlmCall,
@@ -38,13 +39,17 @@ export const usePrompt = (key: string) =>
     queryFn: () => get<PromptDetail>(`/prompts/${encodeURIComponent(key)}`),
     enabled: !!key,
   });
-/** `provider` (an id) narrows every figure to the calls made through it; "" = all. */
-export const useUsage = (days: number, provider = "", capability = "") =>
+/** The last `period` days, or a range of whole days. `provider` (an id) narrows every figure to the calls made through it; "" = all. */
+export const useUsage = (period: number | DayRange, provider = "", capability = "") =>
   useQuery({
-    queryKey: keys.usage(days, provider, capability),
+    queryKey: keys.usage(period, provider, capability),
     queryFn: () =>
       get<UsageSummary>(
-        `/usage/summary?${new URLSearchParams({ days: String(days), ...(provider ? { provider } : {}), ...(capability ? { capability } : {}) })}`,
+        `/usage/summary?${new URLSearchParams({
+          ...(typeof period === "number" ? { days: String(period) } : period),
+          ...(provider ? { provider } : {}),
+          ...(capability ? { capability } : {}),
+        })}`,
       ),
     placeholderData: (previous) => previous,
   });

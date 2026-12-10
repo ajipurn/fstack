@@ -40,6 +40,11 @@ jobs:
           fetch-depth: 0 # fstack update reads templates from fstack's history
       - uses: astral-sh/setup-uv@v6
       - uses: oven-sh/setup-bun@v2
+      # pui (frontend) installs from the private ajipurn/pui repository over SSH: the
+      # PUI_DEPLOY_KEY secret holds the private half of a read-only deploy key on that repo.
+      - uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.PUI_DEPLOY_KEY }}
       - run: uv tool install --editable .
       - name: fstack new
         run: fstack new demo-app --dir "${{ runner.temp }}/demo-app"

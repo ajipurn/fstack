@@ -1,12 +1,13 @@
-import { ArrowLeft, ArrowRotateRight, Check, CircleStop, ShieldExclamation, Sparkles, ThumbsDown, ThumbsUp, Wrench, Xmark } from "@gravity-ui/icons";
+import { ArrowRotateRight, Check, ShieldExclamation, Sparkles, ThumbsDown, ThumbsUp, Wrench, Xmark } from "@gravity-ui/icons";
 import type { ReactNode } from "react";
+import { AgentStatus } from "pui/agent-status";
+import { Breadcrumb } from "pui/breadcrumb";
 import { Link, useParams } from "react-router";
 import { ago, count, dateTime, ms, tokens, usd } from "../../lib/format";
 import { useHealth } from "../../lib/hooks";
 import { Button, buttonClass, Card, CodeBlock, CopyButton, Disclosure, Empty, Morph, PageHeader, Panel, Skeleton, Spinner } from "../../ui";
 import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun } from "./hooks";
-import { canCancel, isMoving, pendingCall, stepSummary } from "./runs";
-import { RunStatusChip } from "./RunStatusChip";
+import { canCancel, isMoving, liveStatus, pendingCall, stepSummary } from "./runs";
 import type { AgentRunDetail, AgentStep } from "./types";
 
 export function AgentRunPage() {
@@ -36,9 +37,16 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
 
   return (
     <>
-      <Link to={back} className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted transition-colors hover:text-ink [&_svg]:size-3.5">
-        <ArrowLeft /> {r.agent_name}
-      </Link>
+      {/* AgentStatus opens as wide as its parent allows: this row, not the header's actions. */}
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <Breadcrumb items={[{ label: "Agents", href: "/agents" }, { label: r.agent_name, href: back }, { label: "Run" }]} />
+        <AgentStatus
+          {...liveStatus(r)}
+          align="end"
+          settleAfter={null}
+          onStop={canCancel(r.status) && !cancel.isPending ? () => cancel.mutate() : undefined}
+        />
+      </div>
       <PageHeader
         title="Run"
         eyebrow={`Started ${dateTime(r.created_at)}`}
@@ -46,16 +54,6 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
           <>
             {r.provider && `${r.provider} · `}
             <span className="mono">{r.model}</span>
-          </>
-        }
-        actions={
-          <>
-            <RunStatusChip status={r.status} />
-            {canCancel(r.status) && (
-              <Button variant="ghost" pending={cancel.isPending} onPress={() => cancel.mutate()}>
-                <CircleStop /> Cancel run
-              </Button>
-            )}
           </>
         }
       />
