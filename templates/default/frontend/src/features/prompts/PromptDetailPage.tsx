@@ -1,29 +1,18 @@
 import { ArrowLeft, CircleCheck, CodeCompare, Comments, PencilToSquare, TrashBin } from "@gravity-ui/icons";
 import { diffLines } from "diff";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Button, ButtonLink } from "pui/button";
+import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
+import { Input } from "pui/input";
+import { SegmentedControl } from "pui/segmented-control";
+import { Select } from "pui/select";
+import { Switch } from "pui/switch";
+import { Textarea } from "pui/textarea";
+import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ago, dateTime } from "../../lib/format";
 import { useActivate, useDeletePrompt, useDiscardDraft, usePrompt, usePublish, useStartDraft } from "../../lib/hooks";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
-import {
-  Button,
-  buttonClass,
-  Chip,
-  cn,
-  ConfirmDialog,
-  Dialog,
-  Field,
-  Input,
-  PageHeader,
-  Panel,
-  PlainButton,
-  Segmented,
-  Select,
-  Skeleton,
-  Spinner,
-  Switch,
-  Textarea,
-} from "../../ui";
+import { Chip, cn, PageHeader, Panel, Skeleton, Spinner } from "../../ui";
 import { useDraft, type SaveState } from "./useDraft";
 
 export function PromptDetailPage() {
@@ -51,12 +40,12 @@ export function PromptDetailPage() {
         actions={
           <div className="flex items-center gap-2">
             {p.structured && <Chip tone="info">JSON output</Chip>}
-            <Button variant="ghost" onPress={() => setDeleting(true)}>
+            <Button variant="ghost" onClick={() => setDeleting(true)}>
               <TrashBin /> Delete
             </Button>
-            <Link to={`/playground?prompt=${encodeURIComponent(p.key)}`} className={buttonClass({})}>
+            <ButtonLink href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
               <Comments /> Open in Playground
-            </Link>
+            </ButtonLink>
           </div>
         }
       />
@@ -66,9 +55,8 @@ export function PromptDetailPage() {
         title={`Delete ${p.name}?`}
         description={`Removes “${p.key}” and all ${p.versions.length} of its versions. Usage history keeps the prompt key. If backend/prompts/${p.key}.md still exists, make seed brings it back.`}
         confirmLabel="Delete prompt"
-        destructive
-        pending={remove.isPending}
-        onConfirm={() => remove.mutate(undefined, { onSuccess: () => navigate("/prompts") })}
+        tone="danger"
+        onConfirm={() => remove.mutateAsync().then(() => navigate("/prompts"))}
       />
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <VersionList prompt={p} current={current} onSelect={setSelected} />
@@ -93,12 +81,13 @@ function VersionList({ prompt, current, onSelect }: { prompt: PromptDetail; curr
           const isCurrent = v.id === current?.id;
           return (
             <li key={v.id}>
-              <PlainButton
-                onPress={() => onSelect(v.id)}
+              <button
+                type="button"
+                onClick={() => onSelect(v.id)}
                 aria-current={isCurrent || undefined}
                 className={cn(
-                  "flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left outline-none transition-colors data-[focus-visible]:[box-shadow:var(--focus-ring)]",
-                  isCurrent ? "bg-surface-3" : "data-[hovered]:bg-surface-2",
+                  "flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left outline-none transition-colors focus-visible:[box-shadow:var(--focus-ring)]",
+                  isCurrent ? "bg-surface-3" : "hover:bg-surface-2",
                 )}
               >
                 <span
@@ -119,7 +108,7 @@ function VersionList({ prompt, current, onSelect }: { prompt: PromptDetail; curr
                     {v.call_count > 0 && ` · ${v.call_count} calls`}
                   </span>
                 </span>
-              </PlainButton>
+              </button>
             </li>
           );
         })}
@@ -170,11 +159,11 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
       actions={
         <div className="flex items-center gap-1.5">
           {others.length > 0 && (
-            <Segmented
+            <SegmentedControl
               size="sm"
-              aria-label="View"
+              label="View"
               value={mode}
-              onChange={setMode}
+              onValueChange={(next) => setMode(next === "diff" ? "diff" : "view")}
               options={[
                 { value: "view", label: "Content" },
                 { value: "diff", label: "Changes" },
@@ -182,12 +171,12 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
             />
           )}
           {!hasDraft && (
-            <Button size="sm" pending={startDraft.isPending} onPress={() => startDraft.mutate(version.id, { onSuccess: onDraft })}>
+            <Button size="sm" variant="secondary" loading={startDraft.isPending} onClick={() => startDraft.mutate(version.id, { onSuccess: onDraft })}>
               <PencilToSquare /> Edit as new draft
             </Button>
           )}
           {!isActive && (
-            <Button size="sm" variant="primary" pending={activate.isPending} onPress={() => activate.mutate(version.id)}>
+            <Button size="sm" variant="primary" loading={activate.isPending} onClick={() => activate.mutate(version.id)}>
               <CircleCheck /> Activate
             </Button>
           )}
@@ -210,9 +199,10 @@ function VersionView({ prompt, version, hasDraft, onDraft }: { prompt: PromptDet
             <div className="w-44">
               <Select
                 size="sm"
-                aria-label="Version to compare with"
+                label="Version to compare with"
+                hideLabel
                 value={against}
-                onChange={setAgainst}
+                onValueChange={setAgainst}
                 options={others.map((v) => ({ value: v.id, label: `v${v.version} · ${v.status}` }))}
               />
             </div>
@@ -289,6 +279,7 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
   const [publishing, setPublishing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [activateNow, setActivateNow] = useState(true);
+  const activateHint = useId();
   const vars = useMemo(() => {
     const found = new Set<string>();
     for (const m of `${fields.system}\n${fields.user_template}`.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g)) found.add(m[1]);
@@ -304,14 +295,14 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
       }
       actions={
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="danger-soft" onPress={() => setDiscarding(true)}>
+          <Button size="sm" variant="danger" onClick={() => setDiscarding(true)}>
             <TrashBin /> Discard
           </Button>
           <Button
             size="sm"
             variant="primary"
-            isDisabled={!fields.user_template.trim()}
-            onPress={async () => {
+            disabled={!fields.user_template.trim()}
+            onClick={async () => {
               await flush().catch(() => {});
               setPublishing(true);
             }}
@@ -328,16 +319,15 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
       }
       bodyClassName="p-4 space-y-4"
     >
-      <Field label="System">
-        <Textarea
-          rows={10}
-          spellCheck={false}
-          className="mono text-xs leading-relaxed"
-          value={fields.system}
-          onChange={(e) => change({ system: e.target.value })}
-        />
-      </Field>
-      <Field
+      <Textarea
+        label="System"
+        rows={10}
+        spellCheck={false}
+        className="mono text-xs leading-relaxed"
+        value={fields.system}
+        onChange={(e) => change({ system: e.target.value })}
+      />
+      <Textarea
         label={
           <span className="flex items-center justify-between">
             User template
@@ -350,51 +340,57 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
             </span>
           </span>
         }
-        hint="Variables are the {{placeholders}} across both fields; callers must pass every one."
-      >
-        <Textarea
-          rows={6}
-          spellCheck={false}
-          className="mono text-xs leading-relaxed"
-          value={fields.user_template}
-          onChange={(e) => change({ user_template: e.target.value })}
-        />
-      </Field>
+        description="Variables are the {{placeholders}} across both fields; callers must pass every one."
+        rows={6}
+        spellCheck={false}
+        className="mono text-xs leading-relaxed"
+        value={fields.user_template}
+        onChange={(e) => change({ user_template: e.target.value })}
+      />
 
-      <Dialog
-        open={publishing}
-        onOpenChange={setPublishing}
-        title={`Publish v${draft.version}`}
-        description="Published versions are immutable. Every call records the version and its SHA-256."
-        width="28rem"
-        footer={
-          <>
-            <Button onPress={() => setPublishing(false)}>Cancel</Button>
-            <Button
-              variant="primary"
-              pending={publish.isPending}
-              onPress={async () => {
-                await flush().catch(() => {}); // the note may still be autosaving
-                publish.mutate(
-                  { revision: revision.current, note: fields.note, activate: activateNow },
-                  { onSuccess: () => setPublishing(false) },
-                );
-              }}
-            >
-              Publish{activateNow ? " & activate" : ""}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <Field label="Change note" hint="Shown in the version history.">
-            <Input autoFocus value={fields.note} placeholder="Tighter instructions for dates" onChange={(e) => change({ note: e.target.value })} />
-          </Field>
-          <Switch checked={activateNow} onChange={setActivateNow}>
-            <span className="block font-medium">Activate immediately</span>
-            <span className="block text-xs text-muted">Runs of “{prompt.key}” use this version from now on.</span>
-          </Switch>
-        </div>
+      <Dialog open={publishing} onOpenChange={setPublishing}>
+        <DialogContent
+          title={`Publish v${draft.version}`}
+          description="Published versions are immutable. Every call records the version and its SHA-256."
+          width="28rem"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setPublishing(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                loading={publish.isPending}
+                onClick={async () => {
+                  await flush().catch(() => {}); // the note may still be autosaving
+                  publish.mutate(
+                    { revision: revision.current, note: fields.note, activate: activateNow },
+                    { onSuccess: () => setPublishing(false) },
+                  );
+                }}
+              >
+                Publish{activateNow ? " & activate" : ""}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <Input
+              label="Change note"
+              description="Shown in the version history."
+              autoFocus
+              value={fields.note}
+              placeholder="Tighter instructions for dates"
+              onChange={(e) => change({ note: e.target.value })}
+            />
+            <div>
+              <Switch label="Activate immediately" checked={activateNow} onCheckedChange={setActivateNow} aria-describedby={activateHint} />
+              <p id={activateHint} className="text-xs text-muted">
+                Runs of “{prompt.key}” use this version from now on.
+              </p>
+            </div>
+          </div>
+        </DialogContent>
       </Dialog>
       <ConfirmDialog
         open={discarding}
@@ -402,9 +398,8 @@ function DraftEditor({ prompt, draft }: { prompt: PromptDetail; draft: PromptVer
         title="Discard this draft?"
         description="The draft is deleted. Published versions are untouched."
         confirmLabel="Discard draft"
-        destructive
-        pending={discard.isPending}
-        onConfirm={() => discard.mutate(undefined, { onSuccess: () => setDiscarding(false) })}
+        tone="danger"
+        onConfirm={() => discard.mutateAsync()}
       />
     </Panel>
   );

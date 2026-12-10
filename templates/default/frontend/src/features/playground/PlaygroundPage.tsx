@@ -1,41 +1,27 @@
 import { ArrowRotateLeft, ArrowUp, FloppyDisk, Paperclip, Square, TrashBin, Wrench, Xmark } from "@gravity-ui/icons";
+import { Disclosure } from "pui/accordion";
+import { Button, ButtonLink, IconButton } from "pui/button";
+import { Checkbox } from "pui/checkbox";
+import { Dialog, DialogContent } from "pui/dialog";
+import { FileButton, FileDropzone } from "pui/file-dropzone";
 import { GenerationStats } from "pui/generation-stats";
+import { Input } from "pui/input";
+import { Select } from "pui/select";
+import { Textarea } from "pui/textarea";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ms, tokens, usd } from "../../lib/format";
 import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
 import { play } from "../../lib/sound";
 import type { StoredFile } from "../../lib/types";
-import {
-  Button,
-  buttonClass,
-  Checkbox,
-  Chip,
-  CodeBlock,
-  CopyButton,
-  Dialog,
-  Disclosure,
-  Dropzone,
-  Empty,
-  Field,
-  FileButton,
-  Input,
-  Kbd,
-  ModelPicker,
-  Morph,
-  PageHeader,
-  Panel,
-  PlainButton,
-  Select,
-  Skeleton,
-  Textarea,
-} from "../../ui";
+import { Chip, CodeBlock, CopyButton, Empty, Field, Kbd, ModelPicker, Morph, PageHeader, Panel, Skeleton } from "../../ui";
 import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
 import { modelFamily, replyStats, statsModel, type ReplyStats } from "./stats";
 import type { ChatMessage, PlaygroundChat, ToolRun } from "./types";
 
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const ACCEPT = IMAGES.join(",");
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const NO_PROMPT = "__none";
 const SAVED_KEY = "playground.v1";
@@ -218,7 +204,14 @@ export function PlaygroundPage() {
   if (providers.isPending) return <Skeleton className="h-96" />;
   if (!enabled.length) {
     return (
-      <Empty title="No providers yet" action={<Link to="/configure/providers" className={buttonClass({})}>Add a provider</Link>}>
+      <Empty
+        title="No providers yet"
+        action={
+          <ButtonLink href="/configure/providers" variant="secondary">
+            Add a provider
+          </ButtonLink>
+        }
+      >
         Connect OpenAI, Anthropic, Bedrock, Gemini, Workers AI or any OpenAI-compatible endpoint first.
       </Empty>
     );
@@ -230,89 +223,107 @@ export function PlaygroundPage() {
         title="Playground"
         description="Try a system message, a model and its settings in a conversation, with images and read-only tools. Every request lands in Usage."
         actions={
-          <Button onPress={() => setSaving(true)} isDisabled={!saved.system && !saved.messages.length && !draft}>
+          <Button variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !draft}>
             <FloppyDisk /> Save as prompt
           </Button>
         }
       />
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
         <Panel title="Settings" bodyClassName="p-4 space-y-4">
-          <Field label="Provider">
-            <Select
-              value={provider?.id ?? ""}
-              onChange={(id) => update({ provider: id, model: "" })}
-              options={enabled.map((p) => ({
-                value: p.id,
-                label: p.name,
-                description: p.models.length ? `${p.models.length} models` : "no models loaded",
-              }))}
-            />
-          </Field>
-          <Field label="Model" hint={provider && !provider.models.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}>
-            <ModelPicker
-              aria-label="Model"
-              models={provider?.models ?? []}
-              value={model}
-              disabled={!provider}
-              onChange={(next) => provider && update({ provider: provider.id, model: next })}
-            />
-          </Field>
-          <Field label="Start from a prompt" hint={saved.version ? `Requests are recorded under ${saved.version.key} v${saved.version.version}.` : undefined}>
-            <Select
-              value={saved.version?.key ?? NO_PROMPT}
-              onChange={(key) => (key === NO_PROMPT ? update({ version: null }) : setParams({ prompt: key }))}
-              options={[
-                { value: NO_PROMPT, label: "None" },
-                ...published.map((p) => ({ value: p.key, label: p.name, description: `v${p.active_version}` })),
-              ]}
-            />
-          </Field>
-          <Field label="System message">
-            <Textarea
-              rows={6}
-              placeholder="How the model should behave: tone, tools, answer format."
-              value={saved.system}
-              onChange={(e) => update({ system: e.target.value, version: null })}
-            />
-          </Field>
+          <Select
+            label="Provider"
+            value={provider?.id ?? ""}
+            onValueChange={(id) => update({ provider: id, model: "" })}
+            options={enabled.map((p) => ({
+              value: p.id,
+              label: p.name,
+              description: p.models.length ? `${p.models.length} models` : "no models loaded",
+            }))}
+          />
+          <ModelPicker
+            label="Model"
+            description={provider && !provider.models.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
+            models={provider?.models ?? []}
+            value={model}
+            disabled={!provider}
+            onValueChange={(next) => provider && update({ provider: provider.id, model: next })}
+          />
+          <Select
+            label="Start from a prompt"
+            description={saved.version ? `Requests are recorded under ${saved.version.key} v${saved.version.version}.` : undefined}
+            value={saved.version?.key ?? NO_PROMPT}
+            onValueChange={(key) => (key === NO_PROMPT ? update({ version: null }) : setParams({ prompt: key }))}
+            options={[
+              { value: NO_PROMPT, label: "None" },
+              ...published.map((p) => ({ value: p.key, label: p.name, description: `v${p.active_version}` })),
+            ]}
+          />
+          <Textarea
+            label="System message"
+            rows={6}
+            placeholder="How the model should behave: tone, tools, answer format."
+            value={saved.system}
+            onChange={(e) => update({ system: e.target.value, version: null })}
+          />
           {variables.length > 0 && (
             <div className="space-y-3">
               {variables.map((name) => (
-                <Field key={name} label={<span className="mono">{`{{${name}}}`}</span>}>
-                  <Input
-                    value={saved.variables[name] ?? ""}
-                    onChange={(e) => update({ variables: { ...saved.variables, [name]: e.target.value } })}
-                  />
-                </Field>
+                <Input
+                  key={name}
+                  label={<span className="mono">{`{{${name}}}`}</span>}
+                  value={saved.variables[name] ?? ""}
+                  onChange={(e) => update({ variables: { ...saved.variables, [name]: e.target.value } })}
+                />
               ))}
             </div>
           )}
           {readOnly.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-muted">Tools</div>
-              {readOnly.map((tool) => (
-                <Checkbox
-                  key={tool.name}
-                  checked={saved.tools.includes(tool.name)}
-                  onChange={(on) => update({ tools: on ? [...saved.tools, tool.name] : saved.tools.filter((t) => t !== tool.name) })}
-                >
-                  <span className="mono text-xs">{tool.name}</span>
-                  <span className="block text-xs text-muted">{tool.description}</span>
-                </Checkbox>
-              ))}
-            </div>
+            <Field label="Tools">
+              <div className="flex flex-col gap-1">
+                {readOnly.map((tool) => (
+                  <Checkbox
+                    key={tool.name}
+                    label={<span className="mono text-xs">{tool.name}</span>}
+                    description={tool.description}
+                    checked={saved.tools.includes(tool.name)}
+                    onCheckedChange={(on) => update({ tools: on ? [...saved.tools, tool.name] : saved.tools.filter((t) => t !== tool.name) })}
+                  />
+                ))}
+              </div>
+            </Field>
           )}
           <Disclosure title={<>Advanced{tuned && <Chip tone="accent" className="ml-1">custom</Chip>}</>}>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-              <Field label="Temperature">
-                <Input type="number" min={0} max={2} step={0.1} placeholder="Model default" value={saved.temperature} onChange={(e) => update({ temperature: e.target.value })} />
-              </Field>
-              <Field label="Max output tokens">
-                <Input type="number" min={1} step={1} placeholder="Model default" value={saved.maxTokens} onChange={(e) => update({ maxTokens: e.target.value })} />
-              </Field>
-              <Field label="Retries" hint="Rate limits, overload, unreachable">
-                <Input type="number" min={0} max={5} step={1} placeholder="2" value={saved.retries} onChange={(e) => update({ retries: e.target.value })} />
-              </Field>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
+              <Input
+                label="Temperature"
+                type="number"
+                min={0}
+                max={2}
+                step={0.1}
+                placeholder="Model default"
+                value={saved.temperature}
+                onChange={(e) => update({ temperature: e.target.value })}
+              />
+              <Input
+                label="Max output tokens"
+                type="number"
+                min={1}
+                step={1}
+                placeholder="Model default"
+                value={saved.maxTokens}
+                onChange={(e) => update({ maxTokens: e.target.value })}
+              />
+              <Input
+                label="Retries"
+                description="Rate limits, overload, unreachable"
+                type="number"
+                min={0}
+                max={5}
+                step={1}
+                placeholder="2"
+                value={saved.retries}
+                onChange={(e) => update({ retries: e.target.value })}
+              />
             </div>
           </Disclosure>
         </Panel>
@@ -321,7 +332,7 @@ export function PlaygroundPage() {
           title="Conversation"
           actions={
             saved.messages.length > 0 && (
-              <Button size="sm" variant="ghost" isDisabled={chat.isPending} onPress={() => update({ messages: [] })}>
+              <Button size="sm" variant="ghost" disabled={chat.isPending} onClick={() => update({ messages: [] })}>
                 <TrashBin /> Clear
               </Button>
             )
@@ -361,71 +372,77 @@ export function PlaygroundPage() {
             {failed && !chat.stopped && (
               <div className="code !bg-danger-soft !text-danger-ink fade-up flex items-start justify-between gap-3">
                 <span>{errorMessage(chat.error)}</span>
-                <Button size="xs" onPress={() => ask(saved.messages)}>
+                <Button size="xs" variant="secondary" onClick={() => ask(saved.messages)}>
                   <ArrowRotateLeft /> Retry
                 </Button>
               </div>
             )}
             <div ref={bottom} />
           </div>
-          <Dropzone accept={IMAGES} onFiles={addFiles} label="Drop images to attach" className="m-3 mt-0 space-y-2 border border-line p-2">
-            {(files.length > 0 || uploading > 0) && (
-              <div className="flex flex-wrap gap-2">
-                {files.map((file) => (
-                  <span key={file.id} className="relative">
-                    <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
-                    <PlainButton
-                      aria-label={`Remove ${file.filename}`}
-                      className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-surface text-muted ring-1 ring-line [&_svg]:size-3"
-                      onPress={() => setFiles((f) => f.filter((x) => x.id !== file.id))}
-                    >
-                      <Xmark />
-                    </PlainButton>
-                  </span>
-                ))}
-                {Array.from({ length: uploading }, (_, i) => (
-                  <Skeleton key={i} className="size-14" />
-                ))}
+          <div className="m-3 mt-0">
+            <FileDropzone accept={ACCEPT} onFiles={addFiles} label="Drop images to attach">
+              <div className="space-y-2 rounded-2xl border border-line p-2">
+                {(files.length > 0 || uploading > 0) && (
+                  <div className="flex flex-wrap gap-2">
+                    {files.map((file) => (
+                      <span key={file.id} className="relative">
+                        <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
+                        <button
+                          type="button"
+                          aria-label={`Remove ${file.filename}`}
+                          className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-surface text-muted ring-1 ring-line [&_svg]:size-3"
+                          onClick={() => setFiles((f) => f.filter((x) => x.id !== file.id))}
+                        >
+                          <Xmark />
+                        </button>
+                      </span>
+                    ))}
+                    {Array.from({ length: uploading }, (_, i) => (
+                      <Skeleton key={i} className="size-14" />
+                    ))}
+                  </div>
+                )}
+                {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
+                <Textarea
+                  label="Message"
+                  hideLabel
+                  rows={3}
+                  placeholder="Write a message… drop or paste images to attach them."
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onPaste={(e) => {
+                    const pasted = Array.from(e.clipboardData.files).filter((f) => IMAGES.includes(f.type));
+                    if (pasted.length) {
+                      e.preventDefault();
+                      addFiles(pasted);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSend && !chat.isPending) {
+                      e.preventDefault();
+                      send();
+                    }
+                    if (e.key === "Escape" && chat.isPending) chat.stop();
+                  }}
+                />
+                <div className="flex items-center gap-2">
+                  <FileButton accept={ACCEPT} multiple onFiles={addFiles} size="sm" variant="ghost" aria-label="Attach images">
+                    <Paperclip /> Attach
+                  </FileButton>
+                  <span className="mr-auto text-xs text-muted">{saved.tools.length ? `${saved.tools.length} tools offered` : null}</span>
+                  {chat.isPending ? (
+                    <Button size="sm" variant="secondary" onClick={() => chat.stop()}>
+                      <Square /> Stop <Kbd>Esc</Kbd>
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="primary" disabled={!canSend} onClick={send}>
+                      <ArrowUp /> Send <Kbd>⌘↵</Kbd>
+                    </Button>
+                  )}
+                </div>
               </div>
-            )}
-            {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
-            <Textarea
-              aria-label="Message"
-              rows={3}
-              placeholder="Write a message… drop or paste images to attach them."
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onPaste={(e) => {
-                const pasted = Array.from(e.clipboardData.files).filter((f) => IMAGES.includes(f.type));
-                if (pasted.length) {
-                  e.preventDefault();
-                  addFiles(pasted);
-                }
-              }}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSend && !chat.isPending) {
-                  e.preventDefault();
-                  send();
-                }
-                if (e.key === "Escape" && chat.isPending) chat.stop();
-              }}
-            />
-            <div className="flex items-center gap-2">
-              <FileButton accept={IMAGES} multiple onFiles={addFiles} size="sm" variant="ghost" aria-label="Attach images">
-                <Paperclip /> Attach
-              </FileButton>
-              <span className="mr-auto text-xs text-muted">{saved.tools.length ? `${saved.tools.length} tools offered` : null}</span>
-              {chat.isPending ? (
-                <Button size="sm" variant="danger-soft" onPress={() => chat.stop()}>
-                  <Square /> Stop <Kbd>Esc</Kbd>
-                </Button>
-              ) : (
-                <Button size="sm" variant="primary" isDisabled={!canSend} onPress={send}>
-                  <ArrowUp /> Send <Kbd>⌘↵</Kbd>
-                </Button>
-              )}
-            </div>
-          </Dropzone>
+            </FileDropzone>
+          </div>
         </Panel>
       </div>
       <SaveAsPrompt open={saving} onOpenChange={setSaving} system={saved.system} userTemplate={firstUser(saved.messages) ?? draft} />
@@ -447,9 +464,9 @@ function Message({ message, onRemove }: { message: Shown; onRemove?: () => void 
         <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           {!user && message.content && <CopyButton size="xs" text={message.content} />}
           {onRemove && (
-            <Button size="xs" variant="ghost" aria-label="Remove message" onPress={onRemove}>
+            <IconButton size="xs" variant="ghost" aria-label="Remove message" onClick={onRemove}>
               <TrashBin />
-            </Button>
+            </IconButton>
           )}
         </span>
       </div>
@@ -504,41 +521,45 @@ function SaveAsPrompt({
   const navigate = useNavigate();
   const valid = /^[a-z][a-z0-9_-]{0,79}$/.test(key) && name.trim() !== "" && userTemplate.trim() !== "";
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Save as prompt"
-      description="A new prompt with this system message, and the first user message as its template. Publish it in Prompts to run it from code."
-      footer={
-        <>
-          <Button variant="ghost" onPress={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            isDisabled={!valid}
-            pending={create.isPending}
-            onPress={() =>
-              create.mutate(
-                { key, name, description: "", system, user_template: userTemplate },
-                { onSuccess: (prompt) => navigate(`/prompts/${prompt.key}`) },
-              )
-            }
-          >
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Key" hint="Lowercase letters, digits, - and _: what code runs it by.">
-          <Input className="mono" value={key} onChange={(e) => setKey(e.target.value.toLowerCase())} placeholder="summarize" />
-        </Field>
-        <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Summarize" />
-        </Field>
-        {!userTemplate.trim() && <p className="text-xs text-warn-ink">Write a user message first: it becomes the prompt's template.</p>}
-      </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title="Save as prompt"
+        description="A new prompt with this system message, and the first user message as its template. Publish it in Prompts to run it from code."
+        width="32rem"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!valid}
+              loading={create.isPending}
+              onClick={() =>
+                create.mutate(
+                  { key, name, description: "", system, user_template: userTemplate },
+                  { onSuccess: (prompt) => navigate(`/prompts/${prompt.key}`) },
+                )
+              }
+            >
+              Save
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="Key"
+            description="Lowercase letters, digits, - and _: what code runs it by."
+            className="mono"
+            value={key}
+            onChange={(e) => setKey(e.target.value.toLowerCase())}
+            placeholder="summarize"
+          />
+          <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Summarize" />
+          {!userTemplate.trim() && <p className="text-xs text-warn-ink">Write a user message first: it becomes the prompt's template.</p>}
+        </div>
+      </DialogContent>
     </Dialog>
   );
 }

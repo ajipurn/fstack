@@ -1,6 +1,9 @@
+import { Checkbox } from "pui/checkbox";
+import { Input } from "pui/input";
+import { Select } from "pui/select";
 import type { ReactNode } from "react";
 import type { Provider } from "../../lib/types";
-import { Checkbox, Chip, Field, Input, ModelPicker, Select, Skeleton } from "../../ui";
+import { Chip, Field, ModelPicker, Skeleton } from "../../ui";
 import { formProblems, type AgentForm } from "./form";
 import type { AgentTool } from "./types";
 
@@ -27,43 +30,39 @@ export function AgentFields({
     onChange({ tools: on ? [...form.tools, name] : form.tools.filter((t) => t !== name) });
 
   return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-      <Field label="Name" error={fields.name} className="col-span-2">
-        <Input value={form.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="Receipt reader" />
-      </Field>
-      <Field label="Description" error={fields.description} className="col-span-2">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
+      <div className="col-span-2">
+        <Input label="Name" error={fields.name} value={form.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="Receipt reader" />
+      </div>
+      <div className="col-span-2">
         <Input
+          label="Description"
+          error={fields.description}
           value={form.description}
           onChange={(e) => onChange({ description: e.target.value })}
           placeholder="What it is for (optional)"
         />
-      </Field>
+      </div>
       {children}
-      <Field label="Provider">
-        <Select
-          value={form.provider_id}
-          onChange={(id) => onChange({ provider_id: id, model: "" })}
-          options={offered.map((p) => ({
-            value: p.id,
-            label: p.name,
-            description: !p.enabled ? "disabled" : p.models.length ? `${p.models.length} models` : "no models loaded",
-          }))}
-        />
-      </Field>
-      <Field
+      <Select
+        label="Provider"
+        value={form.provider_id}
+        onValueChange={(id) => onChange({ provider_id: id, model: "" })}
+        options={offered.map((p) => ({
+          value: p.id,
+          label: p.name,
+          description: !p.enabled ? "disabled" : p.models.length ? `${p.models.length} models` : "no models loaded",
+        }))}
+      />
+      <ModelPicker
         label="Model"
-        hint={provider && !provider.models.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
-      >
-        <ModelPicker
-          aria-label="Model"
-          models={provider?.models ?? []}
-          value={form.model}
-          disabled={!provider}
-          onChange={(model) => onChange({ model })}
-        />
-      </Field>
-      <div className="col-span-2 space-y-2">
-        <div className="text-xs font-medium text-muted">Tools</div>
+        description={provider && !provider.models.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
+        models={provider?.models ?? []}
+        value={form.model}
+        disabled={!provider}
+        onValueChange={(model) => onChange({ model })}
+      />
+      <Field label="Tools" className="col-span-2 space-y-2">
         {!tools ? (
           <Skeleton className="h-10" />
         ) : !tools.length && !gone.length ? (
@@ -71,51 +70,67 @@ export function AgentFields({
         ) : (
           <>
             {tools.map((tool) => (
-              <Checkbox key={tool.name} checked={form.tools.includes(tool.name)} onChange={(on) => toggle(tool.name, on)}>
-                <span className="flex items-center gap-1.5">
-                  <span className="mono text-xs">{tool.name}</span>
-                  {!tool.read_only && <Chip tone="warn">needs approval</Chip>}
-                </span>
-                <span className="block text-xs text-muted">{tool.description}</span>
-              </Checkbox>
+              <Checkbox
+                key={tool.name}
+                checked={form.tools.includes(tool.name)}
+                onCheckedChange={(on) => toggle(tool.name, on)}
+                label={
+                  <span className="flex items-center gap-1.5">
+                    <span className="mono text-xs">{tool.name}</span>
+                    {!tool.read_only && <Chip tone="warn">needs approval</Chip>}
+                  </span>
+                }
+                description={tool.description}
+              />
             ))}
             {gone.map((name) => (
-              <Checkbox key={name} checked onChange={() => toggle(name, false)}>
-                <span className="mono text-xs">{name}</span>
-                <span className="block text-xs text-danger-ink">No longer registered: untick it to save.</span>
-              </Checkbox>
+              <Checkbox
+                key={name}
+                checked
+                onCheckedChange={() => toggle(name, false)}
+                label={<span className="mono text-xs">{name}</span>}
+                description={<span className="text-danger-ink">No longer registered: untick it to save.</span>}
+              />
             ))}
             {tools.some((t) => !t.read_only) && (
               <p className="text-xs text-muted">A tool that needs approval changes something: the run waits for a person to approve each call.</p>
             )}
           </>
         )}
-      </div>
-      <div className="col-span-2 grid grid-cols-3 gap-x-3 gap-y-4">
-        <Field label="Max turns" error={fields.max_turns} hint={fields.max_turns ? undefined : "1–20"}>
-          <Input type="number" min={1} max={20} step={1} value={form.max_turns} onChange={(e) => onChange({ max_turns: e.target.value })} />
-        </Field>
-        <Field label="Temperature" error={fields.temperature}>
-          <Input
-            type="number"
-            min={0}
-            max={2}
-            step={0.1}
-            placeholder="Model default"
-            value={form.temperature}
-            onChange={(e) => onChange({ temperature: e.target.value })}
-          />
-        </Field>
-        <Field label="Max output tokens" error={fields.max_tokens}>
-          <Input
-            type="number"
-            min={1}
-            step={1}
-            placeholder="Model default"
-            value={form.max_tokens}
-            onChange={(e) => onChange({ max_tokens: e.target.value })}
-          />
-        </Field>
+      </Field>
+      <div className="col-span-2 grid grid-cols-3 gap-x-3 gap-y-4 items-start">
+        <Input
+          label="Max turns"
+          error={fields.max_turns}
+          description={fields.max_turns ? undefined : "1–20"}
+          type="number"
+          min={1}
+          max={20}
+          step={1}
+          value={form.max_turns}
+          onChange={(e) => onChange({ max_turns: e.target.value })}
+        />
+        <Input
+          label="Temperature"
+          error={fields.temperature}
+          type="number"
+          min={0}
+          max={2}
+          step={0.1}
+          placeholder="Model default"
+          value={form.temperature}
+          onChange={(e) => onChange({ temperature: e.target.value })}
+        />
+        <Input
+          label="Max output tokens"
+          error={fields.max_tokens}
+          type="number"
+          min={1}
+          step={1}
+          placeholder="Model default"
+          value={form.max_tokens}
+          onChange={(e) => onChange({ max_tokens: e.target.value })}
+        />
       </div>
     </div>
   );

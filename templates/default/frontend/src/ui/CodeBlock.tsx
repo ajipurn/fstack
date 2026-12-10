@@ -1,7 +1,6 @@
 import { ChevronDown } from "@gravity-ui/icons";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { highlight, segment, type Mark, type Token } from "../lib/highlight";
-import { PlainButton } from "./Button";
 import { cn } from "./cn";
 import { CopyButton } from "./CopyButton";
 import type { Tone } from "./surfaces";
@@ -102,10 +101,10 @@ export function CodeBlock({
         </pre>
       </div>
       {foldable && (
-        <PlainButton className="codeblock-toggle" aria-expanded={open} onPress={() => setOpen((value) => !value)}>
+        <button type="button" className="codeblock-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           <ChevronDown />
           {open ? "Show less" : `Show all ${lines.toLocaleString()} lines`}
-        </PlainButton>
+        </button>
       )}
     </section>
   );

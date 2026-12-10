@@ -1,12 +1,16 @@
 import { TrashBin } from "@gravity-ui/icons";
+import { Button } from "pui/button";
 import { type DateRange, DateRangePicker } from "pui/date-range-picker";
+import { ConfirmDialog } from "pui/dialog";
+import { SegmentedControl } from "pui/segmented-control";
+import { Select } from "pui/select";
 import { Sunburst } from "pui/sunburst";
 import { useMemo, useState } from "react";
 import { clock, count, ms, percent, shortDay, tokens, usd } from "../../lib/format";
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";
 import { notify } from "../../lib/notify";
 import type { Capability, UsageSummary } from "../../lib/types";
-import { BarChart, Button, Chip, ConfirmDialog, Meter, PageHeader, Panel, SectionHeader, Segmented, Select, Skeleton, Stat } from "../../ui";
+import { BarChart, Chip, Meter, PageHeader, Panel, SectionHeader, Skeleton, Stat } from "../../ui";
 import { CallsTable } from "./CallsTable";
 import { dayCount, lastDays, MAX_DAYS, PRESETS, spendTree, toDayRange, utcToday } from "./usage";
 
@@ -49,22 +53,24 @@ export function UsagePage() {
         description="Every model request with what it was billed for, cost and latency. Prices come from models.dev and are frozen on each call."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" onPress={() => setClearing(true)}>
+            <Button variant="ghost" onClick={() => setClearing(true)}>
               <TrashBin /> Clear usage
             </Button>
             <div className="w-40">
               <Select
-                aria-label="What the requests did"
+                label="What the requests did"
+                hideLabel
                 value={capability || ALL}
-                onChange={(v) => setCapability(v === ALL ? "" : v)}
+                onValueChange={(v) => setCapability(CAPABILITIES.find((c) => c.value === v)?.value ?? "")}
                 options={[{ value: ALL, label: "Everything" }, ...CAPABILITIES]}
               />
             </div>
             <div className="w-44">
               <Select
-                aria-label="Provider"
+                label="Provider"
+                hideLabel
                 value={provider || ALL}
-                onChange={(v) => setProvider(v === ALL ? "" : v)}
+                onValueChange={(v) => setProvider(v === ALL ? "" : v)}
                 options={[{ value: ALL, label: "All providers" }, ...(providers.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
               />
             </div>
@@ -78,9 +84,8 @@ export function UsagePage() {
         title="Clear all usage?"
         description="Deletes every recorded call — tokens, cost and saved payloads — for all time and every provider, not just this view. Prompts, providers and prices stay. This can't be undone."
         confirmLabel="Clear usage"
-        destructive
-        pending={clear.isPending}
-        onConfirm={() => clear.mutate(undefined, { onSuccess: () => setClearing(false) })}
+        tone="danger"
+        onConfirm={() => clear.mutateAsync()}
       />
 
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -110,11 +115,11 @@ export function UsagePage() {
         className="mt-3"
         title="Daily"
         actions={
-          <Segmented
+          <SegmentedControl
             size="sm"
-            aria-label="Metric"
+            label="Metric"
             value={metric}
-            onChange={setMetric}
+            onValueChange={(v) => setMetric(v === "calls" || v === "tokens" ? v : "cost")}
             options={[
               { value: "cost", label: "Cost" },
               { value: "calls", label: "Requests" },
@@ -146,17 +151,18 @@ export function UsagePage() {
               <div className="w-44">
                 <Select
                   size="sm"
-                  aria-label="Prompt"
+                  label="Prompt"
+                  hideLabel
                   value={prompt || ALL}
-                  onChange={(v) => setPrompt(v === ALL ? "" : v)}
+                  onValueChange={(v) => setPrompt(v === ALL ? "" : v)}
                   options={[{ value: ALL, label: "All prompts" }, ...(prompts.data ?? []).map((p) => ({ value: p.key, label: p.name }))]}
                 />
               </div>
-              <Segmented
+              <SegmentedControl
                 size="sm"
-                aria-label="Status"
+                label="Status"
                 value={status || "all"}
-                onChange={(v) => setStatus(v === "all" ? "" : (v as "ok" | "error"))}
+                onValueChange={(v) => setStatus(v === "ok" || v === "error" ? v : "")}
                 options={[
                   { value: "all", label: "All" },
                   { value: "ok", label: "OK" },

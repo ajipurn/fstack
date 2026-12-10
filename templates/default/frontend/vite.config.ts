@@ -65,5 +65,5 @@ export default defineConfig({
   // lockfile yet), so the warning keeps some room above that.
   build: { chunkSizeWarningLimit: 1200 },
   // pui ships its CSS as imports in its JS: tests run it through Vite, as the app does.
-  test: { server: { deps: { inline: ["pui"] } } },
+  test: { server: { deps: { inline: ["pui"] } }, setupFiles: ["src/test/setup.ts"] },
 });

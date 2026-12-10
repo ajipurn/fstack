@@ -1,7 +1,7 @@
 import { Pause, Play } from "@gravity-ui/icons";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type PointerEvent, type Ref } from "react";
 import { clock } from "../lib/format";
-import { Button } from "./Button";
+import { IconButton } from "pui/button";
 import { cn } from "./cn";
 
 export type PlayerHandle = {
@@ -225,9 +225,9 @@ export function AudioPlayer({
 
   return (
     <div className="flex items-center gap-2.5">
-      <Button size="sm" variant="soft" icon aria-label={isPlaying ? `Pause ${label}` : `Play ${label}`} onPress={() => (isPlaying ? el.pause() : play())}>
+      <IconButton size="sm" variant="secondary" aria-label={isPlaying ? `Pause ${label}` : `Play ${label}`} onClick={() => (isPlaying ? el.pause() : play())}>
         {isPlaying ? <Pause /> : <Play />}
-      </Button>
+      </IconButton>
       <div
         ref={track}
         className={cn("scrubber", tall && "scrubber-tall")}

@@ -55,9 +55,10 @@ it("moves between pages and says which rows are shown", async () => {
 it("keeps the first row in view when the rows per page change, and remembers the size", async () => {
   await act(() => root.render(<List total={612} />));
   await press(button("Page 5")); // rows 101–125
-  await press(host.querySelector<HTMLButtonElement>("button[aria-haspopup]")!);
-  const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.textContent === "100 per page");
-  await press(option!);
+  // pui's Select is Radix's: it opens from the keyboard and picks with Enter.
+  await act(() => host.querySelector<HTMLElement>("[role=combobox]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.textContent?.includes("100 per page"));
+  await act(() => option!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   expect(page).toBe(2); // rows 101–200
   expect(localStorage.getItem("fstack-starter:page-size")).toBe("100");
   expect(host.querySelector(".pagination-range")!.textContent).toBe("101–200 of 612");

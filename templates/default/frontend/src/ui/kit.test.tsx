@@ -4,10 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionBar } from "./ActionBar";
 import { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
-import { Checkbox } from "./Checkbox";
-import { Progress } from "./Progress";
 import { SaveBar } from "./SaveBar";
-import { Tabs } from "./Tabs";
 
 vi.mock("../lib/sound", () => ({ cues: {} }));
 vi.mock("./Morph", () => ({ Morph: ({ children }: { children: string | number }) => String(children) }));
@@ -28,82 +25,6 @@ afterEach(async () => {
 const render = (node: ReactNode) => act(() => root.render(node));
 const buttonNamed = (name: string, within: ParentNode = host) =>
   [...within.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name)!;
-
-describe("Checkbox", () => {
-  it("toggles from the box or its caption and shows a mixed state", async () => {
-    function Probe() {
-      const [on, setOn] = useState(false);
-      return (
-        <Checkbox checked={on} onChange={setOn}>
-          Email me
-        </Checkbox>
-      );
-    }
-    await render(<Probe />);
-    const input = host.querySelector<HTMLInputElement>("input[type=checkbox]")!;
-    const label = host.querySelector("label")!;
-    await act(() => input.click());
-    expect(input.checked).toBe(true);
-    expect(label.hasAttribute("data-selected")).toBe(true);
-    await act(() => host.querySelector<HTMLElement>(".checkbox-label")!.click());
-    expect(input.checked).toBe(false);
-
-    await render(<Checkbox checked={false} indeterminate onChange={() => {}} aria-label="All rows" />);
-    expect(host.querySelector<HTMLInputElement>("input")!.indeterminate).toBe(true);
-    expect(host.querySelector("input")!.getAttribute("aria-label")).toBe("All rows");
-  });
-});
-
-describe("Tabs", () => {
-  it("shows the picked tab's panel, tied to its tab", async () => {
-    function Probe({ orientation }: { orientation?: "vertical" }) {
-      const [tab, setTab] = useState<"general" | "keys" | "danger">("general");
-      return (
-        <Tabs
-          aria-label="Settings"
-          value={tab}
-          onChange={setTab}
-          orientation={orientation}
-          tabs={[
-            { value: "general", label: "General" },
-            { value: "keys", label: "API keys" },
-            { value: "danger", label: "Danger zone", disabled: true },
-          ]}
-        >
-          <p>Panel {tab}</p>
-        </Tabs>
-      );
-    }
-    for (const orientation of [undefined, "vertical"] as const) {
-      await render(<Probe key={orientation ?? "h"} orientation={orientation} />);
-      const tab = (name: string) => [...host.querySelectorAll<HTMLElement>("[role=tab]")].find((t) => t.textContent === name)!;
-      expect(host.querySelector("[role=tablist]")!.className).toBe(orientation ? "subnav" : "segmented tabs-list");
-      expect(tab("General").getAttribute("aria-selected")).toBe("true");
-      await act(() => tab("API keys").click());
-      const panel = host.querySelector("[role=tabpanel]")!;
-      expect(panel.textContent).toBe("Panel keys");
-      expect(panel.getAttribute("aria-labelledby")).toBe(tab("API keys").id);
-      expect(tab("Danger zone").getAttribute("aria-disabled")).toBe("true");
-    }
-  });
-});
-
-describe("Progress", () => {
-  it("is a labelled progressbar with its value, or indeterminate", async () => {
-    await render(<Progress label="Importing" value={30} max={120} valueLabel="30 of 120" />);
-    const bar = host.querySelector("[role=progressbar]")!;
-    expect(bar.getAttribute("aria-valuenow")).toBe("30");
-    expect(bar.getAttribute("aria-valuetext")).toBe("30 of 120");
-    expect(bar.getAttribute("aria-labelledby")).toBe(host.querySelector(".progress-label")!.id);
-    expect(host.querySelector(".progress-head")!.textContent).toBe("Importing30 of 120");
-    expect(host.querySelector<HTMLElement>(".progress-fill")!.style.transform).toBe("scaleX(0.25)");
-
-    await render(<Progress aria-label="Waiting" value={null} />);
-    expect(host.querySelector("[role=progressbar]")!.hasAttribute("aria-valuenow")).toBe(false);
-    expect(host.querySelector(".progress-stripe")).not.toBeNull();
-    expect(host.querySelector(".progress-head")).toBeNull();
-  });
-});
 
 describe("SaveBar", () => {
   it("shows while dirty, saves with the button or the shortcut, and says what failed", async () => {
@@ -154,7 +75,7 @@ describe("ActionBar", () => {
     const bar = document.body.querySelector<HTMLElement>(".action-bar")!;
     expect(host.contains(bar)).toBe(false); // portalled to the body
     expect(bar.hasAttribute("data-open")).toBe(true);
-    expect(bar.querySelector("[role=toolbar]")!.getAttribute("aria-label")).toBe("Selected calls");
+    expect(bar.querySelector("[role=group]")!.getAttribute("aria-label")).toBe("Selected calls");
     expect(bar.querySelector(".action-bar-count")!.textContent).toBe("3 selected");
     await act(() => buttonNamed("Clear", bar).click());
     expect(bar.hasAttribute("data-open")).toBe(false);

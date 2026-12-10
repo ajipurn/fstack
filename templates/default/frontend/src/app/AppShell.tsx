@@ -15,12 +15,14 @@ import {
   Volume,
   VolumeXmark,
 } from "@gravity-ui/icons";
+import { DropdownMenu } from "pui/dropdown-menu";
+import { Tooltip } from "pui/tooltip";
 import { Outlet, useLocation } from "react-router";
 import { useHealth, useSettings } from "../lib/hooks";
 import { useMediaQuery } from "../lib/media";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { Dot, Focusable, Menu, PlainButton, Tooltip } from "../ui";
+import { Dot } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { withModuleTabs } from "./modules";
@@ -54,34 +56,31 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
     </span>
   );
   return (
-    <Menu
+    <DropdownMenu
       side={inSidebar ? "top" : "bottom"}
       align={inSidebar ? "start" : "end"}
       trigger={
         inSidebar ? (
-          <PlainButton className="account-card" aria-label="Account">
+          <button type="button" className="account-card" aria-label="Account">
             {avatar}
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-sm font-medium text-ink">Access key</span>
               <span className="block truncate text-2xs text-muted">Signed in</span>
             </span>
             <ChevronsExpandVertical className="account-card-chevron" width={14} height={14} />
-          </PlainButton>
+          </button>
         ) : (
-          <PlainButton className="account-trigger" aria-label="Account">
+          <button type="button" className="account-trigger" aria-label="Account">
             {avatar}
-          </PlainButton>
+          </button>
         )
       }
-      header={
-        <div className="px-2 pb-2 pt-1.5">
-          <div className="truncate text-sm font-medium">Signed in with access key</div>
-          <div className="text-xs text-muted">A new key signs every browser out.</div>
-        </div>
-      }
       items={[
-        { separator: true },
+        // How this browser is signed in: shown first, never chosen (arrow keys and typeahead skip disabled items).
+        { label: "Signed in with access key", disabled: true },
+        { label: "A new key signs every browser out.", disabled: true },
         {
+          separatorBefore: true,
           label: theme === "dark" ? "Light mode" : "Dark mode",
           icon: theme === "dark" ? <Sun /> : <Moon />,
           onSelect: toggleTheme,
@@ -100,8 +99,7 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
               },
             ]
           : []),
-        { separator: true },
-        { label: "Sign out", icon: <ArrowRightFromSquare />, onSelect: () => signOut.mutate() },
+        { separatorBefore: true, label: "Sign out", icon: <ArrowRightFromSquare />, onSelect: () => signOut.mutate() },
       ]}
     />
   );
@@ -119,21 +117,19 @@ function WorkerStatus({ side, inSidebar }: { side: "bottom" | "top"; inSidebar?:
     : "Offline. Start it with uv run tasks.py worker";
   return (
     <Tooltip content={detail} side={side}>
-      <Focusable>
-        <span
-          className="worker-status"
-          data-in-sidebar={inSidebar ? "" : undefined}
-          tabIndex={0}
-          role="img"
-          aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
-        >
-          <span className="worker-status-dot">
-            <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
-          </span>
-          Worker
-          {inSidebar && <span className="worker-status-note">{worker.online ? "online" : "offline"}</span>}
+      <span
+        className="worker-status"
+        data-in-sidebar={inSidebar ? "" : undefined}
+        tabIndex={0}
+        role="img"
+        aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
+      >
+        <span className="worker-status-dot">
+          <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
         </span>
-      </Focusable>
+        Worker
+        {inSidebar && <span className="worker-status-note">{worker.online ? "online" : "offline"}</span>}
+      </span>
     </Tooltip>
   );
 }

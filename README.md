@@ -233,7 +233,8 @@ production FastAPI + React dashboards.
   call
 - **Configure**: providers, models and pricing, and the layout (navigation on top or in
   a sidebar) for the whole workspace
-- React Aria Components primitives, TanStack Query and a code-split data router
+- pui components (a private library, fetched over SSH), TanStack Query and a code-split
+  data router
 - A two-row header with gliding tabs, or a sidebar with an inset page sheet; a logo and
   favicon drawn from the project's name and accent; refined button anatomy, 13px type,
   dark mode with a view-transition cross-fade, and reduced motion respected

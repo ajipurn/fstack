@@ -1,8 +1,9 @@
 import { ArrowRotateLeft, Xmark } from "@gravity-ui/icons";
+import { Button } from "pui/button";
 import { ago, count } from "../../lib/format";
 import { useCancelJob, useJobs, useRequeueJob } from "../../lib/hooks";
 import type { Job } from "../../lib/types";
-import { Button, Chip, Meter, Morph, Panel, SectionHeader, type Tone } from "../../ui";
+import { Chip, Meter, Morph, Panel, SectionHeader, type Tone } from "../../ui";
 
 const TONE: Record<Job["status"], Tone> = {
   queued: "neutral",
@@ -75,16 +76,16 @@ function JobRow({ job }: { job: Job }) {
       <td className="num whitespace-nowrap text-muted">{ago(job.created_at)}</td>
       <td className="w-0 whitespace-nowrap text-right">
         {active ? (
-          <Button size="xs" variant="ghost" pending={cancel.isPending} onPress={() => cancel.mutate(job.id)}>
+          <Button size="xs" variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(job.id)}>
             <Xmark /> Cancel
           </Button>
         ) : job.stopping ? (
           // Cancelled, and its run hasn't returned yet: it can run again once it has.
-          <Button size="xs" variant="ghost" isDisabled>
+          <Button size="xs" variant="ghost" disabled>
             <ArrowRotateLeft /> Stopping…
           </Button>
         ) : job.status !== "succeeded" ? (
-          <Button size="xs" variant="ghost" pending={requeue.isPending} onPress={() => requeue.mutate(job.id)}>
+          <Button size="xs" variant="ghost" loading={requeue.isPending} onClick={() => requeue.mutate(job.id)}>
             <ArrowRotateLeft /> Run again
           </Button>
         ) : null}

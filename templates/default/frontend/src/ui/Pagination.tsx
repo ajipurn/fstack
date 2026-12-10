@@ -1,19 +1,9 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from "@gravity-ui/icons";
+import { ChevronLeft, ChevronRight } from "@gravity-ui/icons";
+import { Button, IconButton } from "pui/button";
+import { Select } from "pui/select";
 import { useEffect, useRef } from "react";
-import {
-  Button as AriaButton,
-  ListBox,
-  ListBoxItem,
-  Popover,
-  Select as AriaSelect,
-  SelectValue,
-  type Key,
-} from "react-aria-components";
 import { count } from "../lib/format";
 import { PAGE_SIZES, pageCount, pageItems, pageOf } from "../lib/pageSize";
-import { cues } from "../lib/sound";
-import { Button } from "./Button";
-import { buttonClass } from "./buttonClass";
 import { cn } from "./cn";
 
 /**
@@ -77,16 +67,9 @@ export function Pagination({
         )}
         {pages > 1 && (
           <div className="flex items-center gap-0.5">
-            <Button
-              size={size}
-              variant="ghost"
-              icon
-              aria-label="Previous page"
-              isDisabled={disabled || at === 1}
-              onPress={() => onPageChange(at - 1)}
-            >
+            <IconButton size={size} variant="ghost" aria-label="Previous page" disabled={disabled || at === 1} onClick={() => onPageChange(at - 1)}>
               <ChevronLeft />
-            </Button>
+            </IconButton>
             {pageItems(at, pages).map((item, i) =>
               item === "gap" ? (
                 <span key={`gap-${i}`} className="pagination-gap" aria-hidden="true">
@@ -97,26 +80,18 @@ export function Pagination({
                   key={item}
                   size={size}
                   variant={item === at ? "secondary" : "ghost"}
-                  className="pagination-page"
                   aria-label={`Page ${item}`}
                   aria-current={item === at ? "page" : undefined}
-                  isDisabled={disabled}
-                  onPress={() => onPageChange(item)}
+                  disabled={disabled}
+                  onClick={() => onPageChange(item)}
                 >
                   {item}
                 </Button>
               ),
             )}
-            <Button
-              size={size}
-              variant="ghost"
-              icon
-              aria-label="Next page"
-              isDisabled={disabled || at === pages}
-              onPress={() => onPageChange(at + 1)}
-            >
+            <IconButton size={size} variant="ghost" aria-label="Next page" disabled={disabled || at === pages} onClick={() => onPageChange(at + 1)}>
               <ChevronRight />
-            </Button>
+            </IconButton>
           </div>
         )}
       </div>
@@ -138,30 +113,14 @@ function PageSize({
   disabled?: boolean;
 }) {
   return (
-    <AriaSelect
-      aria-label="Rows per page"
+    <Select
+      label="Rows per page"
+      hideLabel
+      size={size}
+      options={sizes.map((rows) => ({ value: String(rows), label: `${rows} per page` }))}
       value={String(value)}
-      onChange={(key: Key | null) => {
-        if (key !== null) onChange(Number(key));
-      }}
-      isDisabled={disabled}
-    >
-      <AriaButton className={buttonClass({ variant: "ghost", size, className: "pagination-size" })} {...cues.press}>
-        <SelectValue>{() => `${value} per page`}</SelectValue>
-        <ChevronDown aria-hidden="true" />
-      </AriaButton>
-      <Popover offset={6} placement="bottom end" className="popup">
-        <ListBox className="listbox" items={sizes.map((rows) => ({ id: String(rows), rows }))}>
-          {(item) => (
-            <ListBoxItem id={item.id} textValue={`${item.rows} per page`} className="menu-item" {...cues.hover}>
-              <span className="flex-1 tabular-nums">{item.rows} per page</span>
-              <span className="menu-check" aria-hidden="true">
-                <Check />
-              </span>
-            </ListBoxItem>
-          )}
-        </ListBox>
-      </Popover>
-    </AriaSelect>
+      onValueChange={(next) => onChange(Number(next))}
+      disabled={disabled}
+    />
   );
 }

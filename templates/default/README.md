@@ -1,6 +1,6 @@
 # Fstack Starter
 
-FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · React Aria · Tailwind v4.
+FastAPI · llmfy · MySQL · React 19 · Vite · TanStack Query · pui · Tailwind v4.
 
 ## Run it
 
@@ -208,13 +208,13 @@ for the API and the worker, or set `APP_S3_BUCKET`.
 
 ## pui components
 
-The dashboard also installs [pui](https://github.com/ajipurn/pui), a private React
-component library, pinned to a release tag in `frontend/package.json`. Import each
+The dashboard's components come from [pui](https://github.com/ajipurn/pui), a private
+React component library, pinned to a release tag in `frontend/package.json`. Import each
 component from its own path (`import { Breadcrumb } from "pui/breadcrumb"`); its CSS comes
 with it. It follows the dashboard's light and dark theme and draws with its tokens (the `--pui-*`
 block at the end of `frontend/src/styles/tokens.css`), and its links go through React Router
-(`PuiProvider` in `frontend/src/app/Root.tsx`). The agent run page, the Playground and
-Usage use it. To move to another release:
+(`PuiProvider` in `frontend/src/app/Root.tsx`). Every control and overlay in the
+dashboard is pui's; `frontend/AGENTS.md` lists them. To move to another release:
 `bun add "pui@git+ssh://git@github.com/ajipurn/pui.git#vX.Y.Z"` in `frontend/`.
 
 The repository is private, so `bun install` fetches it over SSH, with a key that can read

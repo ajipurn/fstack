@@ -1,28 +1,15 @@
 import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "@gravity-ui/icons";
+import { Button, buttonClass } from "pui/button";
+import { ConfirmDialog } from "pui/dialog";
+import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
+import { Input } from "pui/input";
+import { Progress } from "pui/progress";
+import { Select } from "pui/select";
 import { Fragment, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { ago, bytes, clock, dateTime, usd } from "../../lib/format";
 import { useHealth, useProviders } from "../../lib/hooks";
-import {
-  AudioPlayer,
-  Button,
-  buttonClass,
-  Card,
-  Chip,
-  ConfirmDialog,
-  CopyButton,
-  Dot,
-  Drawer,
-  Empty,
-  Field,
-  Input,
-  ModelPicker,
-  Progress,
-  SectionHeader,
-  Select,
-  Skeleton,
-  type PlayerHandle,
-} from "../../ui";
+import { AudioPlayer, Card, Chip, CopyButton, Dot, Empty, ModelPicker, SectionHeader, Skeleton, type PlayerHandle } from "../../ui";
 import { capable, isTranscribing, SOURCE, transcriptStatus, validLanguage, type TranscribeForm } from "./audio";
 import {
   useDeleteRecording,
@@ -47,9 +34,7 @@ export function RecordingDrawer({
   onForm: (patch: Partial<TranscribeForm>) => void;
 }) {
   // The last recording shown stays in the drawer while it closes.
-  const [last, setLast] = useState(id);
-  if (id && id !== last) setLast(id);
-  const shown = id || last;
+  const shown = useDrawerItem(id || null) ?? "";
   const recording = useRecording(shown);
   const waveform = useWaveform(shown);
   const remove = useDeleteRecording();
@@ -58,57 +43,49 @@ export function RecordingDrawer({
   const r = recording.data;
 
   return (
-    <Drawer
-      open={!!id}
-      onOpenChange={(open) => !open && onClose()}
-      title={r?.name ?? "Recording"}
-      description={r ? `${SOURCE[r.source]} · ${clock(r.duration_s)} · ${bytes(r.bytes)} · ${dateTime(r.created_at)}` : undefined}
-      actions={
-        r && (
-          <>
-            <a href={`${r.url}?download=true`} download className={buttonClass({ size: "sm", variant: "ghost" })}>
-              <ArrowDownToLine /> Download
-            </a>
-            <Button size="sm" variant="ghost" onPress={() => setDeleting(true)}>
-              <TrashBin /> Delete
-            </Button>
-          </>
-        )
-      }
-      width="40rem"
-    >
-      {!r ? (
-        recording.isError ? (
-          <Empty title="Recording not found">It may have been deleted.</Empty>
+    <Drawer open={!!id} onOpenChange={(open) => !open && onClose()}>
+      <DrawerContent
+        title={r?.name ?? "Recording"}
+        description={r ? `${SOURCE[r.source]} · ${clock(r.duration_s)} · ${bytes(r.bytes)} · ${dateTime(r.created_at)}` : undefined}
+        actions={
+          r && (
+            <>
+              <a href={`${r.url}?download=true`} download className={buttonClass({ size: "sm", variant: "ghost" })}>
+                <ArrowDownToLine /> Download
+              </a>
+              <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
+                <TrashBin /> Delete
+              </Button>
+            </>
+          )
+        }
+        width="40rem"
+      >
+        {!r ? (
+          recording.isError ? (
+            <Empty title="Recording not found">It may have been deleted.</Empty>
+          ) : (
+            <Skeleton className="h-40" />
+          )
         ) : (
-          <Skeleton className="h-40" />
-        )
-      ) : (
-        <div className="space-y-6">
-          <AudioPlayer key={r.id} ref={player} src={r.url} duration={r.duration_s} peaks={waveform.data?.peaks ?? null} label={r.name} />
-          <TranscribeSection key={`form-${r.id}`} recording={r} form={form} onForm={onForm} />
-          <Transcripts recordingId={r.id} player={player} />
-        </div>
-      )}
-      {r && (
-        <ConfirmDialog
-          open={deleting}
-          onOpenChange={setDeleting}
-          title={`Delete ${r.name}?`}
-          description="Its audio and transcripts go, and transcriptions still queued or running are cancelled. Their calls stay in Usage."
-          confirmLabel="Delete recording"
-          destructive
-          pending={remove.isPending}
-          onConfirm={() =>
-            remove.mutate(r.id, {
-              onSuccess: () => {
-                setDeleting(false);
-                onClose();
-              },
-            })
-          }
-        />
-      )}
+          <div className="space-y-6">
+            <AudioPlayer key={r.id} ref={player} src={r.url} duration={r.duration_s} peaks={waveform.data?.peaks ?? null} label={r.name} />
+            <TranscribeSection key={`form-${r.id}`} recording={r} form={form} onForm={onForm} />
+            <Transcripts recordingId={r.id} player={player} />
+          </div>
+        )}
+        {r && (
+          <ConfirmDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            title={`Delete ${r.name}?`}
+            description="Its audio and transcripts go, and transcriptions still queued or running are cancelled. Their calls stay in Usage."
+            confirmLabel="Delete recording"
+            tone="danger"
+            onConfirm={() => remove.mutateAsync(r.id).then(onClose)}
+          />
+        )}
+      </DrawerContent>
     </Drawer>
   );
 }
@@ -142,20 +119,28 @@ function TranscribeSection({ recording, form, onForm }: { recording: Recording; 
   return (
     <section>
       <SectionHeader title="Transcribe" />
-      <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem]">
-        <Field label="Provider">
-          <Select
-            value={provider?.id ?? ""}
-            onChange={(next) => onForm({ provider: next, model: "" })}
-            options={able.map((p) => ({ value: p.id, label: p.name }))}
-          />
-        </Field>
-        <Field label="Model" hint={provider && !listed.length ? "None listed: type a model or deployment name." : undefined}>
-          <ModelPicker models={listed} value={model} disabled={!provider} onChange={(next) => provider && onForm({ provider: provider.id, model: next })} />
-        </Field>
-        <Field label="Language" error={badLanguage ? "A code: en, pt-BR" : undefined}>
-          <Input value={form.language} placeholder="Auto" invalid={badLanguage} onChange={(e) => onForm({ language: e.target.value })} />
-        </Field>
+      <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem] items-start">
+        <Select
+          label="Provider"
+          value={provider?.id ?? ""}
+          onValueChange={(next) => onForm({ provider: next, model: "" })}
+          options={able.map((p) => ({ value: p.id, label: p.name }))}
+        />
+        <ModelPicker
+          label="Model"
+          description={provider && !listed.length ? "None listed: type a model or deployment name." : undefined}
+          models={listed}
+          value={model}
+          disabled={!provider}
+          onValueChange={(next) => provider && onForm({ provider: provider.id, model: next })}
+        />
+        <Input
+          label="Language"
+          value={form.language}
+          placeholder="Auto"
+          error={badLanguage ? "A code: en, pt-BR" : undefined}
+          onChange={(e) => onForm({ language: e.target.value })}
+        />
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {worker && !worker.online && (
@@ -164,9 +149,9 @@ function TranscribeSection({ recording, form, onForm }: { recording: Recording; 
         <Button
           size="sm"
           variant="primary"
-          isDisabled={!provider || !model.trim() || badLanguage}
-          pending={transcribe.isPending}
-          onPress={() =>
+          disabled={!provider || !model.trim() || badLanguage}
+          loading={transcribe.isPending}
+          onClick={() =>
             provider && transcribe.mutate({ provider_id: provider.id, model: model.trim(), ...(language ? { language } : {}) })
           }
         >
@@ -226,13 +211,13 @@ function TranscriptCard({ summary, player }: { summary: TranscriptSummary; playe
       </div>
       {summary.status === "queued" && <p className="text-xs text-muted">Waiting for the worker.</p>}
       {summary.status === "running" && (
-        <Progress value={progress?.total ? progress.done : null} max={progress?.total || 1} label={progress?.message || "Starting"} />
+        <Progress value={progress?.total ? progress.done : null} max={progress?.total || 1} label={progress?.message || "Starting"} showValue />
       )}
       {summary.status === "failed" && (
         <div className="flex items-start gap-3">
           <p className="min-w-0 flex-1 text-xs text-danger-ink">{summary.error ?? "It stopped before it finished."}</p>
           {summary.resumable && (
-            <Button size="xs" pending={resume.isPending} onPress={() => resume.mutate()}>
+            <Button size="xs" variant="secondary" loading={resume.isPending} onClick={() => resume.mutate()}>
               <ArrowRotateRight /> Resume
             </Button>
           )}

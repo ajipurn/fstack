@@ -2,12 +2,13 @@ import { Check, Copy } from "@gravity-ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notify";
-import { Button, type ButtonSize } from "./Button";
+import { Button, IconButton, type ButtonSize } from "pui/button";
+import { Tooltip } from "pui/tooltip";
 import { cn } from "./cn";
-import { Tooltip } from "./overlays";
 
-/** Copy to clipboard; the icon turns into a check for a moment. Without `label` it is
- *  an icon button with a tooltip. `text` may be a function, read at click time. */
+/** Copy to clipboard; the icon turns into a check for a moment (the tooltip closes on the
+ *  click, so the button shows it). Without `label` it is an icon button with a tooltip.
+ *  `text` may be a function, read at click time. */
 export function CopyButton({
   text,
   label,
@@ -35,16 +36,15 @@ export function CopyButton({
     timer.current = setTimeout(() => setCopied(false), 1600);
   }
 
-  const button = (
-    <Button
-      variant="ghost"
-      size={size}
-      icon={!label}
-      className={cn("copy-btn", className)}
-      data-copied={copied ? "" : undefined}
-      aria-label={label ? undefined : tooltip}
-      onPress={() => void copy()}
-    >
+  const shared = {
+    variant: "ghost",
+    size,
+    className: cn("copy-btn", className),
+    "data-copied": copied ? "" : undefined,
+    onClick: () => void copy(),
+  } as const;
+  const content = (
+    <>
       <span className="copy-swap" aria-hidden>
         <Copy />
         <Check />
@@ -59,7 +59,14 @@ export function CopyButton({
       <span className="sr-only" aria-live="polite">
         {copied ? "Copied" : ""}
       </span>
-    </Button>
+    </>
   );
-  return label ? button : <Tooltip content={copied ? "Copied" : tooltip}>{button}</Tooltip>;
+  if (label) return <Button {...shared}>{content}</Button>;
+  return (
+    <Tooltip content={tooltip}>
+      <IconButton {...shared} aria-label={tooltip}>
+        {content}
+      </IconButton>
+    </Tooltip>
+  );
 }

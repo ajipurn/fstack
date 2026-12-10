@@ -1,26 +1,15 @@
 import { Ellipsis, PlugConnection, Plus } from "@gravity-ui/icons";
+import { Button, IconButton } from "pui/button";
+import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
+import { DropdownMenu } from "pui/dropdown-menu";
+import { Input } from "pui/input";
+import { SegmentedControl } from "pui/segmented-control";
+import { Switch } from "pui/switch";
 import { useEffect, useRef, useState } from "react";
 import { ago } from "../../lib/format";
 import { useDeleteProvider, useProbe, useProviders, useSaveProvider, type ProviderInput } from "../../lib/hooks";
 import type { MediaCapability, Provider, ProviderKind } from "../../lib/types";
-import {
-  Button,
-  Chip,
-  cn,
-  ConfirmDialog,
-  Dialog,
-  Dot,
-  Empty,
-  Field,
-  Input,
-  Menu,
-  PageHeader,
-  Panel,
-  ScrollArea,
-  Segmented,
-  Skeleton,
-  Switch,
-} from "../../ui";
+import { Chip, cn, Dot, Empty, Field, PageHeader, Panel, ScrollArea, Skeleton } from "../../ui";
 
 const KIND_LABEL: Record<ProviderKind, string> = {
   openai: "OpenAI-compatible",
@@ -181,7 +170,7 @@ export function ProvidersPage() {
         title="Providers"
         description="Connections to model APIs. Keys are encrypted at rest (AES-256-GCM) and never sent back to the browser."
         actions={
-          <Button variant="primary" onPress={() => setEditing("new")}>
+          <Button onClick={() => setEditing("new")}>
             <Plus /> Add provider
           </Button>
         }
@@ -190,7 +179,11 @@ export function ProvidersPage() {
         <Skeleton className="h-40" />
       ) : !providers.data?.length ? (
         <Panel>
-          <Empty icon={<PlugConnection />} title="No providers yet" action={<Button onPress={() => setEditing("new")}>Add provider</Button>}>
+          <Empty icon={<PlugConnection />} title="No providers yet" action={
+              <Button variant="secondary" onClick={() => setEditing("new")}>
+                Add provider
+              </Button>
+            }>
             Connect OpenAI, Anthropic, Bedrock, Gemini, Cloudflare Workers AI or Microsoft Foundry.
           </Empty>
         </Panel>
@@ -230,17 +223,16 @@ function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () 
         </span>
       }
       actions={
-        <Menu
+        <DropdownMenu
           trigger={
-            <Button size="sm" variant="ghost" icon aria-label="Provider actions">
+            <IconButton size="sm" variant="ghost" aria-label="Provider actions">
               <Ellipsis />
-            </Button>
+            </IconButton>
           }
           items={[
             { label: "Edit connection", onSelect: onEdit },
             { label: "Test & load models", onSelect: test },
-            { separator: true },
-            { label: "Delete", danger: true, onSelect: () => setConfirm(true) },
+            { label: "Delete", destructive: true, separatorBefore: true, onSelect: () => setConfirm(true) },
           ]}
         />
       }
@@ -264,7 +256,7 @@ function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () 
               </>
             )}
           </span>
-          <Button size="xs" variant="ghost" pending={probe.isPending} onPress={test}>
+          <Button size="xs" variant="ghost" loading={probe.isPending} onClick={test}>
             {isFoundry(p) ? "Test key" : "Load models"}
           </Button>
         </>
@@ -313,9 +305,8 @@ function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () 
         title={`Delete ${p.name}?`}
         description="Code that runs prompts on it by name will fail. Call history keeps the provider name."
         confirmLabel="Delete provider"
-        destructive
-        pending={remove.isPending}
-        onConfirm={() => remove.mutate(p.id, { onSuccess: () => setConfirm(false) })}
+        tone="danger"
+        onConfirm={() => remove.mutateAsync(p.id)}
       />
     </Panel>
   );
@@ -369,252 +360,275 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
     : undefined;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => !next && close()}
-      title={provider ? `Edit ${provider.name}` : "Add provider"}
-      description="Credentials are tested from the API server, not your browser."
-      width="34rem"
-      footer={
-        <>
-          <Button className="mr-auto" pending={probe.isPending} onPress={loadModels}>
-            {foundry ? "Test key" : "Load models"}
-          </Button>
-          <Button onPress={close}>Cancel</Button>
-          <Button
-            variant="primary"
-            pending={save.isPending}
-            onPress={() => save.mutate({ ...input, id: provider?.id, revision: provider?.revision }, { onSuccess: close })}
-          >
-            {provider ? "Save" : "Add provider"}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        {!provider && (
-          <div className="flex flex-wrap gap-1.5">
-            {PRESETS.map((p) => (
-              <Button
-                key={p.id}
-                size="sm"
-                variant={preset === p.id ? "secondary" : "ghost"}
-                aria-pressed={preset === p.id}
-                onPress={() => {
-                  setPreset(p.id);
-                  setForm({ ...EMPTY, ...p.form, name: p.label } as Form);
-                }}
-              >
-                {p.label}
-              </Button>
-            ))}
-          </div>
-        )}
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-          <Field label="Name">
-            <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
-          </Field>
-          <Field label="Pricing catalog" hint="models.dev provider id">
-            <Input className="mono" value={form.catalog_id} placeholder="best match" onChange={(e) => set("catalog_id", e.target.value)} />
-          </Field>
-          {form.kind === "openai" && (
-            <>
-              <Field label="Base URL" hint="Blank = api.openai.com" className="col-span-2">
-                <Input className="mono" value={form.base_url} placeholder="https://api.openai.com/v1" onChange={(e) => set("base_url", e.target.value)} />
-              </Field>
-              <Field label="API" className="col-span-2">
-                <Segmented
-                  aria-label="Protocol"
-                  value={form.protocol}
-                  onChange={(v) => set("protocol", v)}
-                  options={[
-                    { value: "chat", label: "Chat Completions" },
-                    { value: "responses", label: "Responses" },
-                  ]}
-                />
-              </Field>
-            </>
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent
+        title={provider ? `Edit ${provider.name}` : "Add provider"}
+        description="Credentials are tested from the API server, not your browser."
+        width="34rem"
+        footer={
+          <>
+            <Button variant="secondary" className="mr-auto" loading={probe.isPending} onClick={loadModels}>
+              {foundry ? "Test key" : "Load models"}
+            </Button>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              loading={save.isPending}
+              onClick={() => save.mutate({ ...input, id: provider?.id, revision: provider?.revision }, { onSuccess: close })}
+            >
+              {provider ? "Save" : "Add provider"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {!provider && (
+            <div className="flex flex-wrap gap-1.5">
+              {PRESETS.map((p) => (
+                <Button
+                  key={p.id}
+                  size="sm"
+                  variant={preset === p.id ? "secondary" : "ghost"}
+                  aria-pressed={preset === p.id}
+                  onClick={() => {
+                    setPreset(p.id);
+                    setForm({ ...EMPTY, ...p.form, name: p.label } as Form);
+                  }}
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </div>
           )}
-          {form.kind === "cloudflare" && (
-            <>
-              <Field label="Account ID" hint="Dashboard → Workers AI → REST API">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
+            <Input label="Name" value={form.name} onChange={(e) => set("name", e.target.value)} />
+            <Input
+              label="Pricing catalog"
+              description="models.dev provider id"
+              className="mono"
+              value={form.catalog_id}
+              placeholder="best match"
+              onChange={(e) => set("catalog_id", e.target.value)}
+            />
+            {form.kind === "openai" && (
+              <>
+                <div className="col-span-2">
+                  <Input
+                    label="Base URL"
+                    description="Blank = api.openai.com"
+                    className="mono"
+                    value={form.base_url}
+                    placeholder="https://api.openai.com/v1"
+                    onChange={(e) => set("base_url", e.target.value)}
+                  />
+                </div>
+                <Field label="API" className="col-span-2">
+                  <SegmentedControl
+                    value={form.protocol}
+                    onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                    options={[
+                      { value: "chat", label: "Chat Completions" },
+                      { value: "responses", label: "Responses" },
+                    ]}
+                  />
+                </Field>
+              </>
+            )}
+            {form.kind === "cloudflare" && (
+              <>
                 <Input
+                  label="Account ID"
+                  description="Dashboard → Workers AI → REST API"
                   className="mono"
                   value={form.account_id}
                   placeholder="32 hex characters"
                   onChange={(e) => set("account_id", e.target.value.trim())}
                 />
-              </Field>
-              <Field label="Protocol" hint="Responses: gpt-oss models only">
-                <Segmented
-                  aria-label="Protocol"
-                  value={form.protocol}
-                  onChange={(v) => set("protocol", v)}
-                  options={[
-                    { value: "chat", label: "Chat" },
-                    { value: "responses", label: "Responses" },
-                  ]}
-                />
-              </Field>
-            </>
-          )}
-          {foundry && (
-            <>
-              <Field label="API" hint="OpenAI v1 serves GPT, DeepSeek, Grok and other Foundry Models" className="col-span-2">
-                <Segmented
-                  aria-label="Foundry API"
-                  value={form.foundry_api}
-                  onChange={(api) => set("foundry_api", api)}
-                  options={[
-                    { value: "openai", label: "OpenAI v1" },
-                    { value: "claude", label: "Claude" },
-                  ]}
-                />
-              </Field>
-              <Field label="Resource" hint="Paste the endpoint or type the name" className={form.foundry_api === "claude" ? "col-span-2" : undefined}>
-                <Input
-                  className="mono"
-                  value={form.resource}
-                  placeholder="my-foundry-resource"
-                  onChange={(e) => set("resource", e.target.value)}
-                />
-              </Field>
-              {form.foundry_api === "openai" && (
-                <Field label="Protocol">
-                  <Segmented
-                    aria-label="Protocol"
+                <Field label="Protocol" hint="Responses: gpt-oss models only">
+                  <SegmentedControl
                     value={form.protocol}
-                    onChange={(v) => set("protocol", v)}
+                    onValueChange={(v) => set("protocol", v as Form["protocol"])}
                     options={[
                       { value: "chat", label: "Chat" },
                       { value: "responses", label: "Responses" },
                     ]}
                   />
                 </Field>
-              )}
-              {form.resource.trim() && <div className="mono col-span-2 -mt-1 truncate text-xs text-muted">{input.base_url}</div>}
-            </>
-          )}
-          {form.kind === "anthropic" && (
-            <Field label="Base URL" hint="Blank = api.anthropic.com" className="col-span-2">
-              <Input className="mono" value={form.base_url} onChange={(e) => set("base_url", e.target.value)} />
-            </Field>
-          )}
-          {form.kind === "bedrock" && (
-            <Field label="API" className="col-span-2">
-              <Segmented
-                aria-label="Bedrock API"
-                value={form.bedrock_api}
-                onChange={setBedrockApi}
-                options={[
-                  { value: "converse", label: "Converse" },
-                  { value: "mantle", label: "Mantle · OpenAI-compatible" },
-                ]}
-              />
-            </Field>
-          )}
-          {mantle ? (
-            <>
-              <Field label="Region">
-                <Input className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
-              </Field>
-              <Field label="Protocol">
-                <Segmented
-                  aria-label="Protocol"
-                  value={form.protocol}
-                  onChange={(v) => set("protocol", v)}
+              </>
+            )}
+            {foundry && (
+              <>
+                <Field label="API" hint="OpenAI v1 serves GPT, DeepSeek, Grok and other Foundry Models" className="col-span-2">
+                  <SegmentedControl
+                    value={form.foundry_api}
+                    onValueChange={(api) => set("foundry_api", api as FoundryApi)}
+                    options={[
+                      { value: "openai", label: "OpenAI v1" },
+                      { value: "claude", label: "Claude" },
+                    ]}
+                  />
+                </Field>
+                <div className={cn(form.foundry_api === "claude" && "col-span-2")}>
+                  <Input
+                    label="Resource"
+                    description="Paste the endpoint or type the name"
+                    className="mono"
+                    value={form.resource}
+                    placeholder="my-foundry-resource"
+                    onChange={(e) => set("resource", e.target.value)}
+                  />
+                </div>
+                {form.foundry_api === "openai" && (
+                  <Field label="Protocol">
+                    <SegmentedControl
+                      value={form.protocol}
+                      onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                      options={[
+                        { value: "chat", label: "Chat" },
+                        { value: "responses", label: "Responses" },
+                      ]}
+                    />
+                  </Field>
+                )}
+                {form.resource.trim() && <div className="mono col-span-2 -mt-1 truncate text-xs text-muted">{input.base_url}</div>}
+              </>
+            )}
+            {form.kind === "anthropic" && (
+              <div className="col-span-2">
+                <Input
+                  label="Base URL"
+                  description="Blank = api.anthropic.com"
+                  className="mono"
+                  value={form.base_url}
+                  onChange={(e) => set("base_url", e.target.value)}
+                />
+              </div>
+            )}
+            {form.kind === "bedrock" && (
+              <Field label="API" className="col-span-2">
+                <SegmentedControl
+                  value={form.bedrock_api}
+                  onValueChange={(api) => setBedrockApi(api as BedrockApi)}
                   options={[
-                    { value: "chat", label: "Chat" },
-                    { value: "responses", label: "Responses" },
+                    { value: "converse", label: "Converse" },
+                    { value: "mantle", label: "Mantle · OpenAI-compatible" },
                   ]}
                 />
               </Field>
-              <Field label="Base URL" hint="Follows the region" className="col-span-2">
-                <Input className="mono" value={form.base_url} onChange={(e) => set("base_url", e.target.value)} />
-              </Field>
-              <Field label="Bedrock API key" hint={keepHint ?? "Bedrock console → API keys"} className="col-span-2">
+            )}
+            {mantle ? (
+              <>
+                <Input label="Region" className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
+                <Field label="Protocol">
+                  <SegmentedControl
+                    value={form.protocol}
+                    onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                    options={[
+                      { value: "chat", label: "Chat" },
+                      { value: "responses", label: "Responses" },
+                    ]}
+                  />
+                </Field>
+                <div className="col-span-2">
+                  <Input
+                    label="Base URL"
+                    description="Follows the region"
+                    className="mono"
+                    value={form.base_url}
+                    onChange={(e) => set("base_url", e.target.value)}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Input
+                    label="Bedrock API key"
+                    description={keepHint ?? "Bedrock console → API keys"}
+                    type="password"
+                    autoComplete="off"
+                    className="mono"
+                    value={form.api_key}
+                    placeholder={provider?.secret_configured ? "••••••••" : "ABSK…"}
+                    onChange={(e) => set("api_key", e.target.value)}
+                  />
+                </div>
+              </>
+            ) : form.kind === "bedrock" ? (
+              <>
+                <Input label="Region" className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
+                <div />
                 <Input
+                  label="Access key id"
+                  description={keepHint ?? "Blank = default AWS credential chain"}
+                  className="mono"
+                  value={form.aws_access_key_id}
+                  onChange={(e) => set("aws_access_key_id", e.target.value)}
+                />
+                <Input
+                  label="Secret access key"
+                  type="password"
+                  className="mono"
+                  value={form.aws_secret_access_key}
+                  onChange={(e) => set("aws_secret_access_key", e.target.value)}
+                />
+              </>
+            ) : (
+              <div className="col-span-2">
+                <Input
+                  label={form.kind === "cloudflare" ? "API token" : "API key"}
+                  description={keepHint ?? (form.kind === "cloudflare" ? "Permissions: Workers AI Read + Edit" : foundry ? "Resource → Keys and Endpoint" : undefined)}
                   type="password"
                   autoComplete="off"
                   className="mono"
                   value={form.api_key}
-                  placeholder={provider?.secret_configured ? "••••••••" : "ABSK…"}
+                  placeholder={provider?.secret_configured ? "••••••••" : form.kind === "cloudflare" ? "Workers AI token" : foundry ? "Key 1 or Key 2" : "sk-…"}
                   onChange={(e) => set("api_key", e.target.value)}
                 />
-              </Field>
-            </>
-          ) : form.kind === "bedrock" ? (
-            <>
-              <Field label="Region">
-                <Input className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
-              </Field>
-              <div />
-              <Field label="Access key id" hint={keepHint ?? "Blank = default AWS credential chain"}>
-                <Input className="mono" value={form.aws_access_key_id} onChange={(e) => set("aws_access_key_id", e.target.value)} />
-              </Field>
-              <Field label="Secret access key">
-                <Input type="password" className="mono" value={form.aws_secret_access_key} onChange={(e) => set("aws_secret_access_key", e.target.value)} />
-              </Field>
-            </>
-          ) : (
-            <Field
-              label={form.kind === "cloudflare" ? "API token" : "API key"}
-              hint={keepHint ?? (form.kind === "cloudflare" ? "Permissions: Workers AI Read + Edit" : foundry ? "Resource → Keys and Endpoint" : undefined)}
-              className="col-span-2"
-            >
-              <Input
-                type="password"
-                autoComplete="off"
-                className="mono"
-                value={form.api_key}
-                placeholder={provider?.secret_configured ? "••••••••" : form.kind === "cloudflare" ? "Workers AI token" : foundry ? "Key 1 or Key 2" : "sk-…"}
-                onChange={(e) => set("api_key", e.target.value)}
-              />
-            </Field>
-          )}
-          {foundry ? (
-            <Field label="Deployments" hint="Deployment names, comma-separated: Foundry can't list them for an API key" className="col-span-2">
-              <Input
-                className="mono"
-                value={form.deployments}
-                placeholder={form.foundry_api === "claude" ? "claude-sonnet-5-5" : "gpt-5.4-mini, DeepSeek-V3.1"}
-                onChange={(e) => set("deployments", e.target.value)}
-              />
-            </Field>
-          ) : (
-            <Field
-              label="Models"
-              hint={form.models.length ? `${form.models.length} available · pick one when you run a prompt` : undefined}
-              className="col-span-2"
-            >
-              {form.models.length ? (
-                <ScrollArea className="max-h-28 rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]">
-                  <div className="flex flex-wrap gap-1 p-2">
-                    {form.models.map((m) => (
-                      <Chip key={m} outline className="mono">
-                        {m}
-                      </Chip>
-                    ))}
+              </div>
+            )}
+            {foundry ? (
+              <div className="col-span-2">
+                <Input
+                  label="Deployments"
+                  description="Deployment names, comma-separated: Foundry can't list them for an API key"
+                  className="mono"
+                  value={form.deployments}
+                  placeholder={form.foundry_api === "claude" ? "claude-sonnet-5-5" : "gpt-5.4-mini, DeepSeek-V3.1"}
+                  onChange={(e) => set("deployments", e.target.value)}
+                />
+              </div>
+            ) : (
+              <Field
+                label="Models"
+                hint={form.models.length ? `${form.models.length} available · pick one when you run a prompt` : undefined}
+                className="col-span-2"
+              >
+                {form.models.length ? (
+                  <ScrollArea className="max-h-28 rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]">
+                    <div className="flex flex-wrap gap-1 p-2">
+                      {form.models.map((m) => (
+                        <Chip key={m} outline className="mono">
+                          {m}
+                        </Chip>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                ) : (
+                  <div className="rounded-lg px-3 py-2.5 text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">
+                    Not loaded yet. <span className="font-medium text-ink-2">Load models</span> asks the provider what it serves
+                    and tests the connection — no tokens spent.
                   </div>
-                </ScrollArea>
-              ) : (
-                <div className="rounded-lg px-3 py-2.5 text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">
-                  Not loaded yet. <span className="font-medium text-ink-2">Load models</span> asks the provider what it serves
-                  and tests the connection — no tokens spent.
-                </div>
-              )}
-            </Field>
+                )}
+              </Field>
+            )}
+          </div>
+          <Switch label="Enabled" checked={form.enabled} onCheckedChange={(v) => set("enabled", v)} />
+          {probe.data && (
+            <div className={cn("fade-up rounded-lg px-3 py-2 text-xs", probe.data.ok ? "bg-ok-soft text-ok-ink" : "bg-danger-soft text-danger-ink")}>
+              {probe.data.message}
+            </div>
           )}
         </div>
-        <Switch checked={form.enabled} onChange={(v) => set("enabled", v)}>
-          Enabled
-        </Switch>
-        {probe.data && (
-          <div className={cn("fade-up rounded-lg px-3 py-2 text-xs", probe.data.ok ? "bg-ok-soft text-ok-ink" : "bg-danger-soft text-danger-ink")}>
-            {probe.data.message}
-          </div>
-        )}
-      </div>
+      </DialogContent>
     </Dialog>
   );
 }

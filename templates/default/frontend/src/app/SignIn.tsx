@@ -1,7 +1,8 @@
+import { Button } from "pui/button";
+import { Input } from "pui/input";
 import { useState, type FormEvent } from "react";
 import { errorMessage } from "../lib/api";
 import { play } from "../lib/sound";
-import { Button, Field, Input } from "../ui";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { useSignIn } from "./session";
@@ -28,18 +29,17 @@ export function SignIn() {
               <p className="mt-1 text-sm text-muted">Enter the access key for this workspace.</p>
             </div>
             <form onSubmit={submit} className="space-y-5">
-              <Field label="Access key" error={signIn.isError ? errorMessage(signIn.error) : undefined}>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  autoFocus
-                  required
-                  value={key}
-                  invalid={signIn.isError}
-                  onChange={(e) => setKey(e.target.value)}
-                />
-              </Field>
-              <Button type="submit" variant="primary" block pending={signIn.isPending}>
+              <Input
+                label="Access key"
+                error={signIn.isError ? errorMessage(signIn.error) : undefined}
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                required
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <Button type="submit" variant="primary" className="w-full" loading={signIn.isPending}>
                 Continue
               </Button>
             </form>

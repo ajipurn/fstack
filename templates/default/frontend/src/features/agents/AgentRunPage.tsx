@@ -1,11 +1,13 @@
 import { ArrowRotateRight, Check, ShieldExclamation, Sparkles, ThumbsDown, ThumbsUp, Wrench, Xmark } from "@gravity-ui/icons";
-import type { ReactNode } from "react";
+import { Disclosure } from "pui/accordion";
 import { AgentStatus } from "pui/agent-status";
 import { Breadcrumb } from "pui/breadcrumb";
+import { Button, ButtonLink } from "pui/button";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ago, count, dateTime, ms, tokens, usd } from "../../lib/format";
 import { useHealth } from "../../lib/hooks";
-import { Button, buttonClass, Card, CodeBlock, CopyButton, Disclosure, Empty, Morph, PageHeader, Panel, Skeleton, Spinner } from "../../ui";
+import { Card, CodeBlock, CopyButton, Empty, Morph, PageHeader, Panel, Skeleton, Spinner } from "../../ui";
 import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun } from "./hooks";
 import { canCancel, isMoving, liveStatus, pendingCall, stepSummary } from "./runs";
 import type { AgentRunDetail, AgentStep } from "./types";
@@ -26,9 +28,9 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
       <Empty
         title="Run not found"
         action={
-          <Link to={back} className={buttonClass({})}>
+          <ButtonLink href={back} variant="secondary">
             Back to the agent
-          </Link>
+          </ButtonLink>
         }
       />
     );
@@ -106,7 +108,7 @@ function ResumeCard({ run }: { run: AgentRunDetail }) {
           that was in flight when it stopped is asked again, and may be billed again.
         </p>
       </div>
-      <Button variant="primary" pending={resume.isPending} onPress={() => resume.mutate()}>
+      <Button loading={resume.isPending} onClick={() => resume.mutate()}>
         <ArrowRotateRight /> Resume
       </Button>
     </Card>
@@ -135,10 +137,10 @@ function ApprovalCard({ run }: { run: AgentRunDetail }) {
         </Disclosure>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" pending={deciding === "approved"} isDisabled={deciding === "rejected"} onPress={() => decide.mutate("approved")}>
+        <Button loading={deciding === "approved"} disabled={deciding === "rejected"} onClick={() => decide.mutate("approved")}>
           <Check /> Approve
         </Button>
-        <Button variant="danger-soft" pending={deciding === "rejected"} isDisabled={deciding === "approved"} onPress={() => decide.mutate("rejected")}>
+        <Button variant="secondary" loading={deciding === "rejected"} disabled={deciding === "approved"} onClick={() => decide.mutate("rejected")}>
           <Xmark /> Reject
         </Button>
         <span className="text-xs text-muted">If you reject it, the agent is told and carries on without it.</span>

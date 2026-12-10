@@ -2,9 +2,11 @@ import { Check } from "@gravity-ui/icons";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
 import { cues } from "../../lib/sound";
 import type { NavPosition } from "../../lib/types";
-import { PageHeader, Radio, RadioGroup, SectionHeader, Skeleton } from "../../ui";
+import { PageHeader, SectionHeader, Skeleton } from "../../ui";
 
-const OPTIONS: { value: NavPosition; title: string; description: string }[] = [
+type Option = { value: NavPosition; title: string; description: string };
+
+const OPTIONS: Option[] = [
   {
     value: "top",
     title: "Top navigation",
@@ -86,34 +88,46 @@ export function LayoutPage() {
           <Skeleton className="h-64 rounded-[15px]" />
         </div>
       ) : (
-        <RadioGroup
-          aria-label="Navigation"
-          className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2"
-          value={current}
-          onChange={(value) => value !== current && save.mutate({ nav_position: value as NavPosition })}
-        >
+        <div role="radiogroup" aria-label="Navigation" className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
           {OPTIONS.map((option) => (
-            <Radio key={option.value} value={option.value} className="layout-option" {...cues.toggle}>
-              {({ isSelected }) => (
-                <>
-                  <div className="layout-option-body">
-                    <Preview value={option.value} />
-                  </div>
-                  <div className="layout-option-foot">
-                    <span className="layout-radio" aria-hidden="true">
-                      {isSelected && <Check width={10} height={10} />}
-                    </span>
-                    <span className="min-w-0 text-left">
-                      <span className="block text-sm font-medium text-ink">{option.title}</span>
-                      <span className="mt-0.5 block text-xs text-muted">{option.description}</span>
-                    </span>
-                  </div>
-                </>
-              )}
-            </Radio>
+            <LayoutOption
+              key={option.value}
+              option={option}
+              checked={option.value === current}
+              onSelect={() => save.mutate({ nav_position: option.value })}
+            />
           ))}
-        </RadioGroup>
+        </div>
       )}
     </>
+  );
+}
+
+/** A layout's card around a native radio (pui's RadioGroup draws text rows only). Arrow keys
+ *  move and choose; layout.css draws the card from the data attributes set here. */
+function LayoutOption({ option, checked, onSelect }: { option: Option; checked: boolean; onSelect: () => void }) {
+  return (
+    <label className="layout-option" data-selected={checked ? "" : undefined} {...cues.toggle}>
+      <input
+        type="radio"
+        name="nav_position"
+        value={option.value}
+        checked={checked}
+        onChange={onSelect}
+        className="sr-only"
+      />
+      <div className="layout-option-body">
+        <Preview value={option.value} />
+      </div>
+      <div className="layout-option-foot">
+        <span className="layout-radio" aria-hidden="true">
+          {checked && <Check width={10} height={10} />}
+        </span>
+        <span className="min-w-0 text-left">
+          <span className="block text-sm font-medium text-ink">{option.title}</span>
+          <span className="mt-0.5 block text-xs text-muted">{option.description}</span>
+        </span>
+      </div>
+    </label>
   );
 }

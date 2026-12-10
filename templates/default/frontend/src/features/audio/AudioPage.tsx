@@ -1,9 +1,13 @@
 import { ArrowUpFromLine, Microphone, Square } from "@gravity-ui/icons";
 import { useEffect, useState } from "react";
+import { Button } from "pui/button";
+import { FileButton, FileDropzone } from "pui/file-dropzone";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
-import { Button, Chip, Dropzone, Empty, FileButton, Morph, PageHeader, Panel, Spinner, Table, Tabs, type TableColumn } from "../../ui";
+import { Chip, Empty, Morph, PageHeader, Panel, Spinner } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
 import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
 import { RecordingDrawer } from "./RecordingDrawer";
@@ -30,19 +34,19 @@ function readSaved(): Saved {
   return EMPTY;
 }
 
-const COLUMNS: TableColumn<Recording>[] = [
+const COLUMNS: DataTableColumn<Recording>[] = [
   {
-    id: "name",
+    key: "name",
     header: "Name",
     rowHeader: true,
     className: "max-w-[28rem]",
     cell: (r) => <div className="truncate font-medium">{r.name}</div>,
   },
-  { id: "source", header: "Source", cell: (r) => <Chip tone={r.source === "speech" ? "accent" : "neutral"}>{SOURCE[r.source]}</Chip> },
-  { id: "duration", header: "Length", numeric: true, cell: (r) => clock(r.duration_s) },
-  { id: "transcripts", header: "Transcripts", numeric: true, cell: (r) => count(r.transcripts) },
+  { key: "source", header: "Source", cell: (r) => <Chip tone={r.source === "speech" ? "accent" : "neutral"}>{SOURCE[r.source]}</Chip> },
+  { key: "duration", header: "Length", numeric: true, cell: (r) => clock(r.duration_s) },
+  { key: "transcripts", header: "Transcripts", numeric: true, cell: (r) => count(r.transcripts) },
   {
-    id: "age",
+    key: "age",
     header: "Added",
     numeric: true,
     className: "whitespace-nowrap",
@@ -86,14 +90,15 @@ export function AudioPage() {
         description="Upload or record audio to play and transcribe, or have a model speak text. The background worker makes transcripts; every request lands in Usage."
       />
       <Tabs
-        aria-label="Audio"
         value={tab}
-        onChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
-        tabs={[
-          { value: "recordings", label: "Recordings" },
-          { value: "speech", label: "Speech" },
-        ]}
-        actions={
+        onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
+        className="flex flex-col gap-4"
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <TabsList aria-label="Audio">
+            <TabsTrigger value="recordings">Recordings</TabsTrigger>
+            <TabsTrigger value="speech">Speech</TabsTrigger>
+          </TabsList>
           <div className="flex flex-wrap items-center gap-2">
             {uploading > 0 && (
               <span className="flex items-center gap-1.5 text-xs text-muted">
@@ -101,29 +106,29 @@ export function AudioPage() {
               </span>
             )}
             {mic.state === "recording" ? (
-              <Button variant="danger-soft" onPress={mic.stop}>
+              <Button variant="secondary" onClick={mic.stop}>
                 <Square /> Stop <Elapsed since={mic.since} />
               </Button>
             ) : (
               tab === "recordings" && (
-                <Button pending={mic.state === "starting"} onPress={() => void mic.start()}>
+                <Button variant="secondary" loading={mic.state === "starting"} onClick={() => void mic.start()}>
                   <Microphone /> Record
                 </Button>
               )
             )}
             {tab === "recordings" && (
-              <FileButton accept={AUDIO_TYPES} multiple onFiles={addFiles} variant="primary">
+              <FileButton accept={AUDIO_TYPES.join(",")} multiple onFiles={addFiles} variant="primary">
                 <ArrowUpFromLine /> Upload
               </FileButton>
             )}
           </div>
-        }
-      >
-        {tab === "recordings" ? (
+        </div>
+        <TabsContent value="recordings" className="min-w-0">
           <RecordingsTab problem={mic.problem} onFiles={addFiles} onOpen={(id) => setParams({ recording: id }, { replace: true })} />
-        ) : (
+        </TabsContent>
+        <TabsContent value="speech" className="min-w-0">
           <SpeechTab form={saved.speech} onForm={(patch) => setSaved((s) => ({ ...s, speech: { ...s.speech, ...patch } }))} speak={speak} />
-        )}
+        </TabsContent>
       </Tabs>
       <RecordingDrawer
         id={open}
@@ -139,44 +144,46 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
   const recordings = useRecordings();
   const rows = recordings.data?.pages.flat();
   return (
-    <Dropzone accept={AUDIO_TYPES} onFiles={onFiles} label="Drop audio or video to upload" className="space-y-3">
-      {problem && (
-        <p role="alert" className="text-sm text-danger-ink">
-          {problem}
-        </p>
-      )}
-      <Panel
-        footer={
-          rows?.length ? (
-            <>
-              <span>
-                <Morph>{count(rows.length)}</Morph> {rows.length === 1 ? "recording" : "recordings"}
-                {recordings.hasNextPage ? " so far" : ""}
-              </span>
-              {recordings.hasNextPage && (
-                <Button size="xs" variant="ghost" pending={recordings.isFetchingNextPage} onPress={() => void recordings.fetchNextPage()}>
-                  Load more
-                </Button>
-              )}
-            </>
-          ) : undefined
-        }
-      >
-        <Table
-          aria-label="Recordings"
-          columns={COLUMNS}
-          rows={rows}
-          loading={recordings.isPending}
-          rowLabel={(r) => r.name}
-          onRowAction={(r) => onOpen(r.id)}
-          empty={
-            <Empty icon={<Microphone />} title="No recordings yet">
-              Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too.
-            </Empty>
+    <FileDropzone accept={AUDIO_TYPES.join(",")} onFiles={onFiles} label="Drop audio or video to upload">
+      <div className="space-y-3">
+        {problem && (
+          <p role="alert" className="text-sm text-danger-ink">
+            {problem}
+          </p>
+        )}
+        <Panel
+          footer={
+            rows?.length ? (
+              <>
+                <span>
+                  <Morph>{count(rows.length)}</Morph> {rows.length === 1 ? "recording" : "recordings"}
+                  {recordings.hasNextPage ? " so far" : ""}
+                </span>
+                {recordings.hasNextPage && (
+                  <Button size="xs" variant="ghost" loading={recordings.isFetchingNextPage} onClick={() => void recordings.fetchNextPage()}>
+                    Load more
+                  </Button>
+                )}
+              </>
+            ) : undefined
           }
-        />
-      </Panel>
-    </Dropzone>
+        >
+          <DataTable
+            aria-label="Recordings"
+            columns={COLUMNS}
+            rows={rows}
+            loading={recordings.isPending}
+            rowLabel={(r) => r.name}
+            onRowAction={(r) => onOpen(r.id)}
+            empty={
+              <Empty icon={<Microphone />} title="No recordings yet">
+                Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too.
+              </Empty>
+            }
+          />
+        </Panel>
+      </div>
+    </FileDropzone>
   );
 }
 

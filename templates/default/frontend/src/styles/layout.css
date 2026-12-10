@@ -99,10 +99,6 @@ html:has(.app-shell[data-nav="side"]) {
 .brand-link {
   min-width: 0;
 }
-.crumb-sep {
-  color: var(--line-3);
-  flex: none;
-}
 .crumb {
   display: inline-flex;
   align-items: center;
@@ -294,8 +290,8 @@ a.crumb:hover {
   background: var(--sidebar-hover);
 }
 .sidebar-brand:focus-visible,
-.account-card[data-focus-visible],
-.account-trigger[data-focus-visible] {
+.account-card:focus-visible,
+.account-trigger:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -348,10 +344,10 @@ a.crumb:hover {
   margin-left: auto;
   color: var(--faint);
 }
-.worker-status[data-focus-visible] {
+.worker-status:focus-visible {
   box-shadow: inset 0 0 0 1px var(--line), var(--focus-ring);
 }
-.worker-status[data-in-sidebar][data-focus-visible] {
+.worker-status[data-in-sidebar]:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
@@ -372,7 +368,7 @@ a.crumb:hover {
   outline: none;
   transition: transform var(--dur-fast) var(--ease-out);
 }
-.account-trigger[data-pressed] {
+.account-trigger:active {
   transform: scale(0.95);
 }
 .account-card {
@@ -387,8 +383,9 @@ a.crumb:hover {
   line-height: 1.3;
   transition: background-color var(--dur-fast) ease;
 }
-.account-card[data-hovered],
-.account-card[data-pressed] {
+.account-card:hover,
+.account-card:active,
+.account-card[aria-expanded="true"] {
   background: var(--sidebar-hover);
 }
 .account-card-chevron {
@@ -476,30 +473,22 @@ a.crumb:hover {
   flex: none;
   color: var(--muted);
 }
-a.subnav-item:hover,
-.subnav-item[data-hovered] {
+.subnav-item:hover {
   background: var(--surface-3);
   color: var(--ink);
 }
-/* A link for the current page, or a selected tab (ui/Tabs, vertical). */
-.subnav-item:is([aria-current="page"], [data-selected]) {
+/* The link for the current page. */
+.subnav-item[aria-current="page"] {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-xs), 0 0 0 1px var(--line);
 }
-.subnav-item:is([aria-current="page"], [data-selected]) svg {
+.subnav-item[aria-current="page"] svg {
   color: var(--ink);
 }
-.subnav-item[role="tab"] {
-  cursor: pointer;
+.subnav-item:focus-visible {
   outline: none;
-}
-.subnav-item[data-focus-visible] {
   box-shadow: var(--focus-ring);
-}
-.subnav-item[data-disabled] {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* Configure → Layout: one card per layout, each with a miniature of it. */
@@ -517,16 +506,18 @@ a.subnav-item:hover,
     box-shadow var(--dur) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
-.layout-option[data-hovered] {
-  box-shadow: 0 0 0 1px var(--line-2);
+@media (hover: hover) {
+  .layout-option:hover {
+    box-shadow: 0 0 0 1px var(--line-2);
+  }
 }
-.layout-option[data-pressed] {
+.layout-option:active {
   transform: scale(0.995);
 }
 .layout-option[data-selected] {
   box-shadow: 0 0 0 2px var(--accent);
 }
-.layout-option[data-focus-visible] {
+.layout-option:has(:focus-visible) {
   box-shadow: var(--focus-ring);
 }
 .layout-option-body {

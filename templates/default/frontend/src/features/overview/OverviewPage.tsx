@@ -1,7 +1,8 @@
+import { ButtonLink } from "pui/button";
 import { Link } from "react-router";
 import { count, ms, percent, shortDay, usd } from "../../lib/format";
 import { useCalls, useUsage } from "../../lib/hooks";
-import { BarChart, buttonClass, PageHeader, Panel, SectionHeader, Stat } from "../../ui";
+import { BarChart, PageHeader, Panel, SectionHeader, Stat } from "../../ui";
 import { JobsSection } from "../jobs/JobsSection";
 import { CallsTable } from "../usage/CallsTable";
 
@@ -15,9 +16,9 @@ export function OverviewPage() {
         title="Overview"
         description="Spend and requests at a glance, from the trans_llm_calls log, and any background jobs with how far each got."
         actions={
-          <Link to="/playground" className={buttonClass({ variant: "primary" })}>
+          <ButtonLink href="/playground" variant="primary">
             Open the Playground
-          </Link>
+          </ButtonLink>
         }
       />
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -1,0 +1,8 @@
+/* How pui's components sit inside the dashboard's own surfaces. Unlayered, like pui's CSS,
+   so these win on specificity. */
+
+/* A DataTable as a Panel's body: the panel's ring is its border. */
+.panel-body > div:has(> div > table[role="grid"]) {
+  border: 0;
+  border-radius: inherit;
+}

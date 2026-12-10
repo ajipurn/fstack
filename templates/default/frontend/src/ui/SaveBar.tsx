@@ -1,6 +1,6 @@
 import { TriangleExclamation } from "@gravity-ui/icons";
 import { useEffect, type ReactNode } from "react";
-import { Button } from "./Button";
+import { Button } from "pui/button";
 import { Morph } from "./Morph";
 import { Dot } from "./surfaces";
 import { useHideInert } from "./useHideInert";
@@ -68,10 +68,10 @@ export function SaveBar({
         <span className="min-w-0 truncate">{status}</span>
       </span>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="ghost" isDisabled={pending} onPress={onDiscard}>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={onDiscard}>
           Discard
         </Button>
-        <Button size="sm" variant="primary" pending={pending} isDisabled={!dirty && !failed} onPress={onSave}>
+        <Button size="sm" variant="primary" loading={pending} disabled={!dirty && !failed} onClick={onSave}>
           {saveLabel}
         </Button>
       </div>

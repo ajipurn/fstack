@@ -1,14 +1,16 @@
 import { Gear, Person, Sparkles, TriangleExclamation } from "@gravity-ui/icons";
+import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useMemo, useState } from "react";
 import { ago, clock, count, dateTime, ms, perMillion, tokens, usageOf, usd } from "../../lib/format";
 import { formatJson, locateInputs } from "../../lib/highlight";
 import { useCall, usePrompt } from "../../lib/hooks";
 import type { LlmCall, LlmCallDetail, UnitRates } from "../../lib/types";
-import { Chip, CodeBlock, CopyButton, Dot, Drawer, Empty, Skeleton, Table, type TableColumn } from "../../ui";
+import { Chip, CodeBlock, CopyButton, Dot, Empty, Skeleton } from "../../ui";
 
-const COLUMNS: TableColumn<LlmCall>[] = [
+const COLUMNS: DataTableColumn<LlmCall>[] = [
   {
-    id: "prompt",
+    key: "prompt",
     header: "Prompt",
     cell: (call) => (
       <div className="flex items-center gap-2">
@@ -20,41 +22,41 @@ const COLUMNS: TableColumn<LlmCall>[] = [
     ),
   },
   {
-    id: "model",
+    key: "model",
     header: "Model",
     className: "max-w-[16rem] truncate",
     cell: (call) => <span className="mono text-xs text-ink-2">{call.model}</span>,
   },
-  { id: "provider", header: "Provider", cell: (call) => <span className="text-ink-2">{call.provider_name}</span> },
+  { key: "provider", header: "Provider", cell: (call) => <span className="text-ink-2">{call.provider_name}</span> },
   {
-    id: "usage",
+    key: "usage",
     header: "Usage",
     numeric: true,
     className: "whitespace-nowrap",
     cell: (call) => <span className="text-ink-2">{usageOf(call)}</span>,
   },
   {
-    id: "cost",
+    key: "cost",
     header: "Cost",
     numeric: true,
     cell: (call) => (call.cost_usd === null ? <Chip tone="warn">unpriced</Chip> : usd(call.cost_usd, { precise: true })),
   },
-  { id: "latency", header: "Latency", numeric: true, cell: (call) => <span className="text-ink-2">{ms(call.latency_ms)}</span> },
+  { key: "latency", header: "Latency", numeric: true, cell: (call) => <span className="text-ink-2">{ms(call.latency_ms)}</span> },
   {
-    id: "when",
+    key: "when",
     header: "When",
     numeric: true,
     className: "whitespace-nowrap",
     cell: (call) => <span className="text-muted">{ago(call.created_at)}</span>,
   },
 ];
-const COMPACT = COLUMNS.filter((column) => column.id !== "provider");
+const COMPACT = COLUMNS.filter((column) => column.key !== "provider");
 
 export function CallsTable({ calls, loading, compact }: { calls: LlmCall[] | undefined; loading?: boolean; compact?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
-      <Table
+      <DataTable
         aria-label="Model calls"
         columns={compact ? COMPACT : COLUMNS}
         rows={calls}
@@ -62,6 +64,7 @@ export function CallsTable({ calls, loading, compact }: { calls: LlmCall[] | und
         rowLabel={(call) => `${call.prompt_key} · ${call.model}`}
         onRowAction={(call) => setOpen(call.id)}
         empty={<Empty title="No calls yet">Run a prompt — every request lands here with tokens, cost and latency.</Empty>}
+        // The Panel around it draws the frame; pui's CSS is unlayered, so the override is !important.
       />
       <CallDrawer id={open} onClose={() => setOpen(null)} />
     </>
@@ -78,7 +81,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { data: call } = useCall(id);
+  // The last call opened stays on screen while the drawer slides out.
+  const { data: call } = useCall(useDrawerItem(id) ?? null);
   // The prompt version's template tells which parts of the user message were inputs.
   const { data: prompt } = usePrompt(call?.request && call.prompt_version !== null ? call.prompt_key : "");
   const inputs = useMemo(() => {
@@ -87,94 +91,94 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
   }, [prompt, call]);
   const response = useMemo(() => formatJson(call?.response), [call?.response]);
   return (
-    <Drawer
-      open={!!id}
-      onOpenChange={(next) => !next && onClose()}
-      title={call ? `${call.prompt_key} · ${call.model}` : "Call"}
-      description={call ? dateTime(call.created_at) : undefined}
-      actions={call && <CopyButton size="sm" tooltip="Copy call as JSON" text={() => callJson(call)} />}
-      width="40rem"
-    >
-      {!call ? (
-        <Skeleton className="h-40" />
-      ) : (
-        <div className="space-y-6">
-          <section>
-            <h3 className="mb-1 text-xs font-medium text-muted">Request</h3>
-            <div className="divide-y divide-line">
-              <Row label="Status">
-                <Chip tone={call.status === "ok" ? "ok" : "danger"}>{call.status}</Chip>
-              </Row>
-              <Row label="Provider">{call.provider_name || call.provider_kind}</Row>
-              <Row label="Prompt">
-                {call.prompt_key}
-                {call.prompt_version !== null && ` v${call.prompt_version}`}{" "}
-                <span className="mono text-xs text-muted">{call.prompt_digest?.slice(0, 10)}</span>
-              </Row>
-              {call.capability !== "text" && <Row label="Did">{CAPABILITY[call.capability]}</Row>}
-              <Row label="Latency">{ms(call.latency_ms)}</Row>
-              <Row label="Source">{call.source}</Row>
-            </div>
-          </section>
-          <section>
-            <h3 className="mb-1 text-xs font-medium text-muted">Usage & cost</h3>
-            <div className="divide-y divide-line">
-              {(call.input_tokens > 0 || call.output_tokens > 0 || call.capability === "text") && (
-                <>
-                  <Row label="Input">{tokens(call.input_tokens)}</Row>
-                  <Row label="· cache read">{tokens(call.cache_read_tokens)}</Row>
-                  <Row label="· cache write">{tokens(call.cache_write_tokens)}</Row>
-                  {DETAIL.map(([key, label]) =>
-                    call.usage_detail[key] ? (
-                      <Row key={key} label={label}>
-                        {tokens(call.usage_detail[key])}
-                      </Row>
-                    ) : null,
-                  )}
-                  <Row label="Output">{tokens(call.output_tokens)}</Row>
-                </>
-              )}
-              {call.audio_seconds > 0 && <Row label="Audio heard">{clock(call.audio_seconds)}</Row>}
-              {call.characters > 0 && <Row label="Characters spoken">{count(call.characters)}</Row>}
-              <Row label="Cost">{call.cost_usd === null ? "unpriced" : usd(call.cost_usd, { precise: true })}</Row>
-              {call.pricing && (
-                <Row label="Rates">
-                  <span className="mono text-xs">{rateLine(call.pricing.input, call.pricing.output, call.pricing.units)} · {call.pricing.catalog_id}</span>
+    <Drawer open={!!id} onOpenChange={(next) => !next && onClose()}>
+      <DrawerContent
+        title={call ? `${call.prompt_key} · ${call.model}` : "Call"}
+        description={call ? dateTime(call.created_at) : undefined}
+        actions={call && <CopyButton size="sm" tooltip="Copy call as JSON" text={() => callJson(call)} />}
+        width="40rem"
+      >
+        {!call ? (
+          <Skeleton className="h-40" />
+        ) : (
+          <div className="space-y-6">
+            <section>
+              <h3 className="mb-1 text-xs font-medium text-muted">Request</h3>
+              <div className="divide-y divide-line">
+                <Row label="Status">
+                  <Chip tone={call.status === "ok" ? "ok" : "danger"}>{call.status}</Chip>
                 </Row>
-              )}
-            </div>
-          </section>
-          <section className="space-y-3">
-            <h3 className="text-xs font-medium text-muted">Messages</h3>
-            {call.error && <CodeBlock title="Error" icon={<TriangleExclamation />} tone="danger" text={call.error} />}
-            {call.request ? (
-              <>
-                {isPrompt(call.request) ? (
+                <Row label="Provider">{call.provider_name || call.provider_kind}</Row>
+                <Row label="Prompt">
+                  {call.prompt_key}
+                  {call.prompt_version !== null && ` v${call.prompt_version}`}{" "}
+                  <span className="mono text-xs text-muted">{call.prompt_digest?.slice(0, 10)}</span>
+                </Row>
+                {call.capability !== "text" && <Row label="Did">{CAPABILITY[call.capability]}</Row>}
+                <Row label="Latency">{ms(call.latency_ms)}</Row>
+                <Row label="Source">{call.source}</Row>
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-1 text-xs font-medium text-muted">Usage & cost</h3>
+              <div className="divide-y divide-line">
+                {(call.input_tokens > 0 || call.output_tokens > 0 || call.capability === "text") && (
                   <>
-                    <CodeBlock title="System" icon={<Gear />} text={call.request.system} />
-                    <CodeBlock title="User" icon={<Person />} tone="info" text={call.request.user} marks={inputs} />
+                    <Row label="Input">{tokens(call.input_tokens)}</Row>
+                    <Row label="· cache read">{tokens(call.cache_read_tokens)}</Row>
+                    <Row label="· cache write">{tokens(call.cache_write_tokens)}</Row>
+                    {DETAIL.map(([key, label]) =>
+                      call.usage_detail[key] ? (
+                        <Row key={key} label={label}>
+                          {tokens(call.usage_detail[key])}
+                        </Row>
+                      ) : null,
+                    )}
+                    <Row label="Output">{tokens(call.output_tokens)}</Row>
                   </>
-                ) : (
-                  <CodeBlock title="Request" icon={<Person />} tone="info" text={JSON.stringify(call.request, null, 2)} />
                 )}
-                {call.response !== null && (
-                  <CodeBlock
-                    title="Response"
-                    icon={<Sparkles />}
-                    tone="ok"
-                    text={response ?? call.response}
-                    badge={response && <Chip outline>JSON · formatted</Chip>}
-                  />
+                {call.audio_seconds > 0 && <Row label="Audio heard">{clock(call.audio_seconds)}</Row>}
+                {call.characters > 0 && <Row label="Characters spoken">{count(call.characters)}</Row>}
+                <Row label="Cost">{call.cost_usd === null ? "unpriced" : usd(call.cost_usd, { precise: true })}</Row>
+                {call.pricing && (
+                  <Row label="Rates">
+                    <span className="mono text-xs">{rateLine(call.pricing.input, call.pricing.output, call.pricing.units)} · {call.pricing.catalog_id}</span>
+                  </Row>
                 )}
-              </>
-            ) : (
-              <p className="text-xs text-muted">
-                Payloads aren’t stored. Set <code>APP_LOG_LLM_PAYLOADS=true</code> to keep prompts and outputs.
-              </p>
-            )}
-          </section>
-        </div>
-      )}
+              </div>
+            </section>
+            <section className="space-y-3">
+              <h3 className="text-xs font-medium text-muted">Messages</h3>
+              {call.error && <CodeBlock title="Error" icon={<TriangleExclamation />} tone="danger" text={call.error} />}
+              {call.request ? (
+                <>
+                  {isPrompt(call.request) ? (
+                    <>
+                      <CodeBlock title="System" icon={<Gear />} text={call.request.system} />
+                      <CodeBlock title="User" icon={<Person />} tone="info" text={call.request.user} marks={inputs} />
+                    </>
+                  ) : (
+                    <CodeBlock title="Request" icon={<Person />} tone="info" text={JSON.stringify(call.request, null, 2)} />
+                  )}
+                  {call.response !== null && (
+                    <CodeBlock
+                      title="Response"
+                      icon={<Sparkles />}
+                      tone="ok"
+                      text={response ?? call.response}
+                      badge={response && <Chip outline>JSON · formatted</Chip>}
+                    />
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-muted">
+                  Payloads aren’t stored. Set <code>APP_LOG_LLM_PAYLOADS=true</code> to keep prompts and outputs.
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+      </DrawerContent>
     </Drawer>
   );
 }

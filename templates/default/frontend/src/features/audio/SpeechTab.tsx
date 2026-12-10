@@ -1,10 +1,13 @@
 import { ArrowRotateLeft, Microphone, PersonSpeaker, Square } from "@gravity-ui/icons";
-import { Link } from "react-router";
+import { Button, ButtonLink } from "pui/button";
+import { Input } from "pui/input";
+import { Select } from "pui/select";
+import { Textarea } from "pui/textarea";
 import { errorMessage } from "../../lib/api";
 import { clock, count, ms, usd } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
 import { play } from "../../lib/sound";
-import { AudioPlayer, Button, buttonClass, Empty, Field, Input, Kbd, ModelPicker, Morph, Panel, Select, Skeleton, Textarea } from "../../ui";
+import { AudioPlayer, Empty, Kbd, ModelPicker, Morph, Panel, Skeleton } from "../../ui";
 import { capable, MAX_SPEECH, voicesFor, type SpeechForm } from "./audio";
 import { useSpeak, useWaveform } from "./hooks";
 import type { SpeechResult } from "./types";
@@ -52,9 +55,9 @@ export function SpeechTab({
           icon={<Microphone />}
           title="No provider can speak text"
           action={
-            <Link to="/configure/providers" className={buttonClass({})}>
+            <ButtonLink href="/configure/providers" variant="secondary">
               Add a provider
-            </Link>
+            </ButtonLink>
           }
         >
           Speech takes an OpenAI or Gemini provider (or an endpoint that speaks OpenAI's audio API).
@@ -66,39 +69,52 @@ export function SpeechTab({
   return (
     <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
       <Panel title="Voice" bodyClassName="space-y-4 p-4">
-        <Field label="Provider">
-          <Select
-            value={provider?.id ?? ""}
-            onChange={(next) => onForm({ provider: next, model: "", voice: "", otherVoice: false })}
-            options={able.map((p) => ({ value: p.id, label: p.name }))}
-          />
-        </Field>
-        <Field label="Model" hint={provider && !listed.length ? "None listed: type a model or deployment name." : undefined}>
-          <ModelPicker models={listed} value={model} disabled={!provider} onChange={(next) => provider && onForm({ provider: provider.id, model: next })} />
-        </Field>
+        <Select
+          label="Provider"
+          value={provider?.id ?? ""}
+          onValueChange={(next) => onForm({ provider: next, model: "", voice: "", otherVoice: false })}
+          options={able.map((p) => ({ value: p.id, label: p.name }))}
+        />
+        <ModelPicker
+          label="Model"
+          description={provider && !listed.length ? "None listed: type a model or deployment name." : undefined}
+          models={listed}
+          value={model}
+          disabled={!provider}
+          onValueChange={(next) => provider && onForm({ provider: provider.id, model: next })}
+        />
         {voices.length > 0 && (
-          <Field label="Voice">
-            <Select
-              value={typing ? OTHER : voice}
-              onChange={(next) => onForm(next === OTHER ? { otherVoice: true, voice: "" } : { otherVoice: false, voice: next })}
-              options={[...voices.map((v) => ({ value: v, label: v })), { value: OTHER, label: "Another voice…" }]}
-            />
-          </Field>
+          <Select
+            label="Voice"
+            value={typing ? OTHER : voice}
+            onValueChange={(next) => onForm(next === OTHER ? { otherVoice: true, voice: "" } : { otherVoice: false, voice: next })}
+            options={[...voices.map((v) => ({ value: v, label: v })), { value: OTHER, label: "Another voice…" }]}
+          />
         )}
         {typing && (
-          <Field label={voices.length ? "Voice name" : "Voice"} hint="As the model knows it.">
-            <Input value={form.voice} placeholder="alloy" onChange={(e) => onForm({ voice: e.target.value })} />
-          </Field>
+          <Input
+            label={voices.length ? "Voice name" : "Voice"}
+            description="As the model knows it."
+            value={form.voice}
+            placeholder="alloy"
+            onChange={(e) => onForm({ voice: e.target.value })}
+          />
         )}
-        <Field label="Instructions" hint="How to say it: tone, pace, accent. Models that take none ignore them.">
-          <Textarea rows={3} placeholder="Warm and unhurried." value={form.instructions} onChange={(e) => onForm({ instructions: e.target.value })} />
-        </Field>
+        <Textarea
+          label="Instructions"
+          description="How to say it: tone, pace, accent. Models that take none ignore them."
+          rows={3}
+          placeholder="Warm and unhurried."
+          value={form.instructions}
+          onChange={(e) => onForm({ instructions: e.target.value })}
+        />
       </Panel>
 
       <div className="min-w-0 space-y-3">
         <Panel title="Text" bodyClassName="space-y-3 p-4">
           <Textarea
-            aria-label="Text to speak"
+            label="Text to speak"
+            hideLabel
             rows={8}
             maxLength={MAX_SPEECH}
             placeholder="What should be said?"
@@ -117,11 +133,11 @@ export function SpeechTab({
               <Morph>{`${count(form.text.length)} / ${count(MAX_SPEECH)}`}</Morph>
             </span>
             {speak.isPending ? (
-              <Button size="sm" variant="danger-soft" onPress={() => speak.stop()}>
+              <Button size="sm" variant="secondary" onClick={() => speak.stop()}>
                 <Square /> Stop <Kbd>Esc</Kbd>
               </Button>
             ) : (
-              <Button size="sm" variant="primary" isDisabled={!ready} onPress={submit}>
+              <Button size="sm" variant="primary" disabled={!ready} onClick={submit}>
                 <PersonSpeaker /> Speak <Kbd>⌘↵</Kbd>
               </Button>
             )}
@@ -130,7 +146,7 @@ export function SpeechTab({
           {speak.isError && !speak.stopped && !speak.isPending && (
             <div className="flex items-start justify-between gap-3 text-xs text-danger-ink">
               <span>{errorMessage(speak.error)}</span>
-              <Button size="xs" isDisabled={!ready} onPress={submit}>
+              <Button size="xs" variant="secondary" disabled={!ready} onClick={submit}>
                 <ArrowRotateLeft /> Retry
               </Button>
             </div>
@@ -149,9 +165,9 @@ function SpeechMade({ result }: { result: SpeechResult }) {
     <Panel
       title="Speech"
       actions={
-        <Link to={`/audio?${new URLSearchParams({ recording: recording.id })}`} className={buttonClass({ size: "sm", variant: "ghost" })}>
+        <ButtonLink href={`/audio?${new URLSearchParams({ recording: recording.id })}`} size="sm" variant="ghost">
           Open in Recordings
-        </Link>
+        </ButtonLink>
       }
       bodyClassName="space-y-3 p-4"
     >

@@ -39,14 +39,6 @@ api.summary = {
   by_capability: [],
 } satisfies UsageSummary;
 
-// Browsers mark a cancelled animation's `finished` rejection as handled; happy-dom doesn't, and pui cancels many.
-const animate = Element.prototype.animate;
-Element.prototype.animate = function (...args) {
-  const animation = animate.apply(this, args);
-  animation.finished.catch(() => {});
-  return animation;
-};
-
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

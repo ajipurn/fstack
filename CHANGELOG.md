@@ -24,16 +24,46 @@ or template changes a project has to act on (a migration, a new dependency, a
   dashboard's tokens (a `--pui-*` block at the end of `styles/tokens.css`), `PuiProvider` in
   `frontend/src/app/Root.tsx` sends its links through React Router, the Geist and Inter
   weights it uses load in `styles/index.css`, and Vitest loads it through Vite
-  (`vite.config.ts`).
+  (`vite.config.ts`). After `fstack update`, run `bun install` in `frontend/`. Installing
+  now needs an SSH key that can read `ajipurn/pui`: yours locally, the new `PUI_DEPLOY_KEY`
+  secret in GitHub Actions (`check.yml` loads it), and `docker build --ssh default` for
+  `frontend/Dockerfile`. The README's "pui components" section says how to make the deploy
+  key.
+- **The dashboard drops React Aria: every control and overlay is pui's** (release
+  `v0.3.0`). `react-aria-components` is no longer a dependency, and `src/ui` keeps the
+  app's own compositions (Panel, Card, PageHeader, Field, Chip, Stat, CodeBlock,
+  CopyButton, AudioPlayer, ModelPicker, Pagination, ActionBar, SaveBar…). The kit's
+  Button, PlainButton, buttonClass, Input, Textarea, Select, Segmented, SearchField,
+  Switch, Checkbox, Radio, Dialog, ConfirmDialog, Drawer, Menu, Tooltip, Focusable, Tabs,
+  Table, Progress, Disclosure, Dropzone and FileButton are gone, and so are
+  `lib/sortRows.ts` and `lib/rangeSelect.ts`. Pages of your own that used them import
+  pui's instead (`frontend/AGENTS.md` lists them; each has a "For the template" section in
+  `node_modules/pui/docs/components/`):
+  - Buttons take `onClick`, `disabled` and `loading` (were `onPress`, `isDisabled`,
+    `pending`). pui's default variant is `primary` (the kit's was `secondary`), `soft` and
+    `danger-soft` are gone, an icon-only button is an `IconButton`, and a router link
+    styled as a button is a `ButtonLink href`.
+  - Fields label themselves: `<Field label hint><Input/></Field>` becomes
+    `<Input label description error/>` (`hideLabel` to hide it). `Field` now only names a
+    control without a label of its own, such as a SegmentedControl.
+  - Select, SegmentedControl and SearchField take `onValueChange`; Checkbox and Switch
+    `onCheckedChange`. `ModelPicker` takes `label` and `onValueChange`.
+  - Dialog and Drawer are a root plus `DialogContent`/`DrawerContent`, which take the
+    title, description, footer and width. `ConfirmDialog` takes `tone="danger"` and an
+    `onConfirm` that returns the mutation's promise.
+  - Lists are pui's `DataTable` (`pui/sortable-data-table`): columns take `key`,
+    `selected`/`onSelectedChange` become `selectedKeys`/`onSelectionChange`, and sorts
+    say `"asc"`/`"desc"`.
+  - The kit CSS for the controls is gone. Rules of your own that select react-aria's
+    `data-hovered`, `data-pressed` or `data-focus-visible` use `:hover`, `:active` and
+    `:focus-visible`.
+  After `fstack update`, run `bun install` in `frontend/`. The first-load chunk drops from
+  about 353 KB to 111 KB gzipped.
 - **Usage takes a date range.** `GET /api/usage/summary` takes `start` and `end`
   (`YYYY-MM-DD`, whole UTC days, both included, 365 at most) in place of `days`, which
   works as before. `calls.summary(db, period)` takes the number of days or a
   `(first, last)` pair of dates: code of your own that passes `days=` by name now passes it
-  by position. After `fstack update`, run `bun install`
-  in `frontend/`. Installing now needs an SSH key that can read `ajipurn/pui`: yours
-  locally, the new `PUI_DEPLOY_KEY` secret in GitHub Actions (`check.yml` loads it), and
-  `docker build --ssh default` for `frontend/Dockerfile`. The README's "pui components"
-  section says how to make the deploy key.
+  by position.
 
 ## 0.9.0 — 2026-12-06
 

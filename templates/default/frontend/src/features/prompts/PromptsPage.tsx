@@ -1,9 +1,13 @@
 import { FileText, Plus } from "@gravity-ui/icons";
+import { Button } from "pui/button";
+import { Dialog, DialogContent } from "pui/dialog";
+import { Input } from "pui/input";
+import { Textarea } from "pui/textarea";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ago } from "../../lib/format";
 import { useCreatePrompt, usePrompts } from "../../lib/hooks";
-import { Button, Chip, Dialog, Empty, Field, Input, PageHeader, Panel, Skeleton, Textarea } from "../../ui";
+import { Chip, Empty, PageHeader, Panel, Skeleton } from "../../ui";
 
 export function PromptsPage() {
   const prompts = usePrompts();
@@ -15,7 +19,7 @@ export function PromptsPage() {
         title="Prompts"
         description="Versioned instructions. Drafts autosave, published versions are immutable and fingerprinted, and every call records the exact version it used."
         actions={
-          <Button variant="primary" onPress={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setCreating(true)}>
             <Plus /> New prompt
           </Button>
         }
@@ -27,7 +31,11 @@ export function PromptsPage() {
             <Skeleton className="h-8" />
           </div>
         ) : !prompts.data?.length ? (
-          <Empty icon={<FileText />} title="No prompts yet" action={<Button onPress={() => setCreating(true)}>Create prompt</Button>}>
+          <Empty icon={<FileText />} title="No prompts yet" action={
+              <Button variant="secondary" onClick={() => setCreating(true)}>
+                Create prompt
+              </Button>
+            }>
             Add one here, or drop a Markdown file in backend/prompts and seed it: uv run tasks.py seed.
           </Empty>
         ) : (
@@ -76,35 +84,36 @@ function CreatePromptDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const [form, setForm] = useState({ key: "", name: "", description: "", system: "", user_template: "{{input}}" });
   const set = (field: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [field]: e.target.value }));
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="New prompt"
-      description="Starts as a draft. Publish it to make it callable."
-      width="36rem"
-      footer={
-        <>
-          <Button onPress={() => onOpenChange(false)}>Cancel</Button>
-          <Button
-            variant="primary"
-            pending={create.isPending}
-            onPress={() =>
-              create.mutate(form, {
-                onSuccess: (prompt) => {
-                  onOpenChange(false);
-                  navigate(`/prompts/${prompt.key}`);
-                },
-              })
-            }
-          >
-            Create draft
-          </Button>
-        </>
-      }
-    >
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-        <Field label="Name">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title="New prompt"
+        description="Starts as a draft. Publish it to make it callable."
+        width="36rem"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              loading={create.isPending}
+              onClick={() =>
+                create.mutate(form, {
+                  onSuccess: (prompt) => {
+                    onOpenChange(false);
+                    navigate(`/prompts/${prompt.key}`);
+                  },
+                })
+              }
+            >
+              Create draft
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
           <Input
+            label="Name"
             value={form.name}
             onChange={(e) => {
               const name = e.target.value;
@@ -116,20 +125,18 @@ function CreatePromptDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             }}
             placeholder="Classify ticket"
           />
-        </Field>
-        <Field label="Key" hint="Used in code and URLs">
-          <Input className="mono" value={form.key} onChange={set("key")} placeholder="classify-ticket" />
-        </Field>
-        <Field label="Description" className="col-span-2">
-          <Input value={form.description} onChange={set("description")} />
-        </Field>
-        <Field label="System" className="col-span-2">
-          <Textarea rows={4} className="mono text-xs" value={form.system} onChange={set("system")} />
-        </Field>
-        <Field label="User template" className="col-span-2" hint="Use {{variable}} placeholders.">
-          <Textarea rows={3} className="mono text-xs" value={form.user_template} onChange={set("user_template")} />
-        </Field>
-      </div>
+          <Input label="Key" description="Used in code and URLs" className="mono" value={form.key} onChange={set("key")} placeholder="classify-ticket" />
+          <div className="col-span-2">
+            <Input label="Description" value={form.description} onChange={set("description")} />
+          </div>
+          <div className="col-span-2">
+            <Textarea label="System" rows={4} className="mono text-xs" value={form.system} onChange={set("system")} />
+          </div>
+          <div className="col-span-2">
+            <Textarea label="User template" description="Use {{variable}} placeholders." rows={3} className="mono text-xs" value={form.user_template} onChange={set("user_template")} />
+          </div>
+        </div>
+      </DialogContent>
     </Dialog>
   );
 }

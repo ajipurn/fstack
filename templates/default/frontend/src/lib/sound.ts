@@ -21,9 +21,20 @@ function read(): boolean {
   }
 }
 
+/** pui's buttons carry no cue, so a button that names none taps. It runs in the capture
+ *  phase, before `bind()`'s listeners read the attribute on the way back up. */
+function tapButtons(event: Event) {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  if (button && ![...button.attributes].some((attribute) => attribute.name.startsWith("data-cuelume-"))) {
+    button.setAttribute("data-cuelume-tap", "");
+  }
+}
+
 export function initSound() {
   setEnabled(read());
   setVolume(0.55);
+  document.addEventListener("pointerdown", tapButtons, true);
+  document.addEventListener("keydown", tapButtons, true);
   bind();
 }
 

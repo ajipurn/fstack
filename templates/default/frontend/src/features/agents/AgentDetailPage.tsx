@@ -1,33 +1,17 @@
 import { ArrowLeft, Paperclip, PencilToSquare, Persons, Play, TrashBin, Xmark } from "@gravity-ui/icons";
+import { Button, ButtonLink } from "pui/button";
+import { ConfirmDialog } from "pui/dialog";
+import { FileButton, FileDropzone } from "pui/file-dropzone";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
+import { Textarea } from "pui/textarea";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ago } from "../../lib/format";
 import { useAttach, useHealth, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import {
-  Button,
-  buttonClass,
-  Chip,
-  CodeBlock,
-  ConfirmDialog,
-  Dot,
-  Dropzone,
-  Empty,
-  FileButton,
-  Kbd,
-  Morph,
-  PageHeader,
-  Panel,
-  PlainButton,
-  SaveBar,
-  SectionHeader,
-  Skeleton,
-  Table,
-  Tabs,
-  Textarea,
-  type TableColumn,
-} from "../../ui";
+import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, Panel, SaveBar, SectionHeader, Skeleton } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
 import { useAgent, useAgentRuns, useAgentTools, useDeleteAgent, useSaveAgent, useStartAgentRun } from "./hooks";
@@ -35,16 +19,17 @@ import { RunStatusChip } from "./RunStatusChip";
 import type { Agent, AgentRunSummary } from "./types";
 
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const ACCEPT = IMAGES.join(",");
 const MAX_IMAGES = 8;
 
 type Tab = "runs" | "settings";
 /** Unsaved settings, and the revision they started from (a save sends it: 409 if it moved on). */
 type Edit = { revision: number; form: AgentForm };
 
-const RUN_COLUMNS: TableColumn<AgentRunSummary>[] = [
-  { id: "status", header: "Status", className: "w-0 whitespace-nowrap", cell: (run) => <RunStatusChip status={run.status} /> },
+const RUN_COLUMNS: DataTableColumn<AgentRunSummary>[] = [
+  { key: "status", header: "Status", className: "w-0 whitespace-nowrap", cell: (run) => <RunStatusChip status={run.status} /> },
   {
-    id: "input",
+    key: "input",
     header: "Input",
     rowHeader: true,
     className: "max-w-[36rem]",
@@ -59,9 +44,9 @@ const RUN_COLUMNS: TableColumn<AgentRunSummary>[] = [
       </div>
     ),
   },
-  { id: "turns", header: "Turns", numeric: true, cell: (run) => <Morph>{run.turns}</Morph> },
+  { key: "turns", header: "Turns", numeric: true, cell: (run) => <Morph>{run.turns}</Morph> },
   {
-    id: "age",
+    key: "age",
     header: "Started",
     numeric: true,
     className: "whitespace-nowrap",
@@ -92,9 +77,9 @@ function AgentView({ agentId }: { agentId: string }) {
         icon={<Persons />}
         title="Agent not found"
         action={
-          <Link to="/agents" className={buttonClass({})}>
+          <ButtonLink href="/agents" variant="secondary">
             All agents
-          </Link>
+          </ButtonLink>
         }
       >
         It may have been deleted. Its runs are kept.
@@ -121,12 +106,12 @@ function AgentView({ agentId }: { agentId: string }) {
         }
         actions={
           <>
-            <Button variant="ghost" onPress={() => setDeleting(true)}>
+            <Button variant="ghost" onClick={() => setDeleting(true)}>
               <TrashBin /> Delete
             </Button>
-            <Link to={`/prompts/${encodeURIComponent(a.prompt_key)}`} className={buttonClass({})}>
+            <ButtonLink href={`/prompts/${encodeURIComponent(a.prompt_key)}`} variant="secondary">
               <PencilToSquare /> Edit instructions
-            </Link>
+            </ButtonLink>
           </>
         }
       />
@@ -136,28 +121,23 @@ function AgentView({ agentId }: { agentId: string }) {
         title={`Delete ${a.name}?`}
         description={`Its runs are kept, and their calls stay in Usage. Its instructions stay in Prompts as ${a.prompt_key}.`}
         confirmLabel="Delete agent"
-        destructive
-        pending={remove.isPending}
-        onConfirm={() => remove.mutate(undefined, { onSuccess: () => navigate("/agents") })}
+        tone="danger"
+        onConfirm={() => remove.mutateAsync().then(() => navigate("/agents"))}
       />
-      <Tabs
-        aria-label="Agent"
-        value={tab}
-        onChange={(next) => setParams(next === "runs" ? {} : { tab: next }, { replace: true })}
-        tabs={[
-          { value: "runs", label: "Runs" },
-          {
-            value: "settings",
-            label: (
-              <>
-                Settings
-                {dirty && <Dot tone="warn" />}
-              </>
-            ),
-          },
-        ]}
-      >
-        {tab === "runs" ? <RunsTab agent={a} /> : <SettingsTab agent={a} edit={edit} onEdit={setEdit} />}
+      <Tabs value={tab} onValueChange={(next) => setParams(next === "runs" ? {} : { tab: next }, { replace: true })}>
+        <TabsList aria-label="Agent">
+          <TabsTrigger value="runs">Runs</TabsTrigger>
+          <TabsTrigger value="settings">
+            Settings
+            {dirty && <Dot tone="warn" />}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="runs">
+          <RunsTab agent={a} />
+        </TabsContent>
+        <TabsContent value="settings">
+          <SettingsTab agent={a} edit={edit} onEdit={setEdit} />
+        </TabsContent>
       </Tabs>
     </>
   );
@@ -172,7 +152,7 @@ function RunsTab({ agent }: { agent: Agent }) {
       <section className="mt-6">
         <SectionHeader title="Runs" meta={runs.data && runs.data.length >= 50 ? "The latest 50" : undefined} />
         <Panel>
-          <Table
+          <DataTable
             aria-label="Runs"
             columns={RUN_COLUMNS}
             rows={runs.data}
@@ -235,64 +215,68 @@ function RunComposer({ agent }: { agent: Agent }) {
 
   return (
     <Panel title="New run">
-      <Dropzone accept={IMAGES} onFiles={addFiles} label="Drop images to attach" className="space-y-2 p-3">
-        {(files.length > 0 || uploading > 0) && (
-          <div className="flex flex-wrap gap-2">
-            {files.map((file) => (
-              <span key={file.id} className="relative">
-                <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
-                <PlainButton
-                  aria-label={`Remove ${file.filename}`}
-                  className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-surface text-muted ring-1 ring-line [&_svg]:size-3"
-                  onPress={() => setFiles((f) => f.filter((x) => x.id !== file.id))}
-                >
-                  <Xmark />
-                </PlainButton>
-              </span>
-            ))}
-            {Array.from({ length: uploading }, (_, i) => (
-              <Skeleton key={i} className="size-14" />
-            ))}
+      <FileDropzone accept={ACCEPT} onFiles={addFiles} label="Drop images to attach">
+        <div className="space-y-2 p-3">
+          {(files.length > 0 || uploading > 0) && (
+            <div className="flex flex-wrap gap-2">
+              {files.map((file) => (
+                <span key={file.id} className="relative">
+                  <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
+                  <button
+                    type="button"
+                    aria-label={`Remove ${file.filename}`}
+                    className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-surface text-muted ring-1 ring-line [&_svg]:size-3"
+                    onClick={() => setFiles((f) => f.filter((x) => x.id !== file.id))}
+                  >
+                    <Xmark />
+                  </button>
+                </span>
+              ))}
+              {Array.from({ length: uploading }, (_, i) => (
+                <Skeleton key={i} className="size-14" />
+              ))}
+            </div>
+          )}
+          {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
+          <Textarea
+            label="Input"
+            hideLabel
+            rows={4}
+            placeholder="What should the agent work on? Drop or paste images to attach them."
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              const pasted = Array.from(e.clipboardData.files).filter((f) => IMAGES.includes(f.type));
+              if (pasted.length) {
+                e.preventDefault();
+                addFiles(pasted);
+              }
+            }}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          {blocked && <p className="text-xs text-warn-ink">{blocked}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <FileButton accept={ACCEPT} multiple onFiles={addFiles} size="sm" variant="ghost" disabled={room <= 0} aria-label="Attach images">
+              <Paperclip /> Attach
+            </FileButton>
+            <span className="mr-auto text-xs text-muted">
+              {worker && !worker.online
+                ? "The worker is offline: runs wait in the queue until it starts (uv run tasks.py worker)."
+                : files.length > 0
+                  ? `${files.length} of ${MAX_IMAGES} images`
+                  : null}
+            </span>
+            <Button size="sm" disabled={!ready} loading={start.isPending} onClick={submit}>
+              <Play /> Start run <Kbd>⌘↵</Kbd>
+            </Button>
           </div>
-        )}
-        {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
-        <Textarea
-          aria-label="Input"
-          rows={4}
-          placeholder="What should the agent work on? Drop or paste images to attach them."
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onPaste={(e) => {
-            const pasted = Array.from(e.clipboardData.files).filter((f) => IMAGES.includes(f.type));
-            if (pasted.length) {
-              e.preventDefault();
-              addFiles(pasted);
-            }
-          }}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              submit();
-            }
-          }}
-        />
-        {blocked && <p className="text-xs text-warn-ink">{blocked}</p>}
-        <div className="flex flex-wrap items-center gap-2">
-          <FileButton accept={IMAGES} multiple onFiles={addFiles} size="sm" variant="ghost" isDisabled={room <= 0} aria-label="Attach images">
-            <Paperclip /> Attach
-          </FileButton>
-          <span className="mr-auto text-xs text-muted">
-            {worker && !worker.online
-              ? "The worker is offline: runs wait in the queue until it starts (uv run tasks.py worker)."
-              : files.length > 0
-                ? `${files.length} of ${MAX_IMAGES} images`
-                : null}
-          </span>
-          <Button size="sm" variant="primary" isDisabled={!ready} pending={start.isPending} onPress={submit}>
-            <Play /> Start run <Kbd>⌘↵</Kbd>
-          </Button>
         </div>
-      </Dropzone>
+      </FileDropzone>
     </Panel>
   );
 }

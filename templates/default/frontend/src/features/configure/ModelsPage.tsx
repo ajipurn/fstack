@@ -1,9 +1,12 @@
 import { ArrowsRotateRight } from "@gravity-ui/icons";
+import { Button } from "pui/button";
+import { SearchField } from "pui/search-field";
+import { Select } from "pui/select";
 import { useDeferredValue, useState } from "react";
 import { ago, perMillion, tokens } from "../../lib/format";
 import { useModels, useSyncPrices } from "../../lib/hooks";
 import type { UnitRates } from "../../lib/types";
-import { Button, Chip, cn, Empty, PageHeader, Panel, SearchField, SectionHeader, Select, Skeleton } from "../../ui";
+import { Chip, cn, Empty, PageHeader, Panel, SectionHeader, Skeleton } from "../../ui";
 
 export function ModelsPage() {
   const [query, setQuery] = useState("");
@@ -24,7 +27,7 @@ export function ModelsPage() {
           </>
         }
         actions={
-          <Button pending={sync.isPending} onPress={() => sync.mutate()}>
+          <Button variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()}>
             <ArrowsRotateRight /> Sync from models.dev
           </Button>
         }
@@ -37,16 +40,19 @@ export function ModelsPage() {
             <div className="w-44">
               <Select
                 size="sm"
-                aria-label="Catalog"
+                label="Catalog"
+                hideLabel
                 value={catalog || "__all"}
-                onChange={(v) => setCatalog(v === "__all" ? "" : v)}
+                onValueChange={(v) => setCatalog(v === "__all" ? "" : v)}
                 options={[
                   { value: "__all", label: "All catalogs" },
                   ...(models.data?.catalogs ?? []).map((c) => ({ value: c.catalog_id, label: c.catalog_id, description: `${c.models} models` })),
                 ]}
               />
             </div>
-            <SearchField size="sm" className="w-56" placeholder="Search models" value={query} onChange={setQuery} />
+            <div className="w-56">
+              <SearchField size="sm" label="Search models" hideLabel placeholder="Search models" value={query} onValueChange={setQuery} />
+            </div>
           </>
         }
       />
@@ -58,7 +64,7 @@ export function ModelsPage() {
             icon={<ArrowsRotateRight />}
             title="No prices yet"
             action={
-              <Button variant="primary" pending={sync.isPending} onPress={() => sync.mutate()}>
+              <Button loading={sync.isPending} onClick={() => sync.mutate()}>
                 Sync now
               </Button>
             }

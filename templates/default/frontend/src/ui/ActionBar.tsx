@@ -1,8 +1,7 @@
+import { Button } from "pui/button";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Toolbar } from "react-aria-components";
 import { count as format } from "../lib/format";
-import { Button } from "./Button";
 import { Morph } from "./Morph";
 import { useHideInert } from "./useHideInert";
 
@@ -38,16 +37,16 @@ export function ActionBar({
         if (event.key === "Escape") onClear();
       }}
     >
-      <Toolbar aria-label={label} className="action-bar-inner">
+      <div role="group" aria-label={label} className="action-bar-inner">
         <span className="action-bar-count">
           <Morph>{format(shown)}</Morph> selected
         </span>
         <span className="action-bar-sep" aria-hidden="true" />
-        <Button size="sm" variant="ghost" onPress={onClear}>
+        <Button size="sm" variant="ghost" onClick={onClear}>
           Clear
         </Button>
         {children}
-      </Toolbar>
+      </div>
     </div>,
     document.body,
   );
