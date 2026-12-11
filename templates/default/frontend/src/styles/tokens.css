@@ -17,20 +17,22 @@
   --text-xl: 1.25rem; /* 20 */
   --text-2xl: 1.5rem; /* 24 */
 
+  /* Small details (chips, kbd, code). Controls and surfaces take pui's radii below. */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
 
-  /* One size scale for every control (buttons, inputs, selects, segmented, menu rows).
-     Each step pairs a height with a text size and an icon size:
-       xs 24 · 11px · 12   sm 28 · 12px · 14   md 32 · 13px · 16   lg 36 · 14px · 16
-     Page headers take md, panel/section heads and toolbars sm, panel feet xs. */
-  --control-h-xs: 1.5rem; /* 24 */
-  --control-h-sm: 1.75rem; /* 28 */
-  --control-h: 2rem; /* 32 */
-  --control-h-lg: 2.25rem; /* 36 */
+  /* One size scale for every control, pui's (pui/* and the app's own nav items, crumbs,
+     status pills): xs 24 · sm 32 · md 40 · lg 44 px, with pui's text, padding and radius
+     per size. Page headers take md, panel/section heads and toolbars sm, panel feet xs. */
+  --control-h-xs: var(--pui-control-height-xs);
+  --control-h-sm: var(--pui-control-height-sm);
+  --control-h: var(--pui-control-height-md);
+  --control-h-lg: var(--pui-control-height-lg);
+  /* Radii that nest: a control inside a panel inside a surface (dialog, drawer). */
+  --control-r-sm: calc(var(--pui-radius-control) - 2px);
+  --control-r: var(--pui-radius-control);
+  --panel-r: var(--pui-radius-panel);
   --icon-sm: 0.875rem; /* 14 */
   --icon: 1rem; /* 16 */
   --header-h: 3.25rem; /* 52 */
@@ -172,7 +174,8 @@
   --sheet-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.4);
 }
 
-/* pui (pui/*) draws with the dashboard's tokens, in both themes: its own sit in :where(), so these win. */
+/* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
+   :where(), so these win. Sizes and radii stay pui's; the app's scale above follows them. */
 :root {
   --pui-font-body: var(--font-ui);
   --pui-font-display: var(--font-ui);
@@ -197,11 +200,4 @@
   --pui-shadow-resting: var(--shadow-xs);
   --pui-shadow-raised: var(--shadow-raised);
   --pui-shadow-floating: var(--shadow-popup);
-  --pui-control-height-xs: var(--control-h-xs);
-  --pui-control-height-sm: var(--control-h-sm);
-  --pui-control-height-md: var(--control-h);
-  --pui-control-height-lg: var(--control-h-lg);
-  --pui-radius-control: var(--radius-md);
-  --pui-radius-panel: var(--radius-lg);
-  --pui-radius-surface: var(--radius-xl);
 }

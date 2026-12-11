@@ -64,6 +64,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   works as before. `calls.summary(db, period)` takes the number of days or a
   `(first, last)` pair of dates: code of your own that passes `days=` by name now passes it
   by position.
+- **Sizes and radii are pui's.** Controls are xs 24 / sm 32 / md 40 / lg 44 px (were
+  24/28/32/36) with pui's text, padding and radius, and the app's own nav items, crumbs,
+  worker status and account card follow the same scale: `--control-h-*` in
+  `styles/tokens.css` now read pui's heights, and the new `--control-r-sm`, `--control-r`
+  and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
+  radius (20px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
+  takes `--panel-r`.
 - **Toasts follow the system's light or dark scheme**, not the dashboard's theme: a light
   toast on a light system, a dark one on a dark system. The `--background`, `--foreground`
   and `--muted-foreground` variables notch-toast reads moved from `:root` to `.nt-root` in

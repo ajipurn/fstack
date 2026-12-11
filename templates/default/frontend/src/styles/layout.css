@@ -33,7 +33,7 @@ html:has(.app-shell[data-nav="side"]) {
   min-width: 0;
   min-height: calc(100dvh - 1rem);
   margin: 0.5rem 0.5rem 0.5rem 0;
-  border-radius: var(--radius-lg);
+  border-radius: var(--panel-r);
   background: var(--canvas);
   box-shadow: var(--sheet-shadow);
 }
@@ -105,7 +105,7 @@ html:has(.app-shell[data-nav="side"]) {
   gap: 0.375rem;
   height: var(--control-h-sm);
   padding: 0 0.5rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-r-sm);
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -135,7 +135,7 @@ a.crumb:hover {
   gap: 0.375rem;
   height: var(--control-h-sm);
   padding: 0 0.625rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-r-sm);
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -166,7 +166,7 @@ a.crumb:hover {
   top: 50%;
   height: var(--control-h-sm);
   margin-top: calc(var(--control-h-sm) / -2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-r-sm);
   background: var(--surface-3);
   opacity: 0;
   transition:
@@ -208,7 +208,7 @@ a.crumb:hover {
   height: var(--control-h);
   /* 12px puts the 16px icon's centre on the brand mark's and the avatar's (6px + 14px). */
   padding: 0 0.75rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-r);
   color: var(--ink-2);
 }
 .nav-tabs[data-orientation="vertical"] .nav-tab svg {
@@ -238,7 +238,7 @@ a.crumb:hover {
   right: 0;
   bottom: auto;
   margin-top: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-r);
   will-change: transform, height;
 }
 .nav-tabs[data-orientation="vertical"] .nav-hover {
@@ -282,7 +282,7 @@ a.crumb:hover {
   min-height: 2.75rem;
   margin-top: 0.25rem;
   padding: 0.375rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-r);
   line-height: 1.3;
   transition: background-color var(--dur-fast) ease;
 }
@@ -334,7 +334,7 @@ a.crumb:hover {
   /* 12px, as a vertical nav item: the dot's slot is as wide as their icons. */
   padding: 0 0.75rem;
   margin: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-r);
   box-shadow: none;
 }
 .worker-status[data-in-sidebar] .worker-status-dot {
@@ -379,7 +379,7 @@ a.crumb:hover {
   flex: 1;
   min-width: 0;
   padding: 0.375rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-r);
   line-height: 1.3;
   transition: background-color var(--dur-fast) ease;
 }
@@ -461,7 +461,7 @@ a.crumb:hover {
   gap: 0.5rem;
   height: var(--control-h);
   padding: 0 0.5rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-r);
   color: var(--ink-2);
   font-size: var(--text-sm);
   font-weight: 500;

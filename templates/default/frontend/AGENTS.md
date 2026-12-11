@@ -46,11 +46,13 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
 - Text sizes: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 … `text-xl` 20).
-- Sizes come from one scale (`styles/tokens.css`): xs 24 / sm 28 / md 32 / lg 36 px, each
-  with its text (11/12/13/14) and icon (12/14/16/16) size; pui's controls follow it through
-  `--pui-control-height-*`. Page-header actions are md, panel heads, section heads and
-  toolbars sm, panel feet xs. Selects, inputs and SegmentedControls take the same `size` as
-  the buttons beside them. Form grids are `gap-x-3 gap-y-4`.
+- Sizes are pui's: xs 24 / sm 32 / md 40 / lg 44 px, each with pui's text, padding and
+  radius. The app's own control-like pieces (nav items, crumbs, the worker status, the
+  account card) take the same scale from `styles/tokens.css` (`--control-h-*`,
+  `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius
+  (`--panel-r`); never a size of their own. Page-header actions are md, panel heads, section
+  heads and toolbars sm, panel feet xs. Selects, inputs and SegmentedControls take the same
+  `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
 - Workspace-wide preferences (the navigation layout today) are `services/settings.py`
