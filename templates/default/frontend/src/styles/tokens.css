@@ -100,11 +100,22 @@
   --sidebar-active: var(--surface);
   --sidebar-active-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(19 19 22 / 0.06);
   --sheet-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(19 19 22 / 0.04), 0 8px 24px -16px rgb(19 19 22 / 0.12);
+}
 
-  /* notch-toast reads these */
-  --background: var(--surface);
-  --foreground: var(--ink);
-  --muted-foreground: var(--muted);
+/* Toasts (notch-toast) follow the browser's or OS's light or dark scheme, not the
+   dashboard's theme: a light toast on a light system, a dark one on a dark system.
+   notch-toast fills the toast with --foreground and writes on it with --background. */
+.nt-root {
+  --foreground: #ffffff;
+  --background: #131316;
+  --muted-foreground: #747686;
+}
+@media (prefers-color-scheme: dark) {
+  .nt-root {
+    --foreground: #1b1b1e;
+    --background: #f2f2f4;
+    --muted-foreground: #8d8e99;
+  }
 }
 
 [data-theme="dark"] {

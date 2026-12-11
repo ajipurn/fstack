@@ -64,6 +64,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   works as before. `calls.summary(db, period)` takes the number of days or a
   `(first, last)` pair of dates: code of your own that passes `days=` by name now passes it
   by position.
+- **Toasts follow the system's light or dark scheme**, not the dashboard's theme: a light
+  toast on a light system, a dark one on a dark system. The `--background`, `--foreground`
+  and `--muted-foreground` variables notch-toast reads moved from `:root` to `.nt-root` in
+  `styles/tokens.css`.
 
 ## 0.9.0 — 2026-12-06
 
