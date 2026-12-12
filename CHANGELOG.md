@@ -71,7 +71,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius (10.5px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.4.2, and a new sidebar: a rail beside pui's NavSidebar**
+- **pui v0.4.3, and a new sidebar: a rail beside pui's NavSidebar**
   (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
   the rail, a 44px header, muted icons, the list fading out at its foot). The rail holds the brand, a
   Workspace and a Configure space, and the status and the account at its foot; beside it
