@@ -1,20 +1,21 @@
-import { ArrowRotateLeft, ArrowUp, FloppyDisk, Paperclip, Square, TrashBin, Wrench, Xmark } from "@gravity-ui/icons";
+import { ArrowRotateLeft, ArrowUp, ChevronDown, FileText, FloppyDisk, Paperclip, Square, TrashBin, Wrench, Xmark } from "@gravity-ui/icons";
 import { Disclosure } from "pui/accordion";
 import { Button, ButtonLink, IconButton } from "pui/button";
-import { Checkbox } from "pui/checkbox";
 import { Dialog, DialogContent } from "pui/dialog";
+import { DropdownMenu } from "pui/dropdown-menu";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
 import { GenerationStats } from "pui/generation-stats";
 import { Input } from "pui/input";
-import { Select } from "pui/select";
+import { Switch } from "pui/switch";
 import { Textarea } from "pui/textarea";
+import { Tooltip } from "pui/tooltip";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
-import { ms, tokens, usd } from "../../lib/format";
+import { tokens, usd } from "../../lib/format";
 import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import { CatalogModelPicker, Chip, CodeBlock, CopyButton, Empty, Field, Kbd, Morph, PageHeader, Panel, Skeleton } from "../../ui";
+import { CatalogModelPicker, Chip, CodeBlock, CopyButton, Empty, Field, Kbd, Morph, PageHeader, Panel, ScrollArea, Skeleton } from "../../ui";
 import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
 import { modelFamily, replyStats, statsModel, type ReplyStats } from "./stats";
 import type { ChatMessage, PlaygroundChat, ToolRun } from "./types";
@@ -24,6 +25,14 @@ const ACCEPT = IMAGES.join(",");
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const NO_PROMPT = "__none";
 const SAVED_KEY = "playground.v1";
+
+/** What an empty conversation offers to start with. One that needs a tool turns it on, and
+ *  shows only while that read-only tool is registered (`services/tools.py`). */
+const STARTERS: { text: string; tool?: string }[] = [
+  { text: "What's the date and time in UTC right now?", tool: "current_time" },
+  { text: "How much did I spend on models over the last 7 days?", tool: "usage_summary" },
+  { text: "Explain what a system message does, in two sentences." },
+];
 
 type Shown = ChatMessage & { files?: StoredFile[]; tools?: ToolRun[]; stats?: ReplyStats };
 
@@ -89,9 +98,10 @@ export function PlaygroundPage() {
   const [saving, setSaving] = useState(false);
   const [sentAt, setSentAt] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   const update = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
-  const enabled = (providers.data ?? []).filter((p) => p.enabled);
+  const enabled = useMemo(() => (providers.data ?? []).filter((p) => p.enabled), [providers.data]);
   const provider = enabled.find((p) => p.id === saved.provider) ?? enabled[0];
   const model = provider && provider.id === saved.provider ? saved.model : "";
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
@@ -101,10 +111,13 @@ export function PlaygroundPage() {
     [saved.system, saved.messages, draft],
   );
   const tuned = saved.temperature !== "" || saved.maxTokens !== "" || saved.retries !== "";
-  const spent = saved.messages.reduce<number | null>(
-    (sum, m) => (m.stats ? (sum === null || m.stats.cost_usd === null ? null : sum + m.stats.cost_usd) : sum),
-    0,
-  );
+  const replies = saved.messages.flatMap((m) => (m.stats ? [m.stats] : []));
+  const turns = replies.length;
+  const used = replies.reduce((sum, r) => sum + r.usage.total_tokens, 0);
+  const spent = replies.reduce<number | null>((sum, r) => (sum === null || r.cost_usd === null ? null : sum + r.cost_usd), 0);
+  const starters = STARTERS.filter((s) => !s.tool || readOnly.some((t) => t.name === s.tool));
+  const offer = (name: string, on: boolean) =>
+    update({ tools: on ? [...saved.tools.filter((t) => t !== name), name] : saved.tools.filter((t) => t !== name) });
 
   // A prompt to start from: ?prompt=<key> (Prompts → Open in Playground) loads its active version.
   const asked = params.get("prompt") ?? "";
@@ -181,6 +194,12 @@ export function PlaygroundPage() {
     ask(next);
   }
 
+  function start({ text, tool }: (typeof STARTERS)[number]) {
+    setDraft(text);
+    if (tool && !saved.tools.includes(tool)) offer(tool, true);
+    input.current?.focus();
+  }
+
   function addFiles(list: File[]) {
     // mutateAsync per file: a per-call onSuccess of `mutate` fires for the last call only.
     for (const file of list) {
@@ -218,164 +237,111 @@ export function PlaygroundPage() {
         title="Playground"
         description="Try a system message, a model and its settings in a conversation, with images and read-only tools. Every request lands in Usage."
         actions={
-          <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !draft}>
-            <FloppyDisk /> Save as prompt
-          </Button>
+          <>
+            <DropdownMenu
+              disabled={!published.length}
+              trigger={
+                <Button size="sm" variant="secondary">
+                  <FileText /> Load prompt <ChevronDown />
+                </Button>
+              }
+              items={[
+                {
+                  type: "radio",
+                  value: saved.version?.key ?? NO_PROMPT,
+                  onValueChange: (key) => (key === NO_PROMPT ? update({ version: null }) : setParams({ prompt: key })),
+                  options: [
+                    { value: NO_PROMPT, label: "None", description: "Requests are recorded under :playground" },
+                    ...published.map((p) => ({ value: p.key, label: p.name, description: `${p.key} · v${p.active_version}` })),
+                  ],
+                },
+              ]}
+            />
+            <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !draft}>
+              <FloppyDisk /> Save as prompt
+            </Button>
+          </>
         }
       />
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
-        <Panel title="Settings" bodyClassName="p-4 space-y-4">
-          <Select
-            label="Provider"
-            value={provider?.id ?? ""}
-            onValueChange={(id) => update({ provider: id, model: "" })}
-            options={enabled.map((p) => ({
-              value: p.id,
-              label: p.name,
-              description: p.models.length ? `${p.models.length} models` : "no models loaded",
-            }))}
-          />
-          <CatalogModelPicker
-            provider={provider}
-            value={model}
-            onValueChange={(next) => provider && update({ provider: provider.id, model: next })}
-          />
-          <Select
-            label="Start from a prompt"
-            description={saved.version ? `Requests are recorded under ${saved.version.key} v${saved.version.version}.` : undefined}
-            value={saved.version?.key ?? NO_PROMPT}
-            onValueChange={(key) => (key === NO_PROMPT ? update({ version: null }) : setParams({ prompt: key }))}
-            options={[
-              { value: NO_PROMPT, label: "None" },
-              ...published.map((p) => ({ value: p.key, label: p.name, description: `v${p.active_version}` })),
-            ]}
-          />
-          <Textarea
-            label="System message"
-            rows={6}
-            placeholder="How the model should behave: tone, tools, answer format."
-            value={saved.system}
-            onChange={(e) => update({ system: e.target.value, version: null })}
-          />
-          {variables.length > 0 && (
-            <div className="space-y-3">
-              {variables.map((name) => (
-                <Input
-                  key={name}
-                  label={<span className="mono">{`{{${name}}}`}</span>}
-                  value={saved.variables[name] ?? ""}
-                  onChange={(e) => update({ variables: { ...saved.variables, [name]: e.target.value } })}
-                />
-              ))}
-            </div>
-          )}
-          {readOnly.length > 0 && (
-            <Field label="Tools">
-              <div className="flex flex-col gap-1">
-                {readOnly.map((tool) => (
-                  <Checkbox
-                    key={tool.name}
-                    label={<span className="mono text-xs">{tool.name}</span>}
-                    description={tool.description}
-                    checked={saved.tools.includes(tool.name)}
-                    onCheckedChange={(on) => update({ tools: on ? [...saved.tools, tool.name] : saved.tools.filter((t) => t !== tool.name) })}
-                  />
-                ))}
-              </div>
-            </Field>
-          )}
-          <Disclosure title={<>Advanced{tuned && <Chip tone="accent" className="ml-1">custom</Chip>}</>}>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
-              <Input
-                label="Temperature"
-                type="number"
-                min={0}
-                max={2}
-                step={0.1}
-                placeholder="Model default"
-                value={saved.temperature}
-                onChange={(e) => update({ temperature: e.target.value })}
-              />
-              <Input
-                label="Max output tokens"
-                type="number"
-                min={1}
-                step={1}
-                placeholder="Model default"
-                value={saved.maxTokens}
-                onChange={(e) => update({ maxTokens: e.target.value })}
-              />
-              <Input
-                label="Retries"
-                description="Rate limits, overload, unreachable"
-                type="number"
-                min={0}
-                max={5}
-                step={1}
-                placeholder="2"
-                value={saved.retries}
-                onChange={(e) => update({ retries: e.target.value })}
-              />
-            </div>
-          </Disclosure>
-        </Panel>
-
+      <div className="workbench">
         <Panel
+          bodyClassName="flex min-h-0 flex-col"
           title="Conversation"
           actions={
             saved.messages.length > 0 && (
-              <Button size="sm" variant="ghost" disabled={chat.isPending} onClick={() => update({ messages: [] })}>
-                <TrashBin /> Clear
-              </Button>
+              <>
+                {turns > 0 && (
+                  <span className="hidden text-xs text-muted tabular-nums sm:inline">
+                    <Morph>{`${turns} ${turns === 1 ? "turn" : "turns"} · ${tokens(used)} tok · ${spent === null ? "unpriced" : usd(spent, { precise: true })}`}</Morph>
+                  </span>
+                )}
+                <Button size="sm" variant="ghost" disabled={chat.isPending} onClick={() => update({ messages: [] })}>
+                  <TrashBin /> Clear
+                </Button>
+              </>
             )
           }
-          footer={
-            <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
-              <span>
-                Last turn <Morph className="text-ink">{last?.stats ? `${ms(last.stats.latency_ms)} · ${tokens(last.stats.usage.total_tokens)} tok` : "—"}</Morph>
-              </span>
-              <span>
-                Conversation <Morph className="text-ink">{spent === null ? "unpriced" : usd(spent, { precise: true })}</Morph>
-              </span>
-            </div>
-          }
         >
-          <div className="min-h-[20rem] space-y-4 p-4">
-            {saved.messages.length === 0 && !chat.isPending && (
-              <div className="grid h-[16rem] place-items-center text-center text-sm text-muted">
-                Your conversation shows up here. Write a message below; ⌘↵ sends it.
+          {saved.messages.length === 0 && !chat.isPending ? (
+            <div className="grid flex-1 place-items-center p-6 text-center">
+              <div className="min-w-0 max-w-full space-y-3">
+                <p className="text-sm text-muted">Your conversation shows up here. Write a message below; ⌘↵ sends it.</p>
+                {starters.length > 0 && (
+                  <div className="flex flex-col items-center gap-1.5">
+                    {starters.map((starter) => (
+                      <Button key={starter.text} size="sm" variant="secondary" className="max-w-full" onClick={() => start(starter)}>
+                        {starter.tool && <Wrench />}
+                        <span className="truncate">{starter.text}</span>
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-            {saved.messages.map((message, index) => (
-              <Message
-                key={index}
-                message={message}
-                onRemove={chat.isPending ? undefined : () => update({ messages: saved.messages.filter((_, i) => i !== index) })}
-              />
-            ))}
-            {chat.isPending && (
-              <div className="space-y-2.5">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-4 w-2/3" />
-                <GenerationStats variant="inline" status="waiting" startedAt={sentAt} model={statsModel(model)} />
+            </div>
+          ) : (
+            <ScrollArea
+              className="min-h-0 flex-1"
+              // A conversation opens at its latest turn.
+              events={{
+                initialized: (os) => {
+                  const { viewport } = os.elements();
+                  viewport.scrollTop = viewport.scrollHeight;
+                },
+              }}
+            >
+              <div className="space-y-4 p-4">
+                {saved.messages.map((message, index) => (
+                  <Message
+                    key={index}
+                    message={message}
+                    onRemove={chat.isPending ? undefined : () => update({ messages: saved.messages.filter((_, i) => i !== index) })}
+                  />
+                ))}
+                {chat.isPending && (
+                  <div className="space-y-2.5">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <GenerationStats variant="inline" status="waiting" startedAt={sentAt} model={statsModel(model)} />
+                  </div>
+                )}
+                {chat.stopped && !chat.isPending && <div className="code fade-up">Stopped. A request already sent still finishes and shows up in Usage.</div>}
+                {failed && !chat.stopped && (
+                  <div className="code !bg-danger-soft !text-danger-ink fade-up flex items-start justify-between gap-3">
+                    <span>{errorMessage(chat.error)}</span>
+                    <Button size="xs" variant="secondary" onClick={() => ask(saved.messages)}>
+                      <ArrowRotateLeft /> Retry
+                    </Button>
+                  </div>
+                )}
+                <div ref={bottom} />
               </div>
-            )}
-            {chat.stopped && !chat.isPending && <div className="code fade-up">Stopped. A request already sent still finishes and shows up in Usage.</div>}
-            {failed && !chat.stopped && (
-              <div className="code !bg-danger-soft !text-danger-ink fade-up flex items-start justify-between gap-3">
-                <span>{errorMessage(chat.error)}</span>
-                <Button size="xs" variant="secondary" onClick={() => ask(saved.messages)}>
-                  <ArrowRotateLeft /> Retry
-                </Button>
-              </div>
-            )}
-            <div ref={bottom} />
-          </div>
-          <div className="m-3 mt-0">
+            </ScrollArea>
+          )}
+          <div className="p-3 pt-0">
             <FileDropzone accept={ACCEPT} onFiles={addFiles} label="Drop images to attach">
-              <div className="space-y-2 rounded-2xl border border-line p-2">
+              <div className="composer space-y-1 p-1.5">
                 {(files.length > 0 || uploading > 0) && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2 p-1.5">
                     {files.map((file) => (
                       <span key={file.id} className="relative">
                         <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
@@ -394,11 +360,15 @@ export function PlaygroundPage() {
                     ))}
                   </div>
                 )}
-                {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
+                {attach.isError && <div className="px-1.5 text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
                 <Textarea
+                  ref={input}
                   label="Message"
                   hideLabel
-                  rows={3}
+                  size="sm"
+                  rows={2}
+                  resize="none"
+                  className="composer-input"
                   placeholder="Write a message… drop or paste images to attach them."
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -418,10 +388,12 @@ export function PlaygroundPage() {
                   }}
                 />
                 <div className="flex items-center gap-2">
-                  <FileButton accept={ACCEPT} multiple onFiles={addFiles} size="sm" variant="ghost" aria-label="Attach images">
-                    <Paperclip /> Attach
-                  </FileButton>
-                  <span className="mr-auto text-xs text-muted">{saved.tools.length ? `${saved.tools.length} tools offered` : null}</span>
+                  <Tooltip content="Attach images">
+                    <FileButton accept={ACCEPT} multiple onFiles={addFiles} size="sm" variant="ghost" aria-label="Attach images">
+                      <Paperclip />
+                    </FileButton>
+                  </Tooltip>
+                  <span className="mr-auto text-xs text-muted">{saved.tools.length ? `${saved.tools.length} ${saved.tools.length === 1 ? "tool" : "tools"} offered` : null}</span>
                   {chat.isPending ? (
                     <Button size="sm" variant="secondary" onClick={() => chat.stop()}>
                       <Square /> Stop <Kbd>Esc</Kbd>
@@ -435,6 +407,94 @@ export function PlaygroundPage() {
               </div>
             </FileDropzone>
           </div>
+        </Panel>
+
+        <Panel bodyClassName="flex min-h-0 flex-col" title="Settings">
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="space-y-4 p-4">
+              <CatalogModelPicker
+                providers={enabled}
+                value={{ provider: provider?.id ?? "", model }}
+                onValueChange={(next) => update(next)}
+                size="sm"
+              />
+              <Textarea
+                label="System message"
+                size="sm"
+                rows={6}
+                description={saved.version ? `From ${saved.version.key} v${saved.version.version}: requests are recorded under it until you edit it.` : undefined}
+                placeholder="How the model should behave: tone, tools, answer format."
+                value={saved.system}
+                onChange={(e) => update({ system: e.target.value, version: null })}
+              />
+              {variables.map((name) => (
+                <Input
+                  key={name}
+                  size="sm"
+                  label={<span className="mono">{`{{${name}}}`}</span>}
+                  value={saved.variables[name] ?? ""}
+                  onChange={(e) => update({ variables: { ...saved.variables, [name]: e.target.value } })}
+                />
+              ))}
+              {readOnly.length > 0 && (
+                <Field label="Tools">
+                  <div className="divide-y divide-line">
+                    {readOnly.map((tool) => (
+                      <div key={tool.name} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                        <label htmlFor={`tool-${tool.name}`} className="min-w-0 cursor-pointer">
+                          <span className="mono block text-xs text-ink">{tool.name}</span>
+                          <span className="block text-xs text-muted">{tool.description}</span>
+                        </label>
+                        <Switch
+                          id={`tool-${tool.name}`}
+                          size="sm"
+                          checked={saved.tools.includes(tool.name)}
+                          onCheckedChange={(on) => offer(tool.name, on)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </Field>
+              )}
+              <Disclosure title={<>Advanced{tuned && <Chip tone="accent" className="ml-1">custom</Chip>}</>}>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
+                  <Input
+                    label="Temperature"
+                    size="sm"
+                    type="number"
+                    min={0}
+                    max={2}
+                    step={0.1}
+                    placeholder="Model default"
+                    value={saved.temperature}
+                    onChange={(e) => update({ temperature: e.target.value })}
+                  />
+                  <Input
+                    label="Max output tokens"
+                    size="sm"
+                    type="number"
+                    min={1}
+                    step={1}
+                    placeholder="Model default"
+                    value={saved.maxTokens}
+                    onChange={(e) => update({ maxTokens: e.target.value })}
+                  />
+                  <Input
+                    label="Retries"
+                    size="sm"
+                    description="Rate limits, overload, unreachable"
+                    type="number"
+                    min={0}
+                    max={5}
+                    step={1}
+                    placeholder="2"
+                    value={saved.retries}
+                    onChange={(e) => update({ retries: e.target.value })}
+                  />
+                </div>
+              </Disclosure>
+            </div>
+          </ScrollArea>
         </Panel>
       </div>
       <SaveAsPrompt open={saving} onOpenChange={setSaving} system={saved.system} userTemplate={firstUser(saved.messages) ?? draft} />

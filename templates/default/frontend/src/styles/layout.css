@@ -18,6 +18,10 @@
   /* How far sticky content sits below the shell's own sticky bar. */
   --shell-top: calc(var(--header-h) + var(--tabs-h));
 }
+/* Pages size their layout by the room they get, sidebar or header (a workbench's panes). */
+.app-content {
+  container: content / inline-size;
+}
 .app-shell[data-nav="side"] {
   --shell-top: 0px;
   display: grid;
@@ -409,6 +413,41 @@ a.crumb:hover {
   max-width: var(--page-max);
   margin-inline: auto;
   padding: 1.75rem 1.25rem 4rem;
+}
+/* A workbench (the Playground) splits into its panes once the page has room for both (the
+   content area's width, sidebar or not): then it is as tall as the window and the panes
+   scroll inside, so the composer stays in view. Narrower, the panes stack, the conversation
+   scrolls in its own height, and the page scrolls. */
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--spacing) * 3);
+}
+.workbench > .panel {
+  min-height: 0;
+}
+.workbench > .panel:first-child {
+  height: 36rem;
+}
+@container content (min-width: 56rem) {
+  .page:has(> .workbench) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--shell-top));
+    padding-bottom: 1.25rem;
+  }
+  .app-shell[data-nav="side"] .page:has(> .workbench) {
+    height: 100%;
+  }
+  .workbench {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .workbench > .panel:first-child {
+    height: auto;
+  }
 }
 .page-head {
   display: flex;

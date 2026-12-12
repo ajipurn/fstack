@@ -169,6 +169,17 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **The Playground is a workbench.** It fills the window once the content area has room
+  for both panes, and each pane scrolls on its own: the conversation on the left, opening
+  at its latest turn, with its composer always in view, and the settings on the right.
+  Narrower, the panes stack. One model picker lists every enabled provider's models,
+  grouped by provider, in place of the Provider select. An id typed in runs on the chosen
+  provider. `CatalogModelPicker` now takes `providers` and a `{ provider, model }` value;
+  an agent's form passes its one provider. Load prompt sits in the page header beside
+  Save as prompt. The system message says which prompt version it came from. Settings are
+  sm, and tools are switches. The composer is one card that grows with its text. An empty
+  conversation offers messages to start from, which turn on the tool they need. The
+  conversation's turns, tokens and cost sit in its header.
 - **Tables are Clerk-style again, as fstack 0.3.0 drew them.** A table's panel is a gray
   frame that holds its head, the column headers and its foot around an inset card of 60px
   rows (edge cells draw its ring and corners, the last row a soft lift); the pagination

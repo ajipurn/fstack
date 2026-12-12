@@ -1,7 +1,7 @@
 import { Checkbox } from "pui/checkbox";
 import { Input } from "pui/input";
 import { Select } from "pui/select";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Provider } from "../../lib/types";
 import { CatalogModelPicker, Chip, Field, Skeleton } from "../../ui";
 import { formProblems, type AgentForm } from "./form";
@@ -24,6 +24,8 @@ export function AgentFields({
   const { fields } = formProblems(form);
   const offered = providers.filter((p) => p.enabled || p.id === form.provider_id);
   const provider = providers.find((p) => p.id === form.provider_id);
+  // The provider has its own field here: the picker lists its models only.
+  const listed = useMemo(() => (provider ? [provider] : []), [provider]);
   // A tool the agent has that is no longer registered stays listed, so it can be taken off.
   const gone = form.tools.filter((name) => tools && !tools.some((t) => t.name === name));
   const toggle = (name: string, on: boolean) =>
@@ -58,7 +60,11 @@ export function AgentFields({
       </div>
       {/* Full width: the picker's summary (context and prices) needs the room. */}
       <div className="col-span-2">
-        <CatalogModelPicker provider={provider} value={form.model} onValueChange={(model) => onChange({ model })} />
+        <CatalogModelPicker
+          providers={listed}
+          value={{ provider: form.provider_id, model: form.model }}
+          onValueChange={({ model }) => onChange({ model })}
+        />
       </div>
       <Field label="Tools" className="col-span-2 space-y-2">
         {!tools ? (

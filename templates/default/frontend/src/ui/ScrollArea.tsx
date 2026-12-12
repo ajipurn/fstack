@@ -1,4 +1,4 @@
-import { OverlayScrollbarsComponent, useOverlayScrollbars } from "overlayscrollbars-react";
+import { OverlayScrollbarsComponent, useOverlayScrollbars, type OverlayScrollbarsComponentProps } from "overlayscrollbars-react";
 import { useEffect, type ComponentPropsWithoutRef } from "react";
 import { scrollbars } from "./scrollbars";
 
@@ -11,8 +11,12 @@ function overflow(axis: Axis) {
   };
 }
 
-/** Thin overlay scrollbars that don't shift layout. */
-export function ScrollArea({ axis = "vertical", ...props }: ComponentPropsWithoutRef<"div"> & { axis?: Axis }) {
+/** Thin overlay scrollbars that don't shift layout. `events` are the library's (`initialized`
+ *  hands over the scrolling viewport). */
+export function ScrollArea({
+  axis = "vertical",
+  ...props
+}: ComponentPropsWithoutRef<"div"> & { axis?: Axis; events?: OverlayScrollbarsComponentProps["events"] }) {
   return <OverlayScrollbarsComponent {...props} defer options={{ overflow: overflow(axis), scrollbars }} />;
 }
 

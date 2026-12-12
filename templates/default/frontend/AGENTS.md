@@ -32,9 +32,10 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`vite.config.ts`).
 - The app's own compositions (`src/ui/index.ts`): Panel, Card, PageHeader, SectionHeader,
   Field, Chip, Dot, Kbd, Empty, Skeleton, Spinner, Stat, BarChart, Meter, CodeBlock,
-  CopyButton, Morph, AudioPlayer, ScrollArea, CatalogModelPicker (pui's ModelPicker over a
-  provider's text models, with their catalog names, context and billed prices from
-  `/providers/{id}/models`, and any typed id), ModelPicker (pui's Combobox over a plain list
+  CopyButton, Morph, AudioPlayer, ScrollArea, CatalogModelPicker (pui's ModelPicker over the
+  text models of one provider or several, grouped by provider, with their catalog names,
+  context and billed prices from `/providers/{id}/models`, and any typed id, which runs on
+  the chosen provider; its value is a `ModelRef`, `{ provider, model }`), ModelPicker (pui's Combobox over a plain list
   of model ids: the audio pages and a prompt's test run), TablePager (pui's Pagination at a
   table's foot, with `usePager` and `useLocalTable`), ActionBar, SaveBar.
 - Lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
@@ -65,6 +66,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   shadow; a panel's head and foot are split off by hairlines. A table's panel is Clerk-style
   (`styles/pui.css`): a gray frame holding its head, the column headers and its foot (the
   pagination: range at one end, pager at the other) around an inset card of 60px rows.
+  A `workbench` (the Playground's panes) fills the window once the content area is wide
+  enough for its two panes (`styles/layout.css`, a container query on `.app-content`), and
+  its panes scroll inside.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
 - Everything is at the workspace's scale (`--pui-scale`, 95% unless Configure →

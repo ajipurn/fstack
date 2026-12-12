@@ -108,3 +108,27 @@ section.agent-run {
 section.agent-run [role="region"] p {
   white-space: pre-line;
 }
+
+/* The Playground's composer is one card: the message field drops its own border and ring
+   (`composer-input`; the element and the attribute outrank pui's hover and focus rules), the
+   card takes pui's field focus, and the field grows with its text up to 12rem, then scrolls. */
+.composer {
+  border: 1px solid var(--pui-field-border, var(--pui-border-strong));
+  border-radius: var(--panel-r);
+  background: var(--surface);
+  box-shadow: var(--pui-shadow-control);
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--pui-duration-standard);
+  transition-timing-function: var(--pui-ease-enter);
+}
+.composer:focus-within {
+  border-color: var(--pui-detail);
+  box-shadow: 0 0 0 3px var(--pui-focus-ring), var(--pui-shadow-resting);
+}
+div.composer textarea.composer-input[rows]:enabled {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  field-sizing: content;
+  max-height: 12rem;
+}

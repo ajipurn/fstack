@@ -1,46 +1,66 @@
 import { Input } from "pui/input";
 import { ModelPicker } from "pui/model-picker";
+import { Select } from "pui/select";
 import { useId, useMemo } from "react";
-import { useProviderModels } from "../lib/hooks";
+import { useProvidersModels } from "../lib/hooks";
 import type { Provider } from "../lib/types";
-import { bare, pickerModels, pickerProvider } from "./catalogModels";
+import { catalogModels, modelRefOf, pickerId, pickerProvider, type ModelRef } from "./catalogModels";
 
 /**
- * A provider's text models in pui's ModelPicker as a form field: searchable, each with the
- * name, context and billed prices its catalog has (`/providers/{id}/models`), and any id typed
- * in. The ids show at once and the facts fill in when they load; a blank model reads "Choose
- * a model". With no provider, or one that lists no models, a plain field takes an id.
+ * The text models of `providers` in pui's ModelPicker as a form field: searchable, grouped by
+ * provider under More models, each with the name, context and billed prices its catalog has
+ * (`/providers/{id}/models`), and any id typed in, which runs on the chosen provider. The
+ * chosen provider's first models come first. The ids show at once and the facts fill in when
+ * they load; a blank model reads "Choose a model". When no provider lists a model, a plain
+ * field takes an id, beside a choice of provider when there are several.
  */
 export function CatalogModelPicker({
-  provider,
+  providers,
   value,
   onValueChange,
   label = "Model",
+  size = "md",
 }: {
-  provider: Provider | undefined;
-  value: string;
-  onValueChange: (model: string) => void;
+  providers: Provider[];
+  value: ModelRef;
+  onValueChange: (next: ModelRef) => void;
   label?: string;
+  /** The fields' size when no provider lists a model (the picker's pill has one size). */
+  size?: "sm" | "md";
 }) {
   const id = useId();
-  const facts = useProviderModels(provider?.id ?? "").data;
-  const models = useMemo(
-    () => (provider?.models.length ? pickerModels(provider.id, facts ?? provider.models.map(bare)) : []),
-    [provider, facts],
-  );
-  const providers = useMemo(() => (provider ? [pickerProvider(provider)] : []), [provider]);
+  const facts = useProvidersModels(providers.map((p) => p.id));
+  const { provider: chosen, model } = value;
+  const models = useMemo(() => catalogModels(providers, facts, { provider: chosen, model }), [providers, facts, chosen, model]);
+  const groups = useMemo(() => providers.map(pickerProvider), [providers]);
+  const featured = useMemo(() => {
+    const own = models.filter((m) => m.provider === chosen).slice(0, 4);
+    return own.length ? own.map((m) => m.id) : undefined;
+  }, [models, chosen]);
 
-  if (!provider || !models.length) {
+  if (!models.length) {
     return (
-      <Input
-        label={label}
-        description={provider ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
-        className="mono"
-        value={value}
-        disabled={!provider}
-        placeholder="model id"
-        onChange={(e) => onValueChange(e.target.value)}
-      />
+      <div className="space-y-4">
+        {providers.length > 1 && (
+          <Select
+            label="Provider"
+            size={size}
+            value={value.provider}
+            onValueChange={(provider) => onValueChange({ provider, model: "" })}
+            options={providers.map((p) => ({ value: p.id, label: p.name }))}
+          />
+        )}
+        <Input
+          label={label}
+          size={size}
+          description={providers.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
+          className="mono"
+          value={value.model}
+          disabled={!value.provider}
+          placeholder="model id"
+          onChange={(e) => onValueChange({ ...value, model: e.target.value })}
+        />
+      </div>
     );
   }
   return (
@@ -52,9 +72,11 @@ export function CatalogModelPicker({
         id={id}
         layout="field"
         models={models}
-        providers={providers}
-        value={value}
-        onValueChange={(next) => onValueChange(next)}
+        providers={groups}
+        featured={featured}
+        value={value.model ? pickerId(value) : ""}
+        // A typed id comes back with no provider: it runs on the chosen one.
+        onValueChange={(next, model) => onValueChange(model.provider ? modelRefOf(next) : { provider: value.provider, model: next })}
         searchable
         allowCustom
       />

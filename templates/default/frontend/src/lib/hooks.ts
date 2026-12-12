@@ -1,5 +1,5 @@
 /** Shared query/mutation hooks; a feature's own live in features/<m>/hooks.ts. */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
 import { del, get, getPage, post, put, upload } from "./api";
@@ -33,12 +33,15 @@ import type {
 export const useHealth = () =>
   useQuery({ queryKey: keys.health, queryFn: () => get<Health>("/health"), refetchInterval: 15_000 });
 export const useProviders = () => useQuery({ queryKey: keys.providers, queryFn: () => get<Provider[]>("/providers") });
-export const useProviderModels = (id: string) =>
-  useQuery({
-    queryKey: keys.providerModels(id),
-    queryFn: () => get<ProviderModel[]>(`/providers/${encodeURIComponent(id)}/models`),
-    enabled: !!id,
-  });
+const providerModels = (id: string) => ({
+  queryKey: keys.providerModels(id),
+  queryFn: () => get<ProviderModel[]>(`/providers/${encodeURIComponent(id)}/models`),
+});
+const dataOf = <T,>(results: { data?: T }[]) => results.map((r) => r.data);
+/** Each provider's models with their catalog facts, in the order of `ids`; one still loading
+ *  is undefined. */
+export const useProvidersModels = (ids: string[]) =>
+  useQueries({ queries: ids.map(providerModels), combine: dataOf<ProviderModel[]> });
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => get<PromptSummary[]>("/prompts") });
 export const usePrompt = (key: string) =>
   useQuery({
