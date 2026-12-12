@@ -381,7 +381,6 @@ a.crumb:hover {
   outline: none;
 }
 .rail-brand:focus-visible,
-.account-trigger:focus-visible,
 .app-status:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -403,29 +402,6 @@ a.crumb:hover {
   width: var(--control-h);
   height: var(--control-h);
   border-radius: var(--control-r);
-}
-
-/* Account: an avatar, in the header or at the foot of the sidebar's rail. */
-.account-avatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
-  border-radius: 999px;
-  background: var(--surface-3);
-  color: var(--ink-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-}
-.account-trigger {
-  border-radius: 999px;
-  outline: none;
-}
-.account-trigger[data-placement="rail"] {
-  display: grid;
-  place-items: center;
-  width: var(--control-h);
-  height: var(--control-h);
 }
 
 /* ── Page ──────────────────────────────────────────────────────────────── */

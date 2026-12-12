@@ -1,5 +1,4 @@
 import {
-  ArrowRightFromSquare,
   ArrowUpRightFromSquare,
   ChartColumn,
   Comments,
@@ -7,16 +6,13 @@ import {
   Gear,
   House,
   Microphone,
-  Moon,
-  Person,
   Persons,
   Plus,
   Pulse,
-  Sun,
   Volume,
   VolumeXmark,
 } from "@gravity-ui/icons";
-import { DropdownMenu } from "pui/dropdown-menu";
+import { UserMenu } from "pui/user-menu";
 import { Tooltip } from "pui/tooltip";
 import { useState } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
@@ -50,50 +46,33 @@ const TABS: Tab[] = [
 const NAV = withModuleTabs(TABS);
 const SPACES = sidebarSpaces(NAV, CONFIGURE_PAGES, { workspace: <House />, configure: <Gear /> });
 
-/** The account's menu, from an avatar: under it in the header, beside it on the sidebar's rail. */
+/**
+ * The account's menu (pui's UserMenu) behind its avatar: in the header, or at the foot of the
+ * sidebar's rail, opening toward the page. One access key signs everyone in, so the identity
+ * is the key's, shared by every browser; then sounds, the API reference outside
+ * production, the light/dark/system switch, and sign out.
+ */
 function AccountMenu({ placement }: { placement: "header" | "rail" }) {
   const signOut = useSignOut();
-  const [theme, toggleTheme] = useTheme();
+  const [theme, setTheme] = useTheme();
   const [sound, toggleSound] = useSoundEnabled();
   // The API only serves /api/docs outside production.
   const docs = useHealth().data?.environment !== "production";
   return (
-    <DropdownMenu
-      side={placement === "rail" ? "right" : "bottom"}
-      align="end"
-      trigger={
-        <button type="button" className="account-trigger" data-placement={placement} aria-label="Account">
-          <span className="account-avatar" aria-hidden="true">
-            <Person width={14} height={14} />
-          </span>
-        </button>
-      }
+    <UserMenu
+      user={{ name: "Access key", email: "One key signs everyone in." }}
+      align={placement === "rail" ? "start" : "end"}
+      showTheme
+      theme={theme}
+      onThemeChange={setTheme}
       items={[
-        // How this browser is signed in: shown first, never chosen (arrow keys and typeahead skip disabled items).
-        { label: "Signed in with access key", disabled: true },
-        { label: "A new key signs every browser out.", disabled: true },
-        {
-          separatorBefore: true,
-          label: theme === "dark" ? "Light mode" : "Dark mode",
-          icon: theme === "dark" ? <Sun /> : <Moon />,
-          onSelect: toggleTheme,
-        },
-        {
-          label: sound ? "Mute sounds" : "Enable sounds",
-          icon: sound ? <VolumeXmark /> : <Volume />,
-          onSelect: toggleSound,
-        },
+        { label: sound ? "Mute sounds" : "Enable sounds", icon: sound ? <VolumeXmark /> : <Volume />, onSelect: toggleSound },
         ...(docs
-          ? [
-              {
-                label: "API reference",
-                icon: <ArrowUpRightFromSquare />,
-                onSelect: () => window.open("/api/docs", "_blank", "noopener"),
-              },
-            ]
+          ? [{ label: "API reference", icon: <ArrowUpRightFromSquare />, onSelect: () => window.open("/api/docs", "_blank", "noopener") }]
           : []),
-        { separatorBefore: true, label: "Sign out", icon: <ArrowRightFromSquare />, onSelect: () => signOut.mutate() },
       ]}
+      // The menu shows the sign-out's progress until it settles; the session ends either way.
+      onSignOut={() => signOut.mutateAsync().catch(() => undefined)}
     />
   );
 }

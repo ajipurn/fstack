@@ -1,12 +1,23 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 export type Theme = "light" | "dark";
+/** The viewer's choice: a theme, or the system's (also what nothing stored means). */
+export type ThemePreference = Theme | "system";
 const KEY = "fstack-starter:theme";
 const EVENT = "app:theme";
+const SYSTEM = "(prefers-color-scheme: dark)";
 
-function current(): Theme {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+/** What is stored, else "system" (index.html applies the same rule before the first paint). */
+function preference(): ThemePreference {
+  try {
+    const stored = localStorage.getItem(KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  } catch {
+    return "system";
+  }
 }
+
+const resolve = (choice: ThemePreference): Theme => (choice === "system" ? (matchMedia(SYSTEM).matches ? "dark" : "light") : choice);
 
 export function applyTheme(theme: Theme) {
   const root = document.documentElement;
@@ -24,23 +35,35 @@ export function withTransition(change: () => void) {
   }
 }
 
-export function useTheme(): [Theme, () => void] {
+/** The viewer's theme preference and its setter. "system" follows the system's light or dark
+ *  as it changes. */
+export function useTheme(): [ThemePreference, (next: ThemePreference) => void] {
   const theme = useSyncExternalStore((onChange) => {
+    const media = matchMedia(SYSTEM);
+    const onSystem = () => {
+      if (preference() !== "system") return;
+      applyTheme(resolve("system"));
+      onChange();
+    };
     window.addEventListener(EVENT, onChange);
-    return () => window.removeEventListener(EVENT, onChange);
-  }, current);
-  const toggle = useCallback(() => {
-    const next: Theme = current() === "dark" ? "light" : "dark";
-    // A view transition runs its callback later: announce the change once it's applied.
-    withTransition(() => {
-      applyTheme(next);
-      window.dispatchEvent(new Event(EVENT));
-    });
+    media.addEventListener("change", onSystem);
+    return () => {
+      window.removeEventListener(EVENT, onChange);
+      media.removeEventListener("change", onSystem);
+    };
+  }, preference);
+  const set = useCallback((next: ThemePreference) => {
     try {
-      localStorage.setItem(KEY, next);
+      if (next === "system") localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, next);
     } catch {
       /* private mode */
     }
+    // A view transition runs its callback later: announce the change once it's applied.
+    withTransition(() => {
+      applyTheme(resolve(next));
+      window.dispatchEvent(new Event(EVENT));
+    });
   }, []);
-  return [theme, toggle];
+  return [theme, set];
 }

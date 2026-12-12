@@ -145,6 +145,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   `find_price_row`), so a model shows "Unpriced" or "Unknown" only when its calls are
   recorded so. A blank model takes the provider's first. The audio pages and a prompt's
   test run keep the plain `ModelPicker`.
+- **The account menu is pui's UserMenu** (`pui/user-menu`), behind an "AK" avatar in the
+  header or at the foot of the sidebar's rail (it opens upward there, and as a sheet on a
+  phone): the access key as the identity, sounds, the API reference outside production,
+  a Light / Dark / System switch, and Sign out with its progress. System is the new third
+  choice: nothing stored, the theme follows the system's as it changes (`lib/theme.ts`:
+  `useTheme` now gives the preference and a setter, not a toggle).
 - **Only toasts make a sound.** Buttons, tabs, the layout cards and the Configure list no
   longer tap or tick, and sign-in, a Playground reply and a finished speech are silent; a
   success, error or info toast (`lib/notify.ts`) still sounds, info now with cuelume's

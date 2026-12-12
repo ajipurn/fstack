@@ -9,7 +9,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `node_modules/pui/docs/components/`): Button, IconButton, ButtonLink and buttonClass
   (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
   RadioGroup, SegmentedControl, Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
-  DropdownMenu, Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
+  DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
