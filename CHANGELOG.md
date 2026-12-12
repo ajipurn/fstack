@@ -71,9 +71,19 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius (20px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.4.1.** Its lg size is 48px (was 44). SegmentedControl's value is generic in
-  v0.4.0, so Providers drops its casts; a pui `Button` defaults to `type="button"`, so a
-  submit button in a form of your own says `type="submit"`.
+- **pui v0.4.1, and the sidebar is pui's NavSidebar.** In the sidebar layout, the nav is
+  `NavSidebar` (`pui/nav-sidebar`): a titled group per nav group that folds, the Settings
+  group pinned above the footer (`app/sidebar.ts`), the brand in its header and the status
+  and account in its footer. `NavTabs` is the header's tabs only now (its vertical mode and
+  CSS are gone). Below `md` the sidebar still folds into the header. SegmentedControl's
+  value is generic in v0.4.0, so Providers drops its casts; a pui `Button` defaults to
+  `type="button"`, so a submit button in a form of your own says `type="submit"`.
+- **One status dot for the API and the worker.** The header's pill and the sidebar's
+  status card (`pui/stat-card`) show the environment with one dot: green while a worker
+  runs, amber while jobs would wait for one, red when the API can't be reached; the
+  sidebar's card says the worker's state at its right, and the pill's tooltip has the
+  details (`app/status.ts`). The sidebar's brand no longer carries its own environment
+  line.
 - **Toasts follow the system's light or dark scheme**, not the dashboard's theme: a light
   toast on a light system, a dark one on a dark system. The `--background`, `--foreground`
   and `--muted-foreground` variables notch-toast reads moved from `:root` to `.nt-root` in

@@ -16,6 +16,8 @@ import {
   VolumeXmark,
 } from "@gravity-ui/icons";
 import { DropdownMenu } from "pui/dropdown-menu";
+import { NavSidebar } from "pui/nav-sidebar";
+import { StatCard } from "pui/stat-card";
 import { Tooltip } from "pui/tooltip";
 import { Outlet, useLocation } from "react-router";
 import { useHealth, useSettings } from "../lib/hooks";
@@ -27,6 +29,8 @@ import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { withModuleTabs } from "./modules";
 import { NavTabs, type Tab } from "./NavTabs";
+import { currentTab, sidebarNav } from "./sidebar";
+import { appStatus } from "./status";
 import { useSignOut } from "./session";
 
 const TABS: Tab[] = [
@@ -41,8 +45,7 @@ const TABS: Tab[] = [
 
 // Modules' tabs (./modules.ts) go just before Settings; TABS keep their order.
 const NAV = withModuleTabs(TABS);
-
-const ENVIRONMENT: Record<string, string> = { production: "Production", development: "Development", test: "Test" };
+const SIDEBAR = sidebarNav(NAV);
 
 function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
   const signOut = useSignOut();
@@ -106,31 +109,34 @@ function AccountMenu({ inSidebar }: { inSidebar?: boolean }) {
 }
 
 /**
- * Whether a background worker is running (`/api/health`): a pill with a dot in the header, a
- * row like a nav item's in the sidebar's foot. The counts live in the tooltip.
+ * The API's environment and the background worker in one dot (`/api/health`, `appStatus`): a
+ * pill in the header, with the details in its tooltip.
  */
-function WorkerStatus({ side, inSidebar }: { side: "bottom" | "top"; inSidebar?: boolean }) {
-  const worker = useHealth().data?.worker;
-  if (!worker) return null;
-  const detail = worker.online
-    ? `${worker.workers} online · ${worker.queued} queued · ${worker.running} running`
-    : "Offline. Start it with uv run tasks.py worker";
+function StatusPill() {
+  const status = appStatus(useHealth());
   return (
-    <Tooltip content={detail} side={side}>
-      <span
-        className="worker-status"
-        data-in-sidebar={inSidebar ? "" : undefined}
-        tabIndex={0}
-        role="img"
-        aria-label={`Worker ${worker.online ? "online" : "offline"}: ${detail}`}
-      >
-        <span className="worker-status-dot">
-          <Dot tone={worker.online ? "ok" : "neutral"} pulse={worker.online} />
+    <Tooltip content={status.lines.map((line) => <div key={line}>{line}</div>)} side="bottom">
+      <span className="app-status" tabIndex={0} role="img" aria-label={`${status.label}: ${status.lines.join(" ")}`}>
+        <span className="app-status-dot">
+          <Dot tone={status.tone} pulse={status.pulse} />
         </span>
-        Worker
-        {inSidebar && <span className="worker-status-note">{worker.online ? "online" : "offline"}</span>}
+        <span className="truncate">{status.label}</span>
       </span>
     </Tooltip>
+  );
+}
+
+/** The same status as the sidebar's footer row (pui's StatCard): environment left, worker right. */
+function StatusCard() {
+  const status = appStatus(useHealth());
+  return (
+    <StatCard
+      aria-label={`${status.label}: ${status.lines.join(" ")}`}
+      title={status.lines.join("\n")}
+      icon={<Dot tone={status.tone} pulse={status.pulse} />}
+      label={status.label}
+      value={status.value}
+    />
   );
 }
 
@@ -145,7 +151,7 @@ function Header() {
             <span className="truncate font-semibold tracking-[-0.01em]">{APP_NAME}</span>
           </a>
           <div className="flex-1" />
-          <WorkerStatus side="bottom" />
+          <StatusPill />
           <AccountMenu />
         </div>
         <NavTabs tabs={NAV} />
@@ -154,27 +160,30 @@ function Header() {
   );
 }
 
-/** The workspace down the left edge: brand and environment, grouped tabs, the account. */
+/** The workspace down the left edge (pui's NavSidebar): brand, the nav's groups, Settings
+ *  pinned above the footer, then the status and the account. */
 function Sidebar() {
-  const health = useHealth();
-  const environment = health.data?.environment;
+  const { pathname } = useLocation();
   return (
     <aside className="app-sidebar">
-      <a href="/" className="sidebar-brand">
-        <BrandMark size="md" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold tracking-[-0.01em] text-ink">{APP_NAME}</span>
-          <span className="flex items-center gap-1.5 text-2xs text-muted">
-            <Dot tone={health.isError ? "danger" : environment ? "ok" : "neutral"} />
-            <span className="truncate">{environment ? (ENVIRONMENT[environment] ?? environment) : "Connecting…"}</span>
-          </span>
-        </span>
-      </a>
-      <NavTabs tabs={NAV} orientation="vertical" />
-      <div className="sidebar-foot">
-        <WorkerStatus side="top" inSidebar />
-        <AccountMenu inSidebar />
-      </div>
+      <NavSidebar
+        label="Main"
+        current={currentTab(NAV, pathname)}
+        header={
+          <a href="/" className="sidebar-brand">
+            <BrandMark size="md" />
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-[-0.01em] text-ink">{APP_NAME}</span>
+          </a>
+        }
+        groups={SIDEBAR.groups}
+        secondary={SIDEBAR.secondary}
+        footer={
+          <>
+            <StatusCard />
+            <AccountMenu inSidebar />
+          </>
+        }
+      />
     </aside>
   );
 }
