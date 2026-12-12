@@ -57,11 +57,15 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   shadow; a panel's head and foot are split off by hairlines; table rows are 44px.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
-- Text sizes: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 … `text-xl` 20).
+- Everything is at pui's 95% scale (`--pui-scale` in `styles/tokens.css`): pui's type,
+  spacing and controls, and the app's text sizes and Tailwind spacing, which multiply by it.
+  Text sizes before it: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 …
+  `text-xl` 20). Never a size that skips the scale.
 - Sizes are pui's at its compact density and three quarters of its rounding
-  (`--pui-row-adjust` and `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 28 / md 36 /
-  lg 44 px, each with pui's text, padding and radius. The app's own control-like pieces (nav items, crumbs, the status icon, the
-  account avatar) take the same scale from `styles/tokens.css` (`--control-h-*`,
+  (`--pui-row-adjust` and `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 26.6 / md
+  34.2 / lg 41.8 px at the 95% scale, each with pui's text, padding and radius. The app's
+  own control-like pieces (nav items, crumbs, the status icon, the account avatar) take the
+  same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius
   (`--panel-r`); never a size of their own. Page-header actions are md, panel heads, section
   heads and toolbars sm, panel feet xs. Selects, inputs and SegmentedControls take the same

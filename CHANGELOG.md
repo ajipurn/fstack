@@ -145,6 +145,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   `find_price_row`), so a model shows "Unpriced" or "Unknown" only when its calls are
   recorded so. A blank model takes the provider's first. The audio pages and a prompt's
   test run keep the plain `ModelPicker`.
+- **pui's compact density at a 95% scale, for the whole dashboard.** `--pui-scale: 0.95`
+  joins `--pui-row-adjust` in `styles/tokens.css` (what `PuiTheme`'s `density="compact"`
+  and `scale={0.95}` set), and the app's text sizes and Tailwind's `--spacing` multiply by
+  it, so the 13px body is 12.35px and controls are 24 / 26.6 / 34.2 / 41.8px. A size of
+  your own in px or rem doesn't follow: use the tokens.
 - **The account menu is pui's UserMenu** (`pui/user-menu`), behind an "AK" avatar in the
   header or at the foot of the sidebar's rail (it opens upward there, and as a sheet on a
   phone): the access key as the identity, sounds, the API reference outside production,

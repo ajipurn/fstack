@@ -8,14 +8,16 @@
   --font-ui: "Geist Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Scaled-down type scale (13px body). */
-  --text-2xs: 0.6875rem; /* 11 */
-  --text-xs: 0.75rem; /* 12 */
-  --text-sm: 0.8125rem; /* 13 */
-  --text-md: 0.875rem; /* 14 */
-  --text-lg: 1rem; /* 16 */
-  --text-xl: 1.25rem; /* 20 */
-  --text-2xl: 1.5rem; /* 24 */
+  /* Scaled-down type scale (13px body), and Tailwind's spacing step, at pui's scale (below)
+     like pui's own type and spacing, so the app and pui shrink together. */
+  --text-2xs: calc(0.6875rem * var(--pui-scale)); /* 11 */
+  --text-xs: calc(0.75rem * var(--pui-scale)); /* 12 */
+  --text-sm: calc(0.8125rem * var(--pui-scale)); /* 13 */
+  --text-md: calc(0.875rem * var(--pui-scale)); /* 14 */
+  --text-lg: calc(1rem * var(--pui-scale)); /* 16 */
+  --text-xl: calc(1.25rem * var(--pui-scale)); /* 20 */
+  --text-2xl: calc(1.5rem * var(--pui-scale)); /* 24 */
+  --spacing: calc(0.25rem * var(--pui-scale)); /* 4 */
 
   /* Small details (chips, kbd, code). Controls and surfaces take pui's radii below. */
   --radius-xs: 4px;
@@ -174,11 +176,14 @@
 }
 
 /* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
-   :where(), so these win. Sizes and radii stay pui's, at its compact density and three
-   quarters of its rounding (controls xs 24 / sm 28 / md 36 / lg 44 px, 6px control corners,
-   10.5px panels): the dense, tool-like look. The app's scale above follows them. */
+   :where(), so these win. Sizes and radii stay pui's, at its compact density, a 95% scale
+   and three quarters of its rounding (controls xs 24 / sm 26.6 / md 34.2 / lg 41.8 px, 6px
+   control corners, 10.5px panels): the dense, tool-like look. The app's scale above
+   follows them. */
 :root {
+  /* pui's PuiTheme options, set once for the page (portals too): density="compact", scale={0.95}. */
   --pui-row-adjust: -0.25rem;
+  --pui-scale: 0.95;
   --pui-rounding: 0.75;
   --pui-font-body: var(--font-ui);
   --pui-font-display: var(--font-ui);
