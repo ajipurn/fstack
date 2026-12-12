@@ -235,9 +235,10 @@ production FastAPI + React dashboards.
   on top) for the whole workspace
 - pui components (a private library, fetched over SSH), TanStack Query and a code-split
   data router
-- A two-row header with gliding tabs, or a sidebar with an inset page sheet; a logo and
-  favicon drawn from the project's name and accent; refined button anatomy, 13px type,
-  dark mode with a view-transition cross-fade, and reduced motion respected
+- A sidebar (a rail of spaces, and a panel with your agents and prompts) beside an inset
+  page sheet, or a two-row header with gliding tabs; a logo and favicon drawn from the
+  project's name and accent; refined button anatomy, 13px type, dark mode with a
+  view-transition cross-fade, and reduced motion respected
 
 </td><td valign="top" width="33%">
 

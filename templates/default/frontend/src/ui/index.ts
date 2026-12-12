@@ -9,5 +9,6 @@ export { Morph } from "./Morph";
 export { Pagination } from "./Pagination";
 export { SaveBar } from "./SaveBar";
 export { BodyScrollbars, ScrollArea } from "./ScrollArea";
+export { useScrollbars } from "./scrollbars";
 export { Card, Chip, Dot, Empty, Field, Kbd, PageHeader, Panel, SectionHeader, Skeleton, Spinner, type Tone } from "./surfaces";
 export { Stat } from "./Stat";

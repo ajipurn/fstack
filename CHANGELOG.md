@@ -71,11 +71,26 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius (10.5px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.4.2, and the sidebar is pui's NavSidebar.** In the sidebar layout, the nav is
-  `NavSidebar` (`pui/nav-sidebar`): a titled group per nav group that folds, the Settings
-  group pinned above the footer (`app/sidebar.ts`), the brand in its header and the status
-  and account in its footer. `NavTabs` is the header's tabs only now (its vertical mode and
-  CSS are gone). Below `md` the sidebar still folds into the header. SegmentedControl's
+- **pui v0.4.2, and a new sidebar: a rail beside pui's NavSidebar**
+  (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
+  the rail, a 44px header, muted icons, the list fading out at its foot). The rail holds the brand, a
+  Workspace and a Configure space, and the status and the account at its foot; beside it
+  a panel titled by the space lists its pages in `NavSidebar` (`pui/nav-sidebar`), with
+  Overview's running jobs at its right. Agents and Prompts fold open like the CRM
+  screen's folders: All agents (how many), each agent (its runs), then New agent, which
+  opens the dialog (`?new` on that page); Prompts the same with published versions. Rows
+  are links, and the URL picks the current one (`app/sidebar.ts`). Picking a space on the
+  rail shows its pages without leaving the page, and the panel's hide button or `[` folds
+  it away. Nothing in the sidebar sinks when pressed (rows, rail, account), and the current row
+  keeps the others' weight: its colour and raised surface mark it. The rows move like
+  pui's UserMenu (`app/SidebarGlide.tsx`, on `motion`): one hover highlight glides from
+  row to row under the pointer, and the current row's surface glides to the next page's
+  row, following a folder as it folds; both sit still under reduced motion. The page's sheet is as tall as the sidebar and scrolls inside, with the
+  body's overlay scrollbars (`useScrollbars` in `ui/scrollbars.ts`), so a `SaveBar` sticks
+  to the sheet. Configure's pages are the Configure space there, so Configure drops
+  its own list in the sidebar layout (`app/navLayout.ts` says which layout is drawn).
+  Below `md` the sidebar still folds into the header. `NavTabs` is the header's tabs only
+  now (its vertical mode and CSS are gone). SegmentedControl's
   value is generic in v0.4.0, so Providers drops its casts; a pui `Button` defaults to
   `type="button"`, so a submit button in a form of your own says `type="submit"`.
 - **Prompts are edited, tested and shipped in pui's Prompt studio**
@@ -116,12 +131,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   (`services/settings.py`), and Configure → Layout lists Sidebar first. A workspace that
   saved a layout keeps it; one that never did now gets the sidebar, and Configure →
   Layout → Top navigation brings the header back.
-- **One status dot for the API and the worker.** The header's pill and the sidebar's
-  status card (`pui/stat-card`) show the environment with one dot: green while a worker
-  runs, amber while jobs would wait for one, red when the API can't be reached; the
-  sidebar's card says the worker's state at its right, and the pill's tooltip has the
-  details (`app/status.ts`). The sidebar's brand no longer carries its own environment
-  line.
+- **One status icon for the API and the worker, not the environment.** A heartbeat icon
+  (`Pulse`) at the foot of the sidebar's rail, above the account (in the header beside it with the
+  top navigation), green while a worker runs, amber while jobs would wait for one, red when
+  the API can't be reached, grey until it answers. Its tooltip has a line for the API and
+  one for the worker (`app/status.ts`).
 - **Only toasts make a sound.** Buttons, tabs, the layout cards and the Configure list no
   longer tap or tick, and sign-in, a Playground reply and a finished speech are silent; a
   success, error or info toast (`lib/notify.ts`) still sounds, info now with cuelume's

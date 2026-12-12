@@ -5,6 +5,7 @@ import { Input } from "pui/input";
 import { Textarea } from "pui/textarea";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useCreatePrompt, usePrompts } from "../../lib/hooks";
 import { Chip, Empty, PageHeader, Panel, Skeleton } from "../../ui";
@@ -12,7 +13,7 @@ import { Chip, Empty, PageHeader, Panel, Skeleton } from "../../ui";
 export function PromptsPage() {
   const prompts = usePrompts();
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useCreating();
   return (
     <>
       <PageHeader

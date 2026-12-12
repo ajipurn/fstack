@@ -11,10 +11,12 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   RadioGroup, SegmentedControl, Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), NavSidebar (the sidebar
-  layout's nav, fed by `app/sidebar.ts`), StatCard (its status row), PromptStudio (a
-  prompt's page, fed by `features/prompts/studio.ts`), AgentRun (an agent run's page, fed by
-  `features/agents/runs.ts`), and the rest: Breadcrumb, GenerationStats, DateRangePicker,
-  Sunburst. Import each from its own path; its CSS comes with it. Pages compose them; don't
+  layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
+  and current row glide, `app/SidebarGlide.tsx`),
+  PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
+  AgentRun (an agent run's page, fed by `features/agents/runs.ts`), and the rest:
+  Breadcrumb, GenerationStats, DateRangePicker, Sunburst. Import each from its own path; its
+  CSS comes with it. Pages compose them; don't
   restyle them inside features (`styles/pui.css` holds how a few sit in the dashboard's
   pages). Buttons take `onClick`, `disabled` and `loading`; pui's default variant is
   `primary`, so say `variant="secondary"` for the plain ones. A router link that looks like
@@ -55,8 +57,8 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Text sizes: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 … `text-xl` 20).
 - Sizes are pui's at its compact density and three quarters of its rounding
   (`--pui-row-adjust` and `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 28 / md 36 /
-  lg 44 px, each with pui's text, padding and radius. The app's own control-like pieces (nav items, crumbs, the worker status, the
-  account card) take the same scale from `styles/tokens.css` (`--control-h-*`,
+  lg 44 px, each with pui's text, padding and radius. The app's own control-like pieces (nav items, crumbs, the status icon, the
+  account avatar) take the same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius
   (`--panel-r`); never a size of their own. Page-header actions are md, panel heads, section
   heads and toolbars sm, panel feet xs. Selects, inputs and SegmentedControls take the same

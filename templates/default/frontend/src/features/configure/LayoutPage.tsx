@@ -9,7 +9,7 @@ const OPTIONS: Option[] = [
   {
     value: "side",
     title: "Sidebar",
-    description: "Pages listed down the left edge, grouped by section, with the account at the foot.",
+    description: "A rail for Workspace and Configure beside a panel of their pages, with your agents and prompts.",
   },
   {
     value: "top",
@@ -48,16 +48,20 @@ function Preview({ value }: { value: NavPosition }) {
   }
   return (
     <div className="layout-preview" data-layout="side" aria-hidden="true">
+      <div className="lp-icons">
+        <span className="lp-mark" />
+        <span className="lp-icon" data-active="" />
+        <span className="lp-icon" />
+        <span className="lp-icon mt-auto" />
+      </div>
       <div className="lp-rail">
-        <div className="flex items-center gap-1">
-          <span className="lp-mark" />
-          <span className="lp-line w-8" />
-        </div>
+        <span className="lp-line w-10" />
         <span className="lp-item" data-active="" />
         <span className="lp-item" />
         <span className="lp-item" />
+        <span className="lp-line mt-1 w-6" />
         <span className="lp-item" />
-        <span className="lp-item mt-auto" />
+        <span className="lp-item" />
       </div>
       <div className="lp-sheet">
         <span className="lp-line w-16" />

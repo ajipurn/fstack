@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Textarea } from "pui/textarea";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
 import { Empty, PageHeader, Panel } from "../../ui";
@@ -50,7 +51,7 @@ export function AgentsPage() {
   const agents = useAgents();
   const providers = useProviders();
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useCreating();
   const noProvider = providers.isSuccess && !providers.data.some((p) => p.enabled);
 
   return (

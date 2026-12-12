@@ -21,17 +21,25 @@
 .app-shell[data-nav="side"] {
   --shell-top: 0px;
   display: grid;
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  min-height: 100dvh;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100dvh;
   background: var(--sidebar-bg);
+}
+.app-shell[data-nav="side"] .app-viewport {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 html:has(.app-shell[data-nav="side"]) {
   background: var(--sidebar-bg);
 }
-/* The page sits on an inset sheet beside the sidebar, like a document on a desk. */
+/* The page sits on an inset sheet beside the sidebar, like a document on a desk, as tall as
+   the sidebar: the page scrolls inside it (.app-viewport, under OverlayScrollbars like the
+   body), so sticky bits (a SaveBar) stick to the sheet. */
 .app-shell[data-nav="side"] .app-content {
   min-width: 0;
-  min-height: calc(100dvh - 1rem);
+  height: calc(100dvh - 1rem);
+  overflow: hidden;
   margin: 0.5rem 0.5rem 0.5rem 0;
   border-radius: var(--panel-r);
   background: var(--canvas);
@@ -193,66 +201,211 @@ a.crumb:hover {
   transition: none;
 }
 
-/* Sidebar: pui's NavSidebar, stuck to the left edge at full height, on the shell's ground. */
+/* Sidebar (app/RailSidebar.tsx, after pui's ResourceSidebar): one card at full height, inset
+   like the page's sheet beside it. A rail of spaces on the shell's ground, and a panel on the
+   surface holding pui's NavSidebar, whose start edge rests on the rail. */
 .app-sidebar {
-  --nav-sidebar-width: var(--sidebar-w);
-  --pui-surface-muted: var(--sidebar-bg);
-  position: sticky;
-  top: 0;
   height: 100dvh;
-  overflow-y: auto;
-  scrollbar-width: none;
+  padding: 0.5rem;
 }
-.sidebar-brand {
+.side-card {
+  /* ResourceSidebar's panel width. */
+  --nav-sidebar-width: 16.25rem;
   display: flex;
+  height: 100%;
+  /* clip, not hidden: nothing (a focused row) can scroll the rail out of view. */
+  overflow: clip;
+  border-radius: var(--pui-radius-panel);
+  background: var(--sidebar-bg);
+  box-shadow: 0 0 0 1px var(--pui-border), var(--pui-shadow-resting);
+}
+.rail {
+  display: flex;
+  width: 3.5rem;
+  flex-shrink: 0;
+  flex-direction: column;
   align-items: center;
-  gap: 0.625rem;
-  flex: none;
-  min-height: 2.75rem;
-  margin-top: 0.25rem;
-  padding: 0.375rem;
+}
+/* Level with the panel's header row. */
+.rail-top {
+  display: flex;
+  height: calc(var(--pui-control-height-sm) + var(--pui-space-4));
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+.rail-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: auto;
+  padding-bottom: var(--pui-space-2);
+}
+.rail-button {
+  display: grid;
+  width: var(--pui-control-height-md);
+  height: var(--pui-control-height-md);
+  place-items: center;
+  border: 0;
+  border-radius: var(--pui-radius-md);
+  background: transparent;
+  color: var(--pui-text-muted);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--pui-duration-fast) var(--pui-ease-standard),
+    color var(--pui-duration-fast) var(--pui-ease-standard);
+}
+.rail-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rail-button:hover {
+    background: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+    color: var(--pui-foreground);
+  }
+}
+.rail-button[aria-current="page"] {
+  background: var(--pui-surface);
+  box-shadow: inset 0 0 0 1px var(--pui-line), var(--pui-shadow-resting);
+  color: var(--pui-detail);
+}
+.rail-button:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+}
+.rail-show {
+  width: var(--pui-control-height-sm);
+  height: var(--pui-control-height-sm);
+  border-radius: var(--pui-radius-sm);
+}
+/* The dock's width moves between 0 and the panel's, so the page beside it reflows; the clip
+   lets the panel's edge shadow fall on the rail. */
+.side-dock {
+  position: relative;
+  width: 0;
+  flex-shrink: 0;
+  clip-path: inset(0 0 0 -24px);
+  transition: width var(--pui-duration-standard) var(--pui-ease-enter);
+}
+.side-dock[data-open] {
+  width: var(--nav-sidebar-width);
+}
+.side-panel {
+  /* NavSidebar draws on the muted surface: here that is the panel's own. */
+  --pui-surface-muted: var(--pui-surface);
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--nav-sidebar-width);
+  border-inline-start: 1px solid var(--pui-border);
+  border-start-start-radius: var(--pui-radius-panel);
+  border-end-start-radius: var(--pui-radius-panel);
+  background: var(--pui-surface);
+  box-shadow: var(--pui-shadow-resting);
+}
+/* NavSidebar's parts as ResourceSidebar draws them (pui v0.4.1's markup: the header row, then
+   the scrolling list): a 44px header with the title on the rows' text edge, the list flush
+   under it and fading out at the foot, and muted icons but the current row's. */
+.side-panel nav > :first-child {
+  height: calc(var(--pui-control-height-sm) + var(--pui-space-4));
+  padding-inline: var(--pui-space-4) var(--pui-space-2);
+}
+.side-panel nav > :nth-child(2) {
+  padding: 0 var(--pui-space-2) var(--pui-space-6);
+  mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
+}
+.side-panel :is(a, button) > [aria-hidden]:first-child {
+  color: var(--pui-text-muted);
+}
+.side-panel [aria-current="page"] > [aria-hidden]:first-child {
+  color: currentColor;
+}
+/* Rows move like pui's UserMenu (app/SidebarGlide.tsx): one hover highlight glides under the
+   pointer and the current row's raised surface glides to the next one, so the rows' own
+   hover and current backgrounds give way to them. The two sit under the rows in the list. */
+.side-panel nav > :nth-child(2) {
+  position: relative;
+}
+.side-panel nav > :nth-child(2) :is(a, button):is(:hover, [aria-current="page"]) {
+  background-color: transparent;
+  box-shadow: none;
+}
+.side-glide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--pui-radius-md);
+  pointer-events: none;
+}
+.side-glide-hover {
+  background: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+}
+.side-glide-current {
+  background: var(--pui-surface);
+  box-shadow: inset 0 0 0 1px var(--pui-line), var(--pui-shadow-resting);
+}
+/* The current row is told by its colour and its raised surface, not a heavier weight. */
+.side-panel a[aria-current="page"] {
+  font-weight: inherit;
+}
+/* Menus don't sink when pressed: NavSidebar's rows and its hide button keep their size. */
+.side-panel :is(a, button):active {
+  scale: none;
+}
+.side-panel-title {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--pui-foreground);
+  font-size: var(--pui-text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-brand {
+  display: grid;
+  place-items: center;
   border-radius: var(--control-r);
-  line-height: 1.3;
-  transition: background-color var(--dur-fast) ease;
+  outline: none;
 }
-.sidebar-brand:hover {
-  background: var(--sidebar-hover);
-}
-.sidebar-brand:focus-visible,
-.account-card:focus-visible,
-.account-trigger:focus-visible {
+.rail-brand:focus-visible,
+.account-trigger:focus-visible,
+.app-status:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 
-/* Worker indicator: a pill with a dot and a label in the header; in the sidebar's foot, a
-   row laid out like a nav item (its dot where their icons are). Details live in its tooltip. */
+/* API and worker status: a connection icon in the status's colour, a line each in its
+   tooltip. In the header beside the avatar; on the rail, as tall as its buttons, above it. */
 .app-status {
-  display: inline-flex;
+  display: inline-grid;
   flex-shrink: 0;
-  align-items: center;
-  gap: 0.375rem;
+  place-items: center;
+  width: var(--control-h-sm);
   height: var(--control-h-sm);
-  padding: 0 0.625rem 0 0.5rem;
-  margin-right: 0.25rem;
   border-radius: 999px;
-  color: var(--ink-2);
-  font-size: var(--text-xs);
-  box-shadow: inset 0 0 0 1px var(--line);
   cursor: default;
   outline: none;
 }
-.app-status-dot {
-  display: inline-grid;
-  place-items: center;
-  width: 0.75rem;
-  flex: none;
-}
-.app-status:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--line), var(--focus-ring);
+.app-status[data-placement="rail"] {
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--control-r);
 }
 
-/* Account: an avatar in the header; a card with a name in the sidebar. */
+/* Account: an avatar, in the header or at the foot of the sidebar's rail. */
 .account-avatar {
   display: grid;
   place-items: center;
@@ -267,31 +420,12 @@ a.crumb:hover {
 .account-trigger {
   border-radius: 999px;
   outline: none;
-  transition: transform var(--dur-fast) var(--ease-out);
 }
-.account-trigger:active {
-  transform: scale(0.95);
-}
-.account-card {
-  display: flex;
-  outline: none;
-  align-items: center;
-  gap: 0.625rem;
-  flex: 1;
-  min-width: 0;
-  padding: 0.375rem;
-  border-radius: var(--control-r);
-  line-height: 1.3;
-  transition: background-color var(--dur-fast) ease;
-}
-.account-card:hover,
-.account-card:active,
-.account-card[aria-expanded="true"] {
-  background: var(--sidebar-hover);
-}
-.account-card-chevron {
-  flex: none;
-  color: var(--faint);
+.account-trigger[data-placement="rail"] {
+  display: grid;
+  place-items: center;
+  width: var(--control-h);
+  height: var(--control-h);
 }
 
 /* ── Page ──────────────────────────────────────────────────────────────── */
@@ -463,7 +597,7 @@ a.crumb:hover {
   grid-template-rows: auto auto 1fr;
 }
 .layout-preview[data-layout="side"] {
-  grid-template-columns: 30% minmax(0, 1fr);
+  grid-template-columns: 1.375rem 28% minmax(0, 1fr);
   background: var(--sidebar-bg);
 }
 .lp-bar,
@@ -497,13 +631,36 @@ a.crumb:hover {
   gap: 0.3125rem;
   padding: 0.5625rem 0.4375rem;
 }
+/* The sidebar's rail of spaces, and its panel on the surface beside it. */
+.lp-icons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5625rem 0;
+}
+.lp-icon {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 0.1875rem;
+  background: var(--line-2);
+}
+.lp-icon[data-active] {
+  background: var(--ink-2);
+}
+.layout-preview[data-layout="side"] .lp-rail {
+  margin: 0.3125rem 0;
+  border-radius: 0.375rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
 .lp-item {
   height: 0.5rem;
   border-radius: 0.1875rem;
   background: var(--line);
 }
 .lp-sheet {
-  margin: 0.3125rem 0.3125rem 0.3125rem 0;
+  margin: 0.3125rem 0.3125rem 0.3125rem 0.3125rem;
   border-radius: 0.375rem;
   background: var(--canvas);
   box-shadow: 0 0 0 1px var(--line);

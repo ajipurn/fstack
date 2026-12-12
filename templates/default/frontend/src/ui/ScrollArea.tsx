@@ -1,15 +1,8 @@
 import { OverlayScrollbarsComponent, useOverlayScrollbars } from "overlayscrollbars-react";
 import { useEffect, type ComponentPropsWithoutRef } from "react";
+import { scrollbars } from "./scrollbars";
 
 type Axis = "vertical" | "horizontal" | "both";
-
-const scrollbars = {
-  theme: "os-theme-app",
-  autoHide: "move" as const,
-  autoHideDelay: 700,
-  autoHideSuspend: true,
-  clickScroll: true,
-};
 
 function overflow(axis: Axis) {
   return {

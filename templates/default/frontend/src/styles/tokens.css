@@ -37,7 +37,6 @@
   --icon: 1rem; /* 16 */
   --header-h: 3rem; /* 48 */
   --tabs-h: 2.5rem; /* 40 */
-  --sidebar-w: 15rem; /* 240: Configure → Layout → Sidebar */
   --page-max: 1280px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
