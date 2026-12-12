@@ -175,6 +175,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **Providers are a table**, like Agents and Prompts: name and kind, endpoint, models, key
+  and the last test, with a row menu to edit, test or delete. A click on a row edits it.
+  The provider dialog picks its kind in a Select, where each kind has a line about it. Its
+  keys and secrets are pui's PasswordField, so they can be shown. Load models sits with the
+  model list, and the probe's answer shows under it. Enabled is in the footer. Its fields are
+  sm. The app's own field labels (`.label`, as `Field` draws them) now match pui's: 13px at
+  weight 550.
 - **The Playground is a workbench.** It fills the window once the content area has room
   for both panes, and each pane scrolls on its own: the conversation on the left, opening
   at its latest turn, with its composer always in view, and the settings on the right.

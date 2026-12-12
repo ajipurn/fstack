@@ -8,7 +8,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Controls and overlays come from pui (`pui/<component>`; prop tables in
   `node_modules/pui/docs/components/`): Button, IconButton, ButtonLink and buttonClass
   (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
-  RadioGroup, SegmentedControl, Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
+  RadioGroup, SegmentedControl, PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
@@ -50,7 +50,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   recordings, runs, jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
   (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
-  1. A short list the browser holds whole (agents, prompts, the price catalog) is
+  1. A short list the browser holds whole (agents, prompts, providers, the price catalog) is
   `useLocalTable(rows, COLUMNS, scope)`: spread its `table` on the DataTable, so the
   headers sort the whole list, not one page. Rows per page are kept per `scope`
   (`usePageSize`), and a page past the end moves to the last one. A form with unsaved edits

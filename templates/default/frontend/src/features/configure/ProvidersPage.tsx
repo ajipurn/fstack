@@ -3,14 +3,16 @@ import { Button, IconButton } from "pui/button";
 import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
 import { Input } from "pui/input";
+import { PasswordField } from "pui/password-field";
 import { SegmentedControl } from "pui/segmented-control";
 import { Select } from "pui/select";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Switch } from "pui/switch";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago } from "../../lib/format";
 import { useDeleteProvider, useProbe, useProviders, useSaveProvider, type ProviderInput } from "../../lib/hooks";
 import type { MediaCapability, Provider, ProviderKind } from "../../lib/types";
-import { Chip, cn, Dot, Empty, Field, PageHeader, Panel, ScrollArea, Skeleton } from "../../ui";
+import { Chip, cn, Dot, Empty, Field, PageHeader, Panel, ScrollArea, TablePager, useLocalTable } from "../../ui";
 
 const KIND_LABEL: Record<ProviderKind, string> = {
   openai: "OpenAI-compatible",
@@ -55,15 +57,24 @@ function foundryBaseUrl(form: Form) {
   return saved?.[1]?.toLowerCase() === resource ? form.base_url : foundryUrl(form.foundry_api, resource);
 }
 
-type Preset = { id: string; label: string; form: Partial<Form> };
+type Preset = { id: string; label: string; description: string; form: Partial<Form> };
+// `label` is also the new provider's name, which code runs prompts on it by.
 const PRESETS: Preset[] = [
-  { id: "openai", label: "OpenAI", form: { kind: "openai", base_url: "", catalog_id: "openai" } },
-  { id: "anthropic", label: "Anthropic", form: { kind: "anthropic", base_url: "", catalog_id: "anthropic" } },
-  { id: "bedrock", label: "Bedrock", form: { kind: "bedrock", region: "us-east-1", catalog_id: "amazon-bedrock" } },
-  { id: "google", label: "Gemini", form: { kind: "google", catalog_id: "google" } },
-  { id: "workers-ai", label: "Workers AI", form: { kind: "cloudflare", catalog_id: "cloudflare-workers-ai" } },
-  { id: "foundry", label: "Microsoft Foundry", form: { kind: "foundry", foundry_api: "openai", catalog_id: "azure" } },
+  { id: "openai", label: "OpenAI", description: "api.openai.com, or any OpenAI-compatible endpoint", form: { kind: "openai", base_url: "", catalog_id: "openai" } },
+  { id: "anthropic", label: "Anthropic", description: "api.anthropic.com, or a compatible endpoint", form: { kind: "anthropic", base_url: "", catalog_id: "anthropic" } },
+  { id: "bedrock", label: "Bedrock", description: "Amazon Bedrock: Converse, or Mantle with an API key", form: { kind: "bedrock", region: "us-east-1", catalog_id: "amazon-bedrock" } },
+  { id: "google", label: "Gemini", description: "Google's Gemini API", form: { kind: "google", catalog_id: "google" } },
+  { id: "workers-ai", label: "Workers AI", description: "Cloudflare Workers AI: an account and an API token", form: { kind: "cloudflare", catalog_id: "cloudflare-workers-ai" } },
+  { id: "foundry", label: "Microsoft Foundry", description: "A resource's OpenAI v1 or Claude endpoint", form: { kind: "foundry", foundry_api: "openai", catalog_id: "azure" } },
 ];
+const PRESET_OF: Record<Form["kind"], string> = {
+  openai: "openai",
+  anthropic: "anthropic",
+  bedrock: "bedrock",
+  google: "google",
+  cloudflare: "workers-ai",
+  foundry: "foundry",
+};
 
 // The models.dev catalogs prices come from (the backend's CATALOGS).
 const CATALOGS = [
@@ -77,7 +88,6 @@ const CATALOGS = [
 
 type BedrockApi = "converse" | "mantle";
 type FoundryApi = "openai" | "claude";
-const CARD_MODELS = 8;
 
 type Form = {
   name: string;
@@ -175,6 +185,35 @@ function fromProvider(p: Provider): Form {
 export function ProvidersPage() {
   const providers = useProviders();
   const [editing, setEditing] = useState<Provider | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Provider | null>(null);
+  const remove = useDeleteProvider();
+  const probe = useProbe();
+  // Several rows can test at once; one mutation runs them all.
+  const [testing, setTesting] = useState<ReadonlySet<string>>(new Set());
+  const { mutateAsync } = probe;
+  const test = useCallback(
+    (p: Provider) => {
+      setTesting((ids) => new Set(ids).add(p.id));
+      void mutateAsync({ ...toInput(fromProvider(p)), provider_id: p.id })
+        .catch(() => undefined)
+        .finally(() => setTesting((ids) => new Set([...ids].filter((id) => id !== p.id))));
+    },
+    [mutateAsync],
+  );
+  // A new provider, or one whose endpoint changed (the API clears its last test), tests
+  // itself once: that also loads its model list.
+  const autoTested = useRef(new Set<string>());
+  useEffect(() => {
+    for (const p of providers.data ?? []) {
+      if (!p.enabled || p.last_test_ok !== null || autoTested.current.has(p.id)) continue;
+      autoTested.current.add(p.id);
+      test(p);
+    }
+  }, [providers.data, test]);
+
+  const columns = useMemo(() => providerColumns({ testing, test, edit: setEditing, remove: setDeleting }), [testing, test]);
+  const list = useLocalTable(providers.data, columns, "providers");
+
   return (
     <>
       <PageHeader
@@ -186,155 +225,180 @@ export function ProvidersPage() {
           </Button>
         }
       />
-      {providers.isPending ? (
-        <Skeleton className="h-40" />
-      ) : !providers.data?.length ? (
-        <Panel>
-          <Empty icon={<PlugConnection />} title="No providers yet" action={
-              <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
-                Add provider
-              </Button>
-            }>
-            Connect OpenAI, Anthropic, Bedrock, Gemini, Cloudflare Workers AI or Microsoft Foundry.
-          </Empty>
-        </Panel>
-      ) : (
-        <div className="stagger grid grid-cols-1 gap-3 xl:grid-cols-2">
-          {providers.data.map((p) => (
-            <ProviderCard key={p.id} provider={p} onEdit={() => setEditing(p)} />
-          ))}
-        </div>
-      )}
+      <Panel footer={<TablePager label="Providers pages" pager={list.pager} total={list.total} />}>
+        <DataTable
+          aria-label="Providers"
+          {...list.table}
+          loading={providers.isPending}
+          rowLabel={(p) => p.name}
+          onRowAction={setEditing}
+          empty={
+            <Empty
+              icon={<PlugConnection />}
+              title="No providers yet"
+              action={
+                <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+                  Add provider
+                </Button>
+              }
+            >
+              Connect OpenAI, Anthropic, Bedrock, Gemini, Cloudflare Workers AI or Microsoft Foundry.
+            </Empty>
+          }
+        />
+      </Panel>
       {editing && <ProviderDialog provider={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete ${deleting?.name ?? "provider"}?`}
+        description="Code that runs prompts on it by name will fail. Call history keeps the provider name."
+        confirmLabel="Delete provider"
+        tone="danger"
+        onConfirm={() => (deleting ? remove.mutateAsync(deleting.id) : undefined)}
+      />
     </>
   );
 }
 
-function ProviderCard({ provider: p, onEdit }: { provider: Provider; onEdit: () => void }) {
-  const probe = useProbe();
-  const remove = useDeleteProvider();
-  const [confirm, setConfirm] = useState(false);
-  const test = () => probe.mutate({ ...toInput(fromProvider(p)), provider_id: p.id });
-  // A new provider, or one whose endpoint changed (the API clears its last test),
-  // tests itself once: that also loads its model list.
-  const untested = p.enabled && p.last_test_ok === null;
-  const autoTested = useRef(false);
-  useEffect(() => {
-    if (!untested || autoTested.current) return;
-    autoTested.current = true;
-    test();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per untested provider
-  }, [untested]);
-  return (
-    <Panel
-      title={
-        <span className="flex items-center gap-2">
-          <span className={cn("text-sm font-semibold text-ink", !p.enabled && "text-muted")}>{p.name}</span>
-          {!p.enabled && <Chip>disabled</Chip>}
-        </span>
-      }
-      actions={
+/** What a provider is: its kind, or the service an OpenAI- or Anthropic-style one points at. */
+function kindLabel(p: Provider): string {
+  if (isMantle(p)) return "Amazon Bedrock · Mantle";
+  if (isWorkersAi(p)) return "Cloudflare Workers AI";
+  if (isFoundry(p)) return `Microsoft Foundry${p.kind === "anthropic" ? " · Claude" : ""}`;
+  return KIND_LABEL[p.kind];
+}
+
+const MEDIA: MediaCapability[] = ["transcribe", "speech"];
+
+/** The audio models a provider lists beside its text ones ("1 transcribe · 1 speech"). */
+function mediaSummary(p: Provider): string {
+  const listed = MEDIA.filter((cap) => p.media_support[cap] === null && p.media_models[cap].length);
+  return listed.map((cap) => `${p.media_models[cap].length} ${cap}`).join(" · ");
+}
+
+function providerColumns({
+  testing,
+  test,
+  edit,
+  remove,
+}: {
+  testing: ReadonlySet<string>;
+  test: (p: Provider) => void;
+  edit: (p: Provider) => void;
+  remove: (p: Provider) => void;
+}): DataTableColumn<Provider>[] {
+  return [
+    {
+      key: "name",
+      header: "Provider",
+      className: "max-w-[20rem]",
+      sortValue: (p) => p.name,
+      cell: (p) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className={cn("truncate font-medium", !p.enabled && "text-muted")}>{p.name}</span>
+            {!p.enabled && <Chip>disabled</Chip>}
+          </div>
+          <div className="truncate text-xs text-muted">
+            {kindLabel(p)}
+            {p.kind === "openai" && p.protocol === "responses" && " · Responses API"}
+            {` · prices from ${p.catalog_id || "best match"}`}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "endpoint",
+      header: "Endpoint",
+      className: "max-w-[18rem]",
+      sortValue: (p) => p.base_url || p.region,
+      cell: (p) => (
+        <span className="mono block truncate text-xs text-ink-2">{p.base_url || (p.region ? `${p.region} (AWS)` : "default")}</span>
+      ),
+    },
+    {
+      key: "models",
+      header: "Models",
+      numeric: true,
+      sortValue: (p) => p.models.length,
+      cell: (p) => (
+        <div>
+          <div>{p.models.length}</div>
+          {mediaSummary(p) && <div className="whitespace-nowrap text-xs text-muted">{mediaSummary(p)}</div>}
+        </div>
+      ),
+    },
+    {
+      key: "key",
+      header: "Key",
+      className: "whitespace-nowrap",
+      cell: (p) =>
+        p.secret_configured ? (
+          <span className="mono text-xs text-ink-2">{p.secret_hint}</span>
+        ) : (
+          <span className="text-xs text-muted">{p.kind === "bedrock" ? "AWS credential chain" : "None"}</span>
+        ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      className: "whitespace-nowrap",
+      sortValue: (p) => p.last_tested_at,
+      cell: (p) =>
+        testing.has(p.id) ? (
+          <span className="flex items-center gap-1.5 text-xs">
+            <Dot tone="info" pulse /> Testing…
+          </span>
+        ) : p.last_test_ok === null ? (
+          <span className="flex items-center gap-1.5 text-xs text-muted">
+            <Dot /> Not tested
+          </span>
+        ) : (
+          <div className="text-xs">
+            <span className="flex items-center gap-1.5">
+              <Dot tone={p.last_test_ok ? "ok" : "danger"} />
+              {p.last_test_ok ? `Connected · ${p.last_test_ms}ms` : "Failed"}
+            </span>
+            <span className="text-muted">{ago(p.last_tested_at)}</span>
+          </div>
+        ),
+    },
+    {
+      key: "actions",
+      header: <span className="sr-only">Actions</span>,
+      className: "w-0",
+      cell: (p) => (
         <DropdownMenu
           trigger={
-            <IconButton size="sm" variant="ghost" aria-label="Provider actions">
+            <IconButton size="xs" variant="ghost" aria-label={`${p.name} actions`}>
               <Ellipsis />
             </IconButton>
           }
           items={[
-            { label: "Edit connection", onSelect: onEdit },
-            { label: "Test & load models", onSelect: test },
-            { label: "Delete", destructive: true, separatorBefore: true, onSelect: () => setConfirm(true) },
+            { label: "Edit connection", onSelect: () => edit(p) },
+            { label: isFoundry(p) ? "Test key" : "Test & load models", disabled: testing.has(p.id), onSelect: () => test(p) },
+            { label: "Delete", destructive: true, separatorBefore: true, onSelect: () => remove(p) },
           ]}
         />
-      }
-      footer={
-        <>
-          <span className="flex min-w-0 items-center gap-1.5">
-            {probe.isPending ? (
-              <>
-                <Dot tone="info" pulse /> Testing…
-              </>
-            ) : p.last_test_ok === null ? (
-              <>
-                <Dot /> Not tested
-              </>
-            ) : (
-              <>
-                <Dot tone={p.last_test_ok ? "ok" : "danger"} />
-                <span className="truncate">
-                  {p.last_test_ok ? `Connected · ${p.last_test_ms}ms` : "Failed"} · {ago(p.last_tested_at)}
-                </span>
-              </>
-            )}
-          </span>
-          <Button size="xs" variant="ghost" loading={probe.isPending} onClick={test}>
-            {isFoundry(p) ? "Test key" : "Load models"}
-          </Button>
-        </>
-      }
-      bodyClassName="p-4 space-y-3"
-    >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span className="font-medium text-ink-2">
-          {isMantle(p)
-            ? "Amazon Bedrock · Mantle"
-            : isWorkersAi(p)
-              ? "Cloudflare Workers AI"
-              : isFoundry(p)
-                ? `Microsoft Foundry${p.kind === "anthropic" ? " · Claude" : ""}`
-                : KIND_LABEL[p.kind]}
-        </span>
-        {p.kind === "openai" && p.protocol === "responses" && <span>· Responses API</span>}
-        {p.region && <span>· {p.region}</span>}
-        <span>· prices from {p.catalog_id || "best match"}</span>
-      </div>
-      {p.base_url && <div className="mono truncate text-xs text-ink-2">{p.base_url}</div>}
-      <div className="flex flex-wrap gap-1">
-        {p.models.slice(0, CARD_MODELS).map((m) => (
-          <Chip key={m} outline className="mono">
-            {m}
-          </Chip>
-        ))}
-        {p.models.length > CARD_MODELS && <Chip>+{p.models.length - CARD_MODELS} more</Chip>}
-        {!p.models.length && <span className="text-xs text-muted">{isFoundry(p) ? "No deployments entered" : "No models loaded yet"}</span>}
-      </div>
-      <MediaModels provider={p} />
-      <div className="text-xs text-muted">
-        {p.secret_configured ? (
-          <>
-            Key <span className="mono text-ink-2">{p.secret_hint}</span>
-          </>
-        ) : p.kind === "bedrock" ? (
-          "Default AWS credential chain"
-        ) : (
-          "No key"
-        )}
-      </div>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={`Delete ${p.name}?`}
-        description="Code that runs prompts on it by name will fail. Call history keeps the provider name."
-        confirmLabel="Delete provider"
-        tone="danger"
-        onConfirm={() => remove.mutateAsync(p.id)}
-      />
-    </Panel>
-  );
+      ),
+    },
+  ];
 }
 
 function ProviderDialog({ provider, onClose }: { provider: Provider | null; onClose: () => void }) {
   const [open, setOpen] = useState(true);
-  const [preset, setPreset] = useState(provider ? "" : "openai");
-  const [form, setForm] = useState<Form>(
-    provider ? fromProvider(provider) : EMPTY,
-  );
+  const [form, setForm] = useState<Form>(provider ? fromProvider(provider) : EMPTY);
   const save = useSaveProvider();
   const probe = useProbe();
   const input = toInput(form);
   // A loaded model list belongs to the endpoint it came from.
   const set = <K extends keyof Form>(key: K, value: Form[K]) =>
     setForm((f) => ({ ...f, [key]: value, ...(key === "base_url" || key === "account_id" ? { models: [] } : {}) }));
+  const choose = (id: string) => {
+    const preset = PRESETS.find((p) => p.id === id);
+    if (preset) setForm({ ...EMPTY, ...preset.form, name: preset.label } as Form);
+  };
   const loadModels = () =>
     probe.mutate(
       { ...input, provider_id: provider?.id },
@@ -369,6 +433,11 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
       ? "Re-enter the key — a stored key is only sent to the URL it was saved for"
       : `Leave blank to keep ${provider.secret_hint}`
     : undefined;
+  const reveal = { showPassword: "Show key", hidePassword: "Hide key" };
+  const protocols = (chat: string) => [
+    { value: "chat" as const, label: chat },
+    { value: "responses" as const, label: "Responses" },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
@@ -378,13 +447,14 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
         width="34rem"
         footer={
           <>
-            <Button size="sm" variant="secondary" className="mr-auto" loading={probe.isPending} onClick={loadModels}>
-              {foundry ? "Test key" : "Load models"}
-            </Button>
+            <div className="mr-auto">
+              <Switch size="sm" label="Enabled" checked={form.enabled} onCheckedChange={(v) => set("enabled", v)} />
+            </div>
             <Button size="sm" variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button size="sm"
+            <Button
+              size="sm"
               loading={save.isPending}
               onClick={() => save.mutate({ ...input, id: provider?.id, revision: provider?.revision }, { onSuccess: close })}
             >
@@ -393,39 +463,23 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
           </>
         }
       >
-        <div className="space-y-4">
-          {!provider && (
-            <div className="flex flex-wrap gap-1.5">
-              {PRESETS.map((p) => (
-                <Button
-                  key={p.id}
-                  size="sm"
-                  variant={preset === p.id ? "secondary" : "ghost"}
-                  aria-pressed={preset === p.id}
-                  onClick={() => {
-                    setPreset(p.id);
-                    setForm({ ...EMPTY, ...p.form, name: p.label } as Form);
-                  }}
-                >
-                  {p.label}
-                </Button>
-              ))}
-            </div>
-          )}
+        <div className="space-y-5">
           <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
-            <Input label="Name" value={form.name} onChange={(e) => set("name", e.target.value)} />
             <Select
-              label="Pricing catalog"
-              description="models.dev prices"
-              value={form.catalog_id}
-              onValueChange={(v) => set("catalog_id", v)}
-              options={CATALOGS}
+              label="Provider"
+              size="sm"
+              disabled={!!provider}
+              value={PRESET_OF[form.kind]}
+              onValueChange={choose}
+              options={PRESETS.map(({ id, label, description }) => ({ value: id, label, description }))}
             />
+            <Input label="Name" size="sm" description="Code runs prompts on it by this" value={form.name} onChange={(e) => set("name", e.target.value)} />
             {form.kind === "openai" && (
               <>
                 <div className="col-span-2">
                   <Input
                     label="Base URL"
+                    size="sm"
                     description="Blank = api.openai.com"
                     className="mono"
                     value={form.base_url}
@@ -434,14 +488,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                   />
                 </div>
                 <Field label="API" className="col-span-2">
-                  <SegmentedControl
-                    value={form.protocol}
-                    onValueChange={(v) => set("protocol", v)}
-                    options={[
-                      { value: "chat", label: "Chat Completions" },
-                      { value: "responses", label: "Responses" },
-                    ]}
-                  />
+                  <SegmentedControl size="sm" value={form.protocol} onValueChange={(v) => set("protocol", v)} options={protocols("Chat Completions")} />
                 </Field>
               </>
             )}
@@ -449,6 +496,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
               <>
                 <Input
                   label="Account ID"
+                  size="sm"
                   description="Dashboard → Workers AI → REST API"
                   className="mono"
                   value={form.account_id}
@@ -456,14 +504,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                   onChange={(e) => set("account_id", e.target.value.trim())}
                 />
                 <Field label="Protocol" hint="Responses: gpt-oss models only">
-                  <SegmentedControl
-                    value={form.protocol}
-                    onValueChange={(v) => set("protocol", v)}
-                    options={[
-                      { value: "chat", label: "Chat" },
-                      { value: "responses", label: "Responses" },
-                    ]}
-                  />
+                  <SegmentedControl size="sm" value={form.protocol} onValueChange={(v) => set("protocol", v)} options={protocols("Chat")} />
                 </Field>
               </>
             )}
@@ -471,6 +512,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
               <>
                 <Field label="API" hint="OpenAI v1 serves GPT, DeepSeek, Grok and other Foundry Models" className="col-span-2">
                   <SegmentedControl
+                    size="sm"
                     value={form.foundry_api}
                     onValueChange={(api) => set("foundry_api", api)}
                     options={[
@@ -482,6 +524,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 <div className={cn(form.foundry_api === "claude" && "col-span-2")}>
                   <Input
                     label="Resource"
+                    size="sm"
                     description="Paste the endpoint or type the name"
                     className="mono"
                     value={form.resource}
@@ -491,14 +534,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 </div>
                 {form.foundry_api === "openai" && (
                   <Field label="Protocol">
-                    <SegmentedControl
-                      value={form.protocol}
-                      onValueChange={(v) => set("protocol", v)}
-                      options={[
-                        { value: "chat", label: "Chat" },
-                        { value: "responses", label: "Responses" },
-                      ]}
-                    />
+                    <SegmentedControl size="sm" value={form.protocol} onValueChange={(v) => set("protocol", v)} options={protocols("Chat")} />
                   </Field>
                 )}
                 {form.resource.trim() && <div className="mono col-span-2 -mt-1 truncate text-xs text-muted">{input.base_url}</div>}
@@ -508,6 +544,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
               <div className="col-span-2">
                 <Input
                   label="Base URL"
+                  size="sm"
                   description="Blank = api.anthropic.com"
                   className="mono"
                   value={form.base_url}
@@ -518,6 +555,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
             {form.kind === "bedrock" && (
               <Field label="API" className="col-span-2">
                 <SegmentedControl
+                  size="sm"
                   value={form.bedrock_api}
                   onValueChange={(api) => setBedrockApi(api)}
                   options={[
@@ -529,20 +567,14 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
             )}
             {mantle ? (
               <>
-                <Input label="Region" className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
+                <Input label="Region" size="sm" className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
                 <Field label="Protocol">
-                  <SegmentedControl
-                    value={form.protocol}
-                    onValueChange={(v) => set("protocol", v)}
-                    options={[
-                      { value: "chat", label: "Chat" },
-                      { value: "responses", label: "Responses" },
-                    ]}
-                  />
+                  <SegmentedControl size="sm" value={form.protocol} onValueChange={(v) => set("protocol", v)} options={protocols("Chat")} />
                 </Field>
                 <div className="col-span-2">
                   <Input
                     label="Base URL"
+                    size="sm"
                     description="Follows the region"
                     className="mono"
                     value={form.base_url}
@@ -550,10 +582,11 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                   />
                 </div>
                 <div className="col-span-2">
-                  <Input
+                  <PasswordField
                     label="Bedrock API key"
+                    size="sm"
+                    messages={reveal}
                     description={keepHint ?? "Bedrock console → API keys"}
-                    type="password"
                     autoComplete="off"
                     className="mono"
                     value={form.api_key}
@@ -564,18 +597,21 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
               </>
             ) : form.kind === "bedrock" ? (
               <>
-                <Input label="Region" className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
+                <Input label="Region" size="sm" className="mono" value={form.region} onChange={(e) => setRegion(e.target.value)} />
                 <div />
                 <Input
                   label="Access key id"
+                  size="sm"
                   description={keepHint ?? "Blank = default AWS credential chain"}
                   className="mono"
                   value={form.aws_access_key_id}
                   onChange={(e) => set("aws_access_key_id", e.target.value)}
                 />
-                <Input
+                <PasswordField
                   label="Secret access key"
-                  type="password"
+                  size="sm"
+                  messages={reveal}
+                  autoComplete="off"
                   className="mono"
                   value={form.aws_secret_access_key}
                   onChange={(e) => set("aws_secret_access_key", e.target.value)}
@@ -583,10 +619,11 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
               </>
             ) : (
               <div className="col-span-2">
-                <Input
+                <PasswordField
                   label={form.kind === "cloudflare" ? "API token" : "API key"}
+                  size="sm"
+                  messages={reveal}
                   description={keepHint ?? (form.kind === "cloudflare" ? "Permissions: Workers AI Read + Edit" : foundry ? "Resource → Keys and Endpoint" : undefined)}
-                  type="password"
                   autoComplete="off"
                   className="mono"
                   value={form.api_key}
@@ -595,62 +632,61 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 />
               </div>
             )}
-            {foundry ? (
-              <div className="col-span-2">
-                <Input
-                  label="Deployments"
-                  description="Deployment names, comma-separated: Foundry can't list them for an API key"
-                  className="mono"
-                  value={form.deployments}
-                  placeholder={form.foundry_api === "claude" ? "claude-sonnet-5-5" : "gpt-5.4-mini, DeepSeek-V3.1"}
-                  onChange={(e) => set("deployments", e.target.value)}
-                />
-              </div>
-            ) : (
-              <Field
-                label="Models"
-                hint={form.models.length ? `${form.models.length} available · pick one when you run a prompt` : undefined}
-                className="col-span-2"
-              >
-                {form.models.length ? (
-                  <ScrollArea className="max-h-28 rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]">
-                    <div className="flex flex-wrap gap-1 p-2">
-                      {form.models.map((m) => (
-                        <Chip key={m} outline className="mono">
-                          {m}
-                        </Chip>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                ) : (
-                  <div className="rounded-lg px-3 py-2.5 text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">
-                    Not loaded yet. <span className="font-medium text-ink-2">Load models</span> asks the provider what it serves
-                    and tests the connection — no tokens spent.
-                  </div>
-                )}
-              </Field>
-            )}
           </div>
-          <Switch label="Enabled" checked={form.enabled} onCheckedChange={(v) => set("enabled", v)} />
-          {probe.data && (
-            <div className={cn("fade-up rounded-lg px-3 py-2 text-xs", probe.data.ok ? "bg-ok-soft text-ok-ink" : "bg-danger-soft text-danger-ink")}>
-              {probe.data.message}
+
+          <section className="space-y-2" aria-labelledby="provider-models">
+            <div className="flex items-center justify-between gap-3">
+              <h3 id="provider-models" className="label !mb-0">
+                {foundry ? "Deployments" : "Models"}
+                {!foundry && form.models.length > 0 && <span className="ml-1.5 font-normal text-muted">{form.models.length}</span>}
+              </h3>
+              <Button size="sm" variant="secondary" loading={probe.isPending} onClick={loadModels}>
+                <PlugConnection /> {foundry ? "Test key" : "Load models"}
+              </Button>
             </div>
-          )}
+            {foundry ? (
+              <Input
+                label="Deployments"
+                hideLabel
+                size="sm"
+                description="Deployment names, comma-separated: Foundry can't list them for an API key"
+                className="mono"
+                value={form.deployments}
+                placeholder={form.foundry_api === "claude" ? "claude-sonnet-5-5" : "gpt-5.4-mini, DeepSeek-V3.1"}
+                onChange={(e) => set("deployments", e.target.value)}
+              />
+            ) : form.models.length ? (
+              <ScrollArea className="max-h-28 rounded-lg bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]">
+                <div className="flex flex-wrap gap-1 p-2">
+                  {form.models.map((m) => (
+                    <Chip key={m} outline className="mono">
+                      {m}
+                    </Chip>
+                  ))}
+                </div>
+              </ScrollArea>
+            ) : (
+              <div className="rounded-lg px-3 py-2.5 text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">
+                Not loaded yet. Load models asks the provider what it serves and tests the connection — no tokens spent.
+              </div>
+            )}
+            {probe.data && (
+              <div className={cn("fade-up rounded-lg px-3 py-2 text-xs", probe.data.ok ? "bg-ok-soft text-ok-ink" : "bg-danger-soft text-danger-ink")}>
+                {probe.data.message}
+              </div>
+            )}
+          </section>
+
+          <Select
+            label="Pricing catalog"
+            size="sm"
+            description="The models.dev prices its calls are billed at"
+            value={form.catalog_id}
+            onValueChange={(v) => set("catalog_id", v)}
+            options={CATALOGS}
+          />
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-const MEDIA: MediaCapability[] = ["transcribe", "speech"];
-
-function MediaModels({ provider }: { provider: Provider }) {
-  const listed = MEDIA.filter((cap) => provider.media_support[cap] === null && provider.media_models[cap].length);
-  if (!listed.length) return null;
-  return (
-    <div className="text-xs text-muted">
-      Audio · {listed.map((cap) => `${provider.media_models[cap].length} ${cap}`).join(" · ")}
-    </div>
   );
 }
