@@ -53,11 +53,12 @@ export function UsagePage() {
         description="Every model request with what it was billed for, cost and latency. Prices come from models.dev and are frozen on each call."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" onClick={() => setClearing(true)}>
+            <Button size="sm" variant="ghost" onClick={() => setClearing(true)}>
               <TrashBin /> Clear usage
             </Button>
             <div className="w-40">
               <Select
+                size="sm"
                 label="What the requests did"
                 hideLabel
                 value={capability || ALL}
@@ -67,6 +68,7 @@ export function UsagePage() {
             </div>
             <div className="w-44">
               <Select
+                size="sm"
                 label="Provider"
                 hideLabel
                 value={provider || ALL}
@@ -74,7 +76,7 @@ export function UsagePage() {
                 options={[{ value: ALL, label: "All providers" }, ...(providers.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
               />
             </div>
-            <DateRangePicker label="Range" value={range} onChange={pickRange} presets={PRESETS} maxDate={utcToday()} />
+            <DateRangePicker size="sm" label="Range" value={range} onChange={pickRange} presets={PRESETS} maxDate={utcToday()} />
           </div>
         }
       />

@@ -71,9 +71,9 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
         eyebrow={`Started ${dateTime(r.created_at)}`}
         actions={
           <>
-            {r.status === "completed" && r.answer && <CopyButton size="md" label="Copy answer" text={r.answer} />}
+            {r.status === "completed" && r.answer && <CopyButton size="sm" label="Copy answer" text={r.answer} />}
             {canCancel(r.status) && (
-              <Button variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate()}>
+              <Button size="sm" variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate()}>
                 <Xmark /> Cancel run
               </Button>
             )}

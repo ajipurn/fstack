@@ -106,10 +106,10 @@ function AgentView({ agentId }: { agentId: string }) {
         }
         actions={
           <>
-            <Button variant="ghost" onClick={() => setDeleting(true)}>
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
               <TrashBin /> Delete
             </Button>
-            <ButtonLink href={`/prompts/${encodeURIComponent(a.prompt_key)}`} variant="secondary">
+            <ButtonLink size="sm" href={`/prompts/${encodeURIComponent(a.prompt_key)}`} variant="secondary">
               <PencilToSquare /> Edit instructions
             </ButtonLink>
           </>

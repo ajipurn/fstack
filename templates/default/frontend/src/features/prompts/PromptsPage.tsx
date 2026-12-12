@@ -20,7 +20,7 @@ export function PromptsPage() {
         title="Prompts"
         description="Versioned instructions. Drafts autosave, published versions are immutable and fingerprinted, and every call records the exact version it used."
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
             <Plus /> New prompt
           </Button>
         }

@@ -218,7 +218,7 @@ export function PlaygroundPage() {
         title="Playground"
         description="Try a system message, a model and its settings in a conversation, with images and read-only tools. Every request lands in Usage."
         actions={
-          <Button variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !draft}>
+          <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !draft}>
             <FloppyDisk /> Save as prompt
           </Button>
         }

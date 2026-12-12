@@ -170,7 +170,7 @@ export function ProvidersPage() {
         title="Providers"
         description="Connections to model APIs. Keys are encrypted at rest (AES-256-GCM) and never sent back to the browser."
         actions={
-          <Button onClick={() => setEditing("new")}>
+          <Button size="sm" onClick={() => setEditing("new")}>
             <Plus /> Add provider
           </Button>
         }

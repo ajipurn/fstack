@@ -50,10 +50,10 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
         actions={
           <div className="flex items-center gap-2">
             {p.structured && <Chip tone="info">JSON output</Chip>}
-            <Button variant="ghost" onClick={() => setDeleting(true)}>
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
               <TrashBin /> Delete
             </Button>
-            <ButtonLink href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
+            <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
               <Comments /> Open in Playground
             </ButtonLink>
           </div>

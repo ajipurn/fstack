@@ -27,7 +27,7 @@ export function ModelsPage() {
           </>
         }
         actions={
-          <Button variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()}>
+          <Button size="sm" variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()}>
             <ArrowsRotateRight /> Sync from models.dev
           </Button>
         }

@@ -60,7 +60,7 @@ export function AgentsPage() {
         title="Agents"
         description="A model with instructions and tools that works on an input, with images, until it answers. A tool that changes something waits for your approval; the background worker carries each run on."
         actions={
-          <Button onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setCreating(true)}>
             <Plus /> New agent
           </Button>
         }

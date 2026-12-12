@@ -16,7 +16,7 @@ export function OverviewPage() {
         title="Overview"
         description="Spend and requests at a glance, from the trans_llm_calls log, and any background jobs with how far each got."
         actions={
-          <ButtonLink href="/playground" variant="primary">
+          <ButtonLink size="sm" href="/playground" variant="primary">
             Open the Playground
           </ButtonLink>
         }

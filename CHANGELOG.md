@@ -145,6 +145,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   `find_price_row`), so a model shows "Unpriced" or "Unknown" only when its calls are
   recorded so. A blank model takes the provider's first. The audio pages and a prompt's
   test run keep the plain `ModelPicker`.
+- **Page-header actions are sm, like the sidebar's rows** (26.6px, 12.35px text), not md:
+  the header's buttons, selects and date range no longer outweigh the navigation beside
+  them. A page of your own passes `size="sm"` to its header actions.
 - **pui's current rows, checks, washes and focus rings take the dashboard's accent**
   (`--pui-detail: var(--accent)` in `styles/tokens.css`), not pui's blue detail, so the
   sidebar's current row and rail space are monochrome like the rest.
