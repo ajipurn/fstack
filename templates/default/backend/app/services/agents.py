@@ -239,14 +239,22 @@ def start(
     return run_detail(db, run_id)
 
 
-def list_runs(db: Connection, agent_id: str, limit: int = 50) -> list[dict[str, Any]]:
+def count_runs(db: Connection, agent_id: str) -> int:
+    sql = "SELECT COUNT(*) AS n FROM trans_agent_runs WHERE agent_id=?"
+    return db.execute(sql, (agent_id,)).fetchone()["n"]
+
+
+def list_runs(
+    db: Connection, agent_id: str, limit: int = 50, offset: int = 0
+) -> list[dict[str, Any]]:
+    """Newest first, `limit` from `offset`."""
     rows = db.execute(
         "SELECT r.id, r.agent_id, r.agent_name, r.input, r.status, r.model, r.turns, r.error,"
         " r.approval_label, r.awaiting, r.job_id, r.created_at, r.finished_at,"
         " j.status AS job_status FROM trans_agent_runs r"
         " LEFT JOIN trans_jobs j ON j.id = r.job_id"
-        " WHERE r.agent_id=? ORDER BY r.created_at DESC LIMIT ?",
-        (agent_id, max(1, min(limit, 200))),
+        " WHERE r.agent_id=? ORDER BY r.created_at DESC LIMIT ? OFFSET ?",
+        (agent_id, max(1, min(limit, 200)), max(0, offset)),
     ).fetchall()
     out = []
     for row in rows:

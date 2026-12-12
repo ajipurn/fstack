@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import DB, Actor
 from app.core.exceptions import NotFound, Unprocessable
@@ -39,22 +39,25 @@ def summary(
 def recent_calls(
     db: DB,
     _: Actor,
+    response: Response,
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     prompt: str = "",
     provider: str = "",
     status: str = "",
     before: str = "",
     capability: str = "",
 ):
-    return calls.recent(
-        db,
-        limit=limit,
-        prompt_key=prompt,
-        provider_id=provider,
-        status=status,
-        before=before,
-        capability=capability,
-    )
+    """Newest first. `offset` pages; X-Total-Count is how many match the filters."""
+    filters = {
+        "prompt_key": prompt,
+        "provider_id": provider,
+        "status": status,
+        "before": before,
+        "capability": capability,
+    }
+    response.headers["X-Total-Count"] = str(calls.count(db, **filters))
+    return calls.recent(db, limit=limit, offset=offset, **filters)
 
 
 @router.get("/jobs")

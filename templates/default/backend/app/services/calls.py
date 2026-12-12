@@ -296,22 +296,11 @@ def _fill_days(rows: list[dict[str, Any]], first: date, last: date) -> list[dict
     return out
 
 
-def recent(
-    db: Connection,
-    *,
-    limit: int = 50,
-    prompt_key: str = "",
-    provider_id: str = "",
-    status: str = "",
-    before: str = "",
-    capability: str = "",
-) -> list[dict[str, Any]]:
-    sql = (
-        "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
-        " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
-        " capability, audio_seconds, characters,"
-        " cost_usd, latency_ms, source, job_id, created_at FROM trans_llm_calls WHERE 1=1"
-    )
+def _filters(
+    prompt_key: str, provider_id: str, status: str, before: str, capability: str
+) -> tuple[str, list[Any]]:
+    """The calls `recent` lists and `count` counts, as a WHERE clause and its values."""
+    sql = " WHERE 1=1"
     values: list[Any] = []
     if capability:
         sql += " AND capability=?"
@@ -328,9 +317,45 @@ def recent(
     if before:
         sql += " AND created_at < ?"
         values.append(before)
-    sql += " ORDER BY created_at DESC LIMIT ?"
-    values.append(max(1, min(limit, 200)))
+    return sql, values
+
+
+def recent(
+    db: Connection,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    prompt_key: str = "",
+    provider_id: str = "",
+    status: str = "",
+    before: str = "",
+    capability: str = "",
+) -> list[dict[str, Any]]:
+    """Newest first: `limit` of them from `offset` (a page), or before `before` (a cursor)."""
+    where, values = _filters(prompt_key, provider_id, status, before, capability)
+    sql = (
+        "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
+        " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
+        " capability, audio_seconds, characters,"
+        " cost_usd, latency_ms, source, job_id, created_at FROM trans_llm_calls"
+        f"{where} ORDER BY created_at DESC LIMIT ? OFFSET ?"
+    )
+    values += [max(1, min(limit, 200)), max(0, offset)]
     return [dict(r) for r in db.execute(sql, values).fetchall()]
+
+
+def count(
+    db: Connection,
+    *,
+    prompt_key: str = "",
+    provider_id: str = "",
+    status: str = "",
+    before: str = "",
+    capability: str = "",
+) -> int:
+    """How many calls `recent` pages through with the same filters."""
+    where, values = _filters(prompt_key, provider_id, status, before, capability)
+    return db.execute(f"SELECT COUNT(*) AS n FROM trans_llm_calls{where}", values).fetchone()["n"]
 
 
 def by_run(db: Connection, run_id: str) -> dict[str, Any]:

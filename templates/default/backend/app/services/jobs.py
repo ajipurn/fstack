@@ -99,11 +99,17 @@ def get(db: Connection, job_id: str) -> dict[str, Any]:
     return public(dict(row))
 
 
-def recent(db: Connection, limit: int = 30) -> list[dict[str, Any]]:
+def recent(db: Connection, limit: int = 30, offset: int = 0) -> list[dict[str, Any]]:
+    """Newest first, `limit` from `offset`."""
     rows = db.execute(
-        "SELECT * FROM trans_jobs ORDER BY created_at DESC LIMIT ?", (limit,)
+        "SELECT * FROM trans_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?",
+        (max(1, min(limit, 200)), max(0, offset)),
     ).fetchall()
     return [public(dict(r)) for r in rows]
+
+
+def count(db: Connection) -> int:
+    return db.execute("SELECT COUNT(*) AS n FROM trans_jobs").fetchone()["n"]
 
 
 def cancel(db: Connection, job_id: str) -> dict[str, Any]:

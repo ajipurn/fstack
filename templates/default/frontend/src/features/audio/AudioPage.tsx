@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
-import { Chip, Empty, Morph, PageHeader, Panel, Spinner } from "../../ui";
+import { Chip, Empty, Morph, PageHeader, Panel, Spinner, TablePager, usePager } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
 import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
 import { RecordingDrawer } from "./RecordingDrawer";
@@ -141,8 +141,9 @@ export function AudioPage() {
 }
 
 function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; onFiles: (files: File[]) => void; onOpen: (id: string) => void }) {
-  const recordings = useRecordings();
-  const rows = recordings.data?.pages.flat();
+  const pager = usePager("recordings");
+  const recordings = useRecordings({ limit: pager.pageSize, offset: pager.offset });
+  const rows = recordings.data?.items;
   return (
     <FileDropzone accept={AUDIO_TYPES.join(",")} onFiles={onFiles} label="Drop audio or video to upload">
       <div className="space-y-3">
@@ -151,23 +152,7 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
             {problem}
           </p>
         )}
-        <Panel
-          footer={
-            rows?.length ? (
-              <>
-                <span>
-                  <Morph>{count(rows.length)}</Morph> {rows.length === 1 ? "recording" : "recordings"}
-                  {recordings.hasNextPage ? " so far" : ""}
-                </span>
-                {recordings.hasNextPage && (
-                  <Button size="xs" variant="ghost" loading={recordings.isFetchingNextPage} onClick={() => void recordings.fetchNextPage()}>
-                    Load more
-                  </Button>
-                )}
-              </>
-            ) : undefined
-          }
-        >
+        <Panel footer={<TablePager label="Recordings pages" pager={pager} total={recordings.data?.total} />}>
           <DataTable
             aria-label="Recordings"
             columns={COLUMNS}

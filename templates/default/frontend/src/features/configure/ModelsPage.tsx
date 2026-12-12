@@ -2,17 +2,58 @@ import { ArrowsRotateRight } from "@gravity-ui/icons";
 import { Button } from "pui/button";
 import { SearchField } from "pui/search-field";
 import { Select } from "pui/select";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useDeferredValue, useState } from "react";
 import { ago, perMillion, tokens } from "../../lib/format";
 import { useModels, useSyncPrices } from "../../lib/hooks";
-import type { UnitRates } from "../../lib/types";
-import { Chip, cn, Empty, PageHeader, Panel, SectionHeader, Skeleton } from "../../ui";
+import type { CatalogModel, UnitRates } from "../../lib/types";
+import { Chip, Empty, PageHeader, Panel, SectionHeader, Skeleton, TablePager, useLocalTable } from "../../ui";
+
+const COLUMNS: DataTableColumn<CatalogModel>[] = [
+  {
+    key: "model",
+    header: "Model",
+    className: "max-w-[22rem]",
+    sortValue: (m) => m.name,
+    cell: (m) => (
+      <>
+        <div className="truncate font-medium">{m.name}</div>
+        <div className="mono truncate text-xs text-muted">{m.model_id}</div>
+      </>
+    ),
+  },
+  {
+    key: "catalog",
+    header: "Catalog",
+    sortValue: (m) => m.catalog_id,
+    cell: (m) => (
+      <div className="flex items-center gap-1.5">
+        <span className="text-ink-2">{m.catalog_id}</span>
+        {m.source === "manual" && <Chip tone="accent">manual</Chip>}
+        {m.reasoning && <Chip>reasoning</Chip>}
+      </div>
+    ),
+  },
+  { key: "input", header: "Input", numeric: true, sortValue: (m) => m.input, cell: (m) => perMillion(m.input) },
+  { key: "output", header: "Output", numeric: true, sortValue: (m) => m.output, cell: (m) => perMillion(m.output) },
+  { key: "cache", header: "Cache read", numeric: true, sortValue: (m) => m.cache_read, cell: (m) => <span className="text-ink-2">{perMillion(m.cache_read)}</span> },
+  { key: "units", header: "Audio & images", numeric: true, cell: (m) => <span className="whitespace-nowrap text-xs text-ink-2">{unitLine(m.unit_rates)}</span> },
+  {
+    key: "context",
+    header: "Context",
+    numeric: true,
+    firstSort: "desc",
+    sortValue: (m) => m.context_limit,
+    cell: (m) => <span className="text-ink-2">{m.context_limit ? tokens(m.context_limit) : "—"}</span>,
+  },
+];
 
 export function ModelsPage() {
   const [query, setQuery] = useState("");
   const [catalog, setCatalog] = useState("");
   const deferred = useDeferredValue(query);
   const models = useModels(catalog, deferred);
+  const list = useLocalTable(models.data?.models, COLUMNS, "models", `${catalog}|${deferred}`);
   const sync = useSyncPrices();
   const summary = models.data?.summary;
 
@@ -56,7 +97,7 @@ export function ModelsPage() {
           </>
         }
       />
-      <Panel>
+      <Panel footer={<TablePager label="Models pages" pager={list.pager} total={list.total} />}>
         {models.isPending ? (
           <Skeleton className="m-4 h-48" />
         ) : !summary?.models ? (
@@ -72,50 +113,14 @@ export function ModelsPage() {
             Pull the public price list once; calls on unknown models are recorded as “unpriced”.
           </Empty>
         ) : (
-          <div className={cn("table-wrap transition-opacity", models.isPlaceholderData && "opacity-60")}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Model</th>
-                  <th>Catalog</th>
-                  <th className="num">Input</th>
-                  <th className="num">Output</th>
-                  <th className="num">Cache read</th>
-                  <th className="num">Audio & images</th>
-                  <th className="num">Context</th>
-                </tr>
-              </thead>
-              <tbody>
-                {models.data?.models.map((m) => (
-                  <tr key={`${m.catalog_id}/${m.model_id}`}>
-                    <td className="max-w-[22rem]">
-                      <div className="truncate font-medium">{m.name}</div>
-                      <div className="mono truncate text-xs text-muted">{m.model_id}</div>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-ink-2">{m.catalog_id}</span>
-                        {m.source === "manual" && <Chip tone="accent">manual</Chip>}
-                        {m.reasoning && <Chip>reasoning</Chip>}
-                      </div>
-                    </td>
-                    <td className="num">{perMillion(m.input)}</td>
-                    <td className="num">{perMillion(m.output)}</td>
-                    <td className="num text-ink-2">{perMillion(m.cache_read)}</td>
-                    <td className="num whitespace-nowrap text-xs text-ink-2">{unitLine(m.unit_rates)}</td>
-                    <td className="num text-ink-2">{m.context_limit ? tokens(m.context_limit) : "—"}</td>
-                  </tr>
-                ))}
-                {models.data && models.data.models.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="py-10 text-center text-muted">
-                      No matches.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            aria-label="Models and prices"
+            {...list.table}
+            rowKey={(m) => `${m.catalog_id}/${m.model_id}`}
+            rowLabel={(m) => m.name}
+            loading={models.isPlaceholderData}
+            empty={<Empty title="No matches">No model in this catalog matches the search.</Empty>}
+          />
         )}
       </Panel>
     </>

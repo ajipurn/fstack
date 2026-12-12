@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { post, setCsrf, upload } from "./api";
+import { getPage, post, setCsrf, upload } from "./api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -32,5 +32,17 @@ describe("request bodies", () => {
     await post("/things", { name: "x" });
     expect(fetch.mock.calls[1][1].body).toBe('{"name":"x"}');
     expect(fetch.mock.calls[1][1].headers).toMatchObject({ "Content-Type": "application/json" });
+  });
+});
+
+describe("paged lists", () => {
+  it("reads the rows and X-Total-Count", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json([{ id: "a" }, { id: "b" }], { headers: { "X-Total-Count": "57" } })));
+    expect(await getPage("/usage/calls?limit=2&offset=4")).toEqual({ items: [{ id: "a" }, { id: "b" }], total: 57 });
+  });
+
+  it("counts the rows when the API sends no total", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json([{ id: "a" }])));
+    expect(await getPage("/somewhere")).toEqual({ items: [{ id: "a" }], total: 1 });
   });
 });

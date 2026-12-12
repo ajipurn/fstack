@@ -1,9 +1,10 @@
 import { ArrowRotateLeft, Xmark } from "@gravity-ui/icons";
 import { Button } from "pui/button";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { ago, count } from "../../lib/format";
 import { useCancelJob, useJobs, useRequeueJob } from "../../lib/hooks";
 import type { Job } from "../../lib/types";
-import { Chip, Meter, Morph, Panel, SectionHeader, type Tone } from "../../ui";
+import { Chip, Meter, Morph, Panel, SectionHeader, TablePager, usePager, type Tone } from "../../ui";
 
 const TONE: Record<Job["status"], Tone> = {
   queued: "neutral",
@@ -14,50 +15,13 @@ const TONE: Record<Job["status"], Tone> = {
   cancelled: "neutral",
 };
 
-/**
- * Recent background jobs (`useJobs`, polled faster while one is queued or running), each
- * with the progress its handler last reported. Nothing shows until the project queues one.
- */
-export function JobsSection() {
-  const { data } = useJobs();
-  if (!data?.jobs.length) return null;
-  const { queued, running } = data.worker;
-  return (
-    <section className="mt-6">
-      <SectionHeader title="Background jobs" meta={`${count(queued)} queued · ${count(running)} running`} />
-      <Panel>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Job</th>
-                <th className="w-[40%]">Progress</th>
-                <th className="num">Attempts</th>
-                <th className="num">Queued</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.jobs.map((job) => (
-                <JobRow key={job.id} job={job} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function JobRow({ job }: { job: Job }) {
-  const cancel = useCancelJob();
-  const requeue = useRequeueJob();
-  const active = job.status === "queued" || job.status === "running";
-  return (
-    <tr>
-      <td className="max-w-[18rem]">
+const COLUMNS: DataTableColumn<Job>[] = [
+  {
+    key: "job",
+    header: "Job",
+    className: "max-w-[18rem]",
+    cell: (job) => (
+      <>
         <div className="flex items-center gap-2">
           <span className="mono truncate text-xs text-ink-2">{job.kind}</span>
           <Chip tone={TONE[job.status]}>{job.status}</Chip>
@@ -68,29 +32,60 @@ function JobRow({ job }: { job: Job }) {
             {job.error}
           </div>
         )}
-      </td>
-      <td>
-        <Progress job={job} />
-      </td>
-      <td className="num text-ink-2">{count(job.attempts)}</td>
-      <td className="num whitespace-nowrap text-muted">{ago(job.created_at)}</td>
-      <td className="w-0 whitespace-nowrap text-right">
-        {active ? (
-          <Button size="xs" variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(job.id)}>
-            <Xmark /> Cancel
-          </Button>
-        ) : job.stopping ? (
-          // Cancelled, and its run hasn't returned yet: it can run again once it has.
-          <Button size="xs" variant="ghost" disabled>
-            <ArrowRotateLeft /> Stopping…
-          </Button>
-        ) : job.status !== "succeeded" ? (
-          <Button size="xs" variant="ghost" loading={requeue.isPending} onClick={() => requeue.mutate(job.id)}>
-            <ArrowRotateLeft /> Run again
-          </Button>
-        ) : null}
-      </td>
-    </tr>
+      </>
+    ),
+  },
+  { key: "progress", header: "Progress", className: "w-[40%]", cell: (job) => <Progress job={job} /> },
+  { key: "attempts", header: "Attempts", numeric: true, cell: (job) => <span className="text-ink-2">{count(job.attempts)}</span> },
+  { key: "queued", header: "Queued", numeric: true, cell: (job) => <span className="whitespace-nowrap text-muted">{ago(job.created_at)}</span> },
+  { key: "actions", header: <span className="sr-only">Actions</span>, className: "w-0 whitespace-nowrap text-right", cell: (job) => <JobActions job={job} /> },
+];
+
+/**
+ * Background jobs, newest first a page at a time (`useJobs`, polled faster while one is
+ * queued or running), each with the progress its handler last reported. Nothing shows until
+ * the project queues one.
+ */
+export function JobsSection() {
+  const pager = usePager("jobs");
+  const { data } = useJobs({ limit: pager.pageSize, offset: pager.offset });
+  if (!data?.total) return null;
+  const { queued, running } = data.worker;
+  return (
+    <section className="mt-6">
+      <SectionHeader title="Background jobs" meta={`${count(queued)} queued · ${count(running)} running`} />
+      <Panel footer={<TablePager label="Jobs pages" pager={pager} total={data.total} />}>
+        <DataTable aria-label="Background jobs" columns={COLUMNS} rows={data.jobs} rowLabel={(job) => job.kind} />
+      </Panel>
+    </section>
+  );
+}
+
+/** Cancel a job that is queued or running, or run a finished one that didn't succeed again. */
+function JobActions({ job }: { job: Job }) {
+  const cancel = useCancelJob();
+  const requeue = useRequeueJob();
+  const active = job.status === "queued" || job.status === "running";
+  if (active) {
+    return (
+      <Button size="xs" variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(job.id)}>
+        <Xmark /> Cancel
+      </Button>
+    );
+  }
+  if (job.stopping) {
+    // Cancelled, and its run hasn't returned yet: it can run again once it has.
+    return (
+      <Button size="xs" variant="ghost" disabled>
+        <ArrowRotateLeft /> Stopping…
+      </Button>
+    );
+  }
+  if (job.status === "succeeded") return null;
+  return (
+    <Button size="xs" variant="ghost" loading={requeue.isPending} onClick={() => requeue.mutate(job.id)}>
+      <ArrowRotateLeft /> Run again
+    </Button>
   );
 }
 

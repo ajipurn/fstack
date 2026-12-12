@@ -90,15 +90,26 @@ def _row(db: Connection, recording_id: str) -> dict[str, Any]:
     return dict(row)
 
 
-def list_recordings(db: Connection, limit: int = 50, before: str = "") -> list[dict[str, Any]]:
-    """Newest first; `before` (a created_at) pages back."""
+def list_recordings(
+    db: Connection, limit: int = 50, before: str = "", offset: int = 0
+) -> list[dict[str, Any]]:
+    """Newest first: `limit` from `offset` (a page), or before `before` (a created_at)."""
     sql = LISTED
     values: list[Any] = []
     if before:
         sql += " WHERE r.created_at < ?"
         values.append(before)
-    rows = db.execute(sql + " ORDER BY r.created_at DESC LIMIT ?", (*values, limit)).fetchall()
+    sql += " ORDER BY r.created_at DESC LIMIT ? OFFSET ?"
+    rows = db.execute(sql, (*values, limit, max(0, offset))).fetchall()
     return [public(dict(row)) for row in rows]
+
+
+def count_recordings(db: Connection, before: str = "") -> int:
+    sql, values = "SELECT COUNT(*) AS n FROM trans_recordings", []
+    if before:
+        sql += " WHERE created_at < ?"
+        values.append(before)
+    return db.execute(sql, values).fetchone()["n"]
 
 
 def get(db: Connection, recording_id: str) -> dict[str, Any]:

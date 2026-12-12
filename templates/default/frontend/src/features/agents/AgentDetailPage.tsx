@@ -11,7 +11,7 @@ import { errorMessage } from "../../lib/api";
 import { ago } from "../../lib/format";
 import { useAttach, useHealth, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, Panel, SaveBar, SectionHeader, Skeleton } from "../../ui";
+import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, Panel, SaveBar, SectionHeader, Skeleton, TablePager, usePager } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
 import { useAgent, useAgentRuns, useAgentTools, useDeleteAgent, useSaveAgent, useStartAgentRun } from "./hooks";
@@ -144,18 +144,19 @@ function AgentView({ agentId }: { agentId: string }) {
 }
 
 function RunsTab({ agent }: { agent: Agent }) {
-  const runs = useAgentRuns(agent.id);
+  const pager = usePager("runs", agent.id);
+  const runs = useAgentRuns(agent.id, { limit: pager.pageSize, offset: pager.offset });
   const navigate = useNavigate();
   return (
     <>
       <RunComposer agent={agent} />
       <section className="mt-6">
-        <SectionHeader title="Runs" meta={runs.data && runs.data.length >= 50 ? "The latest 50" : undefined} />
-        <Panel>
+        <SectionHeader title="Runs" />
+        <Panel footer={<TablePager label="Runs pages" pager={pager} total={runs.data?.total} />}>
           <DataTable
             aria-label="Runs"
             columns={RUN_COLUMNS}
-            rows={runs.data}
+            rows={runs.data?.items}
             loading={runs.isPending}
             rowLabel={(run) => run.input.slice(0, 80) || "Images only"}
             onRowAction={(run) => navigate(`/agents/${agent.id}/runs/${run.id}`)}

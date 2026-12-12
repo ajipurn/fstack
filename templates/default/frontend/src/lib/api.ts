@@ -40,7 +40,23 @@ function failure(path: string, status: number, payload: unknown): ApiError {
   return new ApiError(status, detailOf(payload, status), issues);
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+type Init = { method?: string; body?: unknown; signal?: AbortSignal };
+
+export async function api<T>(path: string, init: Init = {}): Promise<T> {
+  return (await request<T>(path, init)).payload;
+}
+
+/** One page of a list and how many there are in all (the API's X-Total-Count). */
+export type Page<T> = { items: T[]; total: number };
+
+/** `GET /api{path}` of a paged list (`?limit=&offset=`): its rows and X-Total-Count. */
+export async function getPage<T>(path: string, signal?: AbortSignal): Promise<Page<T>> {
+  const { payload, headers } = await request<T[]>(path, { signal });
+  const total = headers.get("X-Total-Count");
+  return { items: payload, total: total === null ? payload.length : Number(total) };
+}
+
+async function request<T>(path: string, init: Init): Promise<{ payload: T; headers: Headers }> {
   const method = init.method ?? "GET";
   const blob = init.body instanceof Blob ? init.body : null;
   const type = blob ? blob.type || "application/octet-stream" : "application/json";
@@ -61,7 +77,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(0, detailOf(null, 0));
   }
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) return { payload: undefined as T, headers: response.headers };
   const text = await response.text();
   let payload: unknown = null;
   if (text) {
@@ -73,7 +89,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     }
   }
   if (!response.ok) throw failure(path, response.status, payload);
-  return payload as T;
+  return { payload: payload as T, headers: response.headers };
 }
 
 /**

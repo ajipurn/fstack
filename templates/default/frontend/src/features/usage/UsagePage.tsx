@@ -10,7 +10,7 @@ import { clock, count, ms, percent, shortDay, tokens, usd } from "../../lib/form
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";
 import { notify } from "../../lib/notify";
 import type { Capability, UsageSummary } from "../../lib/types";
-import { BarChart, Chip, Meter, PageHeader, Panel, SectionHeader, Skeleton, Stat } from "../../ui";
+import { BarChart, Chip, Meter, PageHeader, Panel, SectionHeader, Skeleton, Stat, TablePager, usePager } from "../../ui";
 import { CallsTable } from "./CallsTable";
 import { dayCount, lastDays, MAX_DAYS, PRESETS, spendTree, toDayRange, utcToday } from "./usage";
 
@@ -35,7 +35,8 @@ export function UsagePage() {
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState<"" | "ok" | "error">("");
   const usage = useUsage(toDayRange(range), provider, capability);
-  const calls = useCalls({ prompt, provider, status, capability });
+  const pager = usePager("calls", [prompt, provider, status, capability].join("|"));
+  const calls = useCalls({ prompt, provider, status, capability, limit: pager.pageSize, offset: pager.offset });
   const prompts = usePrompts();
   const providers = useProviders();
   const data = usage.data;
@@ -174,8 +175,8 @@ export function UsagePage() {
             </>
           }
         />
-        <Panel>
-          <CallsTable calls={calls.data} loading={calls.isPending} />
+        <Panel footer={<TablePager label="Requests pages" pager={pager} total={calls.data?.total} />}>
+          <CallsTable calls={calls.data?.items} loading={calls.isPending} />
         </Panel>
       </section>
     </>

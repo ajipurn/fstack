@@ -8,7 +8,7 @@ import { useNavigate } from "react-router";
 import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
-import { Empty, PageHeader, Panel } from "../../ui";
+import { Empty, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { EMPTY_FORM, formProblems, settingsOf, type AgentForm } from "./form";
 import { useAgents, useAgentTools, useCreateAgent } from "./hooks";
@@ -49,6 +49,7 @@ const COLUMNS: DataTableColumn<AgentSummary>[] = [
 
 export function AgentsPage() {
   const agents = useAgents();
+  const list = useLocalTable(agents.data, COLUMNS, "agents");
   const providers = useProviders();
   const navigate = useNavigate();
   const [creating, setCreating] = useCreating();
@@ -65,11 +66,10 @@ export function AgentsPage() {
           </Button>
         }
       />
-      <Panel>
+      <Panel footer={<TablePager label="Agents pages" pager={list.pager} total={list.total} />}>
         <DataTable
           aria-label="Agents"
-          columns={COLUMNS}
-          rows={agents.data}
+          {...list.table}
           loading={agents.isPending}
           rowLabel={(agent) => agent.name}
           onRowAction={(agent) => navigate(`/agents/${agent.id}`)}

@@ -1,6 +1,7 @@
 import { FileText, Plus } from "@gravity-ui/icons";
 import { Button } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
+import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Input } from "pui/input";
 import { Textarea } from "pui/textarea";
 import { useState } from "react";
@@ -8,10 +9,43 @@ import { useNavigate } from "react-router";
 import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useCreatePrompt, usePrompts } from "../../lib/hooks";
-import { Chip, Empty, PageHeader, Panel, Skeleton } from "../../ui";
+import type { PromptSummary } from "../../lib/types";
+import { Chip, Empty, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
+
+const COLUMNS: DataTableColumn<PromptSummary>[] = [
+  {
+    key: "prompt",
+    header: "Prompt",
+    sortValue: (p) => p.name,
+    cell: (p) => (
+      <>
+        <div className="font-medium">{p.name}</div>
+        <div className="mono text-xs text-muted">{p.key}</div>
+      </>
+    ),
+  },
+  {
+    key: "active",
+    header: "Active",
+    cell: (p) => (
+      <div className="flex items-center gap-1.5">
+        {p.active_version ? <Chip tone="ok">v{p.active_version}</Chip> : <Chip tone="warn">none</Chip>}
+        {p.has_draft && <Chip tone="accent">draft</Chip>}
+      </div>
+    ),
+  },
+  { key: "versions", header: "Versions", numeric: true, sortValue: (p) => p.published_count, cell: (p) => <span className="text-ink-2">{p.published_count}</span> },
+  {
+    key: "output",
+    header: "Output",
+    cell: (p) => (p.structured ? <Chip tone="info">JSON</Chip> : <span className="text-xs text-muted">text</span>),
+  },
+  { key: "updated", header: "Updated", numeric: true, sortValue: (p) => p.updated_at, firstSort: "desc", cell: (p) => <span className="text-muted">{ago(p.updated_at)}</span> },
+];
 
 export function PromptsPage() {
   const prompts = usePrompts();
+  const list = useLocalTable(prompts.data, COLUMNS, "prompts");
   const navigate = useNavigate();
   const [creating, setCreating] = useCreating();
   return (
@@ -25,54 +59,24 @@ export function PromptsPage() {
           </Button>
         }
       />
-      <Panel>
-        {prompts.isPending ? (
-          <div className="space-y-2 p-4">
-            <Skeleton className="h-8" />
-            <Skeleton className="h-8" />
-          </div>
-        ) : !prompts.data?.length ? (
-          <Empty icon={<FileText />} title="No prompts yet" action={
-              <Button variant="secondary" onClick={() => setCreating(true)}>
-                Create prompt
-              </Button>
-            }>
-            Add one here, or drop a Markdown file in backend/prompts and seed it: uv run tasks.py seed.
-          </Empty>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Prompt</th>
-                  <th>Active</th>
-                  <th className="num">Versions</th>
-                  <th>Output</th>
-                  <th className="num">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {prompts.data.map((p) => (
-                  <tr key={p.key} data-clickable="" onClick={() => navigate(`/prompts/${p.key}`)}>
-                    <td>
-                      <div className="font-medium">{p.name}</div>
-                      <div className="mono text-xs text-muted">{p.key}</div>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1.5">
-                        {p.active_version ? <Chip tone="ok">v{p.active_version}</Chip> : <Chip tone="warn">none</Chip>}
-                        {p.has_draft && <Chip tone="accent">draft</Chip>}
-                      </div>
-                    </td>
-                    <td className="num text-ink-2">{p.published_count}</td>
-                    <td>{p.structured ? <Chip tone="info">JSON</Chip> : <span className="text-xs text-muted">text</span>}</td>
-                    <td className="num text-muted">{ago(p.updated_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <Panel footer={<TablePager label="Prompts pages" pager={list.pager} total={list.total} />}>
+        <DataTable
+          aria-label="Prompts"
+          {...list.table}
+          rowKey={(p) => p.key}
+          loading={prompts.isPending}
+          rowLabel={(p) => p.name}
+          onRowAction={(p) => navigate(`/prompts/${p.key}`)}
+          empty={
+            <Empty icon={<FileText />} title="No prompts yet" action={
+                <Button variant="secondary" onClick={() => setCreating(true)}>
+                  Create prompt
+                </Button>
+              }>
+              Add one here, or drop a Markdown file in backend/prompts and seed it: uv run tasks.py seed.
+            </Empty>
+          }
+        />
       </Panel>
       <CreatePromptDialog open={creating} onOpenChange={setCreating} />
     </>

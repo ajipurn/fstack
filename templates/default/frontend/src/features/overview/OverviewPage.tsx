@@ -60,7 +60,7 @@ export function OverviewPage() {
           }
         />
         <Panel>
-          <CallsTable calls={calls.data} loading={calls.isPending} compact />
+          <CallsTable calls={calls.data?.items} loading={calls.isPending} compact />
         </Panel>
       </section>
 

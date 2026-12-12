@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import DB, Actor
 from app.schemas.models import AgentDecision, AgentRunCreate, AgentUpdate, AgentWrite
@@ -40,8 +40,17 @@ def delete_agent(agent_id: str, db: DB, actor: Actor):
 
 
 @router.get("/{agent_id}/runs")
-def list_runs(agent_id: str, db: DB, _: Actor, limit: int = Query(default=50, ge=1, le=200)):
-    return agents.list_runs(db, agent_id, limit)
+def list_runs(
+    agent_id: str,
+    db: DB,
+    _: Actor,
+    response: Response,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    """Newest first; `offset` pages, X-Total-Count says how many."""
+    response.headers["X-Total-Count"] = str(agents.count_runs(db, agent_id))
+    return agents.list_runs(db, agent_id, limit, offset)
 
 
 @router.post("/{agent_id}/runs", status_code=201)

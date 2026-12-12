@@ -618,3 +618,14 @@ def test_gemini_hears_and_speaks_through_generate_content(
         media.transcribe(spec, clip, "audio/flac", None)
     assert failed.value.rate_limited and failed.value.retryable
     assert "rate-limited" in failed.value.message
+
+
+def test_recordings_page_with_an_offset_and_say_how_many(client: TestClient, database: str) -> None:
+    made = [upload(client, tone(1.0), name=f"Clip {n}.wav").json() for n in range(3)]
+    with transaction(database) as db:
+        for n, rec in enumerate(made):
+            stamp_at = f"2026-01-0{n + 1}T10:00:00.000+00:00"
+            db.execute("UPDATE trans_recordings SET created_at=? WHERE id=?", (stamp_at, rec["id"]))
+    page = client.get("/api/audio/recordings?limit=1&offset=2")
+    assert [r["id"] for r in page.json()] == [made[0]["id"]]
+    assert page.headers["X-Total-Count"] == "3"

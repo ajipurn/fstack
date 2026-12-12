@@ -1,7 +1,7 @@
 /** Audio's query/mutation hooks. One place for its keys, endpoints and cache updates. */
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
-import { del, get, post, upload } from "../../lib/api";
+import { del, get, getPage, post, upload } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
 import type {
@@ -17,6 +17,8 @@ import type {
 
 const audioKeys = {
   recordings: ["recordings"] as const,
+  // Under recordings, apart from each recording's own keys (["recordings", id]).
+  recordingPages: ["recordings", "pages"] as const,
   recording: (id: string) => ["recordings", id] as const,
   recordingTranscripts: (id: string) => ["recordings", id, "transcripts"] as const,
   waveform: (id: string, buckets: number) => ["waveform", id, buckets] as const,
@@ -28,15 +30,13 @@ const audioKeys = {
 // The worker moves a queued or running transcript on; nothing else changes it.
 const moving = (status: TranscriptStatus | undefined) => status === "queued" || status === "running";
 
-export const RECORDINGS_PAGE = 50;
-
-export const useRecordings = () =>
-  useInfiniteQuery({
-    queryKey: audioKeys.recordings,
-    queryFn: ({ pageParam }) =>
-      get<Recording[]>(`/audio/recordings?${new URLSearchParams({ limit: String(RECORDINGS_PAGE), ...(pageParam ? { before: pageParam } : {}) })}`),
-    initialPageParam: "",
-    getNextPageParam: (page) => (page.length < RECORDINGS_PAGE ? undefined : page[page.length - 1].created_at),
+/** A page of recordings, newest first, and how many there are. */
+export const useRecordings = (page: { limit: number; offset: number }) =>
+  useQuery({
+    queryKey: [...audioKeys.recordingPages, page],
+    queryFn: () =>
+      getPage<Recording>(`/audio/recordings?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset) })}`),
+    placeholderData: (previous) => previous,
   });
 export const useRecording = (id: string) =>
   useQuery({ queryKey: audioKeys.recording(id), queryFn: () => get<Recording>(`/audio/recordings/${encodeURIComponent(id)}`), enabled: !!id });
@@ -71,7 +71,7 @@ export const useTranscript = (id: string) =>
 export function useUploadRecording() {
   return useMutation({
     mutationFn: (file: File) => upload<Recording>(`/uploads/recordings?${new URLSearchParams({ name: file.name })}`, file),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: audioKeys.recordings, exact: true }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: audioKeys.recordingPages }),
   });
 }
 
@@ -81,7 +81,7 @@ export function useDeleteRecording() {
   return useMutation({
     mutationFn: (id: string) => del(`/audio/recordings/${encodeURIComponent(id)}`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: audioKeys.recordings, exact: true });
+      void queryClient.invalidateQueries({ queryKey: audioKeys.recordingPages });
       void queryClient.invalidateQueries({ queryKey: keys.jobs });
       notify.success("Recording deleted");
     },
@@ -100,7 +100,7 @@ export function useTranscribe(recordingId: string) {
       post<Transcript>(`/audio/recordings/${encodeURIComponent(recordingId)}/transcriptions`, body),
     onSuccess: (transcript) => {
       setTranscript(transcript);
-      void queryClient.invalidateQueries({ queryKey: audioKeys.recordings, exact: true }); // its transcript count
+      void queryClient.invalidateQueries({ queryKey: audioKeys.recordingPages }); // its transcript count
       void queryClient.invalidateQueries({ queryKey: audioKeys.recording(recordingId), exact: true });
       notify.info("Queued for the worker");
     },
@@ -132,7 +132,7 @@ export function useSpeak() {
       controller.current = current;
       return post<SpeechResult>("/audio/speech", body, current.signal);
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: audioKeys.recordings, exact: true }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: audioKeys.recordingPages }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["usage"] });
       void queryClient.invalidateQueries({ queryKey: ["calls"] });

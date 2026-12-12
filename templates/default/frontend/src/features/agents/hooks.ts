@@ -1,6 +1,6 @@
 /** Agents' query/mutation hooks. One place for their keys, endpoints and cache updates. */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ApiError, del, get, post, put } from "../../lib/api";
+import { ApiError, del, get, getPage, post, put } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
 import type { Agent, AgentCreate, AgentRunDetail, AgentRunStatus, AgentRunSummary, AgentSettings, AgentSummary, AgentTool } from "./types";
@@ -23,12 +23,17 @@ export const useAgentTools = () =>
   useQuery({ queryKey: agentKeys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
 export const useAgent = (id: string) =>
   useQuery({ queryKey: agentKeys.agent(id), queryFn: () => get<Agent>(`/agents/${encodeURIComponent(id)}`), enabled: !!id });
-export const useAgentRuns = (agentId: string) =>
+/** A page of an agent's runs, newest first, and how many it has. Polled while one moves. */
+export const useAgentRuns = (agentId: string, page: { limit: number; offset: number } = { limit: 50, offset: 0 }) =>
   useQuery({
-    queryKey: agentKeys.agentRuns(agentId),
-    queryFn: () => get<AgentRunSummary[]>(`/agents/${encodeURIComponent(agentId)}/runs?limit=50`),
+    queryKey: [...agentKeys.agentRuns(agentId), page],
+    queryFn: () =>
+      getPage<AgentRunSummary>(
+        `/agents/${encodeURIComponent(agentId)}/runs?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset) })}`,
+      ),
     enabled: !!agentId,
-    refetchInterval: (query) => (query.state.data?.some((run) => moving(run.status)) ? 1500 : false),
+    placeholderData: (previous) => previous,
+    refetchInterval: (query) => (query.state.data?.items.some((run) => moving(run.status)) ? 1500 : false),
   });
 /** Polled while queued or running. A waiting run stays as it is until a person decides. */
 export const useAgentRun = (runId: string) =>

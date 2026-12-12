@@ -150,6 +150,17 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **pui's current rows, checks, washes and focus rings take the dashboard's accent**
   (`--pui-detail: var(--accent)` in `styles/tokens.css`), not pui's blue detail, so the
   sidebar's current row and rail space are monochrome like the rest.
+- **Every table is pui's DataTable, paged with pui's Pagination.** Background jobs, the
+  Prompts list and Models & pricing were plain tables; Agents, an agent's runs, Audio's
+  recordings and Usage's requests had no pages (the latest 50, or Load more). Each now has
+  "26–50 of 312", rows per page (kept per table in this browser) and the pages in its
+  panel's foot (`TablePager`, `usePager` in `src/ui`). The logs page on the server:
+  `GET /api/usage/calls`, `/api/audio/recordings` and `/api/agents/{id}/runs` take
+  `offset` and answer `X-Total-Count` (read with `getPage` in `lib/api.ts`), and
+  `GET /api/jobs` takes `limit`/`offset` and returns `total`; the bodies are as before.
+  Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
+  `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
+  `pageItems`, `pageOf`) is gone.
 - **Configure → Appearance sets pui's theme for the workspace**: the accent (the project's
   own, or pui's iris, blue, jade, amber or rose, each with its dark shade), density
   (compact, default, comfortable), corners (none to full) and scale (90–110%), beside the

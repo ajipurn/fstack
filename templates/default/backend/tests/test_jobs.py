@@ -439,3 +439,13 @@ def test_a_finish_that_rolled_back_leaves_the_last_report_to_the_worker(
     failed = job(database, job_id)
     assert failed["status"] == "failed" and "disk full" in failed["error"]
     assert failed["progress"] == {"done": 2, "total": 2, "message": "saving"}
+
+
+def test_jobs_page_with_an_offset_and_say_how_many(
+    client: TestClient, database: str, steps
+) -> None:
+    ids = [enqueue(database, created_at=f"2026-01-0{n}T10:00:00.000+00:00") for n in range(1, 5)]
+    listed = client.get("/api/jobs?limit=2&offset=1").json()
+    assert [j["id"] for j in listed["jobs"]] == [ids[2], ids[1]]
+    assert listed["total"] == 4
+    assert len(client.get("/api/jobs").json()["jobs"]) == 4

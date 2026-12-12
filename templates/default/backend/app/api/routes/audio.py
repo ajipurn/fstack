@@ -1,7 +1,7 @@
 import asyncio
 import threading
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.api.deps import DB, Actor, DatabaseUrl
@@ -15,10 +15,17 @@ router = APIRouter(prefix="/api/audio", tags=["audio"])
 
 @router.get("/recordings")
 def list_recordings(
-    db: DB, _: Actor, limit: int = Query(default=50, ge=1, le=200), before: str = ""
+    db: DB,
+    _: Actor,
+    response: Response,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    before: str = "",
 ):
-    """Newest first. Upload one with POST /api/uploads/recordings."""
-    return audio.list_recordings(db, limit, before)
+    """Newest first; `offset` pages, X-Total-Count says how many. Upload one with POST
+    /api/uploads/recordings."""
+    response.headers["X-Total-Count"] = str(audio.count_recordings(db, before))
+    return audio.list_recordings(db, limit, before, offset)
 
 
 @router.get("/recordings/{recording_id}")

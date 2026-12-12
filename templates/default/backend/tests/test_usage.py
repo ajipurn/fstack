@@ -296,3 +296,16 @@ def test_days_still_counts_back_from_now(client: TestClient, database: str) -> N
     assert week["by_day"][-1]["calls"] == 1
     month = client.get("/api/usage/summary").json()
     assert month["days"] == 30 and len(month["by_day"]) == 30 and month["totals"]["calls"] == 3
+
+
+def test_calls_page_with_an_offset_and_say_how_many(client: TestClient, database: str) -> None:
+    with transaction(database) as db:
+        ids = [record_at(db, f"2026-01-0{n}T10:00:00.000+00:00") for n in range(1, 6)]
+        record_at(db, "2026-01-06T10:00:00.000+00:00", status="error")
+    newest_first = [*reversed(ids)]
+    page = client.get("/api/usage/calls?limit=2&offset=2&status=ok")
+    assert page.status_code == 200, page.text
+    assert [c["id"] for c in page.json()] == newest_first[2:4]
+    assert page.headers["X-Total-Count"] == "5"
+    assert client.get("/api/usage/calls?limit=2").headers["X-Total-Count"] == "6"
+    assert client.get("/api/usage/calls?offset=-1").status_code == 422

@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.deps import DB, Actor
 from app.schemas.models import JobCreate
@@ -8,8 +8,18 @@ router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
 
 @router.get("")
-def list_jobs(db: DB, _: Actor):
-    return {"worker": jobs.worker_status(db), "jobs": jobs.recent(db)}
+def list_jobs(
+    db: DB,
+    _: Actor,
+    limit: int = Query(default=30, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    """The worker, and the jobs newest first: `limit` from `offset` of `total`."""
+    return {
+        "worker": jobs.worker_status(db),
+        "jobs": jobs.recent(db, limit, offset),
+        "total": jobs.count(db),
+    }
 
 
 @router.post("", status_code=202)

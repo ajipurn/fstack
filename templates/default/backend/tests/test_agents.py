@@ -257,3 +257,16 @@ def test_an_agent_sees_the_images_sent_with_its_input(
         f"/api/agents/{agent['id']}/runs", json={"input": "x", "attachments": ["gone"]}
     )
     assert missing.status_code == 404
+
+
+def test_an_agents_runs_page_with_an_offset_and_say_how_many(
+    client: TestClient, database: str, agent: dict
+) -> None:
+    runs = [start(client, agent, f"Task {n}") for n in range(3)]
+    with transaction(database) as db:
+        for n, run in enumerate(runs):
+            stamp_at = f"2026-01-0{n + 1}T10:00:00.000+00:00"
+            db.execute("UPDATE trans_agent_runs SET created_at=? WHERE id=?", (stamp_at, run["id"]))
+    page = client.get(f"/api/agents/{agent['id']}/runs?limit=1&offset=1")
+    assert [r["id"] for r in page.json()] == [runs[1]["id"]]
+    assert page.headers["X-Total-Count"] == "3"

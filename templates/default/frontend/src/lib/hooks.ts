@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
-import { del, get, post, put, upload } from "./api";
+import { del, get, getPage, post, put, upload } from "./api";
 import { notify } from "./notify";
 import { keys, queryClient } from "./query";
 import { withTransition } from "./theme";
@@ -60,13 +60,23 @@ export const useUsage = (period: number | DayRange, provider = "", capability = 
       ),
     placeholderData: (previous) => previous,
   });
-export const useCalls = (filters: { prompt?: string; provider?: string; status?: string; capability?: string; limit?: number }) => {
+/** A page of the request log, newest first (`limit` from `offset`), and how many match. */
+export const useCalls = (filters: {
+  prompt?: string;
+  provider?: string;
+  status?: string;
+  capability?: string;
+  limit?: number;
+  offset?: number;
+}) => {
   const params = new URLSearchParams(
-    Object.entries({ limit: "50", ...filters }).filter(([, v]) => v !== undefined && v !== "") as [string, string][],
+    Object.entries({ limit: 50, ...filters })
+      .filter(([, v]) => v !== undefined && v !== "")
+      .map(([k, v]) => [k, String(v)]),
   );
   return useQuery({
     queryKey: keys.calls(Object.fromEntries(params)),
-    queryFn: () => get<LlmCall[]>(`/usage/calls?${params}`),
+    queryFn: () => getPage<LlmCall>(`/usage/calls?${params}`),
     placeholderData: (previous) => previous,
   });
 };
@@ -75,13 +85,16 @@ export const useCall = (id: string | null) =>
 export const useModels = (catalog: string, q: string) =>
   useQuery({
     queryKey: keys.models(catalog, q),
-    queryFn: () => get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "200" })}`),
+    queryFn: () => get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "500" })}`),
     placeholderData: (previous) => previous,
   });
-export const useJobs = () =>
+/** The worker, and a page of background jobs newest first (`limit` from `offset` of `total`). */
+export const useJobs = (page: { limit: number; offset: number } = { limit: 30, offset: 0 }) =>
   useQuery({
-    queryKey: keys.jobs,
-    queryFn: () => get<{ worker: WorkerStatus; jobs: Job[] }>("/jobs"),
+    queryKey: [...keys.jobs, page],
+    queryFn: () =>
+      get<{ worker: WorkerStatus; jobs: Job[]; total: number }>(`/jobs?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset) })}`),
+    placeholderData: (previous) => previous,
     refetchInterval: (query) =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,
   });

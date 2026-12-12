@@ -10,7 +10,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
   RadioGroup, SegmentedControl, Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
-  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), NavSidebar (the sidebar
+  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
@@ -34,18 +34,25 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   CopyButton, Morph, AudioPlayer, ScrollArea, CatalogModelPicker (pui's ModelPicker over a
   provider's text models, with their catalog names, context and billed prices from
   `/providers/{id}/models`, and any typed id), ModelPicker (pui's Combobox over a plain list
-  of model ids: the audio pages and a prompt's test run), Pagination, ActionBar, SaveBar.
+  of model ids: the audio pages and a prompt's test run), TablePager (pui's Pagination at a
+  table's foot, with `usePager` and `useLocalTable`), ActionBar, SaveBar.
 - Lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
   `header`, `cell`) and `rows`: `sortValue` sorts in the browser, `sortable` leaves it to
   the server; `loading` draws skeleton rows, `empty` an `<Empty>` (shown alone when there
   are no rows), `onRowAction` opens a row. Ticks are `selectedKeys` + `onSelectionChange`, a
   Set of ids that outlives paging (shift-click or Shift+↑/↓ for a range), with an
   `ActionBar` for what to do with them. Rows that open or tick can't be drag-selected, so
-  values people copy belong in the row's detail (`CopyButton`). Plain `.table` markup (the
-  Prompts list) is still fine for a short list that doesn't sort, page or tick, but only
-  `DataTable` rows open from the keyboard. Paged lists keep their size with `usePageSize()`
-  and put `Pagination` in the panel foot; it moves a page left past the end back to the last
-  one. A form with unsaved edits ends with a `SaveBar`. Helpers in `lib/`: `neighbours` (a
+  values people copy belong in the row's detail (`CopyButton`). Every table is a
+  `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
+  foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,
+  recordings, runs, jobs) pages on the server: `usePager(scope, filters)` gives
+  `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
+  (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
+  1. A short list the browser holds whole (agents, prompts, the price catalog) is
+  `useLocalTable(rows, COLUMNS, scope)`: spread its `table` on the DataTable, so the
+  headers sort the whole list, not one page. Rows per page are kept per `scope`
+  (`usePageSize`), and a page past the end moves to the last one. A form with unsaved edits
+  ends with a `SaveBar`. Helpers in `lib/`: `neighbours` (a
   detail view's previous/next), `pageSize`, `download` (`downloadFile`, `saveBlob`,
   `filenameFrom`; `getFile` in `lib/api.ts` for the bytes).
 - Sound: only toasts make one. `lib/notify.ts` plays it with each toast (success, error,
