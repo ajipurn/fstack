@@ -6,7 +6,9 @@ import { useSession } from "./session";
 import { SignIn } from "./SignIn";
 
 /** pui's links (Breadcrumb, …) navigate in the app, not with a page load. */
-const RouterLink = ({ href, ...props }: PuiLinkProps) => <Link to={href} {...props} />;
+const RouterLink = ({ href, ...props }: PuiLinkProps) => (
+  <Link to={href} {...props} />
+);
 
 /** Session gate: splash → sign-in → app shell. */
 export function Root() {
