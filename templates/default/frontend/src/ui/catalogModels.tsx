@@ -7,20 +7,16 @@ export const bare = (id: string): ProviderModel => ({ id, name: null, context: n
 
 /** The picker's models. A model the catalog doesn't name goes by its id; one it does shows the
  *  id under the name. A price or context the catalog lacks stays out, so the picker says
- *  "Unpriced" or "Unknown", never $0.00, and the summary says how its calls are recorded. */
+ *  "Unpriced" or "Unknown", never $0.00. */
 export function pickerModels(providerId: string, models: ProviderModel[]): PickerModel[] {
-  return models.map(({ id, name, context, input, output }) => {
-    const priced = input !== null || output !== null;
-    return {
-      id,
-      name: name ?? id,
-      provider: providerId,
-      blurb: name && name !== id ? id : undefined,
-      description: priced ? "Its calls are recorded with their cost, at the catalog's prices." : "The catalog has no price for it, so its calls are recorded unpriced.",
-      context: context ?? undefined,
-      price: priced ? { input: input ?? undefined, output: output ?? undefined } : undefined,
-    };
-  });
+  return models.map(({ id, name, context, input, output }) => ({
+    id,
+    name: name ?? id,
+    provider: providerId,
+    blurb: name && name !== id ? id : undefined,
+    context: context ?? undefined,
+    price: input === null && output === null ? undefined : { input: input ?? undefined, output: output ?? undefined },
+  }));
 }
 
 /** The provider's mark: its initial, drawn in `currentColor` (fstack ships no provider logos). */

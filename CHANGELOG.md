@@ -136,13 +136,14 @@ or template changes a project has to act on (a migration, a new dependency, a
   the API can't be reached, grey until it answers. Its tooltip has a line for the API and
   one for the worker (`app/status.ts`).
 - **The Playground and an agent's form pick their model in pui's ModelPicker**
-  (`CatalogModelPicker` in `src/ui`): a pill with a search that finds a model by name or id
+  (`CatalogModelPicker` in `src/ui`, the picker's field layout under a `<label>`): a pill
+  with a search that finds a model by name or id
   (or takes an id the list doesn't have), and under it the model's context window and its
   input and output price per million tokens. They come from the new
   `GET /api/providers/{id}/models`, which matches each listed model to its catalog the way
   billing does (`pricing.describe_models`, beside `find_rates`, now built on
   `find_price_row`), so a model shows "Unpriced" or "Unknown" only when its calls are
-  recorded so. A blank model takes the provider's first. The audio pages and a prompt's
+  recorded so. A blank model reads "Choose a model". The audio pages and a prompt's
   test run keep the plain `ModelPicker`.
 - **Page-header actions are sm, like the sidebar's rows** (26.6px, 12.35px text), not md:
   the header's buttons, selects and date range no longer outweigh the navigation beside

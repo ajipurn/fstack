@@ -25,15 +25,3 @@ section.agent-run {
 section.agent-run [role="region"] p {
   white-space: pre-line;
 }
-
-/* The model picker as a form field, not a gallery stage: no stage height or padding, the
-   pill centred over its summary as the block draws them, across the field's width. */
-div.model-field {
-  min-height: 0;
-  padding: 0;
-  place-items: start stretch;
-}
-div.model-field > div {
-  max-width: none;
-  gap: 0.75rem;
-}

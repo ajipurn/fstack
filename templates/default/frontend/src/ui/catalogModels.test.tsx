@@ -6,7 +6,7 @@ it("names a model by its catalog name with the id under it, or by its id alone",
     { id: "gpt-test-mini", name: "GPT Test Mini", context: 400000, input: 0.25, output: 2 },
     bare("made-up"),
   ]);
-  expect(named).toMatchObject({
+  expect(named).toEqual({
     id: "gpt-test-mini",
     name: "GPT Test Mini",
     provider: "p1",
@@ -14,9 +14,7 @@ it("names a model by its catalog name with the id under it, or by its id alone",
     context: 400000,
     price: { input: 0.25, output: 2 },
   });
-  expect(named.description).toMatch(/recorded with their cost/);
-  expect(unnamed).toMatchObject({ id: "made-up", name: "made-up", provider: "p1", blurb: undefined, context: undefined, price: undefined });
-  expect(unnamed.description).toMatch(/recorded unpriced/);
+  expect(unnamed).toEqual({ id: "made-up", name: "made-up", provider: "p1", blurb: undefined, context: undefined, price: undefined });
 });
 
 it("leaves out what the catalog doesn't know, so nothing shows as $0.00", () => {

@@ -1,17 +1,15 @@
 import { Input } from "pui/input";
 import { ModelPicker } from "pui/model-picker";
-import { useEffect, useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useProviderModels } from "../lib/hooks";
 import type { Provider } from "../lib/types";
 import { bare, pickerModels, pickerProvider } from "./catalogModels";
-import { Field } from "./surfaces";
 
 /**
- * A provider's text models in pui's ModelPicker: searchable, each with the name, context and
- * billed prices its catalog has (`/providers/{id}/models`), and any id typed in. The ids show
- * at once and the facts fill in when they load. With no provider, or one that lists no
- * models, a plain field takes an id. A blank model takes the provider's first, the one the
- * picker shows.
+ * A provider's text models in pui's ModelPicker as a form field: searchable, each with the
+ * name, context and billed prices its catalog has (`/providers/{id}/models`), and any id typed
+ * in. The ids show at once and the facts fill in when they load; a blank model reads "Choose
+ * a model". With no provider, or one that lists no models, a plain field takes an id.
  */
 export function CatalogModelPicker({
   provider,
@@ -24,17 +22,13 @@ export function CatalogModelPicker({
   onValueChange: (model: string) => void;
   label?: string;
 }) {
+  const id = useId();
   const facts = useProviderModels(provider?.id ?? "").data;
   const models = useMemo(
     () => (provider?.models.length ? pickerModels(provider.id, facts ?? provider.models.map(bare)) : []),
     [provider, facts],
   );
   const providers = useMemo(() => (provider ? [pickerProvider(provider)] : []), [provider]);
-  const first = models[0]?.id;
-
-  useEffect(() => {
-    if (!value && first) onValueChange(first);
-  }, [value, first, onValueChange]);
 
   if (!provider || !models.length) {
     return (
@@ -50,16 +44,20 @@ export function CatalogModelPicker({
     );
   }
   return (
-    <Field label={label}>
+    <div>
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
       <ModelPicker
-        className="model-field"
+        id={id}
+        layout="field"
         models={models}
         providers={providers}
-        value={value || first}
-        onValueChange={(id) => onValueChange(id)}
+        value={value}
+        onValueChange={(next) => onValueChange(next)}
         searchable
         allowCustom
       />
-    </Field>
+    </div>
   );
 }
