@@ -71,7 +71,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius (10.5px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.4.1, and the sidebar is pui's NavSidebar.** In the sidebar layout, the nav is
+- **pui v0.4.2, and the sidebar is pui's NavSidebar.** In the sidebar layout, the nav is
   `NavSidebar` (`pui/nav-sidebar`): a titled group per nav group that folds, the Settings
   group pinned above the footer (`app/sidebar.ts`), the brand in its header and the status
   and account in its footer. `NavTabs` is the header's tabs only now (its vertical mode and
