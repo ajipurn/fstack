@@ -6,3 +6,12 @@
   border: 0;
   border-radius: inherit;
 }
+
+/* Prompt studio as a page's body, not a gallery card: no outer padding, the page's width.
+   The extra element makes these more specific than the block's own rules. */
+div.prompt-studio {
+  padding: 0;
+}
+div.prompt-studio > section {
+  max-width: none;
+}

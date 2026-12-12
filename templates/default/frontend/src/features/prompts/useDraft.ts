@@ -1,36 +1,50 @@
+import type { PromptSaveState, PromptTemplate } from "pui/prompt-studio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../lib/api";
 import { useSaveDraft } from "../../lib/hooks";
 import { keys, queryClient } from "../../lib/query";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
 
-export type DraftFields = { system: string; user_template: string; note: string };
-export type SaveState = "saved" | "dirty" | "saving" | "error";
+type Body = { system: string; user_template: string; note: string };
+/** This tab's edits to one draft: what it last saved, at which revision, and what it holds now. */
+type Edits = { id: string; revision: number; saved: string; latest: Body };
+type Status = { id: string; state: PromptSaveState; error: string };
 
-/** Debounced autosave with optimistic locking (revision) and unload guard. */
-export function useDraft(promptKey: string, draft: PromptVersion) {
-  const save = useSaveDraft(promptKey);
-  const [fields, setFields] = useState<DraftFields>({ system: draft.system, user_template: draft.user_template, note: draft.note });
-  const [state, setState] = useState<SaveState>("saved");
-  const [error, setError] = useState("");
-  const revision = useRef(draft.revision);
-  const latest = useRef(fields);
-  const saved = useRef(JSON.stringify(fields));
+const bodyOf = (v: PromptVersion): Body => ({ system: v.system, user_template: v.user_template, note: v.note });
+const clean = (edits: Edits) => JSON.stringify(edits.latest) === edits.saved;
+
+/**
+ * The prompt's draft autosave: debounced, locked on the draft's `revision`, flushed before a run
+ * or a publish and when the page goes, and a guard against closing the tab while edits are unsaved.
+ * Follows whichever draft the prompt has; edits to one that is gone are never saved over another.
+ */
+export function useDraft(promptKey: string, draft: PromptVersion | undefined) {
+  const { mutateAsync: save } = useSaveDraft(promptKey);
+  const edits = useRef<Edits | null>(null);
   const inflight = useRef<Promise<void> | null>(null);
+  const [status, setStatus] = useState<Status>({ id: "", state: "saved", error: "" });
+  const draftId = draft?.id;
 
-  const flush = useCallback(async () => {
-    while (JSON.stringify(latest.current) !== saved.current) {
+  /** Saves this tab's edits to the current draft. Resolves to the draft's revision after them,
+   * or undefined when this tab has saved nothing to it (the draft's own revision then holds). */
+  const flush = useCallback(async (): Promise<number | undefined> => {
+    for (;;) {
+      const mine = edits.current;
+      if (!mine || mine.id !== draftId) return undefined;
+      if (clean(mine)) {
+        setStatus({ id: mine.id, state: "saved", error: "" });
+        return mine.revision;
+      }
       if (inflight.current) {
         await inflight.current;
         continue;
       }
-      const snapshot = latest.current;
-      setState("saving");
-      inflight.current = save
-        .mutateAsync({ ...snapshot, revision: revision.current })
+      const snapshot = mine.latest;
+      setStatus({ id: mine.id, state: "saving", error: "" });
+      inflight.current = save({ ...snapshot, revision: mine.revision })
         .then((version) => {
-          revision.current = version.revision;
-          saved.current = JSON.stringify(snapshot);
+          mine.revision = version.revision;
+          mine.saved = JSON.stringify(snapshot);
           queryClient.setQueryData<PromptDetail>(keys.prompt(promptKey), (p) =>
             p ? { ...p, versions: p.versions.map((v) => (v.id === version.id ? { ...v, ...version } : v)) } : p,
           );
@@ -41,34 +55,46 @@ export function useDraft(promptKey: string, draft: PromptVersion) {
       try {
         await inflight.current;
       } catch (e) {
-        setState("error");
-        setError(errorMessage(e));
+        setStatus({ id: mine.id, state: "error", error: errorMessage(e) });
         throw e;
       }
     }
-    setState("saved");
-    setError("");
-  }, [promptKey, save]);
+  }, [draftId, promptKey, save]);
 
-  const change = (patch: Partial<DraftFields>) => {
-    latest.current = { ...latest.current, ...patch };
-    setFields(latest.current);
-    setState("dirty");
-  };
+  const change = useCallback(
+    (template: PromptTemplate) => {
+      if (!draft) return;
+      if (edits.current?.id !== draft.id) {
+        edits.current = { id: draft.id, revision: draft.revision, saved: JSON.stringify(bodyOf(draft)), latest: bodyOf(draft) };
+      }
+      edits.current.latest = { ...edits.current.latest, system: template.system, user_template: template.user };
+      setStatus({ id: draft.id, state: "unsaved", error: "" });
+    },
+    [draft],
+  );
+
+  /** Drops unsaved edits: the draft is being discarded. */
+  const forget = useCallback(() => {
+    edits.current = null;
+  }, []);
 
   useEffect(() => {
-    if (state !== "dirty") return;
+    if (status.state !== "unsaved") return;
     const timer = setTimeout(() => void flush().catch(() => {}), 800);
     return () => clearTimeout(timer);
-  }, [fields, state, flush]);
+  }, [status, flush]);
+
+  // Leaving the page (or the draft) saves what the debounce hasn't yet.
+  useEffect(() => () => void flush().catch(() => {}), [flush]);
 
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => {
-      if (JSON.stringify(latest.current) !== saved.current) e.preventDefault();
+      if (edits.current && !clean(edits.current)) e.preventDefault();
     };
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, []);
 
-  return { fields, change, state, error, flush, revision };
+  const current = status.id === draftId ? status : { state: "saved" as const, error: "" };
+  return { state: current.state, error: current.error, change, flush, forget };
 }

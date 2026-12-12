@@ -66,6 +66,8 @@ export type PromptVersion = {
   source: "ui" | "file";
   digest: string;
   revision: number;
+  /** "dashboard" or "api" for a version made in the app; null for one from `prompts/*.md`. */
+  created_by: string | null;
   created_at: string;
   published_at: string | null;
   call_count: number;

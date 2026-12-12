@@ -144,6 +144,12 @@ def test_a_run_can_use_a_draft(client: TestClient, fake_openai: FakeOpenAI) -> N
     ).json()
     assert result["prompt_version"] == 2
     assert fake_openai.requests[0]["messages"][0]["content"] == "DRAFT SYSTEM"
+    # Recorded like any request, under the prompt's key and the draft's version.
+    versions = client.get("/api/prompts/rewrite").json()["versions"]
+    assert [(v["version"], v["status"], v["call_count"]) for v in versions] == [
+        (2, "draft", 1),
+        (1, "published", 0),
+    ]
 
 
 def test_job_runs_in_worker(client: TestClient, database: str, fake_openai: FakeOpenAI) -> None:

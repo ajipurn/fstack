@@ -78,6 +78,14 @@ or template changes a project has to act on (a migration, a new dependency, a
   CSS are gone). Below `md` the sidebar still folds into the header. SegmentedControl's
   value is generic in v0.4.0, so Providers drops its casts; a pui `Button` defaults to
   `type="button"`, so a submit button in a form of your own says `type="submit"`.
+- **Prompts are edited, tested and shipped in pui's Prompt studio**
+  (`pui/prompt-studio`). A prompt's page shows its versions, a draft that saves as you
+  type, Publish (with a note and Activate) and Discard, the versions' word diff, and a test
+  run on the provider and model you pick: the run records like any request and shows its
+  real latency, tokens and cost ("unpriced" when the model has no price). The digest,
+  publish time and call count sit in a line above it (`features/prompts/studio.ts` maps
+  the API onto the studio). The page's own editor, version list and line diff are gone,
+  and so is the `diff` package.
 - **One status dot for the API and the worker.** The header's pill and the sidebar's
   status card (`pui/stat-card`) show the environment with one dot: green while a worker
   runs, amber while jobs would wait for one, red when the API can't be reached; the

@@ -11,8 +11,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   RadioGroup, SegmentedControl, Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), NavSidebar (the sidebar
-  layout's nav, fed by `app/sidebar.ts`), StatCard (its status row), and the rest:
-  Breadcrumb, AgentStatus, GenerationStats, DateRangePicker, Sunburst. Import each from its own path; its
+  layout's nav, fed by `app/sidebar.ts`), StatCard (its status row), PromptStudio (a
+  prompt's page, fed by `features/prompts/studio.ts`), and the rest: Breadcrumb,
+  AgentStatus, GenerationStats, DateRangePicker, Sunburst. Import each from its own path; its
   CSS comes with it. Pages compose them; don't restyle them inside features. Buttons take
   `onClick`, `disabled` and `loading`; pui's default variant is `primary`, so say
   `variant="secondary"` for the plain ones. A router link that looks like a button is a
