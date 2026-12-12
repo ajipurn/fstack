@@ -7,20 +7,20 @@ from app.services import audit
 def test_settings_start_at_their_defaults(client: TestClient) -> None:
     response = client.get("/api/settings")
     assert response.status_code == 200
-    assert response.json() == {"nav_position": "top"}
+    assert response.json() == {"nav_position": "side"}
 
 
 def test_nav_position_is_saved_for_the_workspace(client: TestClient, database: str) -> None:
-    response = client.put("/api/settings", json={"nav_position": "side"})
+    response = client.put("/api/settings", json={"nav_position": "top"})
     assert response.status_code == 200, response.text
-    assert response.json() == {"nav_position": "side"}
-    assert client.get("/api/settings").json() == {"nav_position": "side"}
+    assert response.json() == {"nav_position": "top"}
+    assert client.get("/api/settings").json() == {"nav_position": "top"}
 
     # Saved again (an update, not a second row), and a no-op is not audited.
-    assert client.put("/api/settings", json={"nav_position": "top"}).json() == {
-        "nav_position": "top"
+    assert client.put("/api/settings", json={"nav_position": "side"}).json() == {
+        "nav_position": "side"
     }
-    assert client.put("/api/settings", json={"nav_position": "top"}).status_code == 200
+    assert client.put("/api/settings", json={"nav_position": "side"}).status_code == 200
     with transaction(database, write=False) as db:
         rows = db.execute("SELECT `key`, updated_by FROM sys_settings").fetchall()
         events = audit.recent(db, "setting:nav_position")
@@ -29,7 +29,7 @@ def test_nav_position_is_saved_for_the_workspace(client: TestClient, database: s
 
 
 def test_an_empty_update_changes_nothing(client: TestClient) -> None:
-    assert client.put("/api/settings", json={}).json() == {"nav_position": "top"}
+    assert client.put("/api/settings", json={}).json() == {"nav_position": "side"}
 
 
 def test_unknown_values_and_fields_are_refused(client: TestClient) -> None:

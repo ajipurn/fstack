@@ -62,5 +62,6 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
-- Workspace-wide preferences (the navigation layout today) are `services/settings.py`
-  keys with a default, read with `useSettings()`; Configure → Layout edits them.
+- Workspace-wide preferences (the navigation layout today, a sidebar by default) are
+  `services/settings.py` keys with a default, read with `useSettings()`; Configure →
+  Layout edits them.

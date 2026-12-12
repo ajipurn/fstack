@@ -12,7 +12,7 @@ from app.schemas.models import SettingsUpdate
 from app.services import audit
 
 DEFAULTS: dict[str, Any] = {
-    "nav_position": "top",  # "top": header with tabs; "side": sidebar on the left
+    "nav_position": "side",  # "side": sidebar on the left; "top": header with tabs
 }
 
 

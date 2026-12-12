@@ -8,14 +8,14 @@ type Option = { value: NavPosition; title: string; description: string };
 
 const OPTIONS: Option[] = [
   {
-    value: "top",
-    title: "Top navigation",
-    description: "Tabs in a header across the top. The page gets the full width.",
-  },
-  {
     value: "side",
     title: "Sidebar",
     description: "Pages listed down the left edge, grouped by section, with the account at the foot.",
+  },
+  {
+    value: "top",
+    title: "Top navigation",
+    description: "Tabs in a header across the top. The page gets the full width.",
   },
 ];
 

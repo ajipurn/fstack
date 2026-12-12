@@ -231,8 +231,8 @@ production FastAPI + React dashboards.
 - **Prompts**: versions, editor, diff, publish and activate
 - **Usage**: cost, requests and tokens over time by model and prompt, with a drawer per
   call
-- **Configure**: providers, models and pricing, and the layout (navigation on top or in
-  a sidebar) for the whole workspace
+- **Configure**: providers, models and pricing, and the layout (a sidebar, or navigation
+  on top) for the whole workspace
 - pui components (a private library, fetched over SSH), TanStack Query and a code-split
   data router
 - A two-row header with gliding tabs, or a sidebar with an inset page sheet; a logo and

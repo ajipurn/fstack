@@ -191,7 +191,7 @@ function Sidebar() {
 export function AppShell() {
   const { pathname } = useLocation();
   // Configure → Layout picks it for the workspace; below `md` a sidebar folds into the header.
-  const position = useSettings().data?.nav_position ?? "top";
+  const position = useSettings().data?.nav_position ?? "side";
   const wide = useMediaQuery("(min-width: 48rem)");
   const nav = position === "side" && wide ? "side" : "top";
   const section = pathname.split("/")[1] ?? "";

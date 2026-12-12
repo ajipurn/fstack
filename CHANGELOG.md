@@ -112,6 +112,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   note, and `awaiting`, the sentence the person decided on. A decision without a reason
   works as before; approvals recorded earlier have neither field, and the run page says
   "no reason given".
+- **The dashboard opens with the sidebar.** `nav_position` defaults to `"side"`
+  (`services/settings.py`), and Configure → Layout lists Sidebar first. A workspace that
+  saved a layout keeps it; one that never did now gets the sidebar, and Configure →
+  Layout → Top navigation brings the header back.
 - **One status dot for the API and the worker.** The header's pill and the sidebar's
   status card (`pui/stat-card`) show the environment with one dot: green while a worker
   runs, amber while jobs would wait for one, red when the API can't be reached; the
