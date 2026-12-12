@@ -35,26 +35,25 @@ def test_sync_keeps_manual_overrides(priced: str) -> None:
     assert rates and rates.source == "manual" and rates.input == 9.0
 
 
-def test_sync_loads_only_catalogs_in_use(database: str) -> None:
+def test_sync_loads_only_the_providers_catalogs(database: str) -> None:
     with transaction(database) as db:
         pricing.sync_catalog(db, {**MODELS_DEV, **GATEWAY})
     assert catalogs(database) == {"openai", "anthropic", "amazon-bedrock"}
 
 
-def test_saving_a_provider_loads_its_catalog(
+def test_saving_a_provider_loads_the_catalogs_not_loaded_yet(
     client: TestClient, database: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(pricing, "fetch_catalog", lambda url=None: {**MODELS_DEV, **GATEWAY})
-    add_provider(client, name="Gateway", catalog_id="gateway-test")
-    assert catalogs(database) == {"openai", "anthropic", "amazon-bedrock", "gateway-test"}
-    with transaction(database) as db:
-        assert pricing.find_rates(db, "gateway-test", "gpt-test-mini").input == 0.3
-
-    # A full sync after the provider is gone drops its catalog.
-    provider_id = client.get("/api/providers").json()[0]["id"]
-    assert client.delete(f"/api/providers/{provider_id}").status_code == 204
-    assert client.post("/api/models/sync").status_code == 200
+    add_provider(client)
     assert catalogs(database) == {"openai", "anthropic", "amazon-bedrock"}
+
+
+def test_prices_come_only_from_the_providers_catalogs(client: TestClient) -> None:
+    provider = {"name": "Gateway", "kind": "openai", "catalog_id": "gateway-test"}
+    assert client.post("/api/providers", json=provider).status_code == 422
+    price = {"catalog_id": "gateway-test", "model_id": "x", "input": 1.0, "output": 1.0}
+    assert client.put("/api/models/manual", json=price).status_code == 422
 
 
 def test_a_provider_saves_when_prices_cannot_download(client: TestClient, database: str) -> None:
@@ -71,6 +70,14 @@ def test_lookup_fallbacks(priced: str) -> None:
         # vendor/model style ids
         assert pricing.find_rates(db, "openrouter", "openai/gpt-test-mini")
         assert pricing.find_rates(db, "openai", "unknown-model") is None
+
+
+def test_a_model_id_in_several_catalogs_is_billed_at_its_vendors_price(database: str) -> None:
+    resold = {"models": {"gpt-test-mini": {"cost": {"input": 9.0, "output": 9.0}}}}
+    with transaction(database) as db:
+        pricing.sync_catalog(db, {**MODELS_DEV, "azure": resold})
+        assert pricing.find_rates(db, "", "gpt-test-mini").catalog_id == "openai"
+        assert pricing.find_rates(db, "azure", "gpt-test-mini").input == 9.0
 
 
 def test_cost_bills_cache_and_tiers(priced: str) -> None:
@@ -306,11 +313,9 @@ def test_v2_downloads_are_best_effort(monkeypatch: pytest.MonkeyPatch) -> None:
         return original(*args, transport=httpx.MockTransport(handler), **kwargs)
 
     monkeypatch.setattr(httpx, "Client", client)
-    found = real.fetch_units(
-        {"openai", "google", "../etc", "Bad Name"}, url="https://v2.test/{catalog}.json"
-    )
+    found = real.fetch_units({"openai", "google"}, url="https://v2.test/{catalog}.json")
     assert found == {"openai": {"whisper-1": {"cost": {}}}}
-    assert sorted(asked) == ["/google.json", "/openai.json"]  # odd ids never reach a URL
+    assert sorted(asked) == ["/google.json", "/openai.json"]
     assert real.fetch_units({"openai"}, url="") == {}
 
 

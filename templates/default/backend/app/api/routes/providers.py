@@ -13,7 +13,7 @@ log = logging.getLogger("prices")
 
 
 def load_prices(url: str) -> None:
-    """Bring in models.dev prices for catalogs now in use that aren't loaded yet. Runs
+    """Bring in the models.dev prices of the catalogs that aren't loaded yet. Runs
     after the provider is committed, so the download holds no transaction and a failure
     leaves the provider saved (Models → Sync from models.dev retries)."""
     with transaction(url, write=False) as db:

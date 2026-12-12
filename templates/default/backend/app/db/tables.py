@@ -122,7 +122,8 @@ providers = sa.Table(
     sa.Column("protocol", sa.String(40), nullable=False, server_default="chat"),
     sa.Column("base_url", sa.String(500), nullable=False, server_default=""),
     sa.Column("region", sa.String(60), nullable=False, server_default=""),
-    # models.dev provider id used for price lookup (openai, anthropic, amazon-bedrock…)
+    # models.dev catalog its calls are priced from (backends.CATALOGS), blank = its kind's
+    # own (backends.default_catalog)
     sa.Column("catalog_id", sa.String(80), nullable=False, server_default=""),
     sa.Column("models", large_text(), nullable=False),  # JSON list[str]
     # JSON {"transcribe": [...], "speech": [...]}: the listed models each

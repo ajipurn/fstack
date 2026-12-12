@@ -132,9 +132,11 @@ back on the next `uv run tasks.py seed`.
 
 `trans_llm_calls` holds one row per provider request: tokens (input incl. cache read/write,
 output), `cost_usd`, the rate snapshot used, latency, status and prompt version.
-Prices come from [models.dev](https://models.dev) (`uv run tasks.py prices`), only for the
-catalogs in use: OpenAI, Anthropic, Google, Bedrock and Workers AI, plus each provider's
-pricing catalog, which loads when the provider is saved. Manual overrides survive syncs. Set `APP_LOG_LLM_PAYLOADS=true` to keep rendered prompts and outputs.
+Prices come from [models.dev](https://models.dev) (`uv run tasks.py prices`), only from the
+catalogs of the providers the dashboard connects: OpenAI, Anthropic, Google, Amazon
+Bedrock, Microsoft Foundry (`azure`) and Cloudflare Workers AI. A provider's pricing
+catalog is one of them, and a model id that several list is billed at its vendor's price
+first. Manual overrides survive syncs. Set `APP_LOG_LLM_PAYLOADS=true` to keep rendered prompts and outputs.
 **Usage** narrows to one provider; **Clear usage** deletes every recorded call (prompts,
 providers and prices stay), and `calls.delete_ids(db, result.call_ids)` only a run's own.
 

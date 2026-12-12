@@ -10,6 +10,7 @@ from app.llm.backends import (
     FOUNDRY_CLAUDE_URL,
     FOUNDRY_OPENAI_URL,
     WORKERS_AI_URL,
+    Catalog,
 )
 from app.llm.templates import check_template, placeholders
 
@@ -36,7 +37,7 @@ class ProviderWrite(Model):
     protocol: Literal["chat", "responses"] = "chat"
     base_url: str = Field(default="", max_length=500)
     region: str = Field(default="", max_length=60)
-    catalog_id: str = Field(default="", max_length=80)
+    catalog_id: Catalog | Literal[""] = ""  # blank: the kind's own (default_catalog)
     # Filled from the provider's model list ("Load models"), not typed in. A Foundry
     # resource can't list its deployments: there these are the typed-in deployment names.
     models: list[str] = Field(default_factory=list, max_length=2000)
@@ -265,7 +266,7 @@ class AgentDecision(Model):
 
 
 class ManualPrice(Model):
-    catalog_id: str = Field(min_length=1, max_length=80)
+    catalog_id: Catalog
     model_id: str = Field(min_length=1, max_length=200)
     name: str = Field(default="", max_length=200)
     input: float | None = Field(default=None, ge=0, le=100_000)

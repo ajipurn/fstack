@@ -9,7 +9,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import astuple, dataclass, replace
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import httpx
 import llmfy
@@ -48,7 +48,14 @@ AZURE_AI_HOST = re.compile(
     re.IGNORECASE,
 )
 
-# models.dev provider ids used for pricing when the provider row leaves catalog_id empty.
+# The models.dev catalogs prices come from: those of the providers the dashboard connects
+# (Microsoft Foundry's is "azure"), in the order a model id they share is billed by.
+Catalog = Literal[
+    "openai", "anthropic", "google", "amazon-bedrock", "azure", "cloudflare-workers-ai"
+]
+CATALOGS: tuple[Catalog, ...] = get_args(Catalog)
+
+# The catalog a provider row is priced from when it leaves catalog_id empty.
 DEFAULT_CATALOG = {
     "openai": "openai",
     "anthropic": "anthropic",

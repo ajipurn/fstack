@@ -4,6 +4,7 @@ import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
 import { Input } from "pui/input";
 import { SegmentedControl } from "pui/segmented-control";
+import { Select } from "pui/select";
 import { Switch } from "pui/switch";
 import { useEffect, useRef, useState } from "react";
 import { ago } from "../../lib/format";
@@ -63,6 +64,16 @@ const PRESETS: Preset[] = [
   { id: "workers-ai", label: "Workers AI", form: { kind: "cloudflare", catalog_id: "cloudflare-workers-ai" } },
   { id: "foundry", label: "Microsoft Foundry", form: { kind: "foundry", foundry_api: "openai", catalog_id: "azure" } },
 ];
+
+// The models.dev catalogs prices come from (the backend's CATALOGS).
+const CATALOGS = [
+  { value: "openai", label: "OpenAI" },
+  { value: "anthropic", label: "Anthropic" },
+  { value: "google", label: "Google" },
+  { value: "amazon-bedrock", label: "Amazon Bedrock" },
+  { value: "azure", label: "Microsoft Foundry" },
+  { value: "cloudflare-workers-ai", label: "Cloudflare Workers AI" },
+].map((c) => ({ ...c, description: c.value }));
 
 type BedrockApi = "converse" | "mantle";
 type FoundryApi = "openai" | "claude";
@@ -403,13 +414,12 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
           )}
           <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
             <Input label="Name" value={form.name} onChange={(e) => set("name", e.target.value)} />
-            <Input
+            <Select
               label="Pricing catalog"
-              description="models.dev provider id"
-              className="mono"
+              description="models.dev prices"
               value={form.catalog_id}
-              placeholder="best match"
-              onChange={(e) => set("catalog_id", e.target.value)}
+              onValueChange={(v) => set("catalog_id", v)}
+              options={CATALOGS}
             />
             {form.kind === "openai" && (
               <>

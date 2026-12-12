@@ -1,10 +1,11 @@
 """Model prices from models.dev (USD per 1M tokens, and per unit for audio and speech)
 and per-call cost.
 
-`master_model_prices` holds only the catalogs in use: the first-party ones (the fallback
-for gateways and "best match" providers) plus each provider's own. `uv run tasks.py
-prices` (or the Models page) refreshes them; saving a provider brings in its catalog
-when it isn't loaded yet. Rows with source='manual' are yours and never overwritten.
+`master_model_prices` holds only the catalogs of the providers the dashboard connects
+(backends.CATALOGS: OpenAI, Anthropic, Google, Amazon Bedrock, Microsoft Foundry's
+"azure", Cloudflare Workers AI). `uv run tasks.py prices` (or the Models page) refreshes
+them; saving a provider brings in the ones not loaded yet. Rows with source='manual' are
+yours and never overwritten.
 Cost is computed once, at call time, and stored on trans_llm_calls with the rates used —
 history never re-prices.
 
@@ -17,7 +18,7 @@ on a best-effort basis: without it those calls stay unpriced until a manual pric
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -27,9 +28,9 @@ from app.core.config import get_settings
 from app.core.exceptions import ProviderError, Unprocessable
 from app.core.utils import dumps, loads, stamp
 from app.db.session import Connection
-from app.llm.backends import Usage, default_catalog
+from app.llm.backends import CATALOGS, Usage
 
-FIRST_PARTY = ("openai", "anthropic", "google", "amazon-bedrock", "cloudflare-workers-ai")
+_PREFERENCE = {catalog: rank for rank, catalog in enumerate(CATALOGS)}
 RATE_KEYS = ("input", "output", "cache_read", "cache_write")
 # unit_rates: audio tokens and the image tokens sent (USD per 1M, else the text rate of
 # their side), and USD per minute of audio heard, per 1M characters spoken.
@@ -116,8 +117,8 @@ def find_price_row(db: Connection, catalog_id: str, model: str) -> dict[str, Any
         ).fetchone()
         if row and _priced(row):
             return dict(row)
-    # Same model id published by a first-party catalog (e.g. a proxy serving gpt-5.4),
-    # or the id after the vendor prefix ("openai/gpt-5.4" on OpenRouter-style gateways).
+    # Same model id published by another catalog (e.g. a proxy serving gpt-5.4), or the id
+    # after the vendor prefix ("openai/gpt-5.4" on OpenRouter-style gateways).
     names = {stripped, stripped.rsplit("/", 1)[-1]}
     rows = [
         row
@@ -129,7 +130,7 @@ def find_price_row(db: Connection, catalog_id: str, model: str) -> dict[str, Any
         ).fetchall()
         if _priced(row)
     ]
-    rows.sort(key=lambda r: (r["catalog_id"] not in FIRST_PARTY, r["catalog_id"]))
+    rows.sort(key=lambda r: (_PREFERENCE.get(r["catalog_id"], len(CATALOGS)), r["catalog_id"]))
     return dict(rows[0]) if rows else None
 
 
@@ -236,7 +237,7 @@ def fetch_catalog(url: str | None = None) -> dict[str, Any]:
     return data
 
 
-def fetch_units(catalogs: set[str], url: str | None = None) -> dict[str, dict[str, Any]]:
+def fetch_units(catalogs: Iterable[str], url: str | None = None) -> dict[str, dict[str, Any]]:
     """models.dev's v2 catalog of each of `catalogs` (catalog id → its models), for the
     prices api.json leaves out. Best effort: a catalog that can't be read is left out."""
     template = get_settings().models_dev_v2_url if url is None else url
@@ -245,8 +246,6 @@ def fetch_units(catalogs: set[str], url: str | None = None) -> dict[str, dict[st
     found: dict[str, dict[str, Any]] = {}
     with httpx.Client(timeout=httpx.Timeout(30, connect=10), follow_redirects=True) as http:
         for catalog in sorted(catalogs):
-            if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", catalog):
-                continue  # a typed-in catalog id: never sent into a URL
             try:
                 response = http.get(template.replace("{catalog}", catalog))
                 response.raise_for_status()
@@ -333,21 +332,12 @@ def _tiers(raw: Any) -> list[dict[str, Any]]:
     return kept
 
 
-def catalogs_in_use(db: Connection) -> set[str]:
-    """First-party catalogs (find_rates falls back to them) and every provider's own."""
-    used = set(FIRST_PARTY)
-    for row in db.execute("SELECT kind, base_url, catalog_id FROM master_providers").fetchall():
-        used.add(row["catalog_id"] or default_catalog(row["kind"], row["base_url"]))
-    used.discard("")
-    return used
-
-
 def missing_catalogs(db: Connection) -> set[str]:
-    """Catalogs in use that have no models.dev rows yet."""
+    """CATALOGS that have no models.dev rows yet."""
     loaded = db.execute(
         "SELECT DISTINCT catalog_id FROM master_model_prices WHERE source='models.dev'"
     ).fetchall()
-    return catalogs_in_use(db) - {row["catalog_id"] for row in loaded}
+    return set(CATALOGS) - {row["catalog_id"] for row in loaded}
 
 
 def catalog_rows(
@@ -443,13 +433,12 @@ def sync_catalog(
     only: set[str] | None = None,
     units: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, int]:
-    """Load models.dev rows for the catalogs in use, replacing the ones there; catalogs
-    no provider uses any more are dropped. `only` loads just those catalogs and leaves
-    the rest alone. `units` (fetch_units) adds v2's unit rates and models. Manual
-    overrides are never touched."""
-    rows = catalog_rows(data, catalogs_in_use(db) if only is None else only, units)
+    """Replace every models.dev row with CATALOGS' rows from `data`. `only` loads just
+    those catalogs and leaves the rest alone. `units` (fetch_units) adds v2's
+    unit rates and models. Manual overrides are never touched."""
+    rows = catalog_rows(data, set(CATALOGS) if only is None else only, units)
     if not rows and only is None:
-        raise Unprocessable("The models.dev payload had none of the catalogs in use.")
+        raise Unprocessable("The models.dev payload had none of the providers' catalogs.")
     manual = {
         (r["catalog_id"], r["model_id"])
         for r in db.execute(

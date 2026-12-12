@@ -394,6 +394,51 @@ def test_revision_0008_can_be_written_out_offline() -> None:
     assert "peaks LONGTEXT NOT NULL" in sql
 
 
+def test_revision_0009_keeps_only_the_providers_pricing_catalogs(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0008")
+    provider = (
+        "INSERT INTO master_providers (id, name, kind, catalog_id, models, encrypted_secret,"
+        " created_at, updated_at) VALUES ('{0}', '{0}', 'openai', '{1}', '[]', '', 'now', 'now')"
+    )
+    price = (
+        "INSERT INTO master_model_prices (catalog_id, model_id, source, updated_at)"
+        " VALUES ('{0}', '{1}', '{2}', 'now')"
+    )
+    execute(
+        url,
+        provider.format("gateway", "openrouter"),
+        provider.format("foundry", "azure"),
+        provider.format("plain", ""),
+        price.format("openrouter", "synced", "models.dev"),
+        price.format("openrouter", "mine", "manual"),
+        price.format("azure", "synced", "models.dev"),
+    )
+    migrate(url)
+    assert at_head(url)
+    with transaction(url) as db:
+        kept = db.execute("SELECT name, catalog_id FROM master_providers").fetchall()
+        prices = db.execute("SELECT catalog_id, model_id FROM master_model_prices").fetchall()
+    assert {row["name"]: row["catalog_id"] for row in kept} == {
+        "gateway": "",
+        "foundry": "azure",
+        "plain": "",
+    }
+    assert {(row["catalog_id"], row["model_id"]) for row in prices} == {
+        ("openrouter", "mine"),  # a manual price is never touched
+        ("azure", "synced"),
+    }
+
+
+def test_revision_0009_can_be_written_out_offline() -> None:
+    config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
+    config.output_buffer = io.StringIO()
+    command.upgrade(config, "0008:0009", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "UPDATE master_providers SET catalog_id=''" in sql
+    assert "DELETE FROM master_model_prices WHERE source='models.dev'" in sql
+
+
 # A project revision written under 0.6.0, before `fstack update` brought 0004: it names the
 # fstack_* tables, and its file sorts before 0004's.
 OWN_REVISION = """

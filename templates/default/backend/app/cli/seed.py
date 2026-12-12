@@ -13,6 +13,7 @@ from app.core.config import BACKEND_ROOT, get_settings
 from app.core.exceptions import AppError
 from app.db.migrations import ensure_database, migrate
 from app.db.session import transaction
+from app.llm.backends import CATALOGS
 from app.schemas.models import ProviderWrite
 from app.services import pricing, prompts, providers
 
@@ -60,9 +61,7 @@ def seed_prices() -> None:
     except AppError as exc:
         say(f"prices: skipped ({exc.detail})")
         return
-    with transaction(write=False) as db:
-        used = pricing.catalogs_in_use(db)
-    units = pricing.fetch_units(used)
+    units = pricing.fetch_units(CATALOGS)
     with transaction() as db:
         result = pricing.sync_catalog(db, data, units=units)
     say(f"prices: {result['models']} models across {result['catalogs']} catalogs (models.dev)")

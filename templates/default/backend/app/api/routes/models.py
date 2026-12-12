@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.deps import DB, Actor, DatabaseUrl
 from app.db.session import transaction
+from app.llm.backends import CATALOGS
 from app.schemas.models import ManualPrice
 from app.services import audit, pricing
 
@@ -20,9 +21,7 @@ def search(db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100):
 @router.post("/sync")
 def sync(url: DatabaseUrl, actor: Actor):
     data = pricing.fetch_catalog()  # download outside the transaction
-    with transaction(url, write=False) as db:
-        used = pricing.catalogs_in_use(db)
-    units = pricing.fetch_units(used)
+    units = pricing.fetch_units(CATALOGS)
     with transaction(url) as db:
         result = pricing.sync_catalog(db, data, units=units)
         audit.record(db, actor, "models.dev", "prices.synced", result)

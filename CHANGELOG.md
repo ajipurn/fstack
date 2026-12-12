@@ -172,6 +172,16 @@ or template changes a project has to act on (a migration, a new dependency, a
   toast on a light system, a dark one on a dark system. The `--background`, `--foreground`
   and `--muted-foreground` variables notch-toast reads moved from `:root` to `.nt-root` in
   `styles/tokens.css`.
+- **Models and prices come only from the six providers the dashboard connects**: the
+  models.dev catalogs `openai`, `anthropic`, `google`, `amazon-bedrock`, `azure`
+  (Microsoft Foundry) and `cloudflare-workers-ai` (`CATALOGS` in `app/llm/backends.py`).
+  A price sync loads all six and nothing else. A provider's Pricing catalog is a choice of
+  them, not a typed models.dev id, and the API refuses any other `catalog_id` on a
+  provider or a manual price (422). A model id that several catalogs list is billed at its
+  vendor's price first (`openai` before `azure`). Revision 0009 sets a provider priced
+  from another catalog back to its kind's own and deletes the models.dev prices of other
+  catalogs. Manual prices stay. After `fstack update`, run `uv run tasks.py seed` (or
+  `prices`) to load the `azure` catalog.
 
 ## 0.9.0 — 2026-12-06
 
