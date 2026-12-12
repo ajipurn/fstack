@@ -198,6 +198,8 @@
   --pui-border-subtle: var(--line);
   --pui-border-strong: var(--line-3);
   --pui-accent: var(--accent);
+  /* Current rows, checks, washes and focus rings take the one accent, not pui's blue detail. */
+  --pui-detail: var(--accent);
   --pui-accent-strong: color-mix(in oklab, var(--accent) 75%, var(--ink));
   --pui-accent-subtle: var(--accent-soft);
   --pui-accent-foreground: var(--accent-ink);
