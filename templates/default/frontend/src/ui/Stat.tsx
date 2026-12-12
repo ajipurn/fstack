@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Morph } from "./Morph";
 import { Skeleton } from "./surfaces";
 
-/** KPI tile: label in the gray frame, morphing value on the white card. */
+/** KPI tile: a muted label over its morphing value, on one flat card. */
 export function Stat({
   label,
   value,
@@ -15,12 +15,10 @@ export function Stat({
   loading?: boolean;
 }) {
   return (
-    <div className="panel">
-      <div className="panel-head">{label}</div>
-      <div className="panel-body flex min-h-[4.5rem] flex-col justify-center gap-1.5 px-4 py-3.5">
-        {loading ? <Skeleton className="h-6 w-24" /> : <Morph className="stat-value">{value}</Morph>}
-        {hint && <div className="truncate text-xs text-muted">{hint}</div>}
-      </div>
+    <div className="card flex flex-col gap-2 px-4 py-3">
+      <div className="truncate text-xs font-medium text-muted">{label}</div>
+      {loading ? <Skeleton className="h-6 w-24" /> : <Morph className="stat-value">{value}</Morph>}
+      {hint && <div className="truncate text-xs text-muted">{hint}</div>}
     </div>
   );
 }

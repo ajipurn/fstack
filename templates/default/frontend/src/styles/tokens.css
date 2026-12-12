@@ -23,7 +23,7 @@
   --radius-md: 8px;
 
   /* One size scale for every control, pui's (pui/* and the app's own nav items, crumbs,
-     status pills): xs 24 · sm 32 · md 40 · lg 44 px, with pui's text, padding and radius
+     status pills): xs 24 · sm 28 · md 36 · lg 44 px, with pui's text, padding and radius
      per size. Page headers take md, panel/section heads and toolbars sm, panel feet xs. */
   --control-h-xs: var(--pui-control-height-xs);
   --control-h-sm: var(--pui-control-height-sm);
@@ -35,7 +35,7 @@
   --panel-r: var(--pui-radius-panel);
   --icon-sm: 0.875rem; /* 14 */
   --icon: 1rem; /* 16 */
-  --header-h: 3.25rem; /* 52 */
+  --header-h: 3rem; /* 48 */
   --tabs-h: 2.5rem; /* 40 */
   --sidebar-w: 15rem; /* 240: Configure → Layout → Sidebar */
   --page-max: 1280px;
@@ -175,8 +175,12 @@
 }
 
 /* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
-   :where(), so these win. Sizes and radii stay pui's; the app's scale above follows them. */
+   :where(), so these win. Sizes and radii stay pui's, at its compact density and three
+   quarters of its rounding (controls xs 24 / sm 28 / md 36 / lg 44 px, 6px control corners,
+   10.5px panels): the dense, tool-like look. The app's scale above follows them. */
 :root {
+  --pui-row-adjust: -0.25rem;
+  --pui-rounding: 0.75;
   --pui-font-body: var(--font-ui);
   --pui-font-display: var(--font-ui);
   --pui-background: var(--surface);

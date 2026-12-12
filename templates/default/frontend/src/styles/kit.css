@@ -21,19 +21,17 @@
 .card {
   border-radius: var(--panel-r);
   background: var(--surface);
-  box-shadow: var(--shadow-card), 0 0 0 1px var(--line);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
-/* Clerk "stacked" panel: white body sitting in a gray frame whose bottom
-   strip is the footer. */
+/* One flat surface with a hairline ring: a head row and a foot strip split off by
+   hairlines, nothing stacked or lifted. */
 .panel {
-  --inset: 0.1875rem;
-  --inner-radius: calc(var(--panel-r) - var(--inset));
   display: flex;
   flex-direction: column;
-  padding: var(--inset);
-  border-radius: calc(var(--inner-radius) + var(--inset));
-  background: var(--surface-3);
+  border-radius: var(--panel-r);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
 }
 /* Heads fit an sm control without growing, so panels side by side keep their
    bodies aligned whether or not a head carries actions. Feet fit an xs control. */
@@ -41,26 +39,36 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: calc(var(--control-h-sm) + 0.625rem);
-  padding: 0.25rem 0.75rem 0.375rem;
-  color: var(--ink-2);
+  min-height: calc(var(--control-h-sm) + 0.5rem);
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: 550;
 }
 .panel-body {
   flex: 1;
   min-width: 0;
-  border-radius: var(--inner-radius);
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line), 0 2px 5px -2px rgb(19 19 22 / 0.08);
+  border-radius: inherit;
+}
+.panel-head + .panel-body {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.panel-body:has(+ .panel-foot) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 .panel-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  min-height: 2.25rem;
-  padding: 0.5rem 0.75rem 0.25rem;
+  min-height: calc(var(--control-h-xs) + 0.75rem);
+  padding: 0.375rem 0.75rem;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--panel-r) var(--panel-r);
+  background: var(--surface-2);
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -157,63 +165,53 @@
 }
 
 /* ── Table ─────────────────────────────────────────────────────────────── */
-/* Data tables, Clerk-style: column headers sit on the panel frame, the rows on an
-   inset card (edge cells draw its ring and corners). In a panel, wrap the table in
-   .table-wrap and the panel drops its own card. */
+/* Data tables sit in a panel (wrap them in .table-wrap): a header strip, then dense rows
+   split by hairlines. The panel's ring is the table's border. */
 .table-wrap {
   overflow-x: auto;
-}
-.panel-body:has(> .table-wrap) {
-  background: transparent;
-  box-shadow: none;
+  border-radius: inherit;
 }
 .table {
-  --table-radius: var(--inner-radius, var(--panel-r));
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--text-sm);
 }
 .table th {
-  height: 2.5rem;
-  padding: 0 1rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
 }
+.table th:first-child {
+  border-top-left-radius: var(--panel-r);
+}
+.table th:last-child {
+  border-top-right-radius: var(--panel-r);
+}
+.panel-head + .panel-body .table th {
+  border-radius: 0;
+}
 .table td {
-  height: 3.75rem;
-  padding: 0.75rem 1rem;
+  height: 2.75rem;
+  padding: 0.375rem 0.75rem;
   vertical-align: middle;
   background: var(--surface);
-  border-top: 1px solid var(--line);
   transition: background-color 100ms ease;
 }
-.table tbody td:first-child {
-  border-left: 1px solid var(--line);
-}
-.table tbody td:last-child {
-  border-right: 1px solid var(--line);
-}
-.table tbody tr:last-child td {
-  border-bottom: 1px solid var(--line);
-  /* The card's soft lift. Blur = -spread: it falls straight down and never bleeds
-     sideways onto the next cell (that would draw seams between them). */
-  box-shadow: 0 3px 3px -3px rgb(19 19 22 / 0.12);
-}
-.table tbody tr:first-child td:first-child {
-  border-top-left-radius: var(--table-radius);
-}
-.table tbody tr:first-child td:last-child {
-  border-top-right-radius: var(--table-radius);
+.table tbody tr + tr td {
+  border-top: 1px solid var(--line);
 }
 .table tbody tr:last-child td:first-child {
-  border-bottom-left-radius: var(--table-radius);
+  border-bottom-left-radius: var(--panel-r);
 }
 .table tbody tr:last-child td:last-child {
-  border-bottom-right-radius: var(--table-radius);
+  border-bottom-right-radius: var(--panel-r);
 }
 .table tbody tr[data-clickable] {
   cursor: pointer;

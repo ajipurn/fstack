@@ -64,12 +64,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   works as before. `calls.summary(db, period)` takes the number of days or a
   `(first, last)` pair of dates: code of your own that passes `days=` by name now passes it
   by position.
-- **Sizes and radii are pui's.** Controls are xs 24 / sm 32 / md 40 / lg 48 px (were
+- **Sizes and radii are pui's.** Controls are xs 24 / sm 28 / md 36 / lg 44 px (were
   24/28/32/36) with pui's text, padding and radius, and the app's own nav items, crumbs,
   worker status and account card follow the same scale: `--control-h-*` in
   `styles/tokens.css` now read pui's heights, and the new `--control-r-sm`, `--control-r`
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
-  radius (20px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
+  radius (10.5px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
 - **pui v0.4.1, and the sidebar is pui's NavSidebar.** In the sidebar layout, the nav is
   `NavSidebar` (`pui/nav-sidebar`): a titled group per nav group that folds, the Settings
@@ -97,6 +97,15 @@ or template changes a project has to act on (a migration, a new dependency, a
   card). The page's own step list, approval panel and answer panel are gone, and so is the
   AgentStatus pill: Cancel run and Copy answer are buttons in the page header. The input
   panel shows only for images or a second line.
+- **The dashboard is denser and flatter, like a tool.** pui runs at its compact density and
+  three quarters of its rounding (`--pui-row-adjust` and `--pui-rounding` in
+  `styles/tokens.css`), so controls have 6px corners and panels 10.5px. A panel is one
+  surface with a hairline ring: its head and foot are split off by hairlines instead of
+  sitting in a gray frame, and panels and cards have no drop shadow. Tables get a header
+  strip and 44px rows (were 60px) split by hairlines, and the panel's ring is their border.
+  KPI tiles (`Stat`) are a muted label over the value on one card. The header is 48px (was
+  52px). Pages and features are unchanged. CSS of your own that read `--inner-radius` or
+  `--table-radius` takes `--panel-r`.
 - **A rejection can say why.** `POST /api/agent-runs/{id}/decision` takes an optional
   `reason` (500 characters at most): the agent reads "The person rejected this action.
   Their note: …" in place of the bare sentence, and the approval step's output keeps the

@@ -46,12 +46,15 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Sound: `lib/sound.ts` gives every button a tap cue unless it names its own
   (`{...cues.toggle}`, `cues.nav`); don't add cues to pui buttons.
 - Styling: tokens in `styles/tokens.css`, kit classes in `styles/kit.css`, Tailwind utilities
-  for layout. Neutral surfaces, one accent, hairline rings — no loud gradients.
+  for layout. Neutral, dense and flat, like a tool: neutral surfaces, one accent, hairline
+  rings, no loud gradients. A panel or card is one surface with a hairline ring and no
+  shadow; a panel's head and foot are split off by hairlines; table rows are 44px.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
 - Text sizes: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 … `text-xl` 20).
-- Sizes are pui's: xs 24 / sm 32 / md 40 / lg 48 px, each with pui's text, padding and
-  radius. The app's own control-like pieces (nav items, crumbs, the worker status, the
+- Sizes are pui's at its compact density and three quarters of its rounding
+  (`--pui-row-adjust` and `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 28 / md 36 /
+  lg 44 px, each with pui's text, padding and radius. The app's own control-like pieces (nav items, crumbs, the worker status, the
   account card) take the same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius
   (`--panel-r`); never a size of their own. Page-header actions are md, panel heads, section
