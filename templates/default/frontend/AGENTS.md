@@ -43,8 +43,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   one. A form with unsaved edits ends with a `SaveBar`. Helpers in `lib/`: `neighbours` (a
   detail view's previous/next), `pageSize`, `download` (`downloadFile`, `saveBlob`,
   `filenameFrom`; `getFile` in `lib/api.ts` for the bytes).
-- Sound: `lib/sound.ts` gives every button a tap cue unless it names its own
-  (`{...cues.toggle}`, `cues.nav`); don't add cues to pui buttons.
+- Sound: only toasts make one. `lib/notify.ts` plays it with each toast (success, error,
+  info), off until the viewer turns sound on in the account menu; nothing else calls
+  `play` from `lib/sound.ts`.
 - Styling: tokens in `styles/tokens.css`, kit classes in `styles/kit.css`, Tailwind utilities
   for layout. Neutral, dense and flat, like a tool: neutral surfaces, one accent, hairline
   rings, no loud gradients. A panel or card is one surface with a hairline ring and no

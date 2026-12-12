@@ -15,7 +15,7 @@ vi.mock("../../lib/api", async (original) => ({
     return path.startsWith("/usage/summary?") ? api.summary : [];
   },
 }));
-vi.mock("../../lib/sound", () => ({ cues: {}, play: () => {} }));
+vi.mock("../../lib/sound", () => ({ play: () => {} }));
 
 const row = (provider_name: string, model: string, cost_usd: number) => ({
   provider_name,

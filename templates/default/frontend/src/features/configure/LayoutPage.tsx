@@ -1,6 +1,5 @@
 import { Check } from "@gravity-ui/icons";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
-import { cues } from "../../lib/sound";
 import type { NavPosition } from "../../lib/types";
 import { PageHeader, SectionHeader, Skeleton } from "../../ui";
 
@@ -107,7 +106,7 @@ export function LayoutPage() {
  *  move and choose; layout.css draws the card from the data attributes set here. */
 function LayoutOption({ option, checked, onSelect }: { option: Option; checked: boolean; onSelect: () => void }) {
   return (
-    <label className="layout-option" data-selected={checked ? "" : undefined} {...cues.toggle}>
+    <label className="layout-option" data-selected={checked ? "" : undefined}>
       <input
         type="radio"
         name="nav_position"

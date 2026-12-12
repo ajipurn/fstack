@@ -6,7 +6,6 @@ import { Textarea } from "pui/textarea";
 import { errorMessage } from "../../lib/api";
 import { clock, count, ms, usd } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
-import { play } from "../../lib/sound";
 import { AudioPlayer, Empty, Kbd, ModelPicker, Morph, Panel, Skeleton } from "../../ui";
 import { capable, MAX_SPEECH, voicesFor, type SpeechForm } from "./audio";
 import { useSpeak, useWaveform } from "./hooks";
@@ -36,15 +35,7 @@ export function SpeechTab({
   function submit() {
     if (!ready || speak.isPending) return;
     const instructions = form.instructions.trim();
-    speak.mutate(
-      { provider_id: provider.id, model: model.trim(), voice, text: form.text, ...(instructions ? { instructions } : {}) },
-      {
-        onSuccess: () => play("success"),
-        onError: (error) => {
-          if (!(error instanceof DOMException)) play("error");
-        },
-      },
-    );
+    speak.mutate({ provider_id: provider.id, model: model.trim(), voice, text: form.text, ...(instructions ? { instructions } : {}) });
   }
 
   if (providers.isPending) return <Skeleton className="h-96" />;

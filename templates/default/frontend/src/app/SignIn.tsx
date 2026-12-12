@@ -2,7 +2,6 @@ import { Button } from "pui/button";
 import { Input } from "pui/input";
 import { useState, type FormEvent } from "react";
 import { errorMessage } from "../lib/api";
-import { play } from "../lib/sound";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { useSignIn } from "./session";
@@ -13,7 +12,7 @@ export function SignIn() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    signIn.mutate({ key }, { onError: () => play("error"), onSuccess: () => play("success") });
+    signIn.mutate({ key });
   }
 
   return (

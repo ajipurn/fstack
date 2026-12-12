@@ -122,6 +122,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   sidebar's card says the worker's state at its right, and the pill's tooltip has the
   details (`app/status.ts`). The sidebar's brand no longer carries its own environment
   line.
+- **Only toasts make a sound.** Buttons, tabs, the layout cards and the Configure list no
+  longer tap or tick, and sign-in, a Playground reply and a finished speech are silent; a
+  success, error or info toast (`lib/notify.ts`) still sounds, info now with cuelume's
+  `ready`. Turning sound on no longer plays a cue of its own. `cues` is gone from
+  `lib/sound.ts`, so a project that spread `{...cues.press}` (or another) on its own
+  controls drops it; `play` stays for `notify`.
 - **Toasts follow the system's light or dark scheme**, not the dashboard's theme: a light
   toast on a light system, a dark one on a dark system. The `--background`, `--foreground`
   and `--muted-foreground` variables notch-toast reads moved from `:root` to `.nt-root` in

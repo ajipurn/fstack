@@ -28,7 +28,7 @@ vi.mock("../../lib/api", async (original) => ({
     api.calls.push({ method: "DELETE", path });
   },
 }));
-vi.mock("../../lib/sound", () => ({ cues: {}, play: () => {} }));
+vi.mock("../../lib/sound", () => ({ play: () => {} }));
 vi.mock("../../lib/notify", () => ({ notify: { success: () => {}, error: () => {}, info: () => {} } }));
 
 const base = {

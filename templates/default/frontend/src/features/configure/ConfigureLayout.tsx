@@ -1,7 +1,6 @@
 import { LayoutSideContentLeft, PlugConnection, TagDollar } from "@gravity-ui/icons";
 import { NavLink, Outlet } from "react-router";
 import { MODULE_CONFIGURE } from "../../app/modules";
-import { cues } from "../../lib/sound";
 
 const ITEMS = [
   { to: "providers", label: "Providers", icon: <PlugConnection /> },
@@ -20,7 +19,7 @@ export function ConfigureLayout() {
         <div className="mb-2 px-2 text-xs font-medium text-muted">Configure</div>
         <nav className="subnav">
           {NAV_ITEMS.map((item) => (
-            <NavLink key={item.to} to={item.to} className="subnav-item" {...cues.hover}>
+            <NavLink key={item.to} to={item.to} className="subnav-item">
               {item.icon}
               {item.label}
             </NavLink>

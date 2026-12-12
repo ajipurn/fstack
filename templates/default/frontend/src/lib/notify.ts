@@ -1,7 +1,8 @@
 import { toast } from "notch-toast";
 import { play } from "./sound";
 
-/** Toasts with matching sounds. notch-toast is latest-wins, so keep titles short. */
+/** Toasts, each with its sound (the only sounds the dashboard makes; off until the viewer
+ *  turns them on). notch-toast is latest-wins, so keep titles short. */
 export const notify = {
   success(title: string) {
     play("success");
@@ -12,6 +13,7 @@ export const notify = {
     return toast.error(title.length > 120 ? `${title.slice(0, 117)}…` : title);
   },
   info(title: string) {
+    play("ready");
     return toast.info(title);
   },
   loading(title: string, id?: string) {

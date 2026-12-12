@@ -13,7 +13,6 @@ import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ms, tokens, usd } from "../../lib/format";
 import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
-import { play } from "../../lib/sound";
 import type { StoredFile } from "../../lib/types";
 import { Chip, CodeBlock, CopyButton, Empty, Field, Kbd, ModelPicker, Morph, PageHeader, Panel, Skeleton } from "../../ui";
 import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
@@ -154,7 +153,6 @@ export function PlaygroundPage() {
     setSentAt(Date.now());
     chat.mutate(request, {
       onSuccess: (reply) => {
-        play("success");
         setSaved((s) => ({
           ...s,
           messages: [
@@ -167,9 +165,6 @@ export function PlaygroundPage() {
             },
           ],
         }));
-      },
-      onError: (error) => {
-        if (!(error instanceof DOMException)) play("error");
       },
     });
   }

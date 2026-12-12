@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
-import { cues } from "../lib/sound";
 
 /** `group` labels a run of tabs in the sidebar (the header ignores it). */
 export type Tab = { to: string; label: string; icon?: ReactNode; end?: boolean; group?: string };
@@ -78,7 +77,7 @@ export function NavTabs({ tabs }: { tabs: Tab[] }) {
         style={hover ? hoverStyle(hover.box) : undefined}
       />
       {tabs.map((tab) => (
-        <NavLink key={tab.to} to={tab.to} end={tab.end} className="nav-tab" onPointerEnter={enter} {...cues.hover}>
+        <NavLink key={tab.to} to={tab.to} end={tab.end} className="nav-tab" onPointerEnter={enter}>
           {tab.icon}
           <span className="truncate">{tab.label}</span>
         </NavLink>

@@ -6,7 +6,7 @@ import { ActionBar } from "./ActionBar";
 import { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
 import { SaveBar } from "./SaveBar";
 
-vi.mock("../lib/sound", () => ({ cues: {} }));
+vi.mock("../lib/sound", () => ({ play: () => {} }));
 vi.mock("./Morph", () => ({ Morph: ({ children }: { children: string | number }) => String(children) }));
 
 let host: HTMLDivElement;

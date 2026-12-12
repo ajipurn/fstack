@@ -1,16 +1,8 @@
-import { bind, play as cue, setEnabled, setVolume, type SoundName } from "cuelume";
+import { play as cue, setEnabled, setVolume, unlock, type SoundName } from "cuelume";
 import { useCallback, useSyncExternalStore } from "react";
 
 const KEY = "fstack-starter:sound";
 const EVENT = "app:sound";
-
-/** Spread on controls: `<button {...cues.press}>`. `bind()` wires them up. */
-export const cues = {
-  press: { "data-cuelume-press": "", "data-cuelume-release": "" },
-  toggle: { "data-cuelume-toggle": "" },
-  hover: { "data-cuelume-hover": "tick" },
-  nav: { "data-cuelume-press": "page" },
-} as const;
 
 /** Off until the viewer turns it on. */
 function read(): boolean {
@@ -21,23 +13,20 @@ function read(): boolean {
   }
 }
 
-/** pui's buttons carry no cue, so a button that names none taps. It runs in the capture
- *  phase, before `bind()`'s listeners read the attribute on the way back up. */
-function tapButtons(event: Event) {
-  const button = event.target instanceof Element ? event.target.closest("button") : null;
-  if (button && ![...button.attributes].some((attribute) => attribute.name.startsWith("data-cuelume-"))) {
-    button.setAttribute("data-cuelume-tap", "");
-  }
+/** Some browsers only start audio inside a gesture, and a toast sounds after the click that
+ *  caused it: every press starts it while sound is on (a no-op once it runs). */
+function start() {
+  if (read()) void unlock();
 }
 
 export function initSound() {
   setEnabled(read());
   setVolume(0.55);
-  document.addEventListener("pointerdown", tapButtons, true);
-  document.addEventListener("keydown", tapButtons, true);
-  bind();
+  document.addEventListener("pointerdown", start, true);
+  document.addEventListener("keydown", start, true);
 }
 
+/** Only toasts make a sound: `lib/notify.ts` is this function's one caller. */
 export function play(name: SoundName) {
   if (read()) cue(name);
 }
@@ -58,7 +47,7 @@ export function useSoundEnabled(): [boolean, () => void] {
       /* private mode */
     }
     setEnabled(next);
-    if (next) cue("toggle");
+    if (next) void unlock();
     window.dispatchEvent(new Event(EVENT));
   }, []);
   return [enabled, toggle];

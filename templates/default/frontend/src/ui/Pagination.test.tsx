@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { usePageSize } from "../lib/pageSize";
 import { Pagination } from "./Pagination";
 
-vi.mock("../lib/sound", () => ({ cues: {} }));
+vi.mock("../lib/sound", () => ({ play: () => {} }));
 
 let host: HTMLDivElement;
 let root: Root;
