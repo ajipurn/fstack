@@ -17,6 +17,7 @@ on a best-effort basis: without it those calls stay unpriced until a manual pric
 
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -92,6 +93,16 @@ def _rates(row: dict[str, Any]) -> Rates:
 
 def find_rates(db: Connection, catalog_id: str, model: str) -> Rates | None:
     """Exact match first, then progressively looser matches. None = unpriced."""
+    row = find_price_row(db, catalog_id, model)
+    return _rates(row) if row else None
+
+
+def _priced(row: Any) -> bool:
+    return row["input"] is not None or bool(unit_rates(row["unit_rates"]))
+
+
+def find_price_row(db: Connection, catalog_id: str, model: str) -> dict[str, Any] | None:
+    """The catalog row a call to `model` through `catalog_id` is billed at (find_rates)."""
     candidates = [(catalog_id, model)]
     stripped = _BEDROCK_PROFILE.sub("", model)
     if stripped != model:
@@ -103,8 +114,8 @@ def find_rates(db: Connection, catalog_id: str, model: str) -> Rates | None:
             "SELECT * FROM master_model_prices WHERE catalog_id=? AND model_id=?",
             (catalog, model_id),
         ).fetchone()
-        if row and (row["input"] is not None or unit_rates(row["unit_rates"])):
-            return _rates(row)
+        if row and _priced(row):
+            return dict(row)
     # Same model id published by a first-party catalog (e.g. a proxy serving gpt-5.4),
     # or the id after the vendor prefix ("openai/gpt-5.4" on OpenRouter-style gateways).
     names = {stripped, stripped.rsplit("/", 1)[-1]}
@@ -116,10 +127,35 @@ def find_rates(db: Connection, catalog_id: str, model: str) -> Rates | None:
             " AND (input IS NOT NULL OR unit_rates IS NOT NULL)",
             (name,),
         ).fetchall()
-        if row["input"] is not None or unit_rates(row["unit_rates"])
+        if _priced(row)
     ]
     rows.sort(key=lambda r: (r["catalog_id"] not in FIRST_PARTY, r["catalog_id"]))
-    return _rates(rows[0]) if rows else None
+    return dict(rows[0]) if rows else None
+
+
+def describe_models(db: Connection, catalog_id: str, models: Sequence[str]) -> list[dict[str, Any]]:
+    """Each model as the dashboard's model picker shows it: the name and context window its
+    catalog row gives, and the prices its calls are billed at (per 1M tokens, the matching
+    find_rates does, so the picker never calls a priced model unpriced). None = unknown."""
+    own = {}
+    if catalog_id:
+        sql = "SELECT * FROM master_model_prices WHERE catalog_id=?"
+        own = {row["model_id"]: dict(row) for row in db.execute(sql, (catalog_id,)).fetchall()}
+    out = []
+    for model in models:
+        row = own.get(model)
+        billed = row if row and _priced(row) else find_price_row(db, catalog_id, model)
+        facts = row or billed
+        out.append(
+            {
+                "id": model,
+                "name": facts["name"] if facts else None,
+                "context": facts["context_limit"] if facts else None,
+                "input": billed["input"] if billed else None,
+                "output": billed["output"] if billed else None,
+            }
+        )
+    return out
 
 
 def _tier(rates: Rates, input_tokens: int) -> dict[str, Any]:

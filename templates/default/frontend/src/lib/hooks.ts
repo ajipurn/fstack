@@ -18,6 +18,7 @@ import type {
   PromptSummary,
   PromptVersion,
   Provider,
+  ProviderModel,
   RunInput,
   RunResult,
   StoredFile,
@@ -32,6 +33,12 @@ import type {
 export const useHealth = () =>
   useQuery({ queryKey: keys.health, queryFn: () => get<Health>("/health"), refetchInterval: 15_000 });
 export const useProviders = () => useQuery({ queryKey: keys.providers, queryFn: () => get<Provider[]>("/providers") });
+export const useProviderModels = (id: string) =>
+  useQuery({
+    queryKey: keys.providerModels(id),
+    queryFn: () => get<ProviderModel[]>(`/providers/${encodeURIComponent(id)}/models`),
+    enabled: !!id,
+  });
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => get<PromptSummary[]>("/prompts") });
 export const usePrompt = (key: string) =>
   useQuery({

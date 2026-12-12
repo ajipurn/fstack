@@ -34,6 +34,12 @@ def list_providers(db: DB, _: Actor):
     return providers.list_providers(db)
 
 
+@router.get("/{provider_id}/models")
+def provider_models(provider_id: str, db: DB, _: Actor):
+    """Its listed models with name, context and billed prices (the model picker)."""
+    return providers.models_of(db, provider_id)
+
+
 @router.post("", status_code=201)
 def create_provider(body: ProviderWrite, url: DatabaseUrl, actor: Actor):
     with transaction(url) as db:

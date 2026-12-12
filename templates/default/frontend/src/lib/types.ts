@@ -27,6 +27,10 @@ export type Provider = {
   updated_at: string;
 };
 
+/** A provider's listed model with what its catalog knows (`/providers/{id}/models`): prices
+ *  are the ones its calls are billed at, per 1M tokens. null = unknown. */
+export type ProviderModel = { id: string; name: string | null; context: number | null; input: number | null; output: number | null };
+
 export type Capability = "text" | MediaCapability;
 export type MediaCapability = "transcribe" | "speech";
 

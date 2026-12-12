@@ -7,6 +7,8 @@ export const keys = {
   session: ["session"] as const,
   health: ["health"] as const,
   providers: ["providers"] as const,
+  // Under providers, so saving one (which invalidates the list) refreshes its models too.
+  providerModels: (id: string) => ["providers", id, "models"] as const,
   prompts: ["prompts"] as const,
   prompt: (key: string) => ["prompts", key] as const,
   models: (catalog: string, q: string) => ["models", catalog, q] as const,

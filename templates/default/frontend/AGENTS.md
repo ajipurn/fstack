@@ -14,7 +14,8 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
-  AgentRun (an agent run's page, fed by `features/agents/runs.ts`), and the rest:
+  AgentRun (an agent run's page, fed by `features/agents/runs.ts`), ModelPicker (a text
+  model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`), and the rest:
   Breadcrumb, GenerationStats, DateRangePicker, Sunburst. Import each from its own path; its
   CSS comes with it. Pages compose them; don't
   restyle them inside features (`styles/pui.css` holds how a few sit in the dashboard's
@@ -30,8 +31,10 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`vite.config.ts`).
 - The app's own compositions (`src/ui/index.ts`): Panel, Card, PageHeader, SectionHeader,
   Field, Chip, Dot, Kbd, Empty, Skeleton, Spinner, Stat, BarChart, Meter, CodeBlock,
-  CopyButton, Morph, AudioPlayer, ScrollArea, ModelPicker (pui's Combobox over a provider's
-  models), Pagination, ActionBar, SaveBar.
+  CopyButton, Morph, AudioPlayer, ScrollArea, CatalogModelPicker (pui's ModelPicker over a
+  provider's text models, with their catalog names, context and billed prices from
+  `/providers/{id}/models`, and any typed id), ModelPicker (pui's Combobox over a plain list
+  of model ids: the audio pages and a prompt's test run), Pagination, ActionBar, SaveBar.
 - Lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
   `header`, `cell`) and `rows`: `sortValue` sorts in the browser, `sortable` leaves it to
   the server; `loading` draws skeleton rows, `empty` an `<Empty>` (shown alone when there

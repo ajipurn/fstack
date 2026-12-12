@@ -3,7 +3,7 @@ import { Input } from "pui/input";
 import { Select } from "pui/select";
 import type { ReactNode } from "react";
 import type { Provider } from "../../lib/types";
-import { Chip, Field, ModelPicker, Skeleton } from "../../ui";
+import { CatalogModelPicker, Chip, Field, Skeleton } from "../../ui";
 import { formProblems, type AgentForm } from "./form";
 import type { AgentTool } from "./types";
 
@@ -44,24 +44,22 @@ export function AgentFields({
         />
       </div>
       {children}
-      <Select
-        label="Provider"
-        value={form.provider_id}
-        onValueChange={(id) => onChange({ provider_id: id, model: "" })}
-        options={offered.map((p) => ({
-          value: p.id,
-          label: p.name,
-          description: !p.enabled ? "disabled" : p.models.length ? `${p.models.length} models` : "no models loaded",
-        }))}
-      />
-      <ModelPicker
-        label="Model"
-        description={provider && !provider.models.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
-        models={provider?.models ?? []}
-        value={form.model}
-        disabled={!provider}
-        onValueChange={(model) => onChange({ model })}
-      />
+      <div className="col-span-2">
+        <Select
+          label="Provider"
+          value={form.provider_id}
+          onValueChange={(id) => onChange({ provider_id: id, model: "" })}
+          options={offered.map((p) => ({
+            value: p.id,
+            label: p.name,
+            description: !p.enabled ? "disabled" : p.models.length ? `${p.models.length} models` : "no models loaded",
+          }))}
+        />
+      </div>
+      {/* Full width: the picker's summary (context and prices) needs the room. */}
+      <div className="col-span-2">
+        <CatalogModelPicker provider={provider} value={form.model} onValueChange={(model) => onChange({ model })} />
+      </div>
       <Field label="Tools" className="col-span-2 space-y-2">
         {!tools ? (
           <Skeleton className="h-10" />

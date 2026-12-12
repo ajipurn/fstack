@@ -312,3 +312,41 @@ def test_v2_downloads_are_best_effort(monkeypatch: pytest.MonkeyPatch) -> None:
     assert found == {"openai": {"whisper-1": {"cost": {}}}}
     assert sorted(asked) == ["/google.json", "/openai.json"]  # odd ids never reach a URL
     assert real.fetch_units({"openai"}, url="") == {}
+
+
+def test_a_providers_models_carry_the_facts_and_prices_they_are_billed_at(
+    client: TestClient, priced: str
+) -> None:
+    listed = ["gpt-test-mini", "openai/claude-test", "made-up"]
+    provider = add_provider(client, models=listed, catalog_id="openai")
+    response = client.get(f"/api/providers/{provider['id']}/models")
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        {
+            "id": "gpt-test-mini",
+            "name": "GPT Test Mini",
+            "context": 400000,
+            "input": 0.25,
+            "output": 2.0,
+        },
+        # Not in its own catalog: billed at the first-party price, as find_rates does.
+        {
+            "id": "openai/claude-test",
+            "name": "Claude Test",
+            "context": 1000000,
+            "input": 1.0,
+            "output": 5.0,
+        },
+        {"id": "made-up", "name": None, "context": None, "input": None, "output": None},
+    ]
+    with transaction(priced) as db:
+        for model in listed:
+            rates = pricing.find_rates(db, "openai", model)
+            described = pricing.describe_models(db, "openai", [model])[0]
+            assert (described["input"], described["output"]) == (
+                (rates.input, rates.output) if rates else (None, None)
+            )
+
+
+def test_an_unknown_providers_models_are_not_found(client: TestClient) -> None:
+    assert client.get("/api/providers/nope/models").status_code == 404

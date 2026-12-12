@@ -136,6 +136,15 @@ or template changes a project has to act on (a migration, a new dependency, a
   top navigation), green while a worker runs, amber while jobs would wait for one, red when
   the API can't be reached, grey until it answers. Its tooltip has a line for the API and
   one for the worker (`app/status.ts`).
+- **The Playground and an agent's form pick their model in pui's ModelPicker**
+  (`CatalogModelPicker` in `src/ui`): a pill with a search that finds a model by name or id
+  (or takes an id the list doesn't have), and under it the model's context window and its
+  input and output price per million tokens. They come from the new
+  `GET /api/providers/{id}/models`, which matches each listed model to its catalog the way
+  billing does (`pricing.describe_models`, beside `find_rates`, now built on
+  `find_price_row`), so a model shows "Unpriced" or "Unknown" only when its calls are
+  recorded so. A blank model takes the provider's first. The audio pages and a prompt's
+  test run keep the plain `ModelPicker`.
 - **Only toasts make a sound.** Buttons, tabs, the layout cards and the Configure list no
   longer tap or tick, and sign-in, a Playground reply and a finished speech are silent; a
   success, error or info toast (`lib/notify.ts`) still sounds, info now with cuelume's

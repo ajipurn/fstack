@@ -14,7 +14,7 @@ import { errorMessage } from "../../lib/api";
 import { ms, tokens, usd } from "../../lib/format";
 import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import { Chip, CodeBlock, CopyButton, Empty, Field, Kbd, ModelPicker, Morph, PageHeader, Panel, Skeleton } from "../../ui";
+import { CatalogModelPicker, Chip, CodeBlock, CopyButton, Empty, Field, Kbd, Morph, PageHeader, Panel, Skeleton } from "../../ui";
 import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
 import { modelFamily, replyStats, statsModel, type ReplyStats } from "./stats";
 import type { ChatMessage, PlaygroundChat, ToolRun } from "./types";
@@ -235,12 +235,9 @@ export function PlaygroundPage() {
               description: p.models.length ? `${p.models.length} models` : "no models loaded",
             }))}
           />
-          <ModelPicker
-            label="Model"
-            description={provider && !provider.models.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
-            models={provider?.models ?? []}
+          <CatalogModelPicker
+            provider={provider}
             value={model}
-            disabled={!provider}
             onValueChange={(next) => provider && update({ provider: provider.id, model: next })}
           />
           <Select

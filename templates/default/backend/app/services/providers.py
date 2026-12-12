@@ -13,7 +13,7 @@ from app.llm import media
 from app.llm.backends import MEDIA, ModelSpec, default_catalog
 from app.llm.client import CallFailed, list_models
 from app.schemas.models import ProviderProbe, ProviderUpdate, ProviderWrite
-from app.services import audit
+from app.services import audit, pricing
 
 CONNECTION_FIELDS = ("kind", "protocol", "base_url", "region")
 
@@ -50,6 +50,12 @@ def find_row(db: Connection, ref: str) -> dict[str, Any]:
     if not row:
         raise NotFound(f"Provider '{ref}' not found.")
     return dict(row)
+
+
+def models_of(db: Connection, provider_id: str) -> list[dict[str, Any]]:
+    """The provider's listed text models with what its catalog knows of each."""
+    provider = public(get_row(db, provider_id))
+    return pricing.describe_models(db, provider["catalog_id"], provider["models"])
 
 
 def list_providers(db: Connection) -> list[dict[str, Any]]:

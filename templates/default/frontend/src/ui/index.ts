@@ -4,6 +4,7 @@ export { BarChart, Meter, type Bar } from "./BarChart";
 export { cn } from "./cn";
 export { CodeBlock } from "./CodeBlock";
 export { CopyButton } from "./CopyButton";
+export { CatalogModelPicker } from "./CatalogModelPicker";
 export { ModelPicker } from "./ModelPicker";
 export { Morph } from "./Morph";
 export { Pagination } from "./Pagination";
