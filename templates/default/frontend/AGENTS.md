@@ -46,7 +46,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
 - Text sizes: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 … `text-xl` 20).
-- Sizes are pui's: xs 24 / sm 32 / md 40 / lg 44 px, each with pui's text, padding and
+- Sizes are pui's: xs 24 / sm 32 / md 40 / lg 48 px, each with pui's text, padding and
   radius. The app's own control-like pieces (nav items, crumbs, the worker status, the
   account card) take the same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius

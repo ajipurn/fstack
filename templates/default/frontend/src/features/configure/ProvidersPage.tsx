@@ -426,7 +426,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 <Field label="API" className="col-span-2">
                   <SegmentedControl
                     value={form.protocol}
-                    onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                    onValueChange={(v) => set("protocol", v)}
                     options={[
                       { value: "chat", label: "Chat Completions" },
                       { value: "responses", label: "Responses" },
@@ -448,7 +448,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 <Field label="Protocol" hint="Responses: gpt-oss models only">
                   <SegmentedControl
                     value={form.protocol}
-                    onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                    onValueChange={(v) => set("protocol", v)}
                     options={[
                       { value: "chat", label: "Chat" },
                       { value: "responses", label: "Responses" },
@@ -462,7 +462,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 <Field label="API" hint="OpenAI v1 serves GPT, DeepSeek, Grok and other Foundry Models" className="col-span-2">
                   <SegmentedControl
                     value={form.foundry_api}
-                    onValueChange={(api) => set("foundry_api", api as FoundryApi)}
+                    onValueChange={(api) => set("foundry_api", api)}
                     options={[
                       { value: "openai", label: "OpenAI v1" },
                       { value: "claude", label: "Claude" },
@@ -483,7 +483,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                   <Field label="Protocol">
                     <SegmentedControl
                       value={form.protocol}
-                      onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                      onValueChange={(v) => set("protocol", v)}
                       options={[
                         { value: "chat", label: "Chat" },
                         { value: "responses", label: "Responses" },
@@ -509,7 +509,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
               <Field label="API" className="col-span-2">
                 <SegmentedControl
                   value={form.bedrock_api}
-                  onValueChange={(api) => setBedrockApi(api as BedrockApi)}
+                  onValueChange={(api) => setBedrockApi(api)}
                   options={[
                     { value: "converse", label: "Converse" },
                     { value: "mantle", label: "Mantle · OpenAI-compatible" },
@@ -523,7 +523,7 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
                 <Field label="Protocol">
                   <SegmentedControl
                     value={form.protocol}
-                    onValueChange={(v) => set("protocol", v as Form["protocol"])}
+                    onValueChange={(v) => set("protocol", v)}
                     options={[
                       { value: "chat", label: "Chat" },
                       { value: "responses", label: "Responses" },
