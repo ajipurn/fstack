@@ -151,6 +151,13 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **pui's current rows, checks, washes and focus rings take the dashboard's accent**
   (`--pui-detail: var(--accent)` in `styles/tokens.css`), not pui's blue detail, so the
   sidebar's current row and rail space are monochrome like the rest.
+- **Overview's figures are pui's Metric explorer** (`pui/metric-explorer`): spend,
+  requests, error rate and average latency over the last 7 or 30 days, each beside the
+  period before it, with a sparkline; a card opens a daily chart with the previous period
+  dashed behind it. Spend and requests add up over the window; the error rate and latency
+  average over it weighted by the day's requests (`features/overview/metrics.ts`). Spend,
+  errors and latency are better down, so a rise there shows red. It replaces the four stat
+  cards and the spend chart.
 - **Every table is pui's DataTable, paged with pui's Pagination.** Background jobs, the
   Prompts list and Models & pricing were plain tables; Agents, an agent's runs, Audio's
   recordings and Usage's requests had no pages (the latest 50, or Load more). Each now has
