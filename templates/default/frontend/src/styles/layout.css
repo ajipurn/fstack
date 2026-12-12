@@ -503,6 +503,56 @@ a.crumb:hover {
 }
 
 /* Configure → Layout: one card per layout, each with a miniature of it. */
+/* Appearance's accents: a swatch and a name per choice, around native radios. */
+.accent-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.accent-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--control-h-sm);
+  padding: 0 0.75rem 0 0.5rem;
+  border-radius: var(--control-r);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.accent-option:hover {
+  box-shadow: inset 0 0 0 1px var(--line-3);
+}
+.accent-option[data-selected] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.accent-option:has(:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--line-3), var(--focus-ring);
+}
+.accent-swatch {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  border-radius: 999px;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+.accent-swatch[data-accent-swatch="project"] { --swatch: var(--accent-base); }
+.accent-swatch[data-accent-swatch="iris"] { --swatch: var(--accent-iris); }
+.accent-swatch[data-accent-swatch="blue"] { --swatch: var(--accent-blue); }
+.accent-swatch[data-accent-swatch="jade"] { --swatch: var(--accent-jade); }
+.accent-swatch[data-accent-swatch="amber"] { --swatch: var(--accent-amber); }
+.accent-swatch[data-accent-swatch="rose"] { --swatch: var(--accent-rose); }
+[data-theme="dark"] .accent-swatch[data-accent-swatch="project"] { --swatch: color-mix(in oklab, var(--accent-base) 22%, #ececf0); }
+[data-theme="dark"] .accent-swatch[data-accent-swatch="iris"] { --swatch: var(--accent-iris-dark); }
+[data-theme="dark"] .accent-swatch[data-accent-swatch="blue"] { --swatch: var(--accent-blue-dark); }
+[data-theme="dark"] .accent-swatch[data-accent-swatch="jade"] { --swatch: var(--accent-jade-dark); }
+[data-theme="dark"] .accent-swatch[data-accent-swatch="amber"] { --swatch: var(--accent-amber-dark); }
+[data-theme="dark"] .accent-swatch[data-accent-swatch="rose"] { --swatch: var(--accent-rose-dark); }
+
 .layout-option {
   display: flex;
   flex-direction: column;

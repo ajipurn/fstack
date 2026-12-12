@@ -13,6 +13,11 @@ from app.services import audit
 
 DEFAULTS: dict[str, Any] = {
     "nav_position": "side",  # "side": sidebar on the left; "top": header with tabs
+    # Appearance: pui's theme options for the whole dashboard (Configure → Appearance).
+    "accent": "project",  # the project's own (`fstack new --accent`), or one of pui's
+    "density": "compact",  # control heights: compact −4px, default, comfortable +4px
+    "radius": "medium",  # corners: none, small, medium (pui's own), large, full
+    "scale": 95,  # type, spacing and controls, in percent
 }
 
 

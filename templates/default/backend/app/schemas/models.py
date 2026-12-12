@@ -317,9 +317,17 @@ class SpeechCreate(Model):
 # ── settings ─────────────────────────────────────────────────────────────────
 
 NavPosition = Literal["top", "side"]
+Accent = Literal["project", "iris", "blue", "jade", "amber", "rose"]
+Density = Literal["compact", "default", "comfortable"]
+Radius = Literal["none", "small", "medium", "large", "full"]
+Scale = Literal[90, 95, 100, 105, 110]
 
 
 class SettingsUpdate(Model):
     """Fields left out keep their value."""
 
     nav_position: NavPosition | None = None
+    accent: Accent | None = None
+    density: Density | None = None
+    radius: Radius | None = None
+    scale: Scale | None = None

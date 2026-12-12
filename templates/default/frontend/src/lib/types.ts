@@ -266,4 +266,11 @@ export type JobProgress = { done: number; total: number | null; message: string 
 
 /** Workspace settings (Configure → Layout), shared by everyone who signs in. */
 export type NavPosition = "top" | "side";
-export type WorkspaceSettings = { nav_position: NavPosition };
+/** pui's theme options, for the whole workspace (Configure → Appearance). "project" is the
+ *  project's own accent (`fstack new --accent`). */
+export type Accent = "project" | "iris" | "blue" | "jade" | "amber" | "rose";
+export type Density = "compact" | "default" | "comfortable";
+export type Radius = "none" | "small" | "medium" | "large" | "full";
+/** Percent of pui's sizes: type, spacing and controls. */
+export type Scale = 90 | 95 | 100 | 105 | 110;
+export type WorkspaceSettings = { nav_position: NavPosition; accent: Accent; density: Density; radius: Radius; scale: Scale };

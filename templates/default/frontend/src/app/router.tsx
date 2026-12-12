@@ -33,7 +33,9 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="providers" replace /> },
           { path: "providers", lazy: async () => ({ Component: (await import("../features/configure/ProvidersPage")).ProvidersPage }) },
           { path: "models", lazy: async () => ({ Component: (await import("../features/configure/ModelsPage")).ModelsPage }) },
-          { path: "layout", lazy: async () => ({ Component: (await import("../features/configure/LayoutPage")).LayoutPage }) },
+          { path: "appearance", lazy: async () => ({ Component: (await import("../features/configure/AppearancePage")).AppearancePage }) },
+          // The page was Layout before it held the theme too.
+          { path: "layout", element: <Navigate to="../appearance" replace /> },
         ],
       },
       { path: "*", element: <Navigate to="/" replace /> },

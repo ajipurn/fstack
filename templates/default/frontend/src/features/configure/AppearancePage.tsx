@@ -1,7 +1,8 @@
 import { Check } from "@gravity-ui/icons";
+import { SegmentedControl } from "pui/segmented-control";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
-import type { NavPosition } from "../../lib/types";
-import { PageHeader, SectionHeader, Skeleton } from "../../ui";
+import type { Accent, Density, NavPosition, Radius, Scale } from "../../lib/types";
+import { Field, PageHeader, SectionHeader, Skeleton } from "../../ui";
 
 type Option = { value: NavPosition; title: string; description: string };
 
@@ -76,14 +77,38 @@ function Preview({ value }: { value: NavPosition }) {
   );
 }
 
-export function LayoutPage() {
+const ACCENTS: { value: Accent; label: string }[] = [
+  { value: "project", label: "Project" },
+  { value: "iris", label: "Iris" },
+  { value: "blue", label: "Blue" },
+  { value: "jade", label: "Jade" },
+  { value: "amber", label: "Amber" },
+  { value: "rose", label: "Rose" },
+];
+const DENSITIES: { value: Density; label: string }[] = [
+  { value: "compact", label: "Compact" },
+  { value: "default", label: "Default" },
+  { value: "comfortable", label: "Comfortable" },
+];
+const RADII: { value: Radius; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+  { value: "full", label: "Full" },
+];
+const SCALES: Scale[] = [90, 95, 100, 105, 110];
+
+/** How the dashboard looks, for everyone in the workspace: its navigation, and pui's theme
+ *  options (src/app/look.ts applies them). Each choice saves at once. */
+export function AppearancePage() {
   const settings = useSettings();
   const save = useSaveSettings();
-  const current = settings.data?.nav_position;
+  const current = settings.data;
 
   return (
     <>
-      <PageHeader title="Layout" description="How the dashboard is arranged. It applies to everyone who signs in to this workspace." />
+      <PageHeader title="Appearance" description="How the dashboard looks. It applies to everyone who signs in to this workspace." />
       <SectionHeader title="Navigation" meta="Below 768px the sidebar folds into the header" />
       {current === undefined ? (
         <div className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
@@ -96,10 +121,61 @@ export function LayoutPage() {
             <LayoutOption
               key={option.value}
               option={option}
-              checked={option.value === current}
+              checked={option.value === current.nav_position}
               onSelect={() => save.mutate({ nav_position: option.value })}
             />
           ))}
+        </div>
+      )}
+      <div className="mt-8">
+        <SectionHeader title="Theme" meta="pui's options, on every page, menu and dialog" />
+      </div>
+      {current === undefined ? (
+        <Skeleton className="h-48 max-w-3xl" />
+      ) : (
+        <div className="grid max-w-3xl grid-cols-1 items-start gap-x-3 gap-y-5">
+          <Field label="Accent" hint="Buttons, the current page, checks and focus rings. Project is the accent the project was made with.">
+            <div role="radiogroup" aria-label="Accent" className="accent-options">
+              {ACCENTS.map((accent) => (
+                <label key={accent.value} className="accent-option" data-selected={accent.value === (current.accent ?? "project") ? "" : undefined}>
+                  <input
+                    type="radio"
+                    name="accent"
+                    value={accent.value}
+                    checked={accent.value === (current.accent ?? "project")}
+                    onChange={() => save.mutate({ accent: accent.value })}
+                    className="sr-only"
+                  />
+                  <span className="accent-swatch" data-accent-swatch={accent.value} aria-hidden="true" />
+                  {accent.label}
+                </label>
+              ))}
+            </div>
+          </Field>
+          <Field label="Density" hint="How tall every control and row is.">
+            <SegmentedControl
+              size="sm"
+              value={current.density ?? "compact"}
+              onValueChange={(density) => save.mutate({ density })}
+              options={DENSITIES}
+            />
+          </Field>
+          <Field label="Corners" hint="How round controls, menus, panels and dialogs are.">
+            <SegmentedControl
+              size="sm"
+              value={current.radius ?? "medium"}
+              onValueChange={(radius) => save.mutate({ radius })}
+              options={RADII}
+            />
+          </Field>
+          <Field label="Scale" hint="The size of text, spacing and controls.">
+            <SegmentedControl
+              size="sm"
+              value={String(current.scale ?? 95)}
+              onValueChange={(scale) => save.mutate({ scale: Number(scale) as Scale })}
+              options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
+            />
+          </Field>
         </div>
       )}
     </>

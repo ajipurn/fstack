@@ -4,6 +4,10 @@
 
 :root {
   --accent-base: #2f3037; /* fstack:accent */
+  /* The accent in use (Configure → Appearance): the project's own above, or one of pui's
+     (below); everything accent-coloured reads these. */
+  --accent-main: var(--accent-base);
+  --accent-main-dark: color-mix(in oklab, var(--accent-main) 22%, #ececf0);
 
   --font-ui: "Geist Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -63,10 +67,10 @@
   --line-2: #dcdce1;
   --line-3: #c3c3cb;
 
-  --accent: var(--accent-base);
+  --accent: var(--accent-main);
   --accent-ink: #ffffff; /* fstack:accent-ink */
-  --accent-soft: color-mix(in oklab, var(--accent-base) 9%, white);
-  --accent-soft-ink: color-mix(in oklab, var(--accent-base) 85%, black);
+  --accent-soft: color-mix(in oklab, var(--accent-main) 9%, white);
+  --accent-soft-ink: color-mix(in oklab, var(--accent-main) 85%, black);
 
   --ok: #1f9d47;
   --ok-soft: #e4f6e9;
@@ -95,7 +99,7 @@
 
   /* Clerk-style button anatomy: inner highlight + close/far drops + 1px ring. */
   --btn-inner: inset 0 1px 0 rgb(255 255 255 / 0.14);
-  --btn-ring: color-mix(in oklab, var(--accent-base) 100%, black 8%);
+  --btn-ring: color-mix(in oklab, var(--accent-main) 100%, black 8%);
 
   /* Sidebar layout: a recessed rail, a raised chip for the current page, an inset sheet. */
   --sidebar-bg: #f3f3f5;
@@ -135,11 +139,12 @@
   --line-2: #303036;
   --line-3: #46464f;
 
-  /* A dark accent would vanish on dark surfaces: lift it toward white. */
-  --accent: color-mix(in oklab, var(--accent-base) 22%, #ececf0);
+  /* A dark accent would vanish on dark surfaces: lift it toward white (a pui accent has its
+     own dark shade). */
+  --accent: var(--accent-main-dark);
   --accent-ink: #121214;
-  --accent-soft: color-mix(in oklab, var(--accent-base) 30%, #1b1b1e);
-  --accent-soft-ink: color-mix(in oklab, var(--accent-base) 25%, #f2f2f4);
+  --accent-soft: color-mix(in oklab, var(--accent-main) 30%, #1b1b1e);
+  --accent-soft-ink: color-mix(in oklab, var(--accent-main) 25%, #f2f2f4);
 
   --ok: #3fbf68;
   --ok-soft: #11301d;
@@ -176,13 +181,14 @@
 }
 
 /* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
-   :where(), so these win. Sizes and radii stay pui's, at its compact density, a 95% scale
-   and its own rounding (controls xs 24 / sm 26.6 / md 34.2 / lg 41.8 px, 7.6px control
-   corners, 11.4px menus, 13.3px panels, 17.1px dialogs): the dense, tool-like look. The
-   app's scale above follows them. */
+   :where(), so these win. Sizes and radii stay pui's, at the workspace's appearance
+   (Configure → Appearance, the attributes below): by default its compact density, a 95%
+   scale and its own rounding (controls xs 24 / sm 26.6 / md 34.2 / lg 41.8 px, 7.6px
+   control corners, 11.4px menus, 13.3px panels, 17.1px dialogs), the dense, tool-like
+   look. The app's scale above follows them. */
 :root {
-  /* pui's PuiTheme options, set once for the page (portals too): density="compact",
-     scale={0.95}, radius="medium". */
+  /* pui's PuiTheme options, set once for the page (portals too), at their defaults:
+     density="compact", scale={0.95}, radius="medium". */
   --pui-row-adjust: -0.25rem;
   --pui-scale: 0.95;
   --pui-rounding: 1;
@@ -211,4 +217,84 @@
   --pui-shadow-resting: var(--shadow-xs);
   --pui-shadow-raised: var(--shadow-raised);
   --pui-shadow-floating: var(--shadow-popup);
+}
+
+/* The workspace's appearance (Configure → Appearance): src/app/look.ts sets these attributes
+   on <html>, and index.html before the first paint. Without one, the defaults above hold. */
+:root {
+  /* pui's accents, as pui draws them in light and dark. */
+  --accent-iris: oklch(53% 0.224 284);
+  --accent-iris-dark: oklch(79% 0.119 278);
+  --accent-blue: oklch(53% 0.217 262);
+  --accent-blue-dark: oklch(78% 0.12 250);
+  --accent-jade: oklch(49% 0.118 166);
+  --accent-jade-dark: oklch(80% 0.14 168);
+  --accent-amber: oklch(52% 0.14 54);
+  --accent-amber-dark: oklch(82% 0.15 73);
+  --accent-rose: oklch(53% 0.205 10);
+  --accent-rose-dark: oklch(79% 0.13 5);
+}
+:root[data-accent="iris"] {
+  --accent-main: var(--accent-iris);
+  --accent-main-dark: var(--accent-iris-dark);
+}
+:root[data-accent="blue"] {
+  --accent-main: var(--accent-blue);
+  --accent-main-dark: var(--accent-blue-dark);
+}
+:root[data-accent="jade"] {
+  --accent-main: var(--accent-jade);
+  --accent-main-dark: var(--accent-jade-dark);
+}
+:root[data-accent="amber"] {
+  --accent-main: var(--accent-amber);
+  --accent-main-dark: var(--accent-amber-dark);
+}
+:root[data-accent="rose"] {
+  --accent-main: var(--accent-rose);
+  --accent-main-dark: var(--accent-rose-dark);
+}
+/* pui's accents are saturated: white text on them, dark text on their lighter dark shade. */
+:root[data-accent]:not([data-accent="project"]) {
+  --accent-ink: #ffffff;
+}
+:root[data-theme="dark"][data-accent]:not([data-accent="project"]) {
+  --accent-ink: #121214;
+}
+
+/* Density moves every control's height: compact −4px (the default), default, comfortable +4px. */
+:root[data-density="default"] {
+  --pui-row-adjust: 0rem;
+}
+:root[data-density="comfortable"] {
+  --pui-row-adjust: 0.25rem;
+}
+
+/* Corners: pui's rounding times 0, ½, 1 (the default) or 1½; full makes controls pills. */
+:root[data-radius="none"] {
+  --pui-rounding: 0;
+}
+:root[data-radius="small"] {
+  --pui-rounding: 0.5;
+}
+:root[data-radius="large"] {
+  --pui-rounding: 1.5;
+}
+:root[data-radius="full"] {
+  --pui-rounding: 1.5;
+  --pui-radius-control: var(--pui-radius-pill);
+}
+
+/* Scale: pui's type, spacing and controls, and the app's, which read --pui-scale (95% by default). */
+:root[data-scale="90"] {
+  --pui-scale: 0.9;
+}
+:root[data-scale="100"] {
+  --pui-scale: 1;
+}
+:root[data-scale="105"] {
+  --pui-scale: 1.05;
+}
+:root[data-scale="110"] {
+  --pui-scale: 1.1;
 }

@@ -26,6 +26,7 @@ import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { withModuleTabs } from "./modules";
 import { NavTabs, type Tab } from "./NavTabs";
+import { useLook } from "./look";
 import { useNavLayout } from "./navLayout";
 import { RailSidebar } from "./RailSidebar";
 import { currentTab, sidebarItems, sidebarPages, sidebarSpaces, spaceOf, type Branch } from "./sidebar";
@@ -180,6 +181,8 @@ export function AppShell() {
   const { pathname } = useLocation();
   // Configure → Layout picks it for the workspace; below `md` a sidebar folds into the header.
   const nav = useNavLayout();
+  // The workspace's accent, density, corners and scale (Configure → Appearance).
+  useLook();
   const section = pathname.split("/")[1] ?? "";
   // Beside the sidebar the page scrolls inside its sheet, with the same overlay scrollbars
   // as the body's; with the header the body scrolls, so sticky bits stick to the window.

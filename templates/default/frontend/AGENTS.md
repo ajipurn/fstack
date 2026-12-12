@@ -57,14 +57,15 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   shadow; a panel's head and foot are split off by hairlines; table rows are 44px.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
-- Everything is at pui's 95% scale (`--pui-scale` in `styles/tokens.css`): pui's type,
-  spacing and controls, and the app's text sizes and Tailwind spacing, which multiply by it.
+- Everything is at the workspace's scale (`--pui-scale`, 95% unless Configure →
+  Appearance says otherwise): pui's type, spacing and controls, and the app's text sizes and
+  Tailwind spacing, which multiply by it.
   Text sizes before it: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 …
   `text-xl` 20). Never a size that skips the scale.
-- Sizes are pui's at its compact density and its own rounding (`--pui-row-adjust` and
-  `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 26.6 / md 34.2 / lg 41.8 px at the
-  95% scale, each with pui's text, padding and radius (7.6px control corners, 13.3px
-  panels). The app's
+- Sizes are pui's at the workspace's density and rounding (`--pui-row-adjust` and
+  `--pui-rounding` in `styles/tokens.css`; by default compact and pui's own): xs 24 / sm
+  26.6 / md 34.2 / lg 41.8 px at the default 95% scale, each with pui's text, padding and
+  radius (7.6px control corners, 13.3px panels). The app's
   own control-like pieces (nav items, crumbs, the status icon, the account avatar) take the
   same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius
@@ -73,6 +74,11 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
-- Workspace-wide preferences (the navigation layout today, a sidebar by default) are
-  `services/settings.py` keys with a default, read with `useSettings()`; Configure →
-  Layout edits them.
+- Workspace-wide preferences are `services/settings.py` keys with a default, read with
+  `useSettings()`; Configure → Appearance edits them: the navigation (a sidebar by default)
+  and pui's theme options, the accent (the project's own, or one of pui's), density, corners
+  and scale. `app/look.ts` puts the theme on `<html>` as `data-accent`, `data-density`,
+  `data-radius` and `data-scale` (index.html too, from the remembered settings, before the
+  first paint), and `styles/tokens.css` turns those into tokens. Anything accent-coloured
+  reads `--accent` (or `--accent-main`), never `--accent-base`, which is only the project's
+  own colour.

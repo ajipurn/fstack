@@ -1,10 +1,10 @@
-import { LayoutSideContentLeft, PlugConnection, TagDollar } from "@gravity-ui/icons";
+import { Palette, PlugConnection, TagDollar } from "@gravity-ui/icons";
 import { MODULE_CONFIGURE } from "../../app/modules";
 
 const PAGES = [
   { to: "providers", label: "Providers", icon: <PlugConnection /> },
   { to: "models", label: "Models & pricing", icon: <TagDollar /> },
-  { to: "layout", label: "Layout", icon: <LayoutSideContentLeft /> },
+  { to: "appearance", label: "Appearance", icon: <Palette /> },
 ];
 
 /** Configure's pages, modules' too (app/modules.ts): its own list and the sidebar's

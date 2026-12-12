@@ -150,6 +150,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **pui's current rows, checks, washes and focus rings take the dashboard's accent**
   (`--pui-detail: var(--accent)` in `styles/tokens.css`), not pui's blue detail, so the
   sidebar's current row and rail space are monochrome like the rest.
+- **Configure → Appearance sets pui's theme for the workspace**: the accent (the project's
+  own, or pui's iris, blue, jade, amber or rose, each with its dark shade), density
+  (compact, default, comfortable), corners (none to full) and scale (90–110%), beside the
+  navigation; the defaults are the look so far. The page was Layout (`/configure/layout`
+  now leads to `/configure/appearance`). They are workspace settings (`accent`,
+  `density`, `radius`, `scale`); `app/look.ts` sets them on `<html>` as data attributes,
+  index.html too before the first paint, and `styles/tokens.css` maps them to pui's and the
+  app's tokens. The accent in use is `--accent-main`: CSS of your own that read
+  `--accent-base` for the accent reads `--accent` instead.
 - **Rounder corners: pui's own rounding** (`--pui-rounding: 1` in `styles/tokens.css`,
   what `PuiTheme`'s `radius="medium"` sets), not three quarters of it: at the 95% scale
   controls and nav rows have 7.6px corners, menus 11.4px, panels and cards 13.3px, and

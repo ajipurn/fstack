@@ -29,7 +29,7 @@ it("puts every tab but Settings' in Workspace, and Configure's pages in Configur
 it("shows the space a path belongs to", () => {
   expect(spaceOf("/agents/42")).toBe("workspace");
   expect(spaceOf("/configure")).toBe("configure");
-  expect(spaceOf("/configure/layout")).toBe("configure");
+  expect(spaceOf("/configure/appearance")).toBe("configure");
   expect(spaceOf("/configurex")).toBe("workspace");
 });
 
