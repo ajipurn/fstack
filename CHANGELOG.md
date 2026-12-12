@@ -69,7 +69,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   worker status and account card follow the same scale: `--control-h-*` in
   `styles/tokens.css` now read pui's heights, and the new `--control-r-sm`, `--control-r`
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
-  radius (10.5px). `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
+  radius. `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
 - **pui v0.4.3, and a new sidebar: a rail beside pui's NavSidebar**
   (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
@@ -112,9 +112,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   card). The page's own step list, approval panel and answer panel are gone, and so is the
   AgentStatus pill: Cancel run and Copy answer are buttons in the page header. The input
   panel shows only for images or a second line.
-- **The dashboard is denser and flatter, like a tool.** pui runs at its compact density and
-  three quarters of its rounding (`--pui-row-adjust` and `--pui-rounding` in
-  `styles/tokens.css`), so controls have 6px corners and panels 10.5px. A panel is one
+- **The dashboard is denser and flatter, like a tool.** pui runs at its compact density
+  (`--pui-row-adjust` in `styles/tokens.css`). A panel is one
   surface with a hairline ring: its head and foot are split off by hairlines instead of
   sitting in a gray frame, and panels and cards have no drop shadow. Tables get a header
   strip and 44px rows (were 60px) split by hairlines, and the panel's ring is their border.
@@ -151,6 +150,10 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **pui's current rows, checks, washes and focus rings take the dashboard's accent**
   (`--pui-detail: var(--accent)` in `styles/tokens.css`), not pui's blue detail, so the
   sidebar's current row and rail space are monochrome like the rest.
+- **Rounder corners: pui's own rounding** (`--pui-rounding: 1` in `styles/tokens.css`,
+  what `PuiTheme`'s `radius="medium"` sets), not three quarters of it: at the 95% scale
+  controls and nav rows have 7.6px corners, menus 11.4px, panels and cards 13.3px, and
+  dialogs and drawers 17.1px.
 - **pui's compact density at a 95% scale, for the whole dashboard.** `--pui-scale: 0.95`
   joins `--pui-row-adjust` in `styles/tokens.css` (what `PuiTheme`'s `density="compact"`
   and `scale={0.95}` set), and the app's text sizes and Tailwind's `--spacing` multiply by

@@ -177,14 +177,15 @@
 
 /* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
    :where(), so these win. Sizes and radii stay pui's, at its compact density, a 95% scale
-   and three quarters of its rounding (controls xs 24 / sm 26.6 / md 34.2 / lg 41.8 px, 6px
-   control corners, 10.5px panels): the dense, tool-like look. The app's scale above
-   follows them. */
+   and its own rounding (controls xs 24 / sm 26.6 / md 34.2 / lg 41.8 px, 7.6px control
+   corners, 11.4px menus, 13.3px panels, 17.1px dialogs): the dense, tool-like look. The
+   app's scale above follows them. */
 :root {
-  /* pui's PuiTheme options, set once for the page (portals too): density="compact", scale={0.95}. */
+  /* pui's PuiTheme options, set once for the page (portals too): density="compact",
+     scale={0.95}, radius="medium". */
   --pui-row-adjust: -0.25rem;
   --pui-scale: 0.95;
-  --pui-rounding: 0.75;
+  --pui-rounding: 1;
   --pui-font-body: var(--font-ui);
   --pui-font-display: var(--font-ui);
   --pui-background: var(--surface);

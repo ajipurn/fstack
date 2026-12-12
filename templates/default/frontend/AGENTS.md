@@ -61,9 +61,10 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   spacing and controls, and the app's text sizes and Tailwind spacing, which multiply by it.
   Text sizes before it: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 …
   `text-xl` 20). Never a size that skips the scale.
-- Sizes are pui's at its compact density and three quarters of its rounding
-  (`--pui-row-adjust` and `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 26.6 / md
-  34.2 / lg 41.8 px at the 95% scale, each with pui's text, padding and radius. The app's
+- Sizes are pui's at its compact density and its own rounding (`--pui-row-adjust` and
+  `--pui-rounding` in `styles/tokens.css`): xs 24 / sm 26.6 / md 34.2 / lg 41.8 px at the
+  95% scale, each with pui's text, padding and radius (7.6px control corners, 13.3px
+  panels). The app's
   own control-like pieces (nav items, crumbs, the status icon, the account avatar) take the
   same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius
