@@ -46,7 +46,7 @@ export function SpeechTab({
           icon={<Microphone />}
           title="No provider can speak text"
           action={
-            <ButtonLink href="/configure/providers" variant="secondary">
+            <ButtonLink size="sm" href="/configure/providers" variant="secondary">
               Add a provider
             </ButtonLink>
           }

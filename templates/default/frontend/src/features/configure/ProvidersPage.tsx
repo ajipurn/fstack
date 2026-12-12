@@ -191,7 +191,7 @@ export function ProvidersPage() {
       ) : !providers.data?.length ? (
         <Panel>
           <Empty icon={<PlugConnection />} title="No providers yet" action={
-              <Button variant="secondary" onClick={() => setEditing("new")}>
+              <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
                 Add provider
               </Button>
             }>
@@ -378,13 +378,13 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
         width="34rem"
         footer={
           <>
-            <Button variant="secondary" className="mr-auto" loading={probe.isPending} onClick={loadModels}>
+            <Button size="sm" variant="secondary" className="mr-auto" loading={probe.isPending} onClick={loadModels}>
               {foundry ? "Test key" : "Load models"}
             </Button>
-            <Button variant="secondary" onClick={close}>
+            <Button size="sm" variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button
+            <Button size="sm"
               loading={save.isPending}
               onClick={() => save.mutate({ ...input, id: provider?.id, revision: provider?.revision }, { onSuccess: close })}
             >

@@ -79,7 +79,7 @@ export function AgentsPage() {
                 icon={<Persons />}
                 title="No providers yet"
                 action={
-                  <ButtonLink href="/configure/providers" variant="secondary">
+                  <ButtonLink size="sm" href="/configure/providers" variant="secondary">
                     Add a provider
                   </ButtonLink>
                 }
@@ -88,7 +88,7 @@ export function AgentsPage() {
               </Empty>
             ) : (
               <Empty icon={<Persons />} title="No agents yet" action={
-                  <Button variant="secondary" onClick={() => setCreating(true)}>
+                  <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
                     New agent
                   </Button>
                 }>
@@ -138,10 +138,10 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
         width="38rem"
         footer={
           <>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button size="sm" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button disabled={!ready} loading={create.isPending} onClick={submit}>
+            <Button size="sm" disabled={!ready} loading={create.isPending} onClick={submit}>
               Create agent
             </Button>
           </>
@@ -151,7 +151,7 @@ function CreateAgentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <Empty
             title="No providers yet"
             action={
-              <ButtonLink href="/configure/providers" variant="secondary">
+              <ButtonLink size="sm" href="/configure/providers" variant="secondary">
                 Add a provider
               </ButtonLink>
             }

@@ -69,7 +69,7 @@ export function PromptsPage() {
           onRowAction={(p) => navigate(`/prompts/${p.key}`)}
           empty={
             <Empty icon={<FileText />} title="No prompts yet" action={
-                <Button variant="secondary" onClick={() => setCreating(true)}>
+                <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
                   Create prompt
                 </Button>
               }>
@@ -96,10 +96,10 @@ function CreatePromptDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         width="36rem"
         footer={
           <>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button size="sm" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
+            <Button size="sm"
               variant="primary"
               loading={create.isPending}
               onClick={() =>

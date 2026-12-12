@@ -105,7 +105,7 @@ export function ModelsPage() {
             icon={<ArrowsRotateRight />}
             title="No prices yet"
             action={
-              <Button loading={sync.isPending} onClick={() => sync.mutate()}>
+              <Button size="sm" loading={sync.isPending} onClick={() => sync.mutate()}>
                 Sync now
               </Button>
             }

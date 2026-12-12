@@ -221,7 +221,7 @@ export function PlaygroundPage() {
       <Empty
         title="No providers yet"
         action={
-          <ButtonLink href="/configure/providers" variant="secondary">
+          <ButtonLink size="sm" href="/configure/providers" variant="secondary">
             Add a provider
           </ButtonLink>
         }
@@ -580,10 +580,10 @@ function SaveAsPrompt({
         width="32rem"
         footer={
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
+            <Button size="sm"
               variant="primary"
               disabled={!valid}
               loading={create.isPending}

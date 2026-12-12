@@ -148,6 +148,12 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Page-header actions are sm, like the sidebar's rows** (26.6px, 12.35px text), not md:
   the header's buttons, selects and date range no longer outweigh the navigation beside
   them. A page of your own passes `size="sm"` to its header actions.
+- **Every button names its size; none is pui's md default.** Use sm for actions, toolbars,
+  dialogs, empty states and forms, and xs for panel feet and row actions. The Audio page's
+  Record and Upload, the dialogs' footers and the empty states' actions were md.
+  `src/ui/buttonSizes.test.ts` fails on any `Button`, `IconButton`, `ButtonLink` or
+  `FileButton` without a size, on your own pages too. Give each one `size="sm"`, or `xs` in
+  a panel's foot.
 - **pui's current rows, checks, washes and focus rings take the dashboard's accent**
   (`--pui-detail: var(--accent)` in `styles/tokens.css`), not pui's blue detail, so the
   sidebar's current row and rail space are monochrome like the rest.

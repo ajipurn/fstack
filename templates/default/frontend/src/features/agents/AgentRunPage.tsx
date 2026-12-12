@@ -43,7 +43,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
       <Empty
         title="Run not found"
         action={
-          <ButtonLink href={back} variant="secondary">
+          <ButtonLink size="sm" href={back} variant="secondary">
             Back to the agent
           </ButtonLink>
         }
@@ -142,7 +142,7 @@ function ResumeCard({ run }: { run: AgentRunDetail }) {
           that was in flight when it stopped is asked again, and may be billed again.
         </p>
       </div>
-      <Button loading={resume.isPending} onClick={() => resume.mutate()}>
+      <Button size="sm" loading={resume.isPending} onClick={() => resume.mutate()}>
         <ArrowRotateRight /> Resume
       </Button>
     </Card>

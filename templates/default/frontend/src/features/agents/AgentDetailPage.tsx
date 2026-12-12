@@ -77,7 +77,7 @@ function AgentView({ agentId }: { agentId: string }) {
         icon={<Persons />}
         title="Agent not found"
         action={
-          <ButtonLink href="/agents" variant="secondary">
+          <ButtonLink size="sm" href="/agents" variant="secondary">
             All agents
           </ButtonLink>
         }

@@ -30,6 +30,7 @@ export function SignIn() {
             <form onSubmit={submit} className="space-y-5">
               <Input
                 label="Access key"
+                size="sm"
                 error={signIn.isError ? errorMessage(signIn.error) : undefined}
                 type="password"
                 autoComplete="current-password"
@@ -38,7 +39,7 @@ export function SignIn() {
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
               />
-              <Button type="submit" variant="primary" className="w-full" loading={signIn.isPending}>
+              <Button size="sm" type="submit" variant="primary" className="w-full" loading={signIn.isPending}>
                 Continue
               </Button>
             </form>

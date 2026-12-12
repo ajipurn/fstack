@@ -106,18 +106,18 @@ export function AudioPage() {
               </span>
             )}
             {mic.state === "recording" ? (
-              <Button variant="secondary" onClick={mic.stop}>
+              <Button size="sm" variant="secondary" onClick={mic.stop}>
                 <Square /> Stop <Elapsed since={mic.since} />
               </Button>
             ) : (
               tab === "recordings" && (
-                <Button variant="secondary" loading={mic.state === "starting"} onClick={() => void mic.start()}>
+                <Button size="sm" variant="secondary" loading={mic.state === "starting"} onClick={() => void mic.start()}>
                   <Microphone /> Record
                 </Button>
               )
             )}
             {tab === "recordings" && (
-              <FileButton accept={AUDIO_TYPES.join(",")} multiple onFiles={addFiles} variant="primary">
+              <FileButton accept={AUDIO_TYPES.join(",")} multiple onFiles={addFiles} size="sm" variant="primary">
                 <ArrowUpFromLine /> Upload
               </FileButton>
             )}
