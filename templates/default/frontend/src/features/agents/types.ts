@@ -64,7 +64,9 @@ type StepTimes = { name: string; started_at: string; finished_at: string };
 export type AgentStep =
   | (StepTimes & { kind: "model"; output: { text: string; calls: AgentToolCall[] } })
   | (StepTimes & { kind: "tool"; output: { name: string; arguments: Record<string, unknown>; output: string } })
-  | (StepTimes & { kind: "approval"; output: { decision: "approved" | "rejected"; by: string } });
+  /** `reason` is the note a rejection sends the agent; `awaiting` the sentence the person
+   * decided on. Approvals recorded before either was kept have neither. */
+  | (StepTimes & { kind: "approval"; output: { decision: "approved" | "rejected"; by: string; reason?: string; awaiting?: string } });
 
 export type AgentNote = { id: string; step: string; body: string; created_at: string };
 

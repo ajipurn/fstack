@@ -57,7 +57,7 @@ def get_run(run_id: str, db: DB, _: Actor):
 
 @runs_router.post("/{run_id}/decision")
 def decide(run_id: str, body: AgentDecision, db: DB, actor: Actor):
-    return agents.decide(db, actor, run_id, body.decision)
+    return agents.decide(db, actor, run_id, body.decision, body.reason)
 
 
 @runs_router.post("/{run_id}/resume")

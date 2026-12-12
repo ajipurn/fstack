@@ -260,6 +260,8 @@ class AgentRunCreate(Model):
 
 class AgentDecision(Model):
     decision: Literal["approved", "rejected"]
+    # A rejection's note, which the agent reads with the news that the call didn't run.
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class ManualPrice(Model):

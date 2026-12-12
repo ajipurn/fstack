@@ -86,6 +86,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   publish time and call count sit in a line above it (`features/prompts/studio.ts` maps
   the API onto the studio). The page's own editor, version list and line diff are gone,
   and so is the `diff` package.
+- **A rejection can say why.** `POST /api/agent-runs/{id}/decision` takes an optional
+  `reason` (500 characters at most): the agent reads "The person rejected this action.
+  Their note: …" in place of the bare sentence, and the approval step's output keeps the
+  note, and `awaiting`, the sentence the person decided on. A decision without a reason
+  works as before; approvals recorded earlier have neither field.
 - **One status dot for the API and the worker.** The header's pill and the sidebar's
   status card (`pui/stat-card`) show the environment with one dot: green while a worker
   runs, amber while jobs would wait for one, red when the API can't be reached; the

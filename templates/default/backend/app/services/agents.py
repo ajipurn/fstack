@@ -298,11 +298,17 @@ def run_detail(db: Connection, run_id: str) -> dict[str, Any]:
     return item
 
 
-def decide(db: Connection, actor: dict[str, Any], run_id: str, decision: str) -> dict[str, Any]:
-    """Approve or reject the call a waiting run asks about, and queue it to carry on."""
+def decide(
+    db: Connection, actor: dict[str, Any], run_id: str, decision: str, reason: str | None = None
+) -> dict[str, Any]:
+    """Approve or reject the call a waiting run asks about, and queue it to carry on. The
+    approval keeps the sentence the person decided on, and a rejection's `reason`."""
     run = _run_row(db, run_id)
     if run["status"] != "waiting" or not run["approval_label"]:
         raise Conflict("This run isn't waiting for an approval.")
+    output = {"decision": decision, "by": actor["id"], "awaiting": run["awaiting"]}
+    if decision == REJECTED and reason:
+        output["reason"] = reason
     now = stamp()
     try:
         db.execute(
@@ -312,7 +318,7 @@ def decide(db: Connection, actor: dict[str, Any], run_id: str, decision: str) ->
                 uid(),
                 run_id,
                 f"approval {run['approval_label']}",
-                dumps({"decision": decision, "by": actor["id"]}),
+                dumps(output),
                 now,
                 now,
             ),
@@ -542,6 +548,8 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
                         output, _ = tools.run(tool, call.arguments, context)
                     else:
                         output = "The person rejected this action."
+                        if decided.get("reason"):
+                            output += f" Their note: {decided['reason']}"
                 else:
                     if ctx.lost():
                         raise Cancelled("Run stopped.")

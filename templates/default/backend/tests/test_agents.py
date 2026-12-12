@@ -92,17 +92,48 @@ def test_a_change_waits_for_a_person_then_carries_on(
     assert fake_openai.requests[1]["messages"][-1]["content"].startswith("Saved note")
 
 
+@pytest.mark.parametrize("note", [{}, {"reason": None}, {"reason": "   "}])
 def test_a_rejected_change_is_not_made(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str, note: dict
+) -> None:
+    fake_openai.replies = [[("save_note", {"text": "x"})], "Understood."]
+    run = start(client, agent)
+    worker.process_one(database)
+    decided = client.post(
+        f"/api/agent-runs/{run['id']}/decision", json={"decision": "rejected", **note}
+    )
+    assert decided.status_code == 200, decided.text
+    worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "completed" and done["notes"] == []
+    assert fake_openai.requests[1]["messages"][-1]["content"] == "The person rejected this action."
+    assert "reason" not in done["steps"][1]["output"]
+
+
+def test_a_rejection_sends_the_agent_its_note(
     client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
 ) -> None:
     fake_openai.replies = [[("save_note", {"text": "x"})], "Understood."]
     run = start(client, agent)
     worker.process_one(database)
-    client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "rejected"})
+    url = f"/api/agent-runs/{run['id']}/decision"
+    assert client.post(url, json={"decision": "rejected", "reason": "n" * 501}).status_code == 422
+    decided = client.post(url, json={"decision": "rejected", "reason": " Not before Friday. "})
+    assert decided.status_code == 200, decided.text
     worker.process_one(database)
     done = detail(client, run)
-    assert done["status"] == "completed" and done["notes"] == []
-    assert fake_openai.requests[1]["messages"][-1]["content"] == "The person rejected this action."
+    assert done["notes"] == []
+    # The approval keeps the sentence the person decided on, and their note.
+    assert done["steps"][1]["output"] == {
+        "decision": "rejected",
+        "by": "dashboard",
+        "awaiting": "Save a note: “x”",
+        "reason": "Not before Friday.",
+    }
+    assert (
+        fake_openai.requests[1]["messages"][-1]["content"]
+        == "The person rejected this action. Their note: Not before Friday."
+    )
 
 
 def test_an_interrupted_run_resumes_from_its_journal(
