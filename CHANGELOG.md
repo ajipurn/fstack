@@ -86,11 +86,23 @@ or template changes a project has to act on (a migration, a new dependency, a
   publish time and call count sit in a line above it (`features/prompts/studio.ts` maps
   the API onto the studio). The page's own editor, version list and line diff are gone,
   and so is the `diff` package.
+- **An agent run is pui's AgentRun card** (`pui/agent-run`). It titles the run with the
+  input's first line and shows its model, its status and a clock of the time the model
+  and the tools took (not the time a person took to decide); then its steps, each opening
+  in place: what the model chose, each tool's arguments and output, each approval where
+  it waited. A call waiting for approval shows its sentence and its arguments with Approve
+  and Reject, and Reject asks for a note the agent reads. The run ends with the answer
+  (line breaks kept) or why it stopped. Run again, also the card's restart button, starts
+  a new run on the same input and images (`features/agents/runs.ts` maps the API onto the
+  card). The page's own step list, approval panel and answer panel are gone, and so is the
+  AgentStatus pill: Cancel run and Copy answer are buttons in the page header. The input
+  panel shows only for images or a second line.
 - **A rejection can say why.** `POST /api/agent-runs/{id}/decision` takes an optional
   `reason` (500 characters at most): the agent reads "The person rejected this action.
   Their note: …" in place of the bare sentence, and the approval step's output keeps the
   note, and `awaiting`, the sentence the person decided on. A decision without a reason
-  works as before; approvals recorded earlier have neither field.
+  works as before; approvals recorded earlier have neither field, and the run page says
+  "no reason given".
 - **One status dot for the API and the worker.** The header's pill and the sidebar's
   status card (`pui/stat-card`) show the environment with one dot: green while a worker
   runs, amber while jobs would wait for one, red when the API can't be reached; the

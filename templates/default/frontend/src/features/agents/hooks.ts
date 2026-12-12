@@ -107,10 +107,11 @@ export function useStartAgentRun(agentId: string) {
 // the error says so, and the run reloads to show where it is.
 const reloadRun = (runId: string) => void queryClient.invalidateQueries({ queryKey: agentKeys.agentRun(runId) });
 
+/** A rejection's `reason` reaches the agent with the news that the call didn't run. */
 export function useDecideAgentRun(runId: string) {
   return useMutation({
-    mutationFn: (decision: "approved" | "rejected") =>
-      post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, { decision }),
+    mutationFn: (body: { decision: "approved" } | { decision: "rejected"; reason: string }) =>
+      post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, body),
     onSuccess: setRun,
     onError: () => reloadRun(runId),
   });

@@ -12,13 +12,15 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   DropdownMenu, Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), NavSidebar (the sidebar
   layout's nav, fed by `app/sidebar.ts`), StatCard (its status row), PromptStudio (a
-  prompt's page, fed by `features/prompts/studio.ts`), and the rest: Breadcrumb,
-  AgentStatus, GenerationStats, DateRangePicker, Sunburst. Import each from its own path; its
-  CSS comes with it. Pages compose them; don't restyle them inside features. Buttons take
-  `onClick`, `disabled` and `loading`; pui's default variant is `primary`, so say
-  `variant="secondary"` for the plain ones. A router link that looks like a button is a
-  `ButtonLink href` (`PuiProvider` in `app/Root.tsx` sends it, and Breadcrumb's links,
-  through React Router). Fields label themselves: `<Input label description error>`,
+  prompt's page, fed by `features/prompts/studio.ts`), AgentRun (an agent run's page, fed by
+  `features/agents/runs.ts`), and the rest: Breadcrumb, GenerationStats, DateRangePicker,
+  Sunburst. Import each from its own path; its CSS comes with it. Pages compose them; don't
+  restyle them inside features (`styles/pui.css` holds how a few sit in the dashboard's
+  pages). Buttons take `onClick`, `disabled` and `loading`; pui's default variant is
+  `primary`, so say `variant="secondary"` for the plain ones. A router link that looks like
+  a button is a `ButtonLink href` (`PuiProvider` in `app/Root.tsx` sends it, and
+  Breadcrumb's links, through React Router). Fields label themselves:
+  `<Input label description error>`,
   `hideLabel` when the label shouldn't show; `Field` only names a control that has no label
   of its own (a SegmentedControl, a row of Checkboxes). pui draws with the dashboard's tokens
   (the `--pui-*` block at the end of `styles/tokens.css`). Always give it real data: several

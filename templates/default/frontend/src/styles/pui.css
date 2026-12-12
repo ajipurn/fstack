@@ -15,3 +15,13 @@ div.prompt-studio {
 div.prompt-studio > section {
   max-width: none;
 }
+
+/* An agent run as a page's main column: the column's width, not the block's 720px. */
+section.agent-run {
+  max-width: none;
+}
+
+/* Its result is the agent's answer, whose line breaks are part of it. */
+section.agent-run [role="region"] p {
+  white-space: pre-line;
+}
