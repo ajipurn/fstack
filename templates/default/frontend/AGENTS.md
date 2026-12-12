@@ -62,7 +62,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Styling: tokens in `styles/tokens.css`, kit classes in `styles/kit.css`, Tailwind utilities
   for layout. Neutral, dense and flat, like a tool: neutral surfaces, one accent, hairline
   rings, no loud gradients. A panel or card is one surface with a hairline ring and no
-  shadow; a panel's head and foot are split off by hairlines; table rows are 44px.
+  shadow; a panel's head and foot are split off by hairlines. A table's panel is Clerk-style
+  (`styles/pui.css`): a gray frame holding its head, the column headers and its foot (the
+  pagination: range at one end, pager at the other) around an inset card of 60px rows.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
 - Everything is at the workspace's scale (`--pui-scale`, 95% unless Configure →

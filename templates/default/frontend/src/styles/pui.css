@@ -1,10 +1,93 @@
 /* How pui's components sit inside the dashboard's own surfaces. Unlayered, like pui's CSS,
    so these win on specificity. */
 
-/* A DataTable as a Panel's body: the panel's ring is its border. */
+/* A table's panel, Clerk-style (as fstack 0.3.0 drew it): the panel is a gray frame that holds
+   its head, the column headers and its foot, around an inset card of rows that the cells draw
+   (edge cells its ring and corners, the last row its soft lift). */
+.panel:has(> .panel-body table[role="grid"]) {
+  --inset: 0.1875rem;
+  --inner-radius: calc(var(--panel-r) - var(--inset));
+  padding: var(--inset);
+  background: var(--surface-3);
+  box-shadow: none;
+}
+.panel:has(> .panel-body table[role="grid"]) > .panel-head {
+  border-bottom: 0;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.panel:has(> .panel-body table[role="grid"]) > .panel-foot {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.25rem 0.125rem 0.75rem;
+  border-top: 0;
+  background: transparent;
+}
+/* The DataTable has no surface of its own there: its cells are the card. */
 .panel-body > div:has(> div > table[role="grid"]) {
+  overflow: visible;
   border: 0;
-  border-radius: inherit;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.panel-body table[role="grid"] th {
+  height: calc(2.5rem * var(--pui-scale));
+  border-bottom: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.panel-body table[role="grid"] th:not([data-sortable], [class*="selectCell"]),
+.panel-body table[role="grid"] th[data-sortable] button,
+.panel-body table[role="grid"] td:not([class*="selectCell"]) {
+  padding-inline: 1rem;
+}
+.panel-body table[role="grid"] td {
+  height: calc(3.75rem * var(--pui-scale));
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--surface);
+  transition: background-color 100ms ease;
+}
+.panel-body table[role="grid"] tbody td:first-child {
+  border-left: 1px solid var(--line);
+}
+.panel-body table[role="grid"] tbody td:last-child {
+  border-right: 1px solid var(--line);
+}
+.panel-body table[role="grid"] tbody tr:last-child td {
+  /* pui clears every border of the last row: give it back its top. */
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  /* Blur = −spread: it falls straight down and never draws seams between the cells. */
+  box-shadow: 0 3px 3px -3px rgb(19 19 22 / 0.12);
+}
+.panel-body table[role="grid"] tbody tr:first-child td:first-child {
+  border-top-left-radius: var(--inner-radius);
+}
+.panel-body table[role="grid"] tbody tr:first-child td:last-child {
+  border-top-right-radius: var(--inner-radius);
+}
+.panel-body table[role="grid"] tbody tr:last-child td:first-child {
+  border-bottom-left-radius: var(--inner-radius);
+}
+.panel-body table[role="grid"] tbody tr:last-child td:last-child {
+  border-bottom-right-radius: var(--inner-radius);
+}
+/* The cells cover the row's own hover and tick tint, so they carry them. */
+@media (hover: hover) and (pointer: fine) {
+  .panel-body table[role="grid"] tbody tr:not([data-skeleton]):hover td {
+    background: var(--surface-2);
+  }
+}
+.panel-body table[role="grid"] tbody tr[data-selected] td {
+  background: var(--accent-soft);
+}
+
+/* A table's pagination across its panel's foot: the range at one end, the pager at the other.
+   (pui's own CSS is unlayered and sets the width, so a Tailwind w-full can't.) */
+nav.table-pager {
+  width: 100%;
 }
 
 /* Prompt studio as a page's body, not a gallery card: no outer padding, the page's width.

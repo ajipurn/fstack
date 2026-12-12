@@ -169,6 +169,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **Tables are Clerk-style again, as fstack 0.3.0 drew them.** A table's panel is a gray
+  frame that holds its head, the column headers and its foot around an inset card of 60px
+  rows (edge cells draw its ring and corners, the last row a soft lift); the pagination
+  sits on the frame below the card, the range at one end and the pager at the other
+  (`styles/pui.css`, for pui's DataTable in a `Panel`).
 - **Configure → Appearance sets pui's theme for the workspace**: the accent (the project's
   own, or pui's iris, blue, jade, amber or rose, each with its dark shade), density
   (compact, default, comfortable), corners (none to full) and scale (90–110%), beside the

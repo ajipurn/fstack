@@ -17,7 +17,7 @@ export function TablePager({ label, pager, total }: { label: string; pager: Page
   if (!total || last === undefined) return null;
   return (
     <Pagination
-      className="w-full"
+      className="table-pager"
       size="xs"
       label={label}
       page={Math.min(page, last)}
