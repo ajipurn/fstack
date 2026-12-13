@@ -1,10 +1,10 @@
-import { ArrowLeft, Comments, TrashBin } from "@gravity-ui/icons";
+import { Comments, TrashBin } from "@gravity-ui/icons";
+import { Breadcrumb } from "pui/breadcrumb";
 import { Button, ButtonLink } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";
 import { PromptStudio, type PromptRunHandler } from "pui/prompt-studio";
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { dateTime } from "../../lib/format";
+import { useNavigate, useParams } from "react-router";
 import {
   useActivate,
   useDeletePrompt,
@@ -17,7 +17,7 @@ import {
 } from "../../lib/hooks";
 import { keys, queryClient } from "../../lib/query";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
-import { CatalogModelPicker, Chip, Empty, PageHeader, PageSkeleton } from "../../ui";
+import { CatalogModelPicker, Chip, Empty, PageSkeleton } from "../../ui";
 import { openVersion, runInput, runStats, studioVersions } from "./studio";
 import { useDraft } from "./useDraft";
 
@@ -39,25 +39,23 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
 
   return (
     <>
-      <Link to="/prompts" className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted transition-colors hover:text-ink [&_svg]:size-3.5">
-        <ArrowLeft /> Prompts
-      </Link>
-      <PageHeader
-        title={p.name}
-        description={p.description || undefined}
-        eyebrow={<span className="mono">{p.key}</span>}
-        actions={
-          <div className="flex items-center gap-2">
-            {p.structured && <Chip tone="info">JSON output</Chip>}
-            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-              <TrashBin /> Delete
-            </Button>
-            <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
-              <Comments /> Open in Playground
-            </ButtonLink>
-          </div>
-        }
-      />
+      {/* The studio's card names the prompt; the page names it once more only for screen readers. */}
+      <h1 className="sr-only">{p.name}</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <Breadcrumb items={[{ label: "Prompts", href: "/prompts" }, { label: p.key }]} />
+          {p.description && <p className="mt-1 max-w-[62ch] text-xs text-muted">{p.description}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          {p.structured && <Chip tone="info">JSON output</Chip>}
+          <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
+            <TrashBin /> Delete
+          </Button>
+          <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
+            <Comments /> Open in Playground
+          </ButtonLink>
+        </div>
+      </div>
       {open ? (
         <Studio prompt={p} open={open} onOpen={setPicked} />
       ) : (
@@ -124,7 +122,6 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
 
   return (
     <>
-      <VersionFacts version={open} error={open.status === "draft" ? autosave.error : ""} />
       <PromptStudio
         className="prompt-studio"
         name={p.name}
@@ -162,6 +159,10 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
         onDiscardDraft={p.versions.length > 1 ? () => new Promise<void>((resolve) => setDiscarding(() => resolve)) : undefined}
         onPromote={(versionId) => activate.mutate(versionId)}
       />
+      {/* A draft that didn't save says why ("Not saved" shows in the studio's header). */}
+      <p role="status" className="mt-2 text-xs text-danger-ink">
+        {open.status === "draft" ? autosave.error : ""}
+      </p>
       <ConfirmDialog
         open={!!discarding}
         onOpenChange={(next) => !next && setDiscarding(null)}
@@ -177,23 +178,6 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
         }
       />
     </>
-  );
-}
-
-/** What the studio doesn't show about the open version: when it was published, its digest, its
- * calls, and why the draft didn't save. */
-function VersionFacts({ version: v, error }: { version: PromptVersion; error: string }) {
-  const facts =
-    v.status === "draft"
-      ? [`Draft v${v.version} saves as you type`]
-      : [`v${v.version} published ${dateTime(v.published_at)}`, `sha256 ${v.digest.slice(0, 12)}`];
-  return (
-    <p className="mb-3 flex flex-wrap gap-x-2 text-xs text-muted">
-      <span>{[...facts, `${v.call_count} calls`].join(" · ")}</span>
-      <span role="status" className="text-danger-ink">
-        {error}
-      </span>
-    </p>
   );
 }
 

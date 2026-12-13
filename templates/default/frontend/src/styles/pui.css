@@ -117,6 +117,10 @@ div.prompt-studio {
 div.prompt-studio > section {
   max-width: none;
 }
+/* The reply's frame waits for the first run: before it, it only says where the reply will be. */
+div.prompt-studio [class*="_outputFrame_"]:has([data-state="idle"]) {
+  display: none;
+}
 
 /* An agent run as a page's main column: the column's width, not the block's 720px. */
 section.agent-run {
