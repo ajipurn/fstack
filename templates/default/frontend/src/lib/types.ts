@@ -90,6 +90,8 @@ export type PromptSummary = {
   has_draft: boolean;
   /** Runs return validated JSON (schema in app/llm/outputs.py). */
   structured: boolean;
+  /** The agents whose instructions it is: it can't be deleted while one is left. */
+  agents: string[];
   revision: number;
   updated_at: string;
 };

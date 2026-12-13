@@ -1,16 +1,18 @@
-import { FileText, Plus } from "@gravity-ui/icons";
-import { Button } from "pui/button";
+import { FileText, Plus, TrashBin } from "@gravity-ui/icons";
+import { Button, IconButton } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Input } from "pui/input";
 import { Textarea } from "pui/textarea";
-import { useState } from "react";
+import { Tooltip } from "pui/tooltip";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useCreatePrompt, usePrompts } from "../../lib/hooks";
 import type { PromptSummary } from "../../lib/types";
-import { Chip, Empty, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
+import { Chip, Empty, PageHeader, Panel, SelectionBar, TablePager, useLocalTable } from "../../ui";
+import { DeletePromptsDialog } from "./DeletePromptsDialog";
 
 const COLUMNS: DataTableColumn<PromptSummary>[] = [
   {
@@ -43,9 +45,38 @@ const COLUMNS: DataTableColumn<PromptSummary>[] = [
   { key: "updated", header: "Updated", numeric: true, sortValue: (p) => p.updated_at, firstSort: "desc", cell: (p) => <span className="text-muted">{ago(p.updated_at)}</span> },
 ];
 
+/** An agent's instructions go with the agent: the API refuses them while it runs on them. */
+const deletable = (p: PromptSummary) => !p.agents.length;
+
+/** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`); none for
+ *  an agent's instructions. */
+function deleteColumn(onDelete: (prompt: PromptSummary) => void): DataTableColumn<PromptSummary> {
+  return {
+    key: "action",
+    header: <span className="sr-only">Actions</span>,
+    className: "col-action",
+    // Its button's width, never resized: a fixed-layout table would otherwise share space out to it.
+    width: 44,
+    minWidth: 44,
+    resizable: false,
+    cell: (p) =>
+      deletable(p) && (
+        <Tooltip content="Delete">
+          <IconButton size="xs" variant="ghost-danger" className="row-reveal" aria-label={`Delete ${p.name}`} onClick={() => onDelete(p)}>
+            <TrashBin />
+          </IconButton>
+        </Tooltip>
+      ),
+  };
+}
+
 export function PromptsPage() {
   const prompts = usePrompts();
-  const list = useLocalTable(prompts.data, COLUMNS, "prompts");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // The prompts the delete dialog asks about; kept while it closes, so its text doesn't change.
+  const [doomed, setDoomed] = useState<{ open: boolean; prompts: readonly PromptSummary[] }>({ open: false, prompts: [] });
+  const columns = useMemo(() => [...COLUMNS, deleteColumn((p) => setDoomed({ open: true, prompts: [p] }))], []);
+  const list = useLocalTable(prompts.data, columns, "prompts");
   const navigate = useNavigate();
   const [creating, setCreating] = useCreating();
   return (
@@ -67,6 +98,9 @@ export function PromptsPage() {
           loading={prompts.isPending}
           rowLabel={(p) => p.name}
           onRowAction={(p) => navigate(`/prompts/${p.key}`)}
+          selectedKeys={selected}
+          onSelectionChange={setSelected}
+          canSelect={deletable}
           empty={
             <Empty icon={<FileText />} title="No prompts yet" action={
                 <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
@@ -78,6 +112,25 @@ export function PromptsPage() {
           }
         />
       </Panel>
+      <SelectionBar
+        count={selected.size}
+        noun="prompt"
+        onClear={() => setSelected(new Set())}
+        actions={[
+          {
+            label: "Delete",
+            icon: <TrashBin />,
+            destructive: true,
+            onClick: () => setDoomed({ open: true, prompts: (prompts.data ?? []).filter((p) => selected.has(p.key)) }),
+          },
+        ]}
+      />
+      <DeletePromptsDialog
+        prompts={doomed.prompts}
+        open={doomed.open}
+        onOpenChange={(open) => setDoomed((was) => ({ ...was, open }))}
+        onDeleted={(deleted) => setSelected((ticked) => new Set([...ticked].filter((key) => !deleted.includes(key))))}
+      />
       <CreatePromptDialog open={creating} onOpenChange={setCreating} />
     </>
   );

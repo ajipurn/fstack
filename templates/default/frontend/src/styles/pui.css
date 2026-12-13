@@ -172,6 +172,11 @@ div.composer textarea.composer-input[rows]:enabled {
     opacity: 1;
   }
 }
+/* A row that can't be ticked (the table's `canSelect`) shows no box: pui's disabled checkbox
+   looks like any other, and one would show among the rest once a row is ticked. */
+.panel-body table[role="grid"] tbody td[class*="selectCell"] > :disabled {
+  visibility: hidden;
+}
 
 /* pui's dialog grows in from 97%: the browser paints it at that scale while it animates and
    may keep that paint once it stops, until something repaints a part of it (a switch's

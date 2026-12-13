@@ -286,3 +286,21 @@ def test_an_agents_runs_page_with_an_offset_and_say_how_many(
     page = client.get(f"/api/agents/{agent['id']}/runs?limit=1&offset=1")
     assert [r["id"] for r in page.json()] == [runs[1]["id"]]
     assert page.headers["X-Total-Count"] == "3"
+
+
+def test_a_prompt_an_agent_runs_on_stays_until_the_agent_goes(
+    client: TestClient, agent: dict
+) -> None:
+    key = agent["prompt_key"]
+    listed = {p["key"]: p["agents"] for p in client.get("/api/prompts").json()}
+    assert listed[key] == ["Ops Helper"] and listed["summarize"] == []
+    assert client.get(f"/api/prompts/{key}").json()["agents"] == ["Ops Helper"]
+
+    refused = client.delete(f"/api/prompts/{key}")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Ops Helper runs on this prompt. Delete the agent first."
+    assert client.get(f"/api/prompts/{key}").status_code == 200
+
+    assert client.delete(f"/api/agents/{agent['id']}").status_code == 204
+    assert client.get(f"/api/prompts/{key}").json()["agents"] == []
+    assert client.delete(f"/api/prompts/{key}").status_code == 204

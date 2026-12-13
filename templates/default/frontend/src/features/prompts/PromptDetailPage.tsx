@@ -8,7 +8,6 @@ import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import {
   useActivate,
-  useDeletePrompt,
   useDiscardDraft,
   usePrompt,
   useProviders,
@@ -20,6 +19,7 @@ import { keys, queryClient } from "../../lib/query";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
 import { CatalogModelPicker, Chip, Empty, PageSkeleton } from "../../ui";
 import { openVersion, runInput, runStats, studioVersions } from "./studio";
+import { DeletePromptsDialog } from "./DeletePromptsDialog";
 import { useDraft } from "./useDraft";
 
 export function PromptDetailPage() {
@@ -34,7 +34,6 @@ export function PromptDetailPage() {
 function Prompt({ prompt: p }: { prompt: PromptDetail }) {
   const [picked, setPicked] = useState<string>();
   const [deleting, setDeleting] = useState(false);
-  const remove = useDeletePrompt(p.key);
   const navigate = useNavigate();
   const open = openVersion(p, picked);
 
@@ -49,9 +48,12 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
         </div>
         <div className="flex items-center gap-2">
           {p.structured && <Chip tone="info">JSON output</Chip>}
-          <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-            <TrashBin /> Delete
-          </Button>
+          {/* An agent's instructions go with the agent (the API refuses them while it runs on them). */}
+          {!p.agents.length && (
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
+              <TrashBin /> Delete
+            </Button>
+          )}
           <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
             <Comments /> Open in Playground
           </ButtonLink>
@@ -64,15 +66,7 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
           This prompt has no draft and nothing published. Delete it, or add backend/prompts/{p.key}.md and run make seed.
         </Empty>
       )}
-      <ConfirmDialog
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={`Delete ${p.name}?`}
-        description={`Removes “${p.key}” and all ${p.versions.length} of its versions. Usage history keeps the prompt key. If backend/prompts/${p.key}.md still exists, make seed brings it back.`}
-        confirmLabel="Delete prompt"
-        tone="danger"
-        onConfirm={() => remove.mutateAsync().then(() => navigate("/prompts"))}
-      />
+      <DeletePromptsDialog prompts={[p]} open={deleting} onOpenChange={setDeleting} onDeleted={() => navigate("/prompts")} />
     </>
   );
 }

@@ -58,6 +58,7 @@ const draft: PromptVersion = { ...published, id: "v2", version: 2, status: "draf
 const prompt: PromptDetail = {
   key: "summarize",
   name: "Summarize",
+  agents: [],
   description: "",
   active_version_id: "v1",
   active_version: 1,

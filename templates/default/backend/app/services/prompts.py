@@ -39,6 +39,19 @@ def get_prompt_row(db: Connection, key: str) -> dict[str, Any]:
     return dict(row)
 
 
+def _agents_by_prompt(db: Connection, key: str | None = None) -> dict[str, list[str]]:
+    """The names of the agents each prompt is the instructions of (one prompt's, given `key`)."""
+    sql = "SELECT prompt_key, name FROM master_agents"
+    rows = db.execute(
+        f"{sql} WHERE prompt_key=? ORDER BY name" if key else f"{sql} ORDER BY name",
+        (key,) if key else (),
+    ).fetchall()
+    out: dict[str, list[str]] = {}
+    for row in rows:
+        out.setdefault(row["prompt_key"], []).append(row["name"])
+    return out
+
+
 def list_prompts(db: Connection) -> list[dict[str, Any]]:
     rows = db.execute(
         "SELECT p.*, av.version AS active_version, av.digest AS active_digest,"
@@ -50,11 +63,13 @@ def list_prompts(db: Connection) -> list[dict[str, Any]]:
         " ORDER BY p.name"
     ).fetchall()
     typed = structured.registered()
+    agents = _agents_by_prompt(db)
     out = []
     for row in rows:
         item = dict(row)
         item["has_draft"] = bool(item["has_draft"])
         item["structured"] = item["key"] in typed
+        item["agents"] = agents.get(item["key"], [])
         out.append(item)
     return out
 
@@ -73,6 +88,7 @@ def get_prompt(db: Connection, key: str) -> dict[str, Any]:
         "versions": [_version(v) for v in versions],
         "structured": output is not None,
         "output_schema": output.model_json_schema() if output else None,
+        "agents": _agents_by_prompt(db, key).get(key, []),
     }
 
 
@@ -234,8 +250,15 @@ def discard_draft(db: Connection, actor: dict[str, Any], key: str) -> None:
 
 def delete(db: Connection, actor: dict[str, Any], key: str) -> dict[str, Any]:
     """Remove a prompt and all its versions. Call history keeps the prompt key.
-    A prompt that still has `prompts/<key>.md` comes back on the next `uv run tasks.py seed`."""
+    A prompt that still has `prompts/<key>.md` comes back on the next `uv run tasks.py seed`.
+    One an agent runs on (its instructions) stays: the agent goes first."""
     get_prompt_row(db, key)
+    if users := _agents_by_prompt(db, key).get(key):
+        one = len(users) == 1
+        raise Conflict(
+            f"{', '.join(users)} {'runs' if one else 'run'} on this prompt."
+            f" Delete {'the agent' if one else 'those agents'} first."
+        )
     versions = db.execute("DELETE FROM master_prompt_versions WHERE prompt_key=?", (key,)).rowcount
     db.execute("DELETE FROM master_prompts WHERE `key`=?", (key,))
     audit.record(db, actor, f"prompt:{key}", "prompt.deleted", {"versions": versions})

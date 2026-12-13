@@ -87,7 +87,10 @@ export function useDeleteAgents() {
       for (const id of ids) queryClient.removeQueries({ queryKey: agentKeys.agent(id) });
       notify.success(ids.length === 1 ? "Agent deleted" : `Deleted ${ids.length} agents`);
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
+      void queryClient.invalidateQueries({ queryKey: keys.prompts, exact: true }); // their prompts can go now
+    },
   });
 }
 

@@ -318,14 +318,16 @@ export function useClearUsage() {
   });
 }
 
-export function useDeletePrompt(key: string) {
+/** Delete these prompts and all their versions. The list reloads either way, so one that
+ *  failed part-way (an agent still runs on it: 409) shows what is left. */
+export function useDeletePrompts() {
   return useMutation({
-    mutationFn: () => del(`/prompts/${encodeURIComponent(key)}`),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: keys.prompt(key) });
-      void queryClient.invalidateQueries({ queryKey: keys.prompts, exact: true });
-      notify.success(`Deleted ${key}`);
+    mutationFn: (promptKeys: readonly string[]) => Promise.all(promptKeys.map((key) => del(`/prompts/${encodeURIComponent(key)}`))),
+    onSuccess: (_, promptKeys) => {
+      for (const key of promptKeys) queryClient.removeQueries({ queryKey: keys.prompt(key) });
+      notify.success(promptKeys.length === 1 ? `Deleted ${promptKeys[0]}` : `Deleted ${promptKeys.length} prompts`);
     },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: keys.prompts, exact: true }),
   });
 }
 

@@ -289,6 +289,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   back, so a dialog asks first, the same one the agent's page shows
   (`features/agents/DeleteAgentsDialog.tsx`). `useDeleteAgent(id)` is now
   `useDeleteAgents()`, whose mutation takes the ids.
+- **Prompts can be deleted from their list** the same way, after the same kind of dialog,
+  which the prompt's page shows too (`features/prompts/DeletePromptsDialog.tsx`). A prompt
+  an agent runs on (its instructions) can't be ticked and has no Delete: it goes once the
+  agent has. The API refuses it too: `DELETE /api/prompts/{key}` answers 409 naming the
+  agents, and the prompts list and a prompt's detail carry `agents`, their names. A table
+  row that can't be ticked now shows no box (`styles/pui.css`). `useDeletePrompt(key)` is
+  now `useDeletePrompts()`, whose mutation takes the keys.
 - **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
   foot while rows are ticked, centred over the content area beside the sidebar
   (`src/ui/SelectionBar.tsx`). A page of your own that used
