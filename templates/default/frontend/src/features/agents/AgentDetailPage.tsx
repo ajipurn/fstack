@@ -1,6 +1,5 @@
 import { ArrowLeft, Paperclip, PencilToSquare, Persons, Play, TrashBin, Xmark } from "@gravity-ui/icons";
 import { Button, ButtonLink } from "pui/button";
-import { ConfirmDialog } from "pui/dialog";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
@@ -13,8 +12,9 @@ import { useAttach, useHealth, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
 import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, Skeleton, TablePager, usePager } from "../../ui";
 import { AgentFields } from "./AgentFields";
+import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
-import { useAgent, useAgentRuns, useAgentTools, useDeleteAgent, useSaveAgent, useStartAgentRun } from "./hooks";
+import { useAgent, useAgentRuns, useAgentTools, useSaveAgent, useStartAgentRun } from "./hooks";
 import { RunStatusChip } from "./RunStatusChip";
 import type { Agent, AgentRunSummary } from "./types";
 
@@ -62,7 +62,6 @@ export function AgentDetailPage() {
 function AgentView({ agentId }: { agentId: string }) {
   const agent = useAgent(agentId);
   const providers = useProviders();
-  const remove = useDeleteAgent(agentId);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [deleting, setDeleting] = useState(false);
@@ -115,15 +114,7 @@ function AgentView({ agentId }: { agentId: string }) {
           </>
         }
       />
-      <ConfirmDialog
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={`Delete ${a.name}?`}
-        description={`Its runs are kept, and their calls stay in Usage. Its instructions stay in Prompts as ${a.prompt_key}.`}
-        confirmLabel="Delete agent"
-        tone="danger"
-        onConfirm={() => remove.mutateAsync().then(() => navigate("/agents"))}
-      />
+      <DeleteAgentsDialog agents={[a]} open={deleting} onOpenChange={setDeleting} onDeleted={() => navigate("/agents")} />
       <Tabs value={tab} onValueChange={(next) => setParams(next === "runs" ? {} : { tab: next }, { replace: true })}>
         <TabsList aria-label="Agent">
           <TabsTrigger value="runs">Runs</TabsTrigger>

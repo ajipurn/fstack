@@ -188,6 +188,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   (`POST /api/models/delete` and `/api/models/restore`, `GET /api/models?deleted=true`,
   `pricing.delete_prices` and `restore_prices`). This adds a migration: revision 0010 puts
   `deleted_at` on `master_model_prices` (`uv run tasks.py migrate`).
+- **Agents can be deleted from their list**, one or many: a row's own Delete shows on
+  hover, and ticked rows bring up the SelectionToolbar. A deleted agent can't be brought
+  back, so a dialog asks first, the same one the agent's page shows
+  (`features/agents/DeleteAgentsDialog.tsx`). `useDeleteAgent(id)` is now
+  `useDeleteAgents()`, whose mutation takes the ids.
 - **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
   foot while rows are ticked, centred over the content area beside the sidebar
   (`src/ui/SelectionBar.tsx`). A page of your own that used

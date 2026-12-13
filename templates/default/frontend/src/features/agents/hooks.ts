@@ -78,15 +78,16 @@ export function useSaveAgent(id: string) {
   });
 }
 
-/** Its runs stay (Usage keeps their calls); its prompt stays in Prompts. */
-export function useDeleteAgent(id: string) {
+/** Delete these agents. Their runs stay (Usage keeps their calls); their prompts stay in
+ * Prompts. The list reloads either way, so one that failed part-way shows what is left. */
+export function useDeleteAgents() {
   return useMutation({
-    mutationFn: () => del(`/agents/${encodeURIComponent(id)}`),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: agentKeys.agent(id) });
-      void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
-      notify.success("Agent deleted");
+    mutationFn: (ids: readonly string[]) => Promise.all(ids.map((id) => del(`/agents/${encodeURIComponent(id)}`))),
+    onSuccess: (_, ids) => {
+      for (const id of ids) queryClient.removeQueries({ queryKey: agentKeys.agent(id) });
+      notify.success(ids.length === 1 ? "Agent deleted" : `Deleted ${ids.length} agents`);
     },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true }),
   });
 }
 

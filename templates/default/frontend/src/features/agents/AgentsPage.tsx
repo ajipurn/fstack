@@ -1,15 +1,17 @@
-import { Persons, Plus } from "@gravity-ui/icons";
-import { Button, ButtonLink } from "pui/button";
+import { Persons, Plus, TrashBin } from "@gravity-ui/icons";
+import { Button, ButtonLink, IconButton } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Textarea } from "pui/textarea";
-import { useState } from "react";
+import { Tooltip } from "pui/tooltip";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
-import { Empty, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
+import { Empty, PageHeader, Panel, SelectionBar, TablePager, useLocalTable } from "../../ui";
 import { AgentFields } from "./AgentFields";
+import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { EMPTY_FORM, formProblems, settingsOf, type AgentForm } from "./form";
 import { useAgents, useAgentTools, useCreateAgent } from "./hooks";
 import type { AgentSummary } from "./types";
@@ -47,9 +49,29 @@ const COLUMNS: DataTableColumn<AgentSummary>[] = [
   },
 ];
 
+/** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`). */
+function deleteColumn(onDelete: (agent: AgentSummary) => void): DataTableColumn<AgentSummary> {
+  return {
+    key: "action",
+    header: <span className="sr-only">Actions</span>,
+    className: "w-0",
+    cell: (agent) => (
+      <Tooltip content="Delete">
+        <IconButton size="xs" variant="ghost-danger" className="row-reveal" aria-label={`Delete ${agent.name}`} onClick={() => onDelete(agent)}>
+          <TrashBin />
+        </IconButton>
+      </Tooltip>
+    ),
+  };
+}
+
 export function AgentsPage() {
   const agents = useAgents();
-  const list = useLocalTable(agents.data, COLUMNS, "agents");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // The agents the delete dialog asks about; kept while it closes, so its text doesn't change.
+  const [doomed, setDoomed] = useState<{ open: boolean; agents: readonly AgentSummary[] }>({ open: false, agents: [] });
+  const columns = useMemo(() => [...COLUMNS, deleteColumn((agent) => setDoomed({ open: true, agents: [agent] }))], []);
+  const list = useLocalTable(agents.data, columns, "agents");
   const providers = useProviders();
   const navigate = useNavigate();
   const [creating, setCreating] = useCreating();
@@ -73,6 +95,8 @@ export function AgentsPage() {
           loading={agents.isPending}
           rowLabel={(agent) => agent.name}
           onRowAction={(agent) => navigate(`/agents/${agent.id}`)}
+          selectedKeys={selected}
+          onSelectionChange={setSelected}
           empty={
             noProvider ? (
               <Empty
@@ -98,6 +122,25 @@ export function AgentsPage() {
           }
         />
       </Panel>
+      <SelectionBar
+        count={selected.size}
+        noun="agent"
+        onClear={() => setSelected(new Set())}
+        actions={[
+          {
+            label: "Delete",
+            icon: <TrashBin />,
+            destructive: true,
+            onClick: () => setDoomed({ open: true, agents: (agents.data ?? []).filter((agent) => selected.has(agent.id)) }),
+          },
+        ]}
+      />
+      <DeleteAgentsDialog
+        agents={doomed.agents}
+        open={doomed.open}
+        onOpenChange={(open) => setDoomed((was) => ({ ...was, open }))}
+        onDeleted={(ids) => setSelected((ticked) => new Set([...ticked].filter((id) => !ids.includes(id))))}
+      />
       <CreateAgentDialog open={creating} onOpenChange={setCreating} />
     </>
   );
