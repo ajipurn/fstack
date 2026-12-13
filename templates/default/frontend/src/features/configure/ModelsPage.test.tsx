@@ -70,43 +70,46 @@ async function render() {
   await act(async () => new Promise((r) => setTimeout(r, 50)));
 }
 
-const row = (name: string) => [...host.querySelectorAll<HTMLElement>("tbody tr[data-key]")].find((tr) => tr.textContent?.includes(name))!;
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 50)));
+/** The grid's own checkbox for a model's row (pui's DataGrid answers pointer presses). */
+async function tick(name: string) {
+  const box = host.querySelector<HTMLElement>(`[role="checkbox"][aria-label="Select ${name}"]`)!;
+  await act(async () => {
+    box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    box.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+    box.click();
+  });
+}
 
-it("deletes a model with its row's own button", async () => {
+it("deletes the ticked models with the grid's Delete, once confirmed, by catalog and model id", async () => {
   await render();
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Delete GPT OSS 120B"]')!.click());
+  expect(host.querySelector('button[aria-label="Delete"]')).toBeNull();
+  await tick("Claude Test");
+  await tick("GPT OSS 120B");
+  await settle();
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Delete"]')!.click());
+  await settle();
+  expect(posted).toEqual([]); // nothing goes until it is confirmed
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"], [role="dialog"]')!;
+  expect(dialog.textContent).toContain("Delete 2 models?");
+  const confirm = [...dialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Delete models")!;
+  await act(async () => confirm.click());
   await settle();
   expect(posted).toEqual([
-    { url: "/api/models/delete", body: { models: [{ catalog_id: "cloudflare-workers-ai", model_id: "@cf/openai/gpt-oss-120b" }] } },
+    {
+      url: "/api/models/delete",
+      body: {
+        models: [
+          { catalog_id: "anthropic", model_id: "claude-test" },
+          { catalog_id: "cloudflare-workers-ai", model_id: "@cf/openai/gpt-oss-120b" },
+        ],
+      },
+    },
   ]);
 });
 
-it("ticks a range with shift-click, shows pui's selection toolbar, and deletes every ticked model", async () => {
-  await render();
-  expect(document.querySelector(".selection-dock")?.textContent ?? "").not.toContain("Delete");
-  await act(async () => row("Claude Test").querySelector("td")!.click());
-  await act(async () => row("GPT Test Mini").querySelector("td")!.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true })));
-  await settle();
-  expect(host.querySelectorAll("tbody tr[data-selected]")).toHaveLength(3);
-  const toolbar = document.querySelector<HTMLElement>(".selection-dock")!;
-  expect(toolbar.textContent).toContain("models");
-  const remove = [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("Delete"))!;
-  await act(async () => remove.click());
-  await settle();
-  expect(posted).toHaveLength(1);
-  expect(posted[0].body).toEqual({
-    models: [
-      { catalog_id: "anthropic", model_id: "claude-test" },
-      { catalog_id: "cloudflare-workers-ai", model_id: "@cf/openai/gpt-oss-120b" },
-      { catalog_id: "openai", model_id: "gpt-test-mini" },
-    ],
-  });
-  expect(host.querySelectorAll("tbody tr[data-selected]")).toHaveLength(0);
-});
-
-it("draws skeleton rows while the catalog loads, not one block", async () => {
+it("draws the grid's skeleton rows while the catalog loads, not one block", async () => {
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   await render();
-  expect(host.querySelectorAll("tbody tr[data-skeleton]").length).toBeGreaterThan(1);
+  expect(host.querySelectorAll('[role="row"][aria-busy]').length).toBeGreaterThan(1);
 });

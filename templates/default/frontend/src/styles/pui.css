@@ -203,3 +203,23 @@ div.composer textarea.composer-input[rows]:enabled {
   }
 }
 
+/* pui's DataGrid draws its status bar even with selectionStats off; while it has nothing to
+   say (no stats, no passing message such as "Copied 3 rows"), it is an empty gray strip. */
+div[class*="statusBar"]:not(:has(> :not(:empty))) {
+  display: none;
+}
+
+/* A DataGrid of rows to read and tick, not cells to edit (Models & pricing's catalog,
+   wrapped in .grid-rows-only): none of the spreadsheet's cell selection. No active-cell
+   outline, fill handle, range tint, or column head lit for the clicked cell. */
+.grid-rows-only :is([class*="_selection_"], [class*="_activeCell_"], [class*="_fillPreview_"], [class*="_fillHandle_"]) {
+  display: none;
+}
+.grid-rows-only [class*="_body_"] {
+  cursor: default; /* not the spreadsheet's cell cross */
+}
+/* Back to their own opaque fill, not transparent: pinned heads and the gutter are sticky, and
+   the columns scrolling under them must not show through. */
+.grid-rows-only :is([class*="_headCell_"], [class*="_gutter_"]):is([data-selected], [data-in-range]) {
+  background: var(--pui-surface);
+}

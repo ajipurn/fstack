@@ -10,14 +10,15 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
   RadioGroup, SegmentedControl, PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
-  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
+  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), DataGrid (`pui/data-grid`: Models &
+  pricing's catalog, read-only), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
   AgentRun (an agent run's page, fed by `features/agents/runs.ts`), ModelPicker (a text
   model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`),
-  MetricExplorer (Overview's figures, fed by `features/overview/metrics.ts`), and the rest:
-  Breadcrumb, GenerationStats, DateRangePicker, Sunburst. Import each from its own path; its
+  MetricExplorer (Overview's and Usage's figures, fed by `features/usage/metrics.ts`), and the
+  rest: Breadcrumb, GenerationStats. Import each from its own path; its
   CSS comes with it. Pages compose them; don't
   restyle them inside features (`styles/pui.css` holds how a few sit in the dashboard's
   pages). Buttons take `onClick`, `disabled` and `loading`; pui's default variant is
@@ -55,12 +56,16 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   column `className: "col-pinned"` and it stays put, with the checkboxes before it, while the
   rest pass under. Column labels stay on one line. Rows that open or tick can't be drag-selected, so
   values people copy belong in the row's detail (`CopyButton`). Every table is a
-  `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
+  `DataTable` (no plain `<table>` markup), but for a read-only list of plain values to
+  explore (Models & pricing's catalog): pui's `DataGrid`, with every column
+  `editable: false`, `canDeleteRows={false}`, `rowNumbers={false}`, `selectionStats={false}`
+  and `totals={false}`, inside a `.grid-rows-only` wrapper (no spreadsheet cell
+  selection), and its own bar's `bulkActions` for ticked rows. A `DataTable` is paged with pui's `Pagination` in its panel's
   foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,
   recordings, runs, jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
   (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
-  1. A short list the browser holds whole (agents, prompts, providers, the price catalog) is
+  1. A short list the browser holds whole (agents, prompts, providers) is
   `useLocalTable(rows, COLUMNS, scope)`: spread its `table` on the DataTable, so the
   headers sort the whole list, not one page. Rows per page are kept per `scope`
   (`usePageSize`), and a page past the end moves to the last one. A form with unsaved edits

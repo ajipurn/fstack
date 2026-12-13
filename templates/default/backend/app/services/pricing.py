@@ -545,7 +545,7 @@ def search_models(
         needle = f"%{query.lower()}%"
         values += [needle, needle]
     sql += " ORDER BY catalog_id, model_id LIMIT ?"
-    values.append(max(1, min(limit, 500)))
+    values.append(max(1, min(limit, 5000)))  # the Models page holds the whole catalog
     out = []
     for row in db.execute(sql, values).fetchall():
         item = dict(row)

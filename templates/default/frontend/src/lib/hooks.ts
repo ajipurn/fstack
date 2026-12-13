@@ -91,7 +91,7 @@ export const useModels = (catalog: string, q: string, deleted = false) =>
   useQuery({
     queryKey: keys.models(catalog, q, deleted),
     queryFn: () =>
-      get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "500", ...(deleted ? { deleted: "true" } : {}) })}`),
+      get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "5000", ...(deleted ? { deleted: "true" } : {}) })}`),
     placeholderData: (previous) => previous,
   });
 /** The worker, and a page of background jobs newest first (`limit` from `offset` of `total`). */

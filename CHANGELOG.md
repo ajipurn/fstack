@@ -182,6 +182,14 @@ or template changes a project has to act on (a migration, a new dependency, a
   row's own action column is `col-action`, a little narrower.
 - **Configure's menu items sit a unit apart**, so the current item's ring no longer touches a
   hovered one.
+- **Models & pricing is pui's DataGrid.** Columns resize by dragging their edges. The Model
+  column is pinned, and any other pins from its header's menu. The grid sorts, filters each
+  column, searches, hides columns, changes density and exports CSV or XLSX. Ticked rows
+  bring up the grid's own bar to delete them (after a confirmation), or to restore them in
+  the Deleted view. There are checkboxes, but no row numbers, cell statistics or
+  spreadsheet cell selection: no active-cell outline, fill handle or cell cursor
+  (`.grid-rows-only` in `styles/pui.css`). The page loads the whole catalog, so
+  `GET /api/models` now returns up to 5,000 rows. Every other table stays a DataTable.
 - **Loading looks like what it loads**, with pui's SkeletonMorph. It replaces the app's one
   gray block: a page shows its header and a panel, a drawer its label and value rows, a
   chart its bars, and Overview's Metric explorer its tabs, value and bars. A table draws
