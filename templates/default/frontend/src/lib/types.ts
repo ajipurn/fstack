@@ -155,8 +155,12 @@ export type CatalogModel = {
   updated_at: string;
 };
 
+/** A catalog model: what the Models page deletes and restores. */
+export type PriceKey = { catalog_id: string; model_id: string };
+
 export type ModelsResponse = {
-  summary: { models: number; catalogs: number; updated_at: string | null };
+  /** `deleted`: models deleted on the Models page (no call is billed at them). */
+  summary: { models: number; catalogs: number; updated_at: string | null; deleted: number };
   catalogs: { catalog_id: string; models: number }[];
   models: CatalogModel[];
 };

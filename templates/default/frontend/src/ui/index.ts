@@ -1,4 +1,3 @@
-export { ActionBar } from "./ActionBar";
 export { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
 export { BarChart, Meter, type Bar } from "./BarChart";
 export { cn } from "./cn";
@@ -16,3 +15,4 @@ export { BodyScrollbars, ScrollArea } from "./ScrollArea";
 export { useScrollbars } from "./scrollbars";
 export { Card, Chip, Dot, Empty, Field, Kbd, PageHeader, Panel, SectionHeader, Skeleton, Spinner, type Tone } from "./surfaces";
 export { Stat } from "./Stat";
+export { SelectionBar } from "./SelectionBar";

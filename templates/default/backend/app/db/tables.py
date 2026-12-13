@@ -212,6 +212,9 @@ model_prices = sa.Table(
     sa.Column("reasoning", sa.Integer(), nullable=False, server_default=sa.text("0")),
     sa.Column("source", sa.String(20), nullable=False, server_default="models.dev"),
     ts("updated_at"),
+    # Set when someone deletes the model on the Models page: no call is billed at it, and a
+    # sync keeps it deleted until it is restored (pricing.delete_prices, restore_prices).
+    ts("deleted_at", nullable=True),
     sa.Index("ix_model_prices_model_id", "model_id"),
     **MYSQL,
 )

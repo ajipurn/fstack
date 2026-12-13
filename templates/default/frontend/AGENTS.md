@@ -37,13 +37,16 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   context and billed prices from `/providers/{id}/models`, and any typed id, which runs on
   the chosen provider; its value is a `ModelRef`, `{ provider, model }`), ModelPicker (pui's Combobox over a plain list
   of model ids: the audio pages and a prompt's test run), TablePager (pui's Pagination at a
-  table's foot, with `usePager` and `useLocalTable`), ActionBar, SaveBar.
+  table's foot, with `usePager` and `useLocalTable`), SelectionBar (pui's SelectionToolbar,
+  floating at the window's foot while rows are ticked), SaveBar.
 - Lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
   `header`, `cell`) and `rows`: `sortValue` sorts in the browser, `sortable` leaves it to
   the server; `loading` draws skeleton rows, `empty` an `<Empty>` (shown alone when there
   are no rows), `onRowAction` opens a row. Ticks are `selectedKeys` + `onSelectionChange`, a
-  Set of ids that outlives paging (shift-click or Shift+↑/↓ for a range), with an
-  `ActionBar` for what to do with them. Rows that open or tick can't be drag-selected, so
+  Set of ids that outlives paging (shift-click or Shift+↑/↓ for a range), with a
+  `SelectionBar` for what to do with them. The checkboxes, and a row's own action (an xs
+  IconButton with `className="row-reveal"`), show while the row is hovered or focused, and
+  every checkbox once one is ticked (`styles/pui.css`). Rows that open or tick can't be drag-selected, so
   values people copy belong in the row's detail (`CopyButton`). Every table is a
   `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
   foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,

@@ -482,3 +482,13 @@ def test_merge_heads_runs_a_projects_own_revisions_before_fstacks_new_ones(
     with engine_for(url).connect() as connection:
         columns = {c["name"] for c in sa.inspect(connection).get_columns("trans_llm_calls")}
     assert "customer_ref" in columns
+
+
+def test_revision_0010_comes_off_and_back(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0009")
+    assert "deleted_at" not in columns(url, "master_model_prices")
+    migrate(url)
+    assert at_head(url)
+    assert "deleted_at" in columns(url, "master_model_prices")
+    assert schema_diff(url) == []

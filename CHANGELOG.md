@@ -175,6 +175,18 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **Models & pricing can delete models.** A row's checkbox and its own Delete show on
+  hover. Shift-click ticks a range, and ticked rows bring up pui's SelectionToolbar to
+  delete them all. A deleted model bills no call (its calls are "unpriced"). It stays
+  deleted through every sync, and a "Deleted" view restores it with its prices as they were
+  (`POST /api/models/delete` and `/api/models/restore`, `GET /api/models?deleted=true`,
+  `pricing.delete_prices` and `restore_prices`). This adds a migration: revision 0010 puts
+  `deleted_at` on `master_model_prices` (`uv run tasks.py migrate`).
+- **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
+  foot while rows are ticked (`src/ui/SelectionBar.tsx`). A page of your own that used
+  `<ActionBar count onClear>` with Buttons inside passes the same `count` and `onClear`,
+  plus `actions={[{ label, icon, onClick, destructive }]}` and a `noun`. The `.action-bar`
+  styles are gone.
 - **Providers are a table**, like Agents and Prompts: name and kind, endpoint, models, key
   and the last test, with a row menu to edit, test or delete. A click on a row edits it.
   The provider dialog picks its kind in a Select, where each kind has a line about it. Its

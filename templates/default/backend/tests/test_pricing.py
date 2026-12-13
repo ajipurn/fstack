@@ -355,3 +355,43 @@ def test_a_providers_models_carry_the_facts_and_prices_they_are_billed_at(
 
 def test_an_unknown_providers_models_are_not_found(client: TestClient) -> None:
     assert client.get("/api/providers/nope/models").status_code == 404
+
+
+def test_a_deleted_model_bills_nothing_and_stays_deleted_through_a_sync(
+    client: TestClient, database: str
+) -> None:
+    with transaction(database) as db:
+        pricing.sync_catalog(db, MODELS_DEV)
+    key = {"catalog_id": "anthropic", "model_id": "claude-test"}
+    deleted = client.post("/api/models/delete", json={"models": [key]})
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json() == {"deleted": 1}
+    with transaction(database) as db:
+        assert pricing.find_rates(db, "anthropic", "claude-test") is None
+        pricing.sync_catalog(db, MODELS_DEV)
+        assert pricing.find_rates(db, "anthropic", "claude-test") is None
+    listed = client.get("/api/models").json()
+    assert "claude-test" not in {m["model_id"] for m in listed["models"]}
+    assert listed["summary"]["deleted"] == 1
+    gone = client.get("/api/models", params={"deleted": True}).json()["models"]
+    assert [m["model_id"] for m in gone] == ["claude-test"]
+
+    restored = client.post("/api/models/restore", json={"models": [key]})
+    assert restored.json() == {"restored": 1}
+    with transaction(database) as db:
+        rates = pricing.find_rates(db, "anthropic", "claude-test")
+    assert rates and rates.input == 1.0
+    assert client.get("/api/models").json()["summary"]["deleted"] == 0
+
+
+def test_a_deleted_manual_price_does_not_bring_back_the_catalogs(priced: str) -> None:
+    with transaction(priced) as db:
+        pricing.set_manual_price(db, "openai", "gpt-test-mini", {"input": 9.0, "output": 9.0})
+        assert pricing.delete_prices(db, [("openai", "gpt-test-mini")]) == 1
+        assert pricing.delete_prices(db, [("openai", "gpt-test-mini")]) == 0  # deleted already
+        pricing.sync_catalog(db, MODELS_DEV)
+        assert pricing.find_rates(db, "openai", "gpt-test-mini") is None
+        # A new manual price is a decision to bill it again.
+        pricing.set_manual_price(db, "openai", "gpt-test-mini", {"input": 1.0, "output": 2.0})
+        rates = pricing.find_rates(db, "openai", "gpt-test-mini")
+    assert rates and rates.input == 1.0

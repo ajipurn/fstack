@@ -2,7 +2,6 @@
 import { act, createRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActionBar } from "./ActionBar";
 import { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
 import { SaveBar } from "./SaveBar";
 
@@ -58,106 +57,6 @@ describe("SaveBar", () => {
     await bar({ dirty: true, error: "Someone else changed this prompt." });
     expect(el().hasAttribute("data-error")).toBe(true);
     expect(host.querySelector("[role=status]")!.textContent).toBe("Someone else changed this prompt.");
-  });
-});
-
-describe("ActionBar", () => {
-  it("floats while rows are ticked and clears them", async () => {
-    function Probe() {
-      const [count, setCount] = useState(3);
-      return (
-        <ActionBar count={count} onClear={() => setCount(0)} label="Selected calls">
-          <button type="button">Export</button>
-        </ActionBar>
-      );
-    }
-    await render(<Probe />);
-    const bar = document.body.querySelector<HTMLElement>(".action-bar")!;
-    expect(host.contains(bar)).toBe(false); // portalled to the body
-    expect(bar.hasAttribute("data-open")).toBe(true);
-    expect(bar.querySelector("[role=group]")!.getAttribute("aria-label")).toBe("Selected calls");
-    expect(bar.querySelector(".action-bar-count")!.textContent).toBe("3 selected");
-    await act(() => buttonNamed("Clear", bar).click());
-    expect(bar.hasAttribute("data-open")).toBe(false);
-    expect(bar.hasAttribute("inert")).toBe(true);
-    // The count stays while the bar slides away.
-    expect(bar.querySelector(".action-bar-count")!.textContent).toBe("3 selected");
-  });
-
-  it("clears on Escape", async () => {
-    const clear = vi.fn();
-    await render(
-      <ActionBar count={2} onClear={clear}>
-        <button type="button">Delete</button>
-      </ActionBar>,
-    );
-    const button = buttonNamed("Delete", document.body);
-    await act(() => {
-      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    expect(clear).toHaveBeenCalledOnce();
-  });
-
-  it("hands focus back to where it came from as it closes", async () => {
-    function Probe() {
-      const [count, setCount] = useState(2);
-      const [rowGone, setRowGone] = useState(false);
-      return (
-        <>
-          <div role="grid" tabIndex={-1} aria-label="Rows">
-            {!rowGone && (
-              <button type="button" onClick={() => setCount(2)}>
-                Row
-              </button>
-            )}
-          </div>
-          <ActionBar count={count} onClear={() => setCount(0)}>
-            <button type="button" onClick={() => setCount(0)}>
-              Archive
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRowGone(true);
-                setCount(0);
-              }}
-            >
-              Delete
-            </button>
-          </ActionBar>
-        </>
-      );
-    }
-    await render(<Probe />);
-    const bar = document.body.querySelector<HTMLElement>(".action-bar")!;
-    const escape = () => {
-      buttonNamed("Archive", bar).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    };
-    const closers = [() => buttonNamed("Clear", bar).click(), () => buttonNamed("Archive", bar).click(), escape];
-    for (const close of closers) {
-      const row = buttonNamed("Row");
-      await act(() => row.click()); // ticks again: the bar opens
-      expect(bar.hasAttribute("inert")).toBe(false);
-      row.focus();
-      buttonNamed("Archive", bar).focus(); // Tab into the bar
-      await act(close);
-      expect(bar.hasAttribute("inert")).toBe(true);
-      expect(document.activeElement).toBe(row);
-    }
-    // Focus the user moved on from the bar stays where they put it.
-    const grid = host.querySelector<HTMLElement>("[role=grid]")!;
-    await act(() => buttonNamed("Row").click());
-    buttonNamed("Row").focus();
-    buttonNamed("Archive", bar).focus();
-    grid.focus();
-    await act(() => buttonNamed("Archive", bar).click());
-    expect(document.activeElement).toBe(grid);
-    // The row it came from is gone (deleted): its grid takes focus.
-    await act(() => buttonNamed("Row").click());
-    buttonNamed("Row").focus();
-    buttonNamed("Delete", bar).focus();
-    await act(() => buttonNamed("Delete", bar).click());
-    expect(document.activeElement).toBe(grid);
   });
 });
 

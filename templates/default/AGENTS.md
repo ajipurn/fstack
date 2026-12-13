@@ -95,7 +95,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
 - Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate
   snapshot, latency, prompt version). Cost uses models.dev prices; unknown = NULL
-  ("unpriced"), never 0. A request that hears or speaks records its `capability` and what
+  ("unpriced"), never 0. A model deleted on the Models page (`deleted_at` on its
+  `master_model_prices` row) is unknown, and stays deleted through every sync until it is
+  restored. A request that hears or speaks records its `capability` and what
   it was billed for in `Usage` (`audio_seconds`, `characters`, the audio and image share
   of its tokens); `pricing.cost_usd` prices those from `unit_rates`, and
   a unit the rates lack leaves the whole call unpriced.

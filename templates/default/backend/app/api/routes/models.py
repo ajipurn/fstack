@@ -3,19 +3,42 @@ from fastapi import APIRouter
 from app.api.deps import DB, Actor, DatabaseUrl
 from app.db.session import transaction
 from app.llm.backends import CATALOGS
-from app.schemas.models import ManualPrice
+from app.schemas.models import ManualPrice, PriceKeys
 from app.services import audit, pricing
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
 
 @router.get("")
-def search(db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100):
+def search(
+    db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100, deleted: bool = False
+):
     return {
         "summary": pricing.catalog_summary(db),
         "catalogs": pricing.list_catalogs(db),
-        "models": pricing.search_models(db, catalog, q, limit),
+        "models": pricing.search_models(db, catalog, q, limit, deleted),
     }
+
+
+@router.post("/delete")
+def delete_prices(body: PriceKeys, db: DB, actor: Actor):
+    """No call is billed at a deleted model, and a sync keeps it deleted until restored."""
+    pairs = body.pairs()
+    deleted = pricing.delete_prices(db, pairs)
+    audit.record(
+        db, actor, "models.dev", "prices.deleted", {"models": [f"{c}/{m}" for c, m in pairs]}
+    )
+    return {"deleted": deleted}
+
+
+@router.post("/restore")
+def restore_prices(body: PriceKeys, db: DB, actor: Actor):
+    pairs = body.pairs()
+    restored = pricing.restore_prices(db, pairs)
+    audit.record(
+        db, actor, "models.dev", "prices.restored", {"models": [f"{c}/{m}" for c, m in pairs]}
+    )
+    return {"restored": restored}
 
 
 @router.post("/sync")

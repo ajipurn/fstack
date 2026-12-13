@@ -5,7 +5,8 @@ and per-call cost.
 (backends.CATALOGS: OpenAI, Anthropic, Google, Amazon Bedrock, Microsoft Foundry's
 "azure", Cloudflare Workers AI). `uv run tasks.py prices` (or the Models page) refreshes
 them; saving a provider brings in the ones not loaded yet. Rows with source='manual' are
-yours and never overwritten.
+yours and never overwritten. A row deleted on the Models page (`deleted_at` set) bills no
+call and stays deleted through every sync until it is restored.
 Cost is computed once, at call time, and stored on trans_llm_calls with the rates used —
 history never re-prices.
 
@@ -112,7 +113,8 @@ def find_price_row(db: Connection, catalog_id: str, model: str) -> dict[str, Any
         if not catalog:
             continue
         row = db.execute(
-            "SELECT * FROM master_model_prices WHERE catalog_id=? AND model_id=?",
+            "SELECT * FROM master_model_prices WHERE catalog_id=? AND model_id=?"
+            " AND deleted_at IS NULL",
             (catalog, model_id),
         ).fetchone()
         if row and _priced(row):
@@ -124,7 +126,7 @@ def find_price_row(db: Connection, catalog_id: str, model: str) -> dict[str, Any
         row
         for name in names
         for row in db.execute(
-            "SELECT * FROM master_model_prices WHERE model_id=?"
+            "SELECT * FROM master_model_prices WHERE model_id=? AND deleted_at IS NULL"
             " AND (input IS NOT NULL OR unit_rates IS NOT NULL)",
             (name,),
         ).fetchall()
@@ -140,7 +142,7 @@ def describe_models(db: Connection, catalog_id: str, models: Sequence[str]) -> l
     find_rates does, so the picker never calls a priced model unpriced). None = unknown."""
     own = {}
     if catalog_id:
-        sql = "SELECT * FROM master_model_prices WHERE catalog_id=?"
+        sql = "SELECT * FROM master_model_prices WHERE catalog_id=? AND deleted_at IS NULL"
         own = {row["model_id"]: dict(row) for row in db.execute(sql, (catalog_id,)).fetchall()}
     out = []
     for model in models:
@@ -435,7 +437,8 @@ def sync_catalog(
 ) -> dict[str, int]:
     """Replace every models.dev row with CATALOGS' rows from `data`. `only` loads just
     those catalogs and leaves the rest alone. `units` (fetch_units) adds v2's
-    unit rates and models. Manual overrides are never touched."""
+    unit rates and models. Manual overrides are never touched, and a deleted model comes
+    back deleted."""
     rows = catalog_rows(data, set(CATALOGS) if only is None else only, units)
     if not rows and only is None:
         raise Unprocessable("The models.dev payload had none of the providers' catalogs.")
@@ -443,6 +446,13 @@ def sync_catalog(
         (r["catalog_id"], r["model_id"])
         for r in db.execute(
             "SELECT catalog_id, model_id FROM master_model_prices WHERE source='manual'"
+        ).fetchall()
+    }
+    deleted = {
+        (r["catalog_id"], r["model_id"]): r["deleted_at"]
+        for r in db.execute(
+            "SELECT catalog_id, model_id, deleted_at FROM master_model_prices"
+            " WHERE source='models.dev' AND deleted_at IS NOT NULL"
         ).fetchall()
     }
     if only is None:
@@ -453,11 +463,13 @@ def sync_catalog(
             f" AND catalog_id IN ({','.join('?' * len(only))})",
             sorted(only),
         )
-    fresh = [row for row in rows if (row[0], row[1]) not in manual]
+    fresh = [
+        (*row, deleted.get((row[0], row[1]))) for row in rows if (row[0], row[1]) not in manual
+    ]
     db.executemany(
         "INSERT INTO master_model_prices (catalog_id, model_id, name, input, output, cache_read,"
         " cache_write, tiers, unit_rates, context_limit, output_limit, reasoning, source,"
-        " updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'models.dev',?)",
+        " updated_at, deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'models.dev',?,?)",
         fresh,
     )
     return {
@@ -500,9 +512,13 @@ def set_manual_price(
 def catalog_summary(db: Connection) -> dict[str, Any]:
     row = db.execute(
         "SELECT COUNT(*) AS models, COUNT(DISTINCT catalog_id) AS catalogs,"
-        " MAX(updated_at) AS updated_at FROM master_model_prices"
+        " MAX(updated_at) AS updated_at FROM master_model_prices WHERE deleted_at IS NULL"
     ).fetchone()
-    return dict(row or {"models": 0, "catalogs": 0, "updated_at": None})
+    deleted = db.execute(
+        "SELECT COUNT(*) AS n FROM master_model_prices WHERE deleted_at IS NOT NULL"
+    ).fetchone()
+    summary = dict(row or {"models": 0, "catalogs": 0, "updated_at": None})
+    return {**summary, "deleted": deleted["n"] if deleted else 0}
 
 
 def list_catalogs(db: Connection) -> list[dict[str, Any]]:
@@ -510,15 +526,16 @@ def list_catalogs(db: Connection) -> list[dict[str, Any]]:
         dict(r)
         for r in db.execute(
             "SELECT catalog_id, COUNT(*) AS models FROM master_model_prices"
-            " GROUP BY catalog_id ORDER BY catalog_id"
+            " WHERE deleted_at IS NULL GROUP BY catalog_id ORDER BY catalog_id"
         ).fetchall()
     ]
 
 
 def search_models(
-    db: Connection, catalog_id: str = "", query: str = "", limit: int = 100
+    db: Connection, catalog_id: str = "", query: str = "", limit: int = 100, deleted: bool = False
 ) -> list[dict[str, Any]]:
-    sql = "SELECT * FROM master_model_prices WHERE 1=1"
+    """The catalog's models, or with `deleted` the ones deleted on the Models page."""
+    sql = f"SELECT * FROM master_model_prices WHERE deleted_at IS {'NOT ' if deleted else ''}NULL"
     values: list[Any] = []
     if catalog_id:
         sql += " AND catalog_id=?"
@@ -537,3 +554,30 @@ def search_models(
         item["reasoning"] = bool(item["reasoning"])
         out.append(item)
     return out
+
+
+def delete_prices(db: Connection, models: Sequence[tuple[str, str]]) -> int:
+    """Delete catalog models (`(catalog_id, model_id)`): no call is billed at them, and a
+    sync keeps them deleted. Their rows stay, so restore_prices brings the prices back.
+    Returns how many were deleted (one deleted already doesn't count)."""
+    now = stamp()
+    return sum(
+        db.execute(
+            "UPDATE master_model_prices SET deleted_at=?"
+            " WHERE catalog_id=? AND model_id=? AND deleted_at IS NULL",
+            (now, catalog_id, model_id),
+        ).rowcount
+        for catalog_id, model_id in models
+    )
+
+
+def restore_prices(db: Connection, models: Sequence[tuple[str, str]]) -> int:
+    """Bring deleted catalog models back, prices and all. Returns how many came back."""
+    return sum(
+        db.execute(
+            "UPDATE master_model_prices SET deleted_at=NULL"
+            " WHERE catalog_id=? AND model_id=? AND deleted_at IS NOT NULL",
+            (catalog_id, model_id),
+        ).rowcount
+        for catalog_id, model_id in models
+    )

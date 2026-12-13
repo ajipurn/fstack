@@ -265,6 +265,20 @@ class AgentDecision(Model):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class PriceKey(Model):
+    catalog_id: Catalog
+    model_id: str = Field(min_length=1, max_length=200)
+
+
+class PriceKeys(Model):
+    """Catalog models to delete or restore (Models page)."""
+
+    models: list[PriceKey] = Field(min_length=1, max_length=1000)
+
+    def pairs(self) -> list[tuple[str, str]]:
+        return [(m.catalog_id, m.model_id) for m in self.models]
+
+
 class ManualPrice(Model):
     catalog_id: Catalog
     model_id: str = Field(min_length=1, max_length=200)

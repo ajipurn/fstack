@@ -132,3 +132,19 @@ div.composer textarea.composer-input[rows]:enabled {
   field-sizing: content;
   max-height: 12rem;
 }
+
+/* A table that ticks rows shows a row's checkbox, and its own action (`row-reveal`), while
+   the row is hovered or focused. A ticked row keeps its checkbox, and once any row is ticked
+   every checkbox shows, for shift-click to reach. Screens without hover show them all. */
+@media (hover: hover) {
+  .panel-body table[role="grid"] tbody td[class*="selectCell"] > *,
+  .panel-body table[role="grid"] tbody .row-reveal {
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease-out);
+  }
+  .panel-body table[role="grid"] tbody tr:is(:hover, :focus-within, [data-selected]) td[class*="selectCell"] > *,
+  .panel-body table[role="grid"]:has(tbody tr[data-selected]) tbody td[class*="selectCell"] > *,
+  .panel-body table[role="grid"] tbody tr:is(:hover, :focus-within) .row-reveal {
+    opacity: 1;
+  }
+}

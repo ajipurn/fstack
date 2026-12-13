@@ -11,7 +11,7 @@ export const keys = {
   providerModels: (id: string) => ["providers", id, "models"] as const,
   prompts: ["prompts"] as const,
   prompt: (key: string) => ["prompts", key] as const,
-  models: (catalog: string, q: string) => ["models", catalog, q] as const,
+  models: (catalog: string, q: string, deleted = false) => ["models", catalog, q, deleted] as const,
   usage: (period: number | DayRange, provider = "", capability = "") => ["usage", period, provider, capability] as const,
   calls: (filters: Record<string, string>) => ["calls", filters] as const,
   call: (id: string) => ["call", id] as const,

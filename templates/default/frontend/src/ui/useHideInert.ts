@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type FocusEvent } from "react";
 
 /**
- * For a bar that hides itself and goes `inert` once its work is done (ActionBar, SaveBar).
+ * For a bar that hides itself and goes `inert` once its work is done (SaveBar).
  * `inert` would drop the focus it holds to the page's start; instead focus goes back to where
  * it came from, or to that element's grid when its row is gone. Spread the result on the bar.
  */

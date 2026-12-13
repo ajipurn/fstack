@@ -13,6 +13,7 @@ import type {
   LlmCall,
   LlmCallDetail,
   ModelsResponse,
+  PriceKey,
   ProbeResult,
   PromptDetail,
   PromptSummary,
@@ -85,10 +86,12 @@ export const useCalls = (filters: {
 };
 export const useCall = (id: string | null) =>
   useQuery({ queryKey: keys.call(id ?? ""), queryFn: () => get<LlmCallDetail>(`/usage/calls/${id}`), enabled: !!id });
-export const useModels = (catalog: string, q: string) =>
+/** The price catalog, or with `deleted` the models deleted from it. */
+export const useModels = (catalog: string, q: string, deleted = false) =>
   useQuery({
-    queryKey: keys.models(catalog, q),
-    queryFn: () => get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "500" })}`),
+    queryKey: keys.models(catalog, q, deleted),
+    queryFn: () =>
+      get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "500", ...(deleted ? { deleted: "true" } : {}) })}`),
     placeholderData: (previous) => previous,
   });
 /** The worker, and a page of background jobs newest first (`limit` from `offset` of `total`). */
@@ -370,6 +373,21 @@ export function useActivate(key: string) {
       setPrompt(prompt);
       const v = prompt.versions.find((x) => x.id === prompt.active_version_id);
       notify.success(`v${v?.version} is now active`);
+    },
+  });
+}
+
+/** Delete catalog models (no call is billed at them, and a sync keeps them deleted), or
+ *  restore deleted ones. A provider's model facts follow its prices, so those reload too. */
+export function useDeletePrices(restore = false) {
+  return useMutation({
+    mutationFn: (models: PriceKey[]) =>
+      post<{ deleted?: number; restored?: number }>(restore ? "/models/restore" : "/models/delete", { models }),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["models"] });
+      void queryClient.invalidateQueries({ queryKey: keys.providers });
+      const n = (restore ? result.restored : result.deleted) ?? 0;
+      notify.success(`${n.toLocaleString()} ${n === 1 ? "model" : "models"} ${restore ? "restored" : "deleted"}`);
     },
   });
 }
