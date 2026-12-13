@@ -183,14 +183,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   on one line. A row's own action column is `col-action`, 44px and not resizable.
 - **Configure's menu items sit a unit apart**, so the current item's ring no longer touches a
   hovered one.
-- **Models & pricing is pui's DataGrid.** Columns resize by dragging their edges. The Model
-  column is pinned, and any other pins from its header's menu. The grid sorts, filters each
-  column, searches, hides columns, changes density and exports CSV or XLSX. Ticked rows
-  bring up the grid's own bar to delete them (after a confirmation), or to restore them in
-  the Deleted view. There are checkboxes, but no row numbers, cell statistics or
-  spreadsheet cell selection: no active-cell outline, fill handle or cell cursor
-  (`.grid-rows-only` in `styles/pui.css`). The page loads the whole catalog, so
-  `GET /api/models` now returns up to 5,000 rows. Every other table stays a DataTable.
+- **Models & pricing's Model column is pinned, and its deletes ask first.** It stays a
+  DataTable like every other table, so its columns resize too. The Model column stays put
+  while the prices scroll sideways under it. The reasoning chip sits by the model's name,
+  and a long id is truncated, with the whole id on hover. A delete, from a row or the
+  selection toolbar, opens a confirmation first. The selection toolbar centres on the table
+  (`SelectionBar`'s `anchor`), not on the page beside Configure's menu. The page loads the
+  whole catalog, so `GET /api/models` now returns up to 5,000 rows.
 - **Loading looks like what it loads**, with pui's SkeletonMorph. It replaces the app's one
   gray block: a page shows its header and a panel, a drawer its label and value rows, a
   chart its bars, and Overview's Metric explorer its tabs, value and bars. A table draws

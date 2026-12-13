@@ -10,8 +10,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
   RadioGroup, SegmentedControl, PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
-  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), DataGrid (`pui/data-grid`: Models &
-  pricing's catalog, read-only), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
+  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
@@ -49,7 +48,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   the server; `loading` draws skeleton rows, `empty` an `<Empty>` (shown alone when there
   are no rows), `onRowAction` opens a row. Ticks are `selectedKeys` + `onSelectionChange`, a
   Set of ids that outlives paging (shift-click or Shift+↑/↓ for a range), with a
-  `SelectionBar` for what to do with them. The checkboxes, and a row's own action (an xs
+  `SelectionBar` for what to do with them (`anchor`, a ref to the table's wrapper, centres it
+  on a table that shares its page with a menu, as Configure's do). A delete asks first
+  (`ConfirmDialog`). The checkboxes, and a row's own action (an xs
   IconButton with `className="row-reveal"`), show while the row is hovered or focused, and
   every checkbox once one is ticked (`styles/pui.css`). That action's column is
   `className: "col-action"` with `width: 44, minWidth: 44, resizable: false`. Columns resize
@@ -58,11 +59,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   scrolls sideways: give its key column `pinned: true` and it stays put, with the
   checkboxes before it. Column labels stay on one line. Rows that open or tick can't be drag-selected, so
   values people copy belong in the row's detail (`CopyButton`). Every table is a
-  `DataTable` (no plain `<table>` markup), but for a read-only list of plain values to
-  explore (Models & pricing's catalog): pui's `DataGrid`, with every column
-  `editable: false`, `canDeleteRows={false}`, `rowNumbers={false}`, `selectionStats={false}`
-  and `totals={false}`, inside a `.grid-rows-only` wrapper (no spreadsheet cell
-  selection), and its own bar's `bulkActions` for ticked rows. A `DataTable` is paged with pui's `Pagination` in its panel's
+  `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
   foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,
   recordings, runs, jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
