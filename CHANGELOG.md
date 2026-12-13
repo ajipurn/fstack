@@ -186,6 +186,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   counts `audio_seconds` and `characters`; `GET /api/usage/calls` takes `since`
   (`YYYY-MM-DD`). Overview's figures moved to `features/usage/metrics.ts`
   (`requestMetrics(days, figures)`), and its explorer offers 90D too.
+- **A switch's knob sits in the middle at any zoom.** At a browser zoom other than 100%,
+  pui's Switch could draw its knob a pixel high or low, by where the switch landed (the
+  provider dialog's Enabled when adding one). `styles/pui.css` now has the knob span the
+  track, inset by a transparent border, so it stays centred wherever it lands.
 - **Prompt studio picks its model with a pill, as pui's own studio does.** One
   ModelPicker lists every enabled provider's models, grouped by provider, in place of the
   Provider select and the model combobox; an id typed in runs on the chosen provider.
