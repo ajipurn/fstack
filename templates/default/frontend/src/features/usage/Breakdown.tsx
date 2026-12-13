@@ -1,14 +1,17 @@
+import { modelMark } from "pui/model-marks";
+import type { PickerMark } from "pui/model-picker";
 import { SegmentedControl } from "pui/segmented-control";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useMemo, useState } from "react";
 import { clock, count, ms, percent, tokens, usd } from "../../lib/format";
-import type { Capability, UsageRow, UsageSummary } from "../../lib/types";
-import { Empty, Panel, SectionHeader, TablePager, useLocalTable } from "../../ui";
+import { useProviders } from "../../lib/hooks";
+import type { Capability, Provider, UsageRow, UsageSummary } from "../../lib/types";
+import { Empty, letterMark, Panel, providerMark, SectionHeader, TablePager, useLocalTable } from "../../ui";
 import { CAPABILITIES } from "./usage";
 
 type Group = "model" | "provider" | "prompt" | "capability";
-/** One group's requests, named for the table. */
-type Row = UsageRow & { key: string; label: string; sub?: string };
+/** One group's requests, named for the table, with a logo for a model or a provider. */
+type Row = UsageRow & { key: string; label: string; sub?: string; mark?: PickerMark };
 
 const GROUPS: { value: Group; label: string }[] = [
   { value: "model", label: "Model" },
@@ -17,10 +20,29 @@ const GROUPS: { value: Group; label: string }[] = [
   { value: "capability", label: "Capability" },
 ];
 
-const ROWS: Record<Group, (data: UsageSummary) => Row[]> = {
-  model: (data) => data.by_model.map((r) => ({ ...r, key: `${r.provider_name}/${r.model}`, label: r.model, sub: r.provider_name })),
-  provider: (data) =>
-    data.by_provider.map((r) => ({ ...r, key: `${r.provider_id}/${r.provider_name}`, label: r.provider_name || "Unnamed provider" })),
+/** A provider's logo, found by id or by name among the providers there are now; a provider
+ *  deleted since its calls keeps its initial. */
+const markOf = (providers: Provider[], name: string, id?: string | null) => {
+  const provider = providers.find((p) => (id ? p.id === id : p.name === name));
+  return provider ? providerMark(provider) : letterMark(name || "?");
+};
+
+const ROWS: Record<Group, (data: UsageSummary, providers: Provider[]) => Row[]> = {
+  model: (data, providers) =>
+    data.by_model.map((r) => ({
+      ...r,
+      key: `${r.provider_name}/${r.model}`,
+      label: r.model,
+      sub: r.provider_name,
+      mark: modelMark(r.model) ?? markOf(providers, r.provider_name),
+    })),
+  provider: (data, providers) =>
+    data.by_provider.map((r) => ({
+      ...r,
+      key: `${r.provider_id}/${r.provider_name}`,
+      label: r.provider_name || "Unnamed provider",
+      mark: markOf(providers, r.provider_name, r.provider_id),
+    })),
   prompt: (data) => data.by_prompt.map((r) => ({ ...r, key: r.prompt_key, label: r.prompt_key })),
   capability: (data) =>
     data.by_capability.map((r) => ({ ...r, key: r.capability, label: CAPABILITIES.find((c) => c.value === r.capability)?.label ?? r.capability })),
@@ -45,10 +67,13 @@ function columnsOf(group: Group, unit: Unit): DataTableColumn<Row>[] {
       className: "max-w-[22rem]",
       pinned: true,
       sortValue: (r) => r.label,
-      cell: (r) => (
-        <div className="min-w-0">
-          <div className={group === "model" || group === "prompt" ? "mono truncate text-xs" : "truncate font-medium"}>{r.label}</div>
-          {r.sub && <div className="truncate text-xs text-muted">{r.sub}</div>}
+      cell: ({ mark: Mark, ...r }) => (
+        <div className="flex min-w-0 items-center gap-2.5">
+          {Mark && <Mark className="size-4 shrink-0" />}
+          <div className="min-w-0">
+            <div className={group === "model" || group === "prompt" ? "mono truncate text-xs" : "truncate font-medium"}>{r.label}</div>
+            {r.sub && <div className="truncate text-xs text-muted">{r.sub}</div>}
+          </div>
         </div>
       ),
     },
@@ -85,7 +110,8 @@ function columnsOf(group: Group, unit: Unit): DataTableColumn<Row>[] {
 export function Breakdown({ data, capability }: { data: UsageSummary | undefined; capability: Capability | "" }) {
   const unit = unitOf(capability);
   const [group, setGroup] = useState<Group>("model");
-  const rows = useMemo(() => (data ? ROWS[group](data) : undefined), [data, group]);
+  const providers = useProviders().data;
+  const rows = useMemo(() => (data ? ROWS[group](data, providers ?? []) : undefined), [data, group, providers]);
   const columns = useMemo(() => columnsOf(group, unit), [group, unit]);
   const list = useLocalTable(rows, columns, "usage-breakdown", group);
   return (

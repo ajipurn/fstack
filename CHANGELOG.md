@@ -202,6 +202,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   what it painted at that scale once the dialog stopped, until something repainted part of
   it: the Add provider dialog's Enabled switch showed its knob a pixel high until hovered.
   Dialogs now slide and fade in without scaling (`dialog-reveal` in `styles/pui.css`).
+- **Providers and models wear their logos**, from pui's `pui/model-marks`. A provider shows
+  its platform's (OpenAI, Anthropic, Amazon Bedrock, Gemini, Cloudflare Workers AI,
+  Microsoft Foundry) in the Providers table, the model picker's groups and Usage's
+  breakdown; an OpenAI- or Anthropic-compatible endpoint elsewhere keeps its initial. A
+  model shows its maker's (Claude, GPT, Gemini, Llama…), read from its id, also behind a
+  platform. `providerMark(provider)` in `src/ui` picks a provider's, and `lib/platforms.ts`
+  tells the platform from a provider's kind and URL (the Providers page's checks, moved).
 - **Prompt studio picks its model with a pill, as pui's own studio does.** One
   ModelPicker lists every enabled provider's models, grouped by provider, in place of the
   Provider select and the model combobox; an id typed in runs on the chosen provider.

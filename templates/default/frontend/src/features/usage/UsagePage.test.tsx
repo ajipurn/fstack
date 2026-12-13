@@ -13,6 +13,7 @@ vi.mock("../../lib/api", async (original) => ({
   ...(await original<typeof import("../../lib/api")>()),
   get: async (path: string) => {
     api.asked.push(path);
+    if (path === "/providers") return [{ id: "p-anthropic", name: "Anthropic", kind: "anthropic", base_url: "", enabled: true, models: [] }];
     return path.startsWith("/usage/summary?") ? api.summary : [];
   },
   getPage: async (path: string) => {
@@ -84,10 +85,17 @@ const asked = (prefix: string) => api.asked.filter((path) => path.startsWith(pre
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name)!;
 const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 const tab = (label: string) => tabs().find((t) => t.textContent?.startsWith(label))!;
+const breakdownRows = () => [...host.querySelectorAll('[aria-label^="Requests by"] tbody tr[data-key]')];
+// A cell's text without its logo's (a provider's initial is drawn as SVG text).
 const breakdown = () =>
-  [...host.querySelectorAll('[aria-label^="Requests by"] tbody tr[data-key]')].map((tr) =>
-    [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()),
+  breakdownRows().map((tr) =>
+    [...tr.querySelectorAll("td")].map((td) => {
+      const cell = td.cloneNode(true) as HTMLElement;
+      cell.querySelectorAll("svg").forEach((svg) => svg.remove());
+      return cell.textContent?.trim();
+    }),
   );
+const marks = () => breakdownRows().map((tr) => tr.querySelector("svg")?.getAttribute("data-mark") ?? tr.querySelector("svg text")?.textContent);
 const key = (target: HTMLElement, name: string) => act(async () => target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })));
 
 async function render() {
@@ -148,11 +156,15 @@ it("breaks the requests down by model, then by provider", async () => {
     ["gpt-aOpenAI", "3", "1 · 33%", "1,200", "$1.00", "80ms"],
     ["gpt-unpricedOpenAI", "3", "0", "1,200", "$0.00", "80ms"],
   ]);
+  // Each model wears its maker's logo.
+  expect(marks()).toEqual(["claude", "openai", "openai"]);
   await act(async () => button("Provider").click());
   expect(breakdown().map((row) => row.slice(0, 3))).toEqual([
     ["Anthropic", "3", "0"],
     ["OpenAI", "6", "1 · 17%"],
   ]);
+  // A provider there is now wears its platform's logo; one deleted since, its initial.
+  expect(marks()).toEqual(["anthropic", "O"]);
 });
 
 it("moves the figures, the breakdown and the requests to the range picked", async () => {

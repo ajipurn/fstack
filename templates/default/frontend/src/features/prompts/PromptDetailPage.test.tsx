@@ -69,7 +69,7 @@ const prompt: PromptDetail = {
   versions: [draft, published],
   output_schema: null,
 };
-const provider = { id: "p1", name: "OpenAI", enabled: true, models: ["gpt-test"] } as Provider;
+const provider = { id: "p1", name: "OpenAI", kind: "openai", base_url: "", enabled: true, models: ["gpt-test"] } as Provider;
 const result: RunResult = {
   prompt: "summarize",
   text: "Revenue grew.",

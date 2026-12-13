@@ -4,7 +4,7 @@ export { cn } from "./cn";
 export { CodeBlock } from "./CodeBlock";
 export { CopyButton } from "./CopyButton";
 export { CatalogModelPicker } from "./CatalogModelPicker";
-export type { ModelRef } from "./catalogModels";
+export { letterMark, providerMark, type ModelRef } from "./catalogModels";
 export { ModelPicker } from "./ModelPicker";
 export { Morph } from "./Morph";
 export { useColumnWidths } from "./columnWidths";

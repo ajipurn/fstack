@@ -10,9 +10,10 @@ import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Switch } from "pui/switch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago } from "../../lib/format";
+import { foundryMatch, isFoundry, isMantle, isWorkersAi, MANTLE_HOST, WORKERS_AI_URL } from "../../lib/platforms";
 import { useDeleteProvider, useProbe, useProviders, useSaveProvider, type ProviderInput } from "../../lib/hooks";
 import type { MediaCapability, Provider, ProviderKind } from "../../lib/types";
-import { Chip, cn, Dot, Empty, Field, PageHeader, Panel, ScrollArea, TablePager, useLocalTable } from "../../ui";
+import { Chip, cn, Dot, Empty, Field, PageHeader, Panel, providerMark, ScrollArea, TablePager, useLocalTable } from "../../ui";
 
 const KIND_LABEL: Record<ProviderKind, string> = {
   openai: "OpenAI-compatible",
@@ -24,27 +25,18 @@ const KIND_LABEL: Record<ProviderKind, string> = {
 // Bedrock Mantle is Bedrock's OpenAI-compatible endpoint (Bedrock API key, Chat
 // Completions or Responses). It is stored as an "openai" provider pointed at
 // bedrock-mantle.<region>.api.aws and shown here as a Bedrock API option.
-const MANTLE_HOST = /^https:\/\/bedrock-mantle\.([a-z0-9-]+)\.api\.aws(?=\/|$)/;
 const mantleUrl = (region: string) => `https://bedrock-mantle.${region || "us-east-1"}.api.aws/v1`;
-const isMantle = (p: { kind: ProviderKind; base_url: string }) => p.kind === "openai" && MANTLE_HOST.test(p.base_url);
 
 // Cloudflare Workers AI is OpenAI-compatible at a URL that carries the account id.
 // It is stored as an "openai" provider and edited here by account id.
-const WORKERS_AI_URL = /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([0-9a-f]{32})\/ai\/v1$/i;
 const workersAiUrl = (account: string) => `https://api.cloudflare.com/client/v4/accounts/${account.trim()}/ai/v1`;
-const isWorkersAi = (p: { kind: ProviderKind; base_url: string }) => p.kind === "openai" && WORKERS_AI_URL.test(p.base_url);
 
 // Microsoft Foundry serves a resource's GPT and Foundry Models (DeepSeek, Grok, …) on its
 // OpenAI v1 endpoint and Claude on its Anthropic endpoint: stored as "openai" and
 // "anthropic" providers at those URLs. Models are deployment names, typed in: an API
 // key can't list a resource's deployments.
-const FOUNDRY_OPENAI_URL = /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\.(?:openai\.azure\.com|services\.ai\.azure\.com)\/openai\/v1$/i;
-const FOUNDRY_CLAUDE_URL = /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\.services\.ai\.azure\.com\/anthropic$/i;
 const foundryUrl = (api: FoundryApi, resource: string) =>
   api === "claude" ? `https://${resource}.services.ai.azure.com/anthropic` : `https://${resource}.openai.azure.com/openai/v1`;
-const foundryMatch = (p: { kind: ProviderKind; base_url: string }) =>
-  p.kind === "openai" ? p.base_url.match(FOUNDRY_OPENAI_URL) : p.kind === "anthropic" ? p.base_url.match(FOUNDRY_CLAUDE_URL) : null;
-const isFoundry = (p: { kind: ProviderKind; base_url: string }) => !!foundryMatch(p);
 /** A resource name, or the subdomain of a pasted endpoint (portal → Keys and Endpoint). */
 const resourceName = (value: string) =>
   (value.trim().match(/^(?:https?:\/\/)?([a-z0-9-]+)\.(?:openai|services\.ai|cognitiveservices)\.azure\.com/i)?.[1] ?? value.trim()).toLowerCase();
@@ -294,19 +286,25 @@ function providerColumns({
       header: "Provider",
       className: "max-w-[20rem]",
       sortValue: (p) => p.name,
-      cell: (p) => (
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={cn("truncate font-medium", !p.enabled && "text-muted")}>{p.name}</span>
-            {!p.enabled && <Chip>disabled</Chip>}
+      cell: (p) => {
+        const Mark = providerMark(p);
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            <Mark className={cn("size-5 shrink-0", !p.enabled && "opacity-50")} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className={cn("truncate font-medium", !p.enabled && "text-muted")}>{p.name}</span>
+                {!p.enabled && <Chip>disabled</Chip>}
+              </div>
+              <div className="truncate text-xs text-muted">
+                {kindLabel(p)}
+                {p.kind === "openai" && p.protocol === "responses" && " · Responses API"}
+                {` · prices from ${p.catalog_id || "best match"}`}
+              </div>
+            </div>
           </div>
-          <div className="truncate text-xs text-muted">
-            {kindLabel(p)}
-            {p.kind === "openai" && p.protocol === "responses" && " · Responses API"}
-            {` · prices from ${p.catalog_id || "best match"}`}
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "endpoint",

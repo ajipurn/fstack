@@ -1,6 +1,7 @@
+import { MODEL_MARKS } from "pui/model-marks";
 import { expect, it } from "vitest";
-import type { Provider } from "../lib/types";
-import { bare, catalogModels, letterMark, modelRefOf, pickerId, pickerModels, pickerProvider } from "./catalogModels";
+import type { Provider, ProviderKind } from "../lib/types";
+import { bare, catalogModels, letterMark, modelRefOf, pickerId, pickerModels, pickerProvider, providerMark } from "./catalogModels";
 
 it("names a model by its catalog name with the id under it, or by its id alone", () => {
   const [named, unnamed] = pickerModels("p1", [
@@ -11,11 +12,13 @@ it("names a model by its catalog name with the id under it, or by its id alone",
     id: "p1:gpt-test-mini",
     name: "GPT Test Mini",
     provider: "p1",
+    mark: MODEL_MARKS.openai,
     blurb: "gpt-test-mini",
     context: 400000,
     price: { input: 0.25, output: 2 },
   });
-  expect(unnamed).toEqual({ id: "p1:made-up", name: "made-up", provider: "p1", blurb: undefined, context: undefined, price: undefined });
+  // A model pui doesn't know the maker of wears its provider's mark (no mark of its own).
+  expect(unnamed).toEqual({ id: "p1:made-up", name: "made-up", provider: "p1", mark: undefined, blurb: undefined, context: undefined, price: undefined });
 });
 
 it("leaves out what the catalog doesn't know, so nothing shows as $0.00", () => {
@@ -29,11 +32,29 @@ it("leaves out what the catalog doesn't know, so nothing shows as $0.00", () => 
   expect(free.context).toBe(8000);
 });
 
-it("marks a provider with its initial", () => {
-  expect(pickerProvider({ id: "p1", name: "openai" })).toMatchObject({ id: "p1", name: "openai" });
-  const Mark = letterMark(" openai") as (props: object) => { props: { children: { props: { children: string } }[] } };
-  const mark = Mark({});
-  expect(mark.props.children[1].props.children).toBe("O");
+it("marks a model by its maker, also behind a platform", () => {
+  const marks = pickerModels("p1", ["us.anthropic.claude-test-v1:0", "@cf/meta/llama-test", "gemini-test"].map(bare)).map((m) => m.mark);
+  expect(marks).toEqual([MODEL_MARKS.claude, MODEL_MARKS.meta, MODEL_MARKS.gemini]);
+});
+
+it("marks a provider with its platform's logo, or its initial for another endpoint", () => {
+  const mark = (kind: ProviderKind, base_url = "", name = "Mine") => providerMark({ name, kind, base_url });
+  expect(mark("openai")).toBe(MODEL_MARKS.openai);
+  expect(mark("openai", "https://api.openai.com/v1")).toBe(MODEL_MARKS.openai);
+  expect(mark("anthropic")).toBe(MODEL_MARKS.anthropic);
+  expect(mark("bedrock")).toBe(MODEL_MARKS.bedrock);
+  expect(mark("openai", "https://bedrock-mantle.us-east-1.api.aws/v1")).toBe(MODEL_MARKS.bedrock);
+  expect(mark("google")).toBe(MODEL_MARKS.gemini);
+  expect(mark("openai", `https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/ai/v1`)).toBe(MODEL_MARKS["workers-ai"]);
+  expect(mark("openai", "https://acme.openai.azure.com/openai/v1")).toBe(MODEL_MARKS["azure-ai"]);
+  expect(mark("anthropic", "https://acme.services.ai.azure.com/anthropic")).toBe(MODEL_MARKS["azure-ai"]);
+  // An OpenAI-compatible endpoint elsewhere (a local server, a gateway) isn't OpenAI.
+  const local = mark("openai", "http://localhost:11434/v1", "ollama");
+  expect(local).toBe(letterMark("Ollama"));
+  expect(pickerProvider({ id: "p1", name: "OpenAI", kind: "openai", base_url: "" })).toEqual({ id: "p1", name: "OpenAI", mark: MODEL_MARKS.openai });
+
+  const Letter = letterMark(" openai") as (props: object) => { props: { children: { props: { children: string } }[] } };
+  expect(Letter({}).props.children[1].props.children).toBe("O");
 });
 
 it("tells apart one model id on two providers, and reads back a model id that holds a colon", () => {

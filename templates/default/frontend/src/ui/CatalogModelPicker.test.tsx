@@ -30,8 +30,8 @@ afterEach(async () => {
 });
 
 const PROVIDERS = [
-  { id: "a", name: "OpenAI", enabled: true, models: ["gpt-test"] },
-  { id: "b", name: "Local", enabled: true, models: ["llama-test"] },
+  { id: "a", name: "OpenAI", kind: "openai", base_url: "", enabled: true, models: ["gpt-test"] },
+  { id: "b", name: "Local", kind: "openai", base_url: "http://localhost:11434/v1", enabled: true, models: ["llama-test"] },
 ] as Provider[];
 
 async function pick(value: ModelRef, search: string, row: string) {

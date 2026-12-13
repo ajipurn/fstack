@@ -1,5 +1,7 @@
 /** How a provider's models map onto pui's ModelPicker (`pui/model-picker`). */
+import { MODEL_MARKS, modelMark, type ModelMarkKey } from "pui/model-marks";
 import type { PickerMark, PickerModel, PickerProvider } from "pui/model-picker";
+import { platformOf, type Platform } from "../lib/platforms";
 import type { Provider, ProviderModel } from "../lib/types";
 
 /** What a request runs on: a provider and one of its models. */
@@ -25,16 +27,40 @@ export function pickerModels(providerId: string, models: ProviderModel[]): Picke
     id: pickerId({ provider: providerId, model: id }),
     name: name ?? id,
     provider: providerId,
+    // Its maker's logo (Claude, GPT, Llama…), read from the id; else it wears its provider's.
+    mark: modelMark(id),
     blurb: name && name !== id ? id : undefined,
     context: context ?? undefined,
     price: input === null && output === null ? undefined : { input: input ?? undefined, output: output ?? undefined },
   }));
 }
 
-/** The provider's mark: its initial, drawn in `currentColor` (fstack ships no provider logos). */
+/** The logo of each platform pui draws one for (`pui/model-marks`). */
+const PLATFORM_MARK: Record<Exclude<Platform, "compatible">, ModelMarkKey> = {
+  openai: "openai",
+  anthropic: "anthropic",
+  bedrock: "bedrock",
+  gemini: "gemini",
+  "workers-ai": "workers-ai",
+  foundry: "azure-ai",
+};
+
+/** A provider's logo: its platform's, or its initial for an endpoint pui has no logo for (one
+ *  compatible with OpenAI's or Anthropic's API elsewhere). Drawn in 24 × 24; size it with
+ *  `className`. The same name always gets the same component, so it can render in a list. */
+export function providerMark(provider: Pick<Provider, "name" | "kind" | "base_url">): PickerMark {
+  const platform = platformOf(provider);
+  return platform === "compatible" ? letterMark(provider.name) : MODEL_MARKS[PLATFORM_MARK[platform]];
+}
+
+const letters = new Map<string, PickerMark>();
+
+/** A mark of the provider's initial, drawn in `currentColor`. */
 export function letterMark(name: string): PickerMark {
   const letter = name.trim().charAt(0).toUpperCase() || "?";
-  return function LetterMark({ className, style }) {
+  const known = letters.get(letter);
+  if (known) return known;
+  const mark: PickerMark = function LetterMark({ className, style }) {
     return (
       <svg viewBox="0 0 16 16" className={className} style={style} aria-hidden="true">
         <rect x="0.75" y="0.75" width="14.5" height="14.5" rx="4" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.5" />
@@ -44,10 +70,12 @@ export function letterMark(name: string): PickerMark {
       </svg>
     );
   };
+  letters.set(letter, mark);
+  return mark;
 }
 
-export function pickerProvider(provider: { id: string; name: string }): PickerProvider {
-  return { id: provider.id, name: provider.name, mark: letterMark(provider.name) };
+export function pickerProvider(provider: Pick<Provider, "id" | "name" | "kind" | "base_url">): PickerProvider {
+  return { id: provider.id, name: provider.name, mark: providerMark(provider) };
 }
 
 /** Every provider's models, with the facts loaded so far (`facts[i]` is `providers[i]`'s), and
