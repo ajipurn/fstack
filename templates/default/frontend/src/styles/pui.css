@@ -168,24 +168,16 @@ div.composer textarea.composer-input[rows]:enabled {
   }
 }
 
-/* pui's Switch insets its knob by the track's padding, and the browser snaps the track's and
-   the knob's edges to device pixels each on its own. At a zoom other than 100% that padding is
-   no whole pixel, so the knob sits a pixel high or low by where the switch lands (a dialog's
-   height moves it). Here the knob spans the track, so their edges snap alike, and its inset is
-   a transparent border, whose width snaps the same above and below. Its shadow follows the
-   visible circle (`drop-shadow`), not the box; the bevel is inset, inside the border. */
-button[data-slot="switch"] {
-  padding: 0;
+/* pui's dialog grows in from 97%: the browser paints it at that scale while it animates and
+   may keep that paint once it stops, until something repaints a part of it (a switch's
+   knob then sits a pixel off until it is hovered). The dialog slides and fades in at full
+   size instead, so what it paints is what it shows. */
+div[role="dialog"][data-state="open"] {
+  animation-name: dialog-reveal;
 }
-button[data-slot="switch"] > [data-slot="thumb"] {
-  width: var(--_pui-side);
-  border: var(--_pui-pad) solid transparent;
-  background-clip: padding-box;
-  box-shadow: var(--pui-bevel);
-  filter: drop-shadow(0 0 0.5px color-mix(in oklab, var(--pui-shadow-ink) 18%, transparent))
-    drop-shadow(0 1px 1.5px color-mix(in oklab, var(--pui-shadow-ink) 20%, transparent));
-}
-/* Pressed, it stretches as pui's does, from the wider box. */
-button[data-slot="switch"]:enabled:active > [data-slot="thumb"] {
-  width: calc(var(--_pui-side) + var(--_pui-stretch));
+@keyframes dialog-reveal {
+  from {
+    opacity: 0.2;
+    transform: translateY(8px);
+  }
 }

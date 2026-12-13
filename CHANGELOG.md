@@ -198,10 +198,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   `calls.summary` counts days in `settings.zone(db)`, and `dateTime` in `lib/format.ts`
   shows times in the zone `useLook` sets. This adds a dependency, `tzdata`, for the zones
   where the system has none (slim images): run `uv sync` in `backend/`.
-- **A switch's knob sits in the middle at any zoom.** At a browser zoom other than 100%,
-  pui's Switch could draw its knob a pixel high or low, by where the switch landed (the
-  provider dialog's Enabled when adding one). `styles/pui.css` now has the knob span the
-  track, inset by a transparent border, so it stays centred wherever it lands.
+- **A dialog opens at full size.** pui's dialog grew in from 97%, and a browser could keep
+  what it painted at that scale once the dialog stopped, until something repainted part of
+  it: the Add provider dialog's Enabled switch showed its knob a pixel high until hovered.
+  Dialogs now slide and fade in without scaling (`dialog-reveal` in `styles/pui.css`).
 - **Prompt studio picks its model with a pill, as pui's own studio does.** One
   ModelPicker lists every enabled provider's models, grouped by provider, in place of the
   Provider select and the model combobox; an id typed in runs on the chosen provider.
