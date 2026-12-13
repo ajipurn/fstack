@@ -204,7 +204,7 @@ export function PlaygroundPage() {
       return;
     }
     for (const [index, run] of reply.tool_calls.entries()) yield { type: "tool", tool: toolChip(run, index) };
-    const stats: ReplyStats = { latency_ms: reply.latency_ms, usage: reply.usage, cost_usd: reply.cost_usd, model: reply.model };
+    const stats: ReplyStats = { latency_ms: reply.latency_ms, usage: reply.usage, cost_usd: reply.cost_usd, model: reply.model, rates: reply.rates };
     setSaved((s) => ({ ...s, stats: { ...s.stats, [replyId]: stats } }));
     yield { type: "text", delta: reply.message.content };
   }, []);

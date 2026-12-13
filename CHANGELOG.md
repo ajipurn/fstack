@@ -239,6 +239,10 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A reply's Copy and Retry stay at the top when its stats open.** pui's AiChat centred
   them on the meta beside them, so opening a Playground reply's GenerationStats details slid
   them down to the middle; `styles/pui.css` keeps the row's items at its top until pui does.
+- **A Playground reply's stats show what each row cost.** A reply says the rates its answer
+  was billed at (`rates` in `POST /api/playground/chat`: USD per 1M input, output and cached
+  tokens, null when unpriced), and GenerationStats' breakdown shows each row's rate and cost
+  under the total the call was billed.
 - **The Playground and an agent's page talk through pui's AiChat.** The Playground's
   conversation is AiChat beside its settings: the model pill sits in its header, images
   upload as they are attached, dropped or pasted, each reply shows its tool calls as chips

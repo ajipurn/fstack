@@ -1,7 +1,8 @@
 import type { GenerationProvider, GenerationStatsProps } from "pui/generation-stats";
 import type { PlaygroundReply } from "./types";
 
-export type ReplyStats = Pick<PlaygroundReply, "latency_ms" | "usage" | "cost_usd" | "model">;
+/** `rates` is missing from stats saved before replies carried them. */
+export type ReplyStats = Pick<PlaygroundReply, "latency_ms" | "usage" | "cost_usd" | "model"> & { rates?: PlaygroundReply["rates"] };
 
 const FAMILIES: [RegExp, GenerationProvider][] = [
   [/claude|anthropic/i, "anthropic"],
@@ -27,10 +28,15 @@ export function statsModel(model: string): GenerationStatsProps["model"] {
 
 /** A reply as pui's GenerationStats shows it. The Playground doesn't stream, so the first token
  * arrives with the whole answer. Always a `status`: without one, GenerationStats plays its demo. */
-export function replyStats({ latency_ms, usage, cost_usd, model }: ReplyStats): GenerationStatsProps {
+export function replyStats({ latency_ms, usage, cost_usd, model, rates }: ReplyStats): GenerationStatsProps {
   return {
     status: "done",
     model: statsModel(model),
+    // The breakdown's rate and cost per row; the total stays the cost the call was billed.
+    pricing:
+      rates?.input != null && rates.output != null
+        ? { input: rates.input, output: rates.output, cachedInput: rates.cache_read ?? undefined }
+        : undefined,
     usage: {
       inputTokens: usage.input_tokens,
       cachedTokens: usage.cache_read_tokens || undefined,

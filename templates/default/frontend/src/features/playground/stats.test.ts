@@ -19,4 +19,17 @@ it("shows a finished reply with its tokens, speed and cost, and no mark for a mo
   const unpriced = replyStats({ latency_ms: 0, usage: { ...usage, cache_read_tokens: 0 }, cost_usd: null, model: "my-finetune" });
   expect(unpriced.model).toBeUndefined();
   expect(unpriced.usage).toMatchObject({ cachedTokens: undefined, tokensPerSecond: undefined, costUsd: undefined });
+  expect(unpriced.pricing).toBeUndefined();
+});
+
+it("prices each row of the breakdown at the rates the reply was billed at", () => {
+  const usage = { input_tokens: 185, output_tokens: 39, cache_read_tokens: 0, cache_write_tokens: 0, total_tokens: 224 };
+  const rates = { input: 0.1, output: 0.5, cache_read: 0.01 };
+  expect(replyStats({ latency_ms: 900, usage, cost_usd: 0.000038, model: "gpt-6-luna", rates }).pricing).toEqual({
+    input: 0.1,
+    output: 0.5,
+    cachedInput: 0.01,
+  });
+  const half = { input: 0.1, output: null, cache_read: null };
+  expect(replyStats({ latency_ms: 900, usage, cost_usd: null, model: "m", rates: half }).pricing).toBeUndefined();
 });

@@ -28,6 +28,8 @@ export type PlaygroundReply = {
   finish_reason: string | null;
   usage: RunResult["usage"];
   cost_usd: number | null;
+  /** What the answer's call was billed at, USD per 1M tokens; null when unpriced. */
+  rates: { input: number | null; output: number | null; cache_read: number | null } | null;
   latency_ms: number;
   model: string;
   provider: string;

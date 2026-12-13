@@ -144,6 +144,8 @@ def chat_turn(
         "finish_reason": reply.finish_reason,
         "usage": usage.tokens(),
         "cost_usd": cost,
+        # What the answer's call was billed at per 1M tokens, for the stats' breakdown.
+        "rates": pricing.billed_rates(rates, reply.usage.input_tokens),
         "latency_ms": latency,
         "model": spec.model,
         "provider": provider["name"],

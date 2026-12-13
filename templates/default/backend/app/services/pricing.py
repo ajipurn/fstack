@@ -162,6 +162,15 @@ def describe_models(db: Connection, catalog_id: str, models: Sequence[str]) -> l
     return out
 
 
+def billed_rates(rates: Rates | None, input_tokens: int) -> dict[str, float | None] | None:
+    """The per-1M token rates a call of `input_tokens` is billed at (its tier's), as a
+    reply's stats show them; None when its text tokens are unpriced."""
+    if rates is None or not rates.priced:
+        return None
+    price = _tier(rates, input_tokens)
+    return {"input": price["input"], "output": price["output"], "cache_read": price["cache_read"]}
+
+
 def _tier(rates: Rates, input_tokens: int) -> dict[str, Any]:
     """The rates of the largest tier the call passes. A size that is not a finite
     non-negative number, or a rate `_rate` refuses, is ignored (a stored row may predate

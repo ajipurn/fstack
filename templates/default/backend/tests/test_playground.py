@@ -129,6 +129,14 @@ def test_a_model_that_takes_tools_only_through_the_responses_api_gets_them_there
     assert [t["name"] for t in sent] == ["current_time"]  # the Responses API's tool shape
 
 
+def test_a_reply_says_the_rates_it_was_billed_at(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI
+) -> None:
+    reply = turn(client, provider, user("Hi")).json()
+    assert reply["rates"] == {"input": 0.25, "output": 2.0, "cache_read": 0.025}
+    assert reply["cost_usd"] is not None
+
+
 def test_a_reasoning_effort_reaches_the_model_only_when_chosen(
     client: TestClient, provider: dict, fake_openai: FakeOpenAI
 ) -> None:
