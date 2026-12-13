@@ -180,6 +180,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   `className: "col-pinned"` on its key column, that column and the checkboxes before it stay
   put while the rest pass under them, with a soft edge once scrolled (`styles/pui.css`). A
   row's own action column is `col-action`, a little narrower.
+- **Configure's menu items sit a unit apart**, so the current item's ring no longer touches a
+  hovered one.
 - **Loading looks like what it loads**, with pui's SkeletonMorph. It replaces the app's one
   gray block: a page shows its header and a panel, a drawer its label and value rows, a
   chart its bars, and Overview's Metric explorer its tabs, value and bars. A table draws

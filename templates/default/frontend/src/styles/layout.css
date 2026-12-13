@@ -500,10 +500,12 @@ a.crumb:hover {
 }
 
 /* Configure: Clerk-style secondary navigation. */
+/* A unit apart: the current link's ring sits outside it, and a hovered link beside it would
+   touch that ring at 1px. */
 .subnav {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--spacing);
 }
 .subnav-item {
   display: flex;
