@@ -28,9 +28,9 @@ const at = (box: Box) => ({ x: box.x, y: box.y, width: box.w, height: box.h, opa
 
 /**
  * Motion for pui's NavSidebar rows, as pui's UserMenu moves: one hover highlight that glides
- * from row to row under the pointer, and the current row's raised surface gliding to the next
- * current row. Both live in the sidebar's scrolling list (a portal), so they scroll with the
- * rows; they follow a folder as it folds, and sit still under reduced motion.
+ * from row to row under the pointer, and the current row's highlight (the same fill) gliding
+ * to the next current row. Both live in the sidebar's scrolling list (a portal), so they
+ * scroll with the rows; they follow a folder as it folds, and sit still under reduced motion.
  */
 export function SidebarGlide({ list, current }: { list: HTMLElement; current?: string }) {
   const reduced = useReducedMotion();

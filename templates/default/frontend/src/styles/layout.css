@@ -280,10 +280,10 @@ a.crumb:hover {
     color: var(--pui-foreground);
   }
 }
+/* The current space wears the hover's fill. */
 .rail-button[aria-current="page"] {
-  background: var(--pui-surface);
-  box-shadow: inset 0 0 0 1px var(--pui-line), var(--pui-shadow-resting);
-  color: var(--pui-detail);
+  background: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+  color: var(--pui-foreground);
 }
 .rail-button:focus-visible {
   outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
@@ -337,7 +337,7 @@ a.crumb:hover {
   color: currentColor;
 }
 /* Rows move like pui's UserMenu (app/SidebarGlide.tsx): one hover highlight glides under the
-   pointer and the current row's raised surface glides to the next one, so the rows' own
+   pointer and the current row's, the same fill, glides to the next one, so the rows' own
    hover and current backgrounds give way to them. The two sit under the rows in the list. */
 .side-panel nav > :nth-child(2) {
   position: relative;
@@ -354,14 +354,11 @@ a.crumb:hover {
   border-radius: var(--pui-radius-md);
   pointer-events: none;
 }
-.side-glide-hover {
+.side-glide-hover,
+.side-glide-current {
   background: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
 }
-.side-glide-current {
-  background: var(--pui-surface);
-  box-shadow: inset 0 0 0 1px var(--pui-line), var(--pui-shadow-resting);
-}
-/* The current row is told by its colour and its raised surface, not a heavier weight. */
+/* The current row is told by its colour and its fill, not a heavier weight. */
 .side-panel a[aria-current="page"] {
   font-weight: inherit;
 }
@@ -529,11 +526,10 @@ a.crumb:hover {
   background: var(--surface-3);
   color: var(--ink);
 }
-/* The link for the current page. */
+/* The link for the current page wears the hover's fill. */
 .subnav-item[aria-current="page"] {
-  background: var(--surface);
+  background: var(--surface-3);
   color: var(--ink);
-  box-shadow: var(--shadow-xs), 0 0 0 1px var(--line);
 }
 .subnav-item[aria-current="page"] svg {
   color: var(--ink);
@@ -735,10 +731,6 @@ a.crumb:hover {
 .lp-tab[data-active],
 .lp-item[data-active] {
   background: var(--ink-2);
-}
-.lp-item[data-active] {
-  background: var(--sidebar-active);
-  box-shadow: var(--sidebar-active-shadow);
 }
 .lp-mark {
   flex: none;

@@ -101,11 +101,9 @@
   --btn-inner: inset 0 1px 0 rgb(255 255 255 / 0.14);
   --btn-ring: color-mix(in oklab, var(--accent-main) 100%, black 8%);
 
-  /* Sidebar layout: a recessed rail, a raised chip for the current page, an inset sheet. */
+  /* Sidebar layout: a recessed rail, an inset sheet. */
   --sidebar-bg: #f3f3f5;
   --sidebar-hover: rgb(19 19 22 / 0.045);
-  --sidebar-active: var(--surface);
-  --sidebar-active-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(19 19 22 / 0.06);
   --sheet-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(19 19 22 / 0.04), 0 8px 24px -16px rgb(19 19 22 / 0.12);
 }
 
@@ -175,8 +173,6 @@
 
   --sidebar-bg: #09090b;
   --sidebar-hover: rgb(255 255 255 / 0.04);
-  --sidebar-active: #1a1a1d;
-  --sidebar-active-shadow: 0 0 0 1px #2a2a2f, inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4);
   --sheet-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.4);
 }
 

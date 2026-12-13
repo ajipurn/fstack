@@ -215,6 +215,10 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A table's column heads show where to drag.** pui's short separators between the heads
   mark a resizable column's edge, but on the table frame's gray they all but vanished; they
   now take the stronger line (`styles/pui.css`).
+- **The current menu item wears the hover's fill.** The sidebar's current space and page,
+  and Configure's current page in the top navigation, show the same gray fill as a hovered
+  item, not a raised white chip with a ring. The `--sidebar-active` and
+  `--sidebar-active-shadow` tokens are gone.
 - **DataTable columns resize, and a key column can be pinned.** Every table's columns
   resize by dragging a header's edge (Escape puts the width back, a double-click fits it),
   and each table keeps its widths in the browser (`useColumnWidths(scope)`, spread on the
