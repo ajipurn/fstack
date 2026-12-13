@@ -183,7 +183,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   `pricing.delete_prices` and `restore_prices`). This adds a migration: revision 0010 puts
   `deleted_at` on `master_model_prices` (`uv run tasks.py migrate`).
 - **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
-  foot while rows are ticked (`src/ui/SelectionBar.tsx`). A page of your own that used
+  foot while rows are ticked, centred over the content area beside the sidebar
+  (`src/ui/SelectionBar.tsx`). A page of your own that used
   `<ActionBar count onClear>` with Buttons inside passes the same `count` and `onClear`,
   plus `actions={[{ label, icon, onClick, destructive }]}` and a `noun`. The `.action-bar`
   styles are gone.
