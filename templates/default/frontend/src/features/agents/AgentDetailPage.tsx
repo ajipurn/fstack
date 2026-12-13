@@ -1,26 +1,25 @@
-import { ArrowLeft, Paperclip, PencilToSquare, Persons, Play, TrashBin, Xmark } from "@gravity-ui/icons";
+import { ArrowLeft, PencilToSquare, Persons, TrashBin } from "@gravity-ui/icons";
+import { AiChat, type AiChatMessage, type ChatRespond } from "pui/ai-chat";
 import { Button, ButtonLink } from "pui/button";
-import { FileButton, FileDropzone } from "pui/file-dropzone";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
-import { Textarea } from "pui/textarea";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
-import { ago } from "../../lib/format";
-import { useAttach, useHealth, useProviders } from "../../lib/hooks";
-import type { StoredFile } from "../../lib/types";
-import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, Skeleton, TablePager, useColumnWidths, usePager } from "../../ui";
+import { ago, tokens, usd } from "../../lib/format";
+import { useChatAttach, useHealth, useProviders } from "../../lib/hooks";
+import { notify } from "../../lib/notify";
+import { Chip, CodeBlock, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, TablePager, useColumnWidths, usePager } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
-import { useAgent, useAgentRuns, useAgentTools, useSaveAgent, useStartAgentRun } from "./hooks";
+import { changes, pause, runReply, type RunReply } from "./chat";
+import { cancelRun, decideRun, readRun, startRun, useAgent, useAgentRuns, useAgentTools, useSaveAgent } from "./hooks";
+import { canCancel } from "./runs";
 import { RunStatusChip } from "./RunStatusChip";
-import type { Agent, AgentRunSummary } from "./types";
+import type { Agent, AgentRunDetail, AgentRunSummary } from "./types";
 
-const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-const ACCEPT = IMAGES.join(",");
-const MAX_IMAGES = 8;
+const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 
 type Tab = "runs" | "settings";
 /** Unsaved settings, and the revision they started from (a save sends it: 409 if it moved on). */
@@ -141,7 +140,7 @@ function RunsTab({ agent }: { agent: Agent }) {
   const navigate = useNavigate();
   return (
     <>
-      <RunComposer agent={agent} />
+      <RunChat agent={agent} />
       <section className="mt-6">
         <SectionHeader title="Runs" />
         <Panel footer={<TablePager label="Runs pages" pager={pager} total={runs.data?.total} />}>
@@ -153,7 +152,7 @@ function RunsTab({ agent }: { agent: Agent }) {
             loading={runs.isPending}
             rowLabel={(run) => run.input.slice(0, 80) || "Images only"}
             onRowAction={(run) => navigate(`/agents/${agent.id}/runs/${run.id}`)}
-            empty={<Empty title="No runs yet">Write an input above, with images if it needs them; ⌘↵ starts a run.</Empty>}
+            empty={<Empty title="No runs yet">Write a message above, with images if it needs them: each one starts a run.</Empty>}
           />
         </Panel>
       </section>
@@ -161,117 +160,103 @@ function RunsTab({ agent }: { agent: Agent }) {
   );
 }
 
-function RunComposer({ agent }: { agent: Agent }) {
+/** Each message starts a run of its own (a run is one task: the agent doesn't read the
+ * messages before it). Its reply follows the run: tool calls and approvals as chips, a status
+ * line while it waits for the worker, then its answer, with a link to the run's page. */
+function RunChat({ agent }: { agent: Agent }) {
   const providers = useProviders();
   const worker = useHealth().data?.worker;
-  const start = useStartAgentRun(agent.id);
-  const attach = useAttach();
-  const navigate = useNavigate();
-  const [input, setInput] = useState("");
-  const [files, setFiles] = useState<StoredFile[]>([]);
-  const [uploading, setUploading] = useState(0);
+  const upload = useChatAttach();
+  // The run each reply follows, by reply id.
+  const [runs, setRuns] = useState<Record<string, AgentRunDetail>>({});
 
   const provider = providers.data?.find((p) => p.id === agent.provider_id);
-  const blocked = !agent.prompt ? (
-    <>
-      Its instructions have no active version:{" "}
-      <Link to={`/prompts/${encodeURIComponent(agent.prompt_key)}`} className="underline">
-        publish one in Prompts
-      </Link>
-      .
-    </>
-  ) : providers.isSuccess && !provider ? (
-    "Its provider was removed: pick another in Settings."
-  ) : provider && !provider.enabled ? (
-    `${provider.name} is disabled: turn it on in Configure → Providers, or pick another provider in Settings.`
-  ) : null;
-  const room = MAX_IMAGES - files.length - uploading;
-  const ready = !blocked && (input.trim() !== "" || files.length > 0) && uploading === 0;
+  const blocked = !agent.prompt
+    ? "Its instructions have no active version: publish one in Prompts."
+    : providers.isSuccess && !provider
+      ? "Its provider was removed: pick another in Settings."
+      : provider && !provider.enabled
+        ? `${provider.name} is disabled: turn it on in Configure → Providers, or pick another provider in Settings.`
+        : null;
+  // AiChat keeps the `respond` it was given: it reads these as they are when it sends.
+  const now = useRef({ blocked, online: worker?.online });
+  useEffect(() => {
+    now.current = { blocked, online: worker?.online };
+  });
 
-  // One upload per file: a mutation's own callbacks would only fire for the last of them.
-  function addFiles(list: File[]) {
-    for (const file of list.slice(0, Math.max(0, room))) {
-      setUploading((n) => n + 1);
-      void attach
-        .mutateAsync(file)
-        .then((stored) => setFiles((f) => [...f, stored]), () => undefined)
-        .finally(() => setUploading((n) => n - 1));
-    }
-  }
+  const respond = useCallback<ChatRespond>(
+    async function* (messages, { signal, replyId }) {
+      const asked = messages.at(-1);
+      if (asked?.role !== "user") return;
+      if (now.current.blocked) {
+        yield { type: "error", message: now.current.blocked };
+        return;
+      }
+      const attachments = (asked.attachments ?? []).flatMap((a) => (a.id ? [a.id] : []));
+      let run: AgentRunDetail;
+      try {
+        run = await startRun(agent.id, { input: asked.content, attachments }, signal);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        yield { type: "error", message: errorMessage(error) };
+        return;
+      }
+      let shown: RunReply | null = null;
+      try {
+        for (;;) {
+          const current = run;
+          setRuns((all) => ({ ...all, [replyId]: current }));
+          const reply = runReply(run, now.current.online);
+          yield* changes(shown, reply);
+          shown = reply;
+          if (reply.end) return;
+          await pause(1500, signal);
+          run = await readRun(run.id, signal);
+        }
+      } catch (error) {
+        // Stop stops the run too; it is in the list below either way.
+        if (signal.aborted) {
+          if (canCancel(run.status)) cancelRun(run.id).catch(() => undefined);
+          throw error;
+        }
+        yield { type: "error", message: errorMessage(error) };
+      }
+    },
+    [agent.id],
+  );
 
-  function submit() {
-    if (!ready || start.isPending) return;
-    start.mutate(
-      { input, attachments: files.map((f) => f.id) },
-      { onSuccess: (run) => navigate(`/agents/${agent.id}/runs/${run.id}`) },
-    );
+  function decide(message: AiChatMessage, body: { decision: "approved" } | { decision: "rejected"; reason: string }) {
+    const run = runs[message.id];
+    if (!run) return;
+    decideRun(run.id, body).catch((error) => notify.error(errorMessage(error)));
   }
 
   return (
-    <Panel title="New run">
-      <FileDropzone accept={ACCEPT} onFiles={addFiles} label="Drop images to attach">
-        <div className="space-y-2 p-3">
-          {(files.length > 0 || uploading > 0) && (
-            <div className="flex flex-wrap gap-2">
-              {files.map((file) => (
-                <span key={file.id} className="relative">
-                  <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
-                  <button
-                    type="button"
-                    aria-label={`Remove ${file.filename}`}
-                    className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-surface text-muted ring-1 ring-line [&_svg]:size-3"
-                    onClick={() => setFiles((f) => f.filter((x) => x.id !== file.id))}
-                  >
-                    <Xmark />
-                  </button>
-                </span>
-              ))}
-              {Array.from({ length: uploading }, (_, i) => (
-                <Skeleton key={i} width="calc(var(--spacing) * 14)" height="calc(var(--spacing) * 14)" />
-              ))}
-            </div>
-          )}
-          {attach.isError && <div className="text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
-          <Textarea
-            label="Input"
-            hideLabel
-            rows={4}
-            placeholder="What should the agent work on? Drop or paste images to attach them."
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onPaste={(e) => {
-              const pasted = Array.from(e.clipboardData.files).filter((f) => IMAGES.includes(f.type));
-              if (pasted.length) {
-                e.preventDefault();
-                addFiles(pasted);
-              }
-            }}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          {blocked && <p className="text-xs text-warn-ink">{blocked}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <FileButton accept={ACCEPT} multiple onFiles={addFiles} size="sm" variant="ghost" disabled={room <= 0} aria-label="Attach images">
-              <Paperclip /> Attach
-            </FileButton>
-            <span className="mr-auto text-xs text-muted">
-              {worker && !worker.online
-                ? "The worker is offline: runs wait in the queue until it starts (uv run tasks.py worker)."
-                : files.length > 0
-                  ? `${files.length} of ${MAX_IMAGES} images`
-                  : null}
+    <section className="agent-chat">
+      {blocked && <p className="mb-2 text-xs text-warn-ink">{blocked}</p>}
+      <AiChat
+        respond={respond}
+        greeting="What should the agent work on?"
+        placeholder="Each message starts a new run. Drop or paste images to attach them."
+        onAttach={upload}
+        accept={ACCEPT}
+        renderMeta={(message) => {
+          const run = runs[message.id];
+          if (!run) return null;
+          const used = run.usage.input_tokens + run.usage.output_tokens;
+          return (
+            <span className="flex items-center gap-2">
+              <span className="tabular-nums">{`${tokens(used)} tok · ${run.usage.cost_usd === null ? "unpriced" : usd(run.usage.cost_usd, { precise: true })}`}</span>
+              <Link to={`/agents/${agent.id}/runs/${run.id}`} className="underline">
+                Open run
+              </Link>
             </span>
-            <Button size="sm" disabled={!ready} loading={start.isPending} onClick={submit}>
-              <Play /> Start run <Kbd>⌘↵</Kbd>
-            </Button>
-          </div>
-        </div>
-      </FileDropzone>
-    </Panel>
+          );
+        }}
+        onApprove={(_, message) => decide(message, { decision: "approved" })}
+        onDeny={(_, message) => decide(message, { decision: "rejected", reason: "Denied in the chat." })}
+      />
+    </section>
   );
 }
 

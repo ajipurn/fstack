@@ -109,6 +109,28 @@ export function useStartAgentRun(agentId: string) {
   });
 }
 
+// ── the agent page's chat: plain requests, for AiChat's `respond` ───────────────
+
+/** Queue a run on a chat message and its images; the runs list and the run count reload. */
+export async function startRun(agentId: string, body: { input: string; attachments: string[] }, signal: AbortSignal) {
+  const run = await post<AgentRunDetail>(`/agents/${encodeURIComponent(agentId)}/runs`, body, signal);
+  setRun(run);
+  void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
+  return run;
+}
+
+/** A run as it stands now (the runs list polls on its own while a run moves). */
+export async function readRun(runId: string, signal: AbortSignal) {
+  const run = await get<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}`, signal);
+  queryClient.setQueryData(agentKeys.agentRun(run.id), run);
+  return run;
+}
+
+export const decideRun = (runId: string, body: { decision: "approved" } | { decision: "rejected"; reason: string }) =>
+  post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, body).then(setRun);
+
+export const cancelRun = (runId: string) => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/cancel`).then(setRun);
+
 // Decide, resume and cancel answer 409 when the run has moved on (another tab, the worker):
 // the error says so, and the run reloads to show where it is.
 const reloadRun = (runId: string) => void queryClient.invalidateQueries({ queryKey: agentKeys.agentRun(runId) });

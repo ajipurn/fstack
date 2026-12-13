@@ -1,30 +1,29 @@
-import { ArrowRotateLeft, ArrowUp, ChevronDown, FileText, FloppyDisk, Paperclip, Square, TrashBin, Wrench, Xmark } from "@gravity-ui/icons";
+import { ChevronDown, FileText, FloppyDisk, Wrench } from "@gravity-ui/icons";
 import { Disclosure } from "pui/accordion";
-import { Button, ButtonLink, IconButton } from "pui/button";
+import { AiChat, type AiChatMessage, type ChatRespond, type ChatSuggestion, type ChatTool } from "pui/ai-chat";
+import { Button, ButtonLink } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
-import { FileButton, FileDropzone } from "pui/file-dropzone";
 import { GenerationStats } from "pui/generation-stats";
 import { Input } from "pui/input";
 import { Switch } from "pui/switch";
 import { Textarea } from "pui/textarea";
-import { Tooltip } from "pui/tooltip";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { tokens, usd } from "../../lib/format";
-import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
-import type { StoredFile } from "../../lib/types";
-import { CatalogModelPicker, Chip, CodeBlock, CopyButton, Empty, Field, Kbd, Morph, PageHeader, PageSkeleton, Panel, ScrollArea, Skeleton } from "../../ui";
-import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
-import { modelFamily, replyStats, statsModel, type ReplyStats } from "./stats";
-import type { ChatMessage, PlaygroundChat, ToolRun } from "./types";
+import { useChatAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
+import { CatalogModelPicker, Chip, Empty, Field, Morph, PageHeader, PageSkeleton, Panel, ScrollArea } from "../../ui";
+import { playgroundTurn, usePlaygroundTools } from "./hooks";
+import { replyStats, type ReplyStats } from "./stats";
+import type { PlaygroundChat, ToolRun } from "./types";
 
-const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-const ACCEPT = IMAGES.join(",");
+const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const NO_PROMPT = "__none";
-const SAVED_KEY = "playground.v1";
+const SAVED_KEY = "playground.v2";
+/** Before the chat was pui's AiChat: its settings carry over, its conversation doesn't. */
+const OLD_KEY = "playground.v1";
 
 /** What an empty conversation offers to start with. One that needs a tool turns it on, and
  *  shows only while that read-only tool is registered (`services/tools.py`). */
@@ -34,20 +33,23 @@ const STARTERS: { text: string; tool?: string }[] = [
   { text: "Explain what a system message does, in two sentences." },
 ];
 
-type Shown = ChatMessage & { files?: StoredFile[]; tools?: ToolRun[]; stats?: ReplyStats };
-
 type Saved = {
   provider: string;
   model: string;
   system: string;
   /** The prompt version the system message came from, until it is edited. */
   version: { id: string; key: string; version: number } | null;
+  /** The loaded prompt's user message, offered to send while the chat is empty. */
+  template: string;
   tools: string[];
   variables: Record<string, string>;
   temperature: string;
   maxTokens: string;
   retries: string;
-  messages: Shown[];
+  /** The chat as AiChat last settled it, without React nodes. */
+  messages: AiChatMessage[];
+  /** Each reply's measured stats, by its id (`respond`'s `replyId`). */
+  stats: Record<string, ReplyStats>;
 };
 
 const EMPTY: Saved = {
@@ -55,23 +57,31 @@ const EMPTY: Saved = {
   model: "",
   system: "",
   version: null,
+  template: "",
   tools: [],
   variables: {},
   temperature: "",
   maxTokens: "",
   retries: "",
   messages: [],
+  stats: {},
 };
 
 function readSaved(): Saved {
   try {
-    const value = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null");
-    if (value && typeof value === "object") return { ...EMPTY, ...value };
+    const saved = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null");
+    if (saved && typeof saved === "object") return { ...EMPTY, ...saved };
+    const old = JSON.parse(localStorage.getItem(OLD_KEY) ?? "null");
+    if (old && typeof old === "object") return { ...EMPTY, ...old, messages: [], stats: {} };
   } catch {
     // private window or blocked storage: start empty
   }
   return EMPTY;
 }
+
+/** Tool icons are React nodes, which JSON can't hold: a reloaded chip shows the default icon. */
+const plain = (messages: AiChatMessage[]): AiChatMessage[] =>
+  JSON.parse(JSON.stringify(messages, (_, value: unknown) => (isValidElement(value) ? undefined : value)));
 
 function variablesIn(...texts: string[]): string[] {
   const seen = new Set<string>();
@@ -79,26 +89,31 @@ function variablesIn(...texts: string[]): string[] {
   return [...seen];
 }
 
+/** A tool the model called during a turn, as AiChat's chip: its arguments and its answer. */
+function toolChip(run: ToolRun, index: number): ChatTool {
+  return {
+    id: `${index}-${run.name}`,
+    label: `Running ${run.name}`,
+    doneLabel: run.ok ? `Ran ${run.name}` : `${run.name} failed`,
+    status: run.ok ? "done" : "error",
+    input: JSON.stringify(run.arguments, null, 2),
+    output: run.output,
+  };
+}
+
 /**
- * Talk to any provider's model: a system message, the conversation, images, read-only
- * tools and the model's settings. The conversation stays in this browser; every request is
- * in Usage, under the prompt version the system message came from or `:playground`.
+ * Talk to any provider's model in pui's AiChat: a system message, the conversation, images,
+ * read-only tools and the model's settings. The conversation stays in this browser; every
+ * request is in Usage, under the prompt version the system message came from or `:playground`.
  */
 export function PlaygroundPage() {
   const [params, setParams] = useSearchParams();
   const providers = useProviders();
   const prompts = usePrompts();
   const tools = usePlaygroundTools();
-  const chat = usePlaygroundChat();
-  const attach = useAttach();
+  const upload = useChatAttach();
   const [saved, setSaved] = useState<Saved>(readSaved);
-  const [draft, setDraft] = useState("");
-  const [files, setFiles] = useState<StoredFile[]>([]);
-  const [uploading, setUploading] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [sentAt, setSentAt] = useState(0);
-  const bottom = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
 
   const update = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
   const enabled = useMemo(() => (providers.data ?? []).filter((p) => p.enabled), [providers.data]);
@@ -107,17 +122,15 @@ export function PlaygroundPage() {
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
   const readOnly = (tools.data ?? []).filter((t) => t.read_only);
   const variables = useMemo(
-    () => variablesIn(saved.system, draft, ...saved.messages.filter((m) => m.role === "user").map((m) => m.content)),
-    [saved.system, saved.messages, draft],
+    () => variablesIn(saved.system, saved.template, ...saved.messages.filter((m) => m.role === "user").map((m) => m.content)),
+    [saved.system, saved.template, saved.messages],
   );
   const tuned = saved.temperature !== "" || saved.maxTokens !== "" || saved.retries !== "";
-  const replies = saved.messages.flatMap((m) => (m.stats ? [m.stats] : []));
-  const turns = replies.length;
+  const replies = saved.messages.flatMap((m) => (saved.stats[m.id] ? [saved.stats[m.id]] : []));
   const used = replies.reduce((sum, r) => sum + r.usage.total_tokens, 0);
   const spent = replies.reduce<number | null>((sum, r) => (sum === null || r.cost_usd === null ? null : sum + r.cost_usd), 0);
-  const starters = STARTERS.filter((s) => !s.tool || readOnly.some((t) => t.name === s.tool));
   const offer = (name: string, on: boolean) =>
-    update({ tools: on ? [...saved.tools.filter((t) => t !== name), name] : saved.tools.filter((t) => t !== name) });
+    setSaved((s) => ({ ...s, tools: on ? [...s.tools.filter((t) => t !== name), name] : s.tools.filter((t) => t !== name) }));
 
   // A prompt to start from: ?prompt=<key> (Prompts → Open in Playground) loads its active version.
   const asked = params.get("prompt") ?? "";
@@ -126,8 +139,12 @@ export function PlaygroundPage() {
     const detail = loading.data;
     const active = detail?.versions.find((v) => v.id === detail.active_version_id);
     if (!detail || !active) return;
-    setSaved((s) => ({ ...s, system: active.system, version: { id: active.id, key: detail.key, version: active.version } }));
-    if (!saved.messages.length) setDraft(active.user_template);
+    setSaved((s) => ({
+      ...s,
+      system: active.system,
+      template: active.user_template,
+      version: { id: active.id, key: detail.key, version: active.version },
+    }));
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per loaded prompt
   }, [loading.data]);
@@ -140,17 +157,19 @@ export function PlaygroundPage() {
     }
   }, [saved]);
 
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [saved.messages.length, chat.isPending]);
-
-  function body(messages: Shown[]): PlaygroundChat | null {
+  function body(messages: AiChatMessage[]): PlaygroundChat | null {
     if (!provider || !model) return null;
     return {
       provider_id: provider.id,
       model,
       system: saved.system,
-      messages: messages.map(({ role, content, attachments }) => ({ role, content, ...(attachments?.length ? { attachments } : {}) })),
+      // A reply that failed has nothing to send back; the rest go as they were said.
+      messages: messages
+        .filter((m) => m.role === "user" || (m.status !== "error" && m.content))
+        .map(({ role, content, attachments }) => {
+          const ids = (attachments ?? []).flatMap((a) => (a.id ? [a.id] : []));
+          return { role, content, ...(ids.length ? { attachments: ids } : {}) };
+        }),
       variables: Object.fromEntries(variables.map((v) => [v, saved.variables[v] ?? ""])),
       ...(saved.version ? { prompt_version_id: saved.version.id } : {}),
       tools: saved.tools.filter((name) => readOnly.some((t) => t.name === name)),
@@ -159,61 +178,50 @@ export function PlaygroundPage() {
       ...(saved.retries !== "" ? { retries: Number(saved.retries) } : {}),
     };
   }
+  // AiChat keeps the `respond` it was given; it reads the settings as they are when it sends.
+  const request = useRef(body);
+  useEffect(() => {
+    request.current = body;
+  });
 
-  function ask(messages: Shown[]) {
-    const request = body(messages);
-    if (!request || chat.isPending) return;
-    setSentAt(Date.now());
-    chat.mutate(request, {
-      onSuccess: (reply) => {
-        setSaved((s) => ({
-          ...s,
-          messages: [
-            ...messages,
-            {
-              role: "assistant",
-              content: reply.message.content,
-              tools: reply.tool_calls,
-              stats: { latency_ms: reply.latency_ms, usage: reply.usage, cost_usd: reply.cost_usd, model: reply.model },
-            },
-          ],
-        }));
-      },
-    });
-  }
-
-  function send() {
-    if (!draft.trim() && !files.length) return;
-    const next: Shown[] = [
-      ...saved.messages,
-      { role: "user", content: draft, attachments: files.map((f) => f.id), files },
-    ];
-    update({ messages: next });
-    setDraft("");
-    setFiles([]);
-    ask(next);
-  }
-
-  function start({ text, tool }: (typeof STARTERS)[number]) {
-    setDraft(text);
-    if (tool && !saved.tools.includes(tool)) offer(tool, true);
-    input.current?.focus();
-  }
-
-  function addFiles(list: File[]) {
-    // mutateAsync per file: a per-call onSuccess of `mutate` fires for the last call only.
-    for (const file of list) {
-      setUploading((n) => n + 1);
-      void attach
-        .mutateAsync(file)
-        .then((stored) => setFiles((f) => [...f, stored]), () => undefined)
-        .finally(() => setUploading((n) => n - 1));
+  const respond = useCallback<ChatRespond>(async function* (messages, { signal, replyId }) {
+    const sent = request.current(messages);
+    if (!sent) {
+      yield { type: "error", message: "Choose a model first." };
+      return;
     }
-  }
+    let reply;
+    try {
+      reply = await playgroundTurn(sent, signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      yield { type: "error", message: errorMessage(error) };
+      return;
+    }
+    for (const [index, run] of reply.tool_calls.entries()) yield { type: "tool", tool: toolChip(run, index) };
+    const stats: ReplyStats = { latency_ms: reply.latency_ms, usage: reply.usage, cost_usd: reply.cost_usd, model: reply.model };
+    setSaved((s) => ({ ...s, stats: { ...s.stats, [replyId]: stats } }));
+    yield { type: "text", delta: reply.message.content };
+  }, []);
 
-  const canSend = !!provider && !!model && (draft.trim() !== "" || files.length > 0) && uploading === 0;
-  const last = saved.messages[saved.messages.length - 1];
-  const failed = !chat.isPending && chat.isError && last?.role === "user";
+  // Stats go with the replies that are still in the chat.
+  const settle = useCallback((messages: AiChatMessage[]) => {
+    setSaved((s) => ({
+      ...s,
+      messages: plain(messages),
+      stats: Object.fromEntries(messages.flatMap((m) => (s.stats[m.id] ? [[m.id, s.stats[m.id]]] : []))),
+    }));
+  }, []);
+
+  const starters: ChatSuggestion[] = STARTERS.filter((s) => !s.tool || readOnly.some((t) => t.name === s.tool)).map(({ text, tool }) => ({
+    label: text,
+    icon: tool ? createElement(Wrench) : undefined,
+    onSelect: tool ? () => offer(tool, true) : undefined,
+  }));
+  // A loaded prompt's user message comes first: its {{variables}} are in Settings.
+  const suggestions: ChatSuggestion[] = saved.template.trim()
+    ? [{ label: "Send the prompt's user message", prompt: saved.template, icon: createElement(FileText) }, ...starters.slice(0, 2)]
+    : starters;
 
   if (providers.isPending) return <PageSkeleton />;
   if (!enabled.length) {
@@ -238,6 +246,11 @@ export function PlaygroundPage() {
         description="Try a system message, a model and its settings in a conversation, with images and read-only tools. Every request lands in Usage."
         actions={
           <>
+            {replies.length > 0 && (
+              <span className="hidden text-xs text-muted tabular-nums sm:inline">
+                <Morph>{`${replies.length} ${replies.length === 1 ? "turn" : "turns"} · ${tokens(used)} tok · ${spent === null ? "unpriced" : usd(spent, { precise: true })}`}</Morph>
+              </span>
+            )}
             <DropdownMenu
               disabled={!published.length}
               trigger={
@@ -249,7 +262,7 @@ export function PlaygroundPage() {
                 {
                   type: "radio",
                   value: saved.version?.key ?? NO_PROMPT,
-                  onValueChange: (key) => (key === NO_PROMPT ? update({ version: null }) : setParams({ prompt: key })),
+                  onValueChange: (key) => (key === NO_PROMPT ? update({ version: null, template: "" }) : setParams({ prompt: key })),
                   options: [
                     { value: NO_PROMPT, label: "None", description: "Requests are recorded under :playground" },
                     ...published.map((p) => ({ value: p.key, label: p.name, description: `${p.key} · v${p.active_version}` })),
@@ -257,166 +270,33 @@ export function PlaygroundPage() {
                 },
               ]}
             />
-            <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !draft}>
+            <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !saved.template}>
               <FloppyDisk /> Save as prompt
             </Button>
           </>
         }
       />
       <div className="workbench">
-        <Panel
-          bodyClassName="flex min-h-0 flex-col"
-          title="Conversation"
-          actions={
-            saved.messages.length > 0 && (
-              <>
-                {turns > 0 && (
-                  <span className="hidden text-xs text-muted tabular-nums sm:inline">
-                    <Morph>{`${turns} ${turns === 1 ? "turn" : "turns"} · ${tokens(used)} tok · ${spent === null ? "unpriced" : usd(spent, { precise: true })}`}</Morph>
-                  </span>
-                )}
-                <Button size="sm" variant="ghost" disabled={chat.isPending} onClick={() => update({ messages: [] })}>
-                  <TrashBin /> Clear
-                </Button>
-              </>
-            )
+        <AiChat
+          fill
+          initialMessages={saved.messages}
+          respond={respond}
+          model={model || undefined}
+          modelPicker={
+            <CatalogModelPicker pill size="sm" providers={enabled} value={{ provider: provider?.id ?? "", model }} onValueChange={(next) => update(next)} />
           }
-        >
-          {saved.messages.length === 0 && !chat.isPending ? (
-            <div className="grid flex-1 place-items-center p-6 text-center">
-              <div className="min-w-0 max-w-full space-y-3">
-                <p className="text-sm text-muted">Your conversation shows up here. Write a message below; ⌘↵ sends it.</p>
-                {starters.length > 0 && (
-                  <div className="flex flex-col items-center gap-1.5">
-                    {starters.map((starter) => (
-                      <Button key={starter.text} size="sm" variant="secondary" className="max-w-full" onClick={() => start(starter)}>
-                        {starter.tool && <Wrench />}
-                        <span className="truncate">{starter.text}</span>
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <ScrollArea
-              className="min-h-0 flex-1"
-              // A conversation opens at its latest turn.
-              events={{
-                initialized: (os) => {
-                  const { viewport } = os.elements();
-                  viewport.scrollTop = viewport.scrollHeight;
-                },
-              }}
-            >
-              <div className="space-y-4 p-4">
-                {saved.messages.map((message, index) => (
-                  <Message
-                    key={index}
-                    message={message}
-                    onRemove={chat.isPending ? undefined : () => update({ messages: saved.messages.filter((_, i) => i !== index) })}
-                  />
-                ))}
-                {chat.isPending && (
-                  <div className="space-y-2.5">
-                    <Skeleton lines={2} width="75%" />
-                    <GenerationStats variant="inline" status="waiting" startedAt={sentAt} model={statsModel(model)} />
-                  </div>
-                )}
-                {chat.stopped && !chat.isPending && <div className="code fade-up">Stopped. A request already sent still finishes and shows up in Usage.</div>}
-                {failed && !chat.stopped && (
-                  <div className="code !bg-danger-soft !text-danger-ink fade-up flex items-start justify-between gap-3">
-                    <span>{errorMessage(chat.error)}</span>
-                    <Button size="xs" variant="secondary" onClick={() => ask(saved.messages)}>
-                      <ArrowRotateLeft /> Retry
-                    </Button>
-                  </div>
-                )}
-                <div ref={bottom} />
-              </div>
-            </ScrollArea>
-          )}
-          <div className="p-3 pt-0">
-            <FileDropzone accept={ACCEPT} onFiles={addFiles} label="Drop images to attach">
-              <div className="composer space-y-1 p-1.5">
-                {(files.length > 0 || uploading > 0) && (
-                  <div className="flex flex-wrap gap-2 p-1.5">
-                    {files.map((file) => (
-                      <span key={file.id} className="relative">
-                        <img src={file.url} alt={file.filename} className="size-14 rounded-md object-cover ring-1 ring-line" />
-                        <button
-                          type="button"
-                          aria-label={`Remove ${file.filename}`}
-                          className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-surface text-muted ring-1 ring-line [&_svg]:size-3"
-                          onClick={() => setFiles((f) => f.filter((x) => x.id !== file.id))}
-                        >
-                          <Xmark />
-                        </button>
-                      </span>
-                    ))}
-                    {Array.from({ length: uploading }, (_, i) => (
-                      <Skeleton key={i} width="calc(var(--spacing) * 14)" height="calc(var(--spacing) * 14)" />
-                    ))}
-                  </div>
-                )}
-                {attach.isError && <div className="px-1.5 text-xs text-danger-ink">{errorMessage(attach.error)}</div>}
-                <Textarea
-                  ref={input}
-                  label="Message"
-                  hideLabel
-                  size="sm"
-                  rows={2}
-                  resize="none"
-                  className="composer-input"
-                  placeholder="Write a message… drop or paste images to attach them."
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onPaste={(e) => {
-                    const pasted = Array.from(e.clipboardData.files).filter((f) => IMAGES.includes(f.type));
-                    if (pasted.length) {
-                      e.preventDefault();
-                      addFiles(pasted);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSend && !chat.isPending) {
-                      e.preventDefault();
-                      send();
-                    }
-                    if (e.key === "Escape" && chat.isPending) chat.stop();
-                  }}
-                />
-                <div className="flex items-center gap-2">
-                  <Tooltip content="Attach images">
-                    <FileButton accept={ACCEPT} multiple onFiles={addFiles} size="sm" variant="ghost" aria-label="Attach images">
-                      <Paperclip />
-                    </FileButton>
-                  </Tooltip>
-                  <span className="mr-auto text-xs text-muted">{saved.tools.length ? `${saved.tools.length} ${saved.tools.length === 1 ? "tool" : "tools"} offered` : null}</span>
-                  {chat.isPending ? (
-                    <Button size="sm" variant="secondary" onClick={() => chat.stop()}>
-                      <Square /> Stop <Kbd>Esc</Kbd>
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="primary" disabled={!canSend} onClick={send}>
-                      <ArrowUp /> Send <Kbd>⌘↵</Kbd>
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </FileDropzone>
-          </div>
-        </Panel>
+          greeting="What should we try?"
+          placeholder="Write a message… drop or paste images to attach them."
+          suggestions={suggestions}
+          onAttach={upload}
+          accept={ACCEPT}
+          onMessagesChange={settle}
+          renderMeta={(message) => saved.stats[message.id] && <GenerationStats variant="inline" {...replyStats(saved.stats[message.id])} />}
+        />
 
         <Panel bodyClassName="flex min-h-0 flex-col" title="Settings">
           <ScrollArea className="min-h-0 flex-1">
             <div className="space-y-4 p-4">
-              <CatalogModelPicker
-                providers={enabled}
-                value={{ provider: provider?.id ?? "", model }}
-                onValueChange={(next) => update(next)}
-                size="sm"
-              />
               <Textarea
                 label="System message"
                 size="sm"
@@ -496,62 +376,13 @@ export function PlaygroundPage() {
           </ScrollArea>
         </Panel>
       </div>
-      <SaveAsPrompt open={saving} onOpenChange={setSaving} system={saved.system} userTemplate={firstUser(saved.messages) ?? draft} />
+      <SaveAsPrompt
+        open={saving}
+        onOpenChange={setSaving}
+        system={saved.system}
+        userTemplate={saved.messages.find((m) => m.role === "user" && m.content.trim())?.content ?? saved.template}
+      />
     </>
-  );
-}
-
-function firstUser(messages: Shown[]): string | undefined {
-  return messages.find((m) => m.role === "user" && m.content.trim())?.content;
-}
-
-function Message({ message, onRemove }: { message: Shown; onRemove?: () => void }) {
-  const user = message.role === "user";
-  return (
-    <div className="group fade-up space-y-1.5">
-      <div className="flex items-center gap-2 text-xs">
-        <span className="font-medium text-ink-2">{user ? "User" : "Assistant"}</span>
-        {message.stats && !modelFamily(message.stats.model) && <span className="mono text-2xs text-muted">{message.stats.model}</span>}
-        <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          {!user && message.content && <CopyButton size="xs" text={message.content} />}
-          {onRemove && (
-            <IconButton size="xs" variant="ghost" aria-label="Remove message" onClick={onRemove}>
-              <TrashBin />
-            </IconButton>
-          )}
-        </span>
-      </div>
-      {message.tools?.map((run, i) => (
-        <Disclosure
-          key={i}
-          title={
-            <span className="flex items-center gap-2">
-              <Wrench className="size-3.5" />
-              <span className="mono text-xs">{run.name}</span>
-              <Chip tone={run.ok ? "ok" : "warn"}>{run.ok ? "ran" : "failed"}</Chip>
-            </span>
-          }
-        >
-          <div className="space-y-2">
-            <CodeBlock title="Arguments" text={JSON.stringify(run.arguments, null, 2)} />
-            <CodeBlock title="Answer" tone={run.ok ? "ok" : "danger"} text={run.output} />
-          </div>
-        </Disclosure>
-      ))}
-      {message.files && message.files.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {message.files.map((file) => (
-            <a key={file.id} href={file.url} target="_blank" rel="noreferrer">
-              <img src={file.url} alt={file.filename} className="size-20 rounded-md object-cover ring-1 ring-line" />
-            </a>
-          ))}
-        </div>
-      )}
-      {message.content && (
-        <div className={user ? "whitespace-pre-wrap rounded-lg bg-surface-2 px-3 py-2 text-sm" : "whitespace-pre-wrap text-sm text-ink"}>{message.content}</div>
-      )}
-      {message.stats && <GenerationStats variant="inline" {...replyStats(message.stats)} />}
-    </div>
   );
 }
 

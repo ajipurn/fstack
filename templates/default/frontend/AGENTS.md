@@ -14,7 +14,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
-  AgentRun (an agent run's page, fed by `features/agents/runs.ts`), ModelPicker (a text
+  AgentRun (an agent run's page, fed by `features/agents/runs.ts`), AiChat (the Playground's
+  conversation, and an agent's chat, where each message starts a run, fed by
+  `features/agents/chat.ts`; `useChatAttach` in `lib/hooks.ts` is its `onAttach`), ModelPicker (a text
   model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`; `pill` for the
   pill alone, as Prompt studio's header shows it),
   MetricExplorer (Overview's figures, fed by `features/overview/metrics.ts`), and the rest:
@@ -83,7 +85,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   pagination: range at one end, pager at the other) around an inset card of 60px rows. It
   has no head: the table's title and controls go in a `SectionHeader` above it
   (`ui/tablePanels.test.ts` checks).
-  A `workbench` (the Playground's panes) fills the window once the content area is wide
+  A `workbench` (the Playground's AiChat and its settings) fills the window once the content area is wide
   enough for its two panes (`styles/layout.css`, a container query on `.app-content`), and
   its panes scroll inside.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects

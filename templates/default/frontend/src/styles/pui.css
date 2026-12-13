@@ -118,6 +118,11 @@ div.prompt-studio > section {
   max-width: none;
 }
 
+/* An agent's chat (pui's AiChat, above its runs): a height of its own, not the window's. */
+section.agent-chat {
+  --chat-height: 34rem;
+}
+
 /* An agent run as a page's main column: the column's width, not the block's 720px. */
 section.agent-run {
   max-width: none;

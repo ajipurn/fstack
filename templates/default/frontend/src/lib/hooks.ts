@@ -259,6 +259,21 @@ export function useAttach() {
   });
 }
 
+/** pui AiChat's `onAttach`: each file stored as an attachment, back as the chip it shows (its
+ *  id is what a request sends). */
+export function useChatAttach() {
+  const { mutateAsync } = useAttach();
+  return useCallback(
+    (files: File[]) =>
+      Promise.all(
+        files.map((file) =>
+          mutateAsync(file).then((stored) => ({ id: stored.id, name: stored.filename, url: stored.url, type: stored.content_type })),
+        ),
+      ),
+    [mutateAsync],
+  );
+}
+
 export function useCancelJob() {
   return useMutation({
     mutationFn: (id: string) => post<Job>(`/jobs/${id}/cancel`),

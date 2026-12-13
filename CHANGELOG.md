@@ -222,6 +222,16 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A table's column heads show where to drag.** pui's short separators between the heads
   mark a resizable column's edge, but on the table frame's gray they all but vanished; they
   now take the stronger line (`styles/pui.css`).
+- **The Playground and an agent's page talk through pui's AiChat.** The Playground's
+  conversation is AiChat beside its settings: the model pill sits in its header, images
+  upload as they are attached, dropped or pasted, each reply shows its tool calls as chips
+  and its latency, tokens and cost under it, Edit and Retry keep versions of a turn, and the
+  chat stays in this browser (`playground.v2`; the settings of `playground.v1` carry over,
+  its conversation doesn't). A loaded prompt's user message is offered to send. On an
+  agent's page each message starts a run of its own (the agent doesn't read the messages
+  before it): its reply follows the run, with its tool calls, a call that waits for Approve
+  or Deny, a status line while it waits for the worker, then its answer, its tokens and
+  cost and a link to the run's page. Stop cancels the run. The New run form is gone.
 - **An OpenAI model that takes tools only through the Responses API gets them there.**
   OpenAI's newest models refuse function tools on Chat Completions while they reason ("use
   /v1/responses"), so an agent or a Playground chat with tools on such a model failed with
