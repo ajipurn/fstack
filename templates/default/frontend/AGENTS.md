@@ -17,8 +17,8 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   AgentRun (an agent run's page, fed by `features/agents/runs.ts`), ModelPicker (a text
   model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`; `pill` for the
   pill alone, as Prompt studio's header shows it),
-  MetricExplorer (Overview's and Usage's figures, fed by `features/usage/metrics.ts`), and the
-  rest: Breadcrumb, GenerationStats. Import each from its own path; its
+  MetricExplorer (Overview's figures, fed by `features/overview/metrics.ts`), and the rest:
+  Breadcrumb, GenerationStats, DateRangePicker (Usage's range). Import each from its own path; its
   CSS comes with it. Pages compose them; don't
   restyle them inside features (`styles/pui.css` holds how a few sit in the dashboard's
   pages). Buttons take `onClick`, `disabled` and `loading`; pui's default variant is
@@ -79,8 +79,10 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   for layout. Neutral, dense and flat, like a tool: neutral surfaces, one accent, hairline
   rings, no loud gradients. A panel or card is one surface with a hairline ring and no
   shadow; a panel's head and foot are split off by hairlines. A table's panel is Clerk-style
-  (`styles/pui.css`): a gray frame holding its head, the column headers and its foot (the
-  pagination: range at one end, pager at the other) around an inset card of 60px rows.
+  (`styles/pui.css`): a gray frame holding the column headers and its foot (the
+  pagination: range at one end, pager at the other) around an inset card of 60px rows. It
+  has no head: the table's title and controls go in a `SectionHeader` above it
+  (`ui/tablePanels.test.ts` checks).
   A `workbench` (the Playground's panes) fills the window once the content area is wide
   enough for its two panes (`styles/layout.css`, a container query on `.app-content`), and
   its panes scroll inside.
@@ -108,8 +110,12 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 - Workspace-wide preferences are `services/settings.py` keys with a default, read with
   `useSettings()`; Configure → Appearance edits them: the navigation (a sidebar by default)
   and pui's theme options, the accent (the project's own, or one of pui's), density, corners
-  and scale. `app/look.ts` puts the theme on `<html>` as `data-accent`, `data-density`,
+  and scale, and the time zone. `app/look.ts` puts the theme on `<html>` as `data-accent`, `data-density`,
   `data-radius` and `data-scale` (index.html too, from the remembered settings, before the
   first paint), and `styles/tokens.css` turns those into tokens. Anything accent-coloured
   reads `--accent` (or `--accent-main`), never `--accent-base`, which is only the project's
   own colour.
+- Times are the workspace's time zone (`timezone`, WIB by default), never the browser's:
+  `dateTime` and `dayIn` in `lib/format.ts` show in it (`useLook` sets it while the shell
+  renders), and a range of days ends on its today (`zoneToday` in `features/usage/usage.ts`).
+  The server counts Usage's and Overview's days from its midnights.

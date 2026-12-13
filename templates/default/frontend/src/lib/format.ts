@@ -53,11 +53,28 @@ export function ago(iso: string | null | undefined): string {
   return rtf.format(Math.round(seconds / size), unit);
 }
 
-export function dateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+/** The workspace's time zone until the settings say otherwise: WIB, as the server's default. */
+export const DEFAULT_TIME_ZONE = "Asia/Jakarta";
+let zone = DEFAULT_TIME_ZONE;
+
+/** The zone times show in. `useLook` (src/app/look.ts) keeps it on the workspace's setting. */
+export const timeZone = () => zone;
+export function setTimeZone(next: string | undefined) {
+  zone = next || DEFAULT_TIME_ZONE;
 }
 
+/** A moment in the workspace's time zone: "Dec 13, 2026, 8:15 AM". */
+export function dateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(iso));
+}
+
+/** The calendar day `now` falls on in the workspace's time zone, as YYYY-MM-DD. */
+export function dayIn(now = new Date(), timeZone = zone): string {
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).format(now);
+}
+
+/** A calendar day (YYYY-MM-DD, already the zone's) as "Dec 13". */
 export function shortDay(day: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 }

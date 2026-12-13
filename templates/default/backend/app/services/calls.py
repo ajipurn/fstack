@@ -1,13 +1,14 @@
 """llm_calls: one row per provider request — the observability source of truth."""
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from app.core.config import get_settings
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection
 from app.llm.backends import Usage
+from app.services import settings
 from app.services.pricing import Rates
 
 
@@ -162,8 +163,47 @@ def _percentile(values: list[int], q: float) -> int:
     return ordered[index]
 
 
-def _midnight(day: date) -> str:
-    return datetime.combine(day, time(), UTC).isoformat(timespec="milliseconds")
+def _midnight(day: date, zone: tzinfo) -> str:
+    """When `day` starts in `zone`, as a stored timestamp (UTC) to compare `created_at` with."""
+    start = datetime.combine(day, time(), zone).astimezone(UTC)
+    return start.isoformat(timespec="milliseconds")
+
+
+def _days_of(
+    slots: list[dict[str, Any]], zone: tzinfo, first: date, last: date
+) -> list[dict[str, Any]]:
+    """Ten-minute slots of UTC time (`slot`: "2026-12-13T01:2") added up into the days of
+    `zone` from `first` to `last`, quiet days at zero. Ten minutes divide every offset in use
+    but a few (Nepal's +5:45), so a day takes each of its slots whole."""
+    days: dict[str, dict[str, Any]] = {}
+    for row in slots:
+        moment = datetime.fromisoformat(f"{row['slot']}0:00+00:00")
+        day = days.setdefault(moment.astimezone(zone).date().isoformat(), dict.fromkeys(_SUMMED, 0))
+        for key in _SUMMED:
+            day[key] += row[key] or 0
+    out = []
+    for offset in range((last - first).days + 1):
+        key = (first + timedelta(days=offset)).isoformat()
+        day = days.get(key, dict.fromkeys(_SUMMED, 0))
+        calls = int(day["calls"])
+        out.append(
+            _num(
+                {
+                    "day": key,
+                    "calls": calls,
+                    "cost_usd": day["cost_usd"],
+                    "tokens": day["tokens"],
+                    "errors": day["errors"],
+                    "avg_latency_ms": day["latency_ms"] / calls if calls else 0,
+                    "audio_seconds": day["audio_seconds"],
+                    "characters": day["characters"],
+                }
+            )
+        )
+    return out
+
+
+_SUMMED = ("calls", "cost_usd", "tokens", "errors", "latency_ms", "audio_seconds", "characters")
 
 
 def summary(
@@ -173,20 +213,22 @@ def summary(
     capability: str = "",
 ) -> dict[str, Any]:
     """Totals and breakdowns over `period`: the last that many days, or `(first, last)`,
-    an inclusive range of whole UTC days. `provider_id` narrows every figure to the calls
-    made through that provider, `capability` to the calls that did that."""
+    an inclusive range of whole days in the workspace's time zone (`settings.zone`), which
+    `by_day` counts in too. `provider_id` narrows every figure to the calls made through
+    that provider, `capability` to the calls that did that."""
+    zone = settings.zone(db)
     params: tuple[Any, ...]
     if isinstance(period, int):
         since = _since(period)
-        last = datetime.now(UTC).date()
+        last = datetime.now(zone).date()
         first = last - timedelta(days=period - 1)
         scope = "created_at >= ?"
         params = (since,)
     else:
         first, last = period
-        since = _midnight(first)
+        since = _midnight(first, zone)
         scope = "created_at >= ? AND created_at < ?"
-        params = (since, _midnight(last + timedelta(days=1)))
+        params = (since, _midnight(last + timedelta(days=1), zone))
     if provider_id:
         scope += " AND provider_id=?"
         params += (provider_id,)
@@ -222,9 +264,16 @@ def summary(
         " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
         " COALESCE(SUM(characters),0) AS characters"
     )
-    by_day = db.execute(
-        f"SELECT SUBSTR(created_at, 1, 10) AS day, {group} FROM trans_llm_calls"
-        f" WHERE {scope} GROUP BY SUBSTR(created_at, 1, 10) ORDER BY day",
+    # Stored times are UTC: count ten-minute slots here, and add them up into the zone's days.
+    slots = db.execute(
+        "SELECT SUBSTR(created_at, 1, 15) AS slot, COUNT(*) AS calls,"
+        " COALESCE(SUM(cost_usd),0) AS cost_usd,"
+        " COALESCE(SUM(input_tokens + output_tokens),0) AS tokens,"
+        " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
+        " COALESCE(SUM(latency_ms),0) AS latency_ms,"
+        " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
+        " COALESCE(SUM(characters),0) AS characters"
+        f" FROM trans_llm_calls WHERE {scope} GROUP BY SUBSTR(created_at, 1, 15)",
         params,
     ).fetchall()
     by_model = db.execute(
@@ -268,7 +317,7 @@ def summary(
             "p50_latency_ms": _percentile(latencies, 0.5),
             "p95_latency_ms": _percentile(latencies, 0.95),
         },
-        "by_day": _fill_days([dict(r) for r in by_day], first, last),
+        "by_day": _days_of([dict(r) for r in slots], zone, first, last),
         "by_model": [_num(dict(r)) for r in by_model],
         "by_provider": [_num(dict(r)) for r in by_provider],
         "by_prompt": [_num(dict(r)) for r in by_prompt],
@@ -285,42 +334,25 @@ def _num(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def _fill_days(rows: list[dict[str, Any]], first: date, last: date) -> list[dict[str, Any]]:
-    """Zero-filled series so charts don't skip quiet days."""
-    seen = {r["day"]: _num(r) for r in rows}
-    out = []
-    for offset in range((last - first).days + 1):
-        day = (first + timedelta(days=offset)).isoformat()
-        out.append(
-            seen.get(day)
-            or {
-                "day": day,
-                "calls": 0,
-                "cost_usd": 0.0,
-                "tokens": 0,
-                "errors": 0,
-                "avg_latency_ms": 0.0,
-                "audio_seconds": 0.0,
-                "characters": 0,
-            }
-        )
-    return out
-
-
 def _filters(
     prompt_key: str,
     provider_id: str,
     status: str,
     before: str,
     capability: str,
-    since: date | None,
+    days: tuple[date | None, date | None, tzinfo],
 ) -> tuple[str, list[Any]]:
-    """The calls `recent` lists and `count` counts, as a WHERE clause and its values."""
+    """The calls `recent` lists and `count` counts, as a WHERE clause and its values. `days`
+    is the first and the last day to keep (either may be None) and the zone they are in."""
     sql = " WHERE 1=1"
     values: list[Any] = []
-    if since:
+    first, last, zone = days
+    if first:
         sql += " AND created_at >= ?"
-        values.append(_midnight(since))
+        values.append(_midnight(first, zone))
+    if last:
+        sql += " AND created_at < ?"
+        values.append(_midnight(last + timedelta(days=1), zone))
     if capability:
         sql += " AND capability=?"
         values.append(capability)
@@ -350,10 +382,13 @@ def recent(
     before: str = "",
     capability: str = "",
     since: date | None = None,
+    until: date | None = None,
 ) -> list[dict[str, Any]]:
     """Newest first: `limit` of them from `offset` (a page), or before `before` (a cursor).
-    `since` keeps the calls made from that UTC day on."""
-    where, values = _filters(prompt_key, provider_id, status, before, capability, since)
+    `since` and `until` keep the calls made on those days and between them, in the
+    workspace's time zone."""
+    days = (since, until, settings.zone(db))
+    where, values = _filters(prompt_key, provider_id, status, before, capability, days)
     sql = (
         "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
         " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
@@ -374,9 +409,11 @@ def count(
     before: str = "",
     capability: str = "",
     since: date | None = None,
+    until: date | None = None,
 ) -> int:
     """How many calls `recent` pages through with the same filters."""
-    where, values = _filters(prompt_key, provider_id, status, before, capability, since)
+    days = (since, until, settings.zone(db))
+    where, values = _filters(prompt_key, provider_id, status, before, capability, days)
     return db.execute(f"SELECT COUNT(*) AS n FROM trans_llm_calls{where}", values).fetchone()["n"]
 
 

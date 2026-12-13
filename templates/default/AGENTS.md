@@ -19,7 +19,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   lists its columns. Reserved words (`key`, `system`) are back-quoted.
 - Schema changes go through Alembic only (`uv run tasks.py revision "…"`), never `create_all`,
   never edit an applied revision. Tables: InnoDB, utf8mb4_bin, JSON in LONGTEXT,
-  ISO timestamps (`stamp()`), uuid ids (`uid()`), integer `revision` for optimistic locks.
+  ISO timestamps in UTC (`stamp()`), uuid ids (`uid()`), integer `revision` for optimistic locks.
+  What people see as a day is a day of the workspace's time zone (`settings.zone(db)`, the
+  `timezone` setting, WIB by default): compare stored times with its midnights in UTC.
 - Table names start with what the table holds (new tables too):
   `master_` reference and configuration data people maintain (providers, prompts, prices);
   `trans_` records the app produces as work happens (calls, jobs);

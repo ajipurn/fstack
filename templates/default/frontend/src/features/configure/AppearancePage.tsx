@@ -1,5 +1,8 @@
 import { Check } from "@gravity-ui/icons";
+import { Combobox, type ComboboxOption } from "pui/combobox";
 import { SegmentedControl } from "pui/segmented-control";
+import { useMemo } from "react";
+import { DEFAULT_TIME_ZONE } from "../../lib/format";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
 import type { Accent, Density, NavPosition, Radius, Scale } from "../../lib/types";
 import { Field, PageHeader, PanelSkeleton, SectionHeader, Skeleton } from "../../ui";
@@ -99,12 +102,25 @@ const RADII: { value: Radius; label: string }[] = [
 ];
 const SCALES: Scale[] = [90, 95, 100, 105, 110];
 
+/** Every IANA zone the browser knows, with its offset now ("GMT+7"), findable by city and by
+ *  its Indonesian name too (WIB, WITA, WIT). */
+function zoneOptions(): ComboboxOption[] {
+  const zones = Intl.supportedValuesOf("timeZone");
+  const named = (locale: string, timeZoneName: "shortOffset" | "short", timeZone: string) =>
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? "";
+  return (zones.includes("UTC") ? zones : ["UTC", ...zones]).map((zone) => {
+    const offset = named("en-US", "shortOffset", zone);
+    return { value: zone, label: `${zone.replaceAll("_", " ")} (${offset})`, keywords: [zone, offset, named("id-ID", "short", zone)] };
+  });
+}
+
 /** How the dashboard looks, for everyone in the workspace: its navigation, and pui's theme
  *  options (src/app/look.ts applies them). Each choice saves at once. */
 export function AppearancePage() {
   const settings = useSettings();
   const save = useSaveSettings();
   const current = settings.data;
+  const zones = useMemo(() => zoneOptions(), []);
 
   return (
     <>
@@ -178,6 +194,26 @@ export function AppearancePage() {
               options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
             />
           </Field>
+        </div>
+      )}
+      <div className="mt-8">
+        <SectionHeader title="Time" meta="Times are stored in UTC; this is how they show" />
+      </div>
+      {current === undefined ? (
+        <div className="max-w-sm">
+          <Skeleton height="calc(var(--spacing) * 9)" />
+        </div>
+      ) : (
+        <div className="max-w-sm">
+          <Combobox
+            size="sm"
+            label="Time zone"
+            description="Dates and times show in this zone, and Usage and Overview count each day from its midnight."
+            options={zones}
+            value={current.timezone ?? DEFAULT_TIME_ZONE}
+            onValueChange={(timezone) => timezone && save.mutate({ timezone })}
+            placeholder="Find a zone or a city"
+          />
         </div>
       )}
     </>

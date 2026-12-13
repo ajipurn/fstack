@@ -13,7 +13,7 @@ idempotent per (run, step): a run that resumes after a crash may run a step twic
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
@@ -22,7 +22,7 @@ from app.core.discover import collect
 from app.core.utils import dumps, stamp, uid
 from app.db.session import transaction
 from app.llm.backends import ToolDefinition
-from app.services import calls
+from app.services import calls, settings
 
 MAX_OUTPUT_CHARS = 20_000
 
@@ -59,7 +59,9 @@ class NoArgs(BaseModel):
 
 
 def _current_time(ctx: ToolContext, args: NoArgs) -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    with transaction(ctx.database_url, write=False) as db:
+        zone = settings.zone(db)
+    return datetime.now(zone).isoformat(timespec="seconds")
 
 
 class UsageArgs(BaseModel):
@@ -111,7 +113,7 @@ TOOLS: dict[str, AppTool] = {
     for tool in (
         AppTool(
             "current_time",
-            "The current date and time in UTC (ISO 8601).",
+            "The current date and time in the workspace's time zone (ISO 8601, with its offset).",
             NoArgs,
             _current_time,
         ),

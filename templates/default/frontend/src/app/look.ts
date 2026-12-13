@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { setTimeZone } from "../lib/format";
 import { useSettings } from "../lib/hooks";
 import type { WorkspaceSettings } from "../lib/types";
 
@@ -19,6 +20,8 @@ export function lookAttributes(settings: Partial<Look> | undefined): Record<keyo
  *  change (in the same commit, so a saved change cross-fades with the rest). */
 export function useLook() {
   const settings = useSettings().data;
+  // While the shell renders, before its pages do: their dates and days are in this zone.
+  setTimeZone(settings?.timezone);
   useLayoutEffect(() => {
     Object.assign(document.documentElement.dataset, lookAttributes(settings));
   }, [settings]);

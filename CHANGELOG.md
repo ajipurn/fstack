@@ -175,17 +175,29 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
-- **Usage is pui's Metric explorer over one breakdown table.** Its figures (spend,
-  requests, tokens or audio heard or characters spoken, error rate, latency) are cards that
-  open into a chart beside the window before, for the last 7, 30 or 90 days, picked in the
-  header or the chart. Under them, one table breaks the window's requests down by model,
-  provider, prompt or capability, with their errors, and the request log keeps to the same
-  window. A line says how many requests are unpriced and links to Models & pricing, and
-  Clear usage moved into the header's ⋯ menu. The DateRangePicker, the daily bar chart, the
-  Sunburst and the two lists are gone. The summary adds `by_provider`, and every row and day
-  counts `audio_seconds` and `characters`; `GET /api/usage/calls` takes `since`
-  (`YYYY-MM-DD`). Overview's figures moved to `features/usage/metrics.ts`
-  (`requestMetrics(days, figures)`), and its explorer offers 90D too.
+- **Usage is a strip of figures over one chart, then one breakdown table.** Four tiles show
+  the range's requests (with the error rate), tokens (audio heard or characters spoken when
+  narrowed to transcription or speech), spend (with how many requests are unpriced) and p95
+  latency; each is a tab of the daily chart under them, and Spend's links to Models &
+  pricing when requests lack a price. Under them, one table breaks the range's requests down
+  by model, provider, prompt or capability, with their errors, in place of the Sunburst and
+  the two lists, and the requests below keep to the same range. The range and the filters
+  sit in a row under the header, and Clear usage moved into the header's ⋯ menu
+  (`features/usage/Figures.tsx`, `Breakdown.tsx`). The summary adds `by_provider`, every row
+  and day counts `audio_seconds` and `characters`, and `GET /api/usage/calls` takes `since`
+  and `until` (`YYYY-MM-DD`, both included).
+- **A table's panel has no head.** Its title and controls go in a `SectionHeader` above
+  it, as every list already did; `ui/tablePanels.test.ts` fails on a `<Panel title>` or
+  `<Panel actions>` around a table. A page of your own that titles a table's panel moves
+  the title out.
+- **Times are WIB, or the workspace's time zone.** A new `timezone` setting (any IANA zone,
+  `Asia/Jakarta` by default; Configure → Appearance → Time) decides how dates and times
+  show, and where days start: Usage's and Overview's days, the range presets and their
+  today, and the calls `since` and `until` keep are whole days there. The agents'
+  `current_time` tool answers in it, with its offset. Times are still stored in UTC.
+  `calls.summary` counts days in `settings.zone(db)`, and `dateTime` in `lib/format.ts`
+  shows times in the zone `useLook` sets. This adds a dependency, `tzdata`, for the zones
+  where the system has none (slim images): run `uv sync` in `backend/`.
 - **A switch's knob sits in the middle at any zoom.** At a browser zoom other than 100%,
   pui's Switch could draw its knob a pixel high or low, by where the switch landed (the
   provider dialog's Enabled when adding one). `styles/pui.css` now has the knob span the

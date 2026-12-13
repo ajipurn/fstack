@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { bytes, clock, ms, perMillion, tokens, usageOf, usd } from "./format";
+import { afterEach, describe, expect, it } from "vitest";
+import { bytes, clock, dateTime, dayIn, ms, perMillion, setTimeZone, timeZone, tokens, usageOf, usd } from "./format";
 
 describe("format", () => {
   it("prints small costs with enough precision", () => {
@@ -53,5 +53,24 @@ describe("usageOf", () => {
     expect(usageOf({ ...none, audio_seconds: 61 })).toBe("1:01 audio");
     expect(usageOf({ ...none, characters: 2000 })).toBe("2,000 chars");
     expect(usageOf({ ...none, audio_seconds: 61, input_tokens: 4100 })).toBe("1:01 audio · 4,100 tok");
+  });
+});
+
+describe("the workspace's time zone", () => {
+  afterEach(() => setTimeZone(undefined));
+
+  it("shows moments in WIB until the settings say otherwise", () => {
+    expect(timeZone()).toBe("Asia/Jakarta");
+    expect(dateTime("2026-12-13T01:15:00Z")).toBe("Dec 13, 2026, 8:15 AM");
+    setTimeZone("UTC");
+    expect(dateTime("2026-12-13T01:15:00Z")).toBe("Dec 13, 2026, 1:15 AM");
+    setTimeZone("");
+    expect(timeZone()).toBe("Asia/Jakarta");
+  });
+
+  it("says which day a moment falls on there", () => {
+    // 17:30 UTC on the 12th is already the 13th in WIB.
+    expect(dayIn(new Date("2026-12-12T17:30:00Z"))).toBe("2026-12-13");
+    expect(dayIn(new Date("2026-12-12T17:30:00Z"), "UTC")).toBe("2026-12-12");
   });
 });

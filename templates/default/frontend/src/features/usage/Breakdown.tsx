@@ -2,9 +2,8 @@ import { SegmentedControl } from "pui/segmented-control";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useMemo, useState } from "react";
 import { clock, count, ms, percent, tokens, usd } from "../../lib/format";
-import type { UsageRow, UsageSummary } from "../../lib/types";
-import { Empty, Panel, TablePager, useLocalTable } from "../../ui";
-import type { Unit } from "./metrics";
+import type { Capability, UsageRow, UsageSummary } from "../../lib/types";
+import { Empty, Panel, SectionHeader, TablePager, useLocalTable } from "../../ui";
 import { CAPABILITIES } from "./usage";
 
 type Group = "model" | "provider" | "prompt" | "capability";
@@ -27,7 +26,11 @@ const ROWS: Record<Group, (data: UsageSummary) => Row[]> = {
     data.by_capability.map((r) => ({ ...r, key: r.capability, label: CAPABILITIES.find((c) => c.value === r.capability)?.label ?? r.capability })),
 };
 
-/** The column of what the requests were measured in, as the page's unit says. */
+/** What the requests were measured in: tokens, or what transcription heard and speech said. */
+type Unit = "tokens" | "audio" | "characters";
+const unitOf = (capability: Capability | ""): Unit =>
+  capability === "transcribe" ? "audio" : capability === "speech" ? "characters" : "tokens";
+
 const UNIT_COLUMN: Record<Unit, DataTableColumn<Row>> = {
   tokens: { key: "tokens", header: "Tokens", numeric: true, firstSort: "desc", sortValue: (r) => r.tokens, cell: (r) => tokens(r.tokens) },
   audio: { key: "audio", header: "Audio", numeric: true, firstSort: "desc", sortValue: (r) => r.audio_seconds, cell: (r) => clock(r.audio_seconds) },
@@ -40,6 +43,7 @@ function columnsOf(group: Group, unit: Unit): DataTableColumn<Row>[] {
       key: "name",
       header: GROUPS.find((g) => g.value === group)!.label,
       className: "max-w-[22rem]",
+      pinned: true,
       sortValue: (r) => r.label,
       cell: (r) => (
         <div className="min-w-0">
@@ -78,33 +82,36 @@ function columnsOf(group: Group, unit: Unit): DataTableColumn<Row>[] {
 }
 
 /** The window's requests by model, provider, prompt or capability, priciest first. */
-export function Breakdown({ data, unit }: { data: UsageSummary | undefined; unit: Unit }) {
+export function Breakdown({ data, capability }: { data: UsageSummary | undefined; capability: Capability | "" }) {
+  const unit = unitOf(capability);
   const [group, setGroup] = useState<Group>("model");
   const rows = useMemo(() => (data ? ROWS[group](data) : undefined), [data, group]);
   const columns = useMemo(() => columnsOf(group, unit), [group, unit]);
   const list = useLocalTable(rows, columns, "usage-breakdown", group);
   return (
-    <Panel
-      title="Breakdown"
-      actions={
-        <SegmentedControl
-          size="sm"
-          label="Group by"
-          value={group}
-          onValueChange={(v) => setGroup(GROUPS.find((g) => g.value === v)?.value ?? "model")}
-          options={GROUPS}
-        />
-      }
-      footer={<TablePager label="Breakdown pages" pager={list.pager} total={list.total} />}
-    >
-      <DataTable
-        aria-label={`Requests by ${group}`}
-        {...list.table}
-        rowKey={(r) => r.key}
-        rowLabel={(r) => r.label}
-        loading={!data}
-        empty={<Empty title="Nothing in this range">No request in these days matches the filters.</Empty>}
+    <section>
+      <SectionHeader
+        title="Breakdown"
+        actions={
+          <SegmentedControl
+            size="sm"
+            label="Group by"
+            value={group}
+            onValueChange={(v) => setGroup(GROUPS.find((g) => g.value === v)?.value ?? "model")}
+            options={GROUPS}
+          />
+        }
       />
-    </Panel>
+      <Panel footer={<TablePager label="Breakdown pages" pager={list.pager} total={list.total} />}>
+        <DataTable
+          aria-label={`Requests by ${group}`}
+          {...list.table}
+          rowKey={(r) => r.key}
+          rowLabel={(r) => r.label}
+          loading={!data}
+          empty={<Empty title="Nothing in this range">No request in these days matches the filters.</Empty>}
+        />
+      </Panel>
+    </section>
   );
 }

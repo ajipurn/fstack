@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app.core.utils import stamp
 from app.db.session import transaction
 from app.llm.backends import Usage
-from app.services import calls, pricing, runs
+from app.schemas.models import SettingsUpdate
+from app.services import calls, pricing, runs, settings, tools
 from app.workers import worker
 from tests.conftest import MODELS_DEV, FakeOpenAI, add_provider
 
@@ -253,6 +254,10 @@ def test_usage_counts_units_and_narrows_to_a_capability(client: TestClient, data
     assert client.get(f"/api/usage/calls/{text_call['id']}").json()["usage_detail"] == {}
 
 
+def in_zone(db, name: str) -> None:
+    settings.update(db, {"id": "test"}, SettingsUpdate(timezone=name))
+
+
 def record_at(db, created_at: str, **kwargs) -> str:
     call_id = record(db, **kwargs)
     db.execute("UPDATE trans_llm_calls SET created_at=? WHERE id=?", (created_at, call_id))
@@ -261,6 +266,7 @@ def record_at(db, created_at: str, **kwargs) -> str:
 
 def test_usage_covers_a_range_of_whole_days(any_database: str) -> None:
     with transaction(any_database) as db:
+        in_zone(db, "UTC")
         record_at(db, "2025-03-01T23:59:59.999+00:00")  # the day before
         record_at(db, "2025-03-02T00:00:00.000+00:00", cost=0.001)
         record_at(db, "2025-03-04T09:00:00.000+00:00", cost=0.002)
@@ -338,15 +344,50 @@ def test_calls_page_with_an_offset_and_say_how_many(client: TestClient, database
     assert client.get("/api/usage/calls?offset=-1").status_code == 422
 
 
-def test_calls_can_start_from_a_day(client: TestClient, database: str) -> None:
+def test_calls_keep_to_whole_days_in_the_workspace_zone(client: TestClient, database: str) -> None:
+    # WIB is UTC+7: 2 January starts at 17:00 UTC on the 1st.
     with transaction(database) as db:
-        record_at(db, "2026-01-01T23:59:59.999+00:00")
+        record_at(db, "2026-01-01T16:59:59.999+00:00")  # 1 January, 23:59 WIB
         kept = [
-            record_at(db, "2026-01-02T00:00:00.000+00:00"),
-            record_at(db, "2026-01-05T10:00:00.000+00:00"),
+            record_at(db, "2026-01-01T17:00:00.000+00:00"),  # 2 January, 00:00 WIB
+            record_at(db, "2026-01-05T16:59:59.999+00:00"),  # 5 January, 23:59 WIB
         ]
-    page = client.get("/api/usage/calls?since=2026-01-02")
+        record_at(db, "2026-01-05T17:00:00.000+00:00")  # 6 January, 00:00 WIB
+    page = client.get("/api/usage/calls?since=2026-01-02&until=2026-01-05")
     assert [c["id"] for c in page.json()] == [*reversed(kept)]
     assert page.headers["X-Total-Count"] == "2"
-    assert client.get("/api/usage/calls").headers["X-Total-Count"] == "3"
+    assert client.get("/api/usage/calls?since=2026-01-02").headers["X-Total-Count"] == "3"
+    assert client.get("/api/usage/calls").headers["X-Total-Count"] == "4"
     assert client.get("/api/usage/calls?since=2026-02-30").status_code == 422
+
+
+def test_usage_days_are_the_workspace_zones(any_database: str) -> None:
+    with transaction(any_database) as db:
+        record_at(db, "2025-03-01T16:59:59.999+00:00")  # 1 March in WIB: before the range
+        record_at(db, "2025-03-01T17:00:00.000+00:00", cost=0.001)  # 2 March, 00:00 WIB
+        record_at(db, "2025-03-02T16:30:00.000+00:00", cost=0.002)  # 2 March, 23:30 WIB
+        record_at(db, "2025-03-02T17:10:00.000+00:00")  # 3 March, 00:10 WIB
+        record_at(db, "2025-03-03T17:00:00.000+00:00")  # 4 March in WIB: after the range
+        wib = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 3)))
+        in_zone(db, "Asia/Kolkata")  # UTC+5:30, a zone whose days start on the half hour
+        india = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 3)))
+    assert wib["since"] == "2025-03-01T17:00:00.000+00:00"
+    assert [(d["day"], d["calls"], d["cost_usd"]) for d in wib["by_day"]] == [
+        ("2025-03-02", 2, 0.003),
+        ("2025-03-03", 1, 0.002),
+    ]
+    assert wib["totals"]["calls"] == 3
+    # In India, 2 March starts at 18:30 UTC on the 1st: the call at 17:00 is the day before.
+    assert india["since"] == "2025-03-01T18:30:00.000+00:00"
+    assert [(d["day"], d["calls"]) for d in india["by_day"]] == [
+        ("2025-03-02", 2),
+        ("2025-03-03", 1),
+    ]
+    assert india["by_day"][0]["avg_latency_ms"] == 40.0
+
+
+def test_the_current_time_tool_tells_the_workspace_zones_time(database: str) -> None:
+    answer, ran = tools.run(
+        tools.TOOLS["current_time"], {}, tools.ToolContext(database_url=database)
+    )
+    assert ran and datetime.fromisoformat(answer).utcoffset() == timedelta(hours=7)

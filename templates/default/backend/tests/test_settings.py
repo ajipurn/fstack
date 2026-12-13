@@ -9,6 +9,7 @@ DEFAULTS = {
     "density": "compact",
     "radius": "medium",
     "scale": 95,
+    "timezone": "Asia/Jakarta",
 }
 
 
@@ -58,6 +59,16 @@ def test_unknown_values_and_fields_are_refused(client: TestClient) -> None:
     for bad in ({"accent": "purple"}, {"density": "tight"}, {"radius": "huge"}, {"scale": 97}):
         assert client.put("/api/settings", json=bad).status_code == 422, bad
     assert client.put("/api/settings", json={"color": "red"}).status_code == 422
+
+
+def test_the_time_zone_is_any_iana_zone(client: TestClient) -> None:
+    saved = client.put("/api/settings", json={"timezone": "Europe/Amsterdam"})
+    assert saved.status_code == 200, saved.text
+    assert client.get("/api/settings").json()["timezone"] == "Europe/Amsterdam"
+    for bad in ("WIB", "Mars/Olympus", "+07:00", ""):
+        refused = client.put("/api/settings", json={"timezone": bad})
+        assert refused.status_code == 422, bad
+    assert "IANA" in str(client.put("/api/settings", json={"timezone": "WIB"}).json())
 
 
 def test_settings_need_a_session(client: TestClient) -> None:

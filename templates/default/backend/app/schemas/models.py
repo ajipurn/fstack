@@ -1,9 +1,10 @@
 """Request bodies. Validators raise ValueError with user-facing text."""
 
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.llm.backends import (
     AZURE_AI_HOST,
@@ -337,6 +338,15 @@ Radius = Literal["none", "small", "medium", "large", "full"]
 Scale = Literal[90, 95, 100, 105, 110]
 
 
+def _zone(name: str) -> str:
+    if name not in available_timezones():
+        raise ValueError(f"{name!r} is not a time zone (an IANA name such as Asia/Jakarta).")
+    return name
+
+
+TimeZone = Annotated[str, AfterValidator(_zone)]
+
+
 class SettingsUpdate(Model):
     """Fields left out keep their value."""
 
@@ -345,3 +355,4 @@ class SettingsUpdate(Model):
     density: Density | None = None
     radius: Radius | None = None
     scale: Scale | None = None
+    timezone: TimeZone | None = None

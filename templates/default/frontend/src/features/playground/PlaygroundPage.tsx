@@ -29,7 +29,7 @@ const SAVED_KEY = "playground.v1";
 /** What an empty conversation offers to start with. One that needs a tool turns it on, and
  *  shows only while that read-only tool is registered (`services/tools.py`). */
 const STARTERS: { text: string; tool?: string }[] = [
-  { text: "What's the date and time in UTC right now?", tool: "current_time" },
+  { text: "What's the date and time right now?", tool: "current_time" },
   { text: "How much did I spend on models over the last 7 days?", tool: "usage_summary" },
   { text: "Explain what a system message does, in two sentences." },
 ];

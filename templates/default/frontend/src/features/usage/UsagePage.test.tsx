@@ -5,7 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { UsageRow, UsageSummary } from "../../lib/types";
-import { SERIES_DAYS } from "./metrics";
 import { lastDays, toDayRange } from "./usage";
 import { UsagePage } from "./UsagePage";
 
@@ -32,10 +31,10 @@ const usage = (calls: number, cost_usd: number, errors = 0): UsageRow => ({
   audio_seconds: 0,
   characters: 0,
 });
-const series = toDayRange(lastDays(SERIES_DAYS));
+const month = toDayRange(lastDays(30));
 api.summary = {
-  days: SERIES_DAYS,
-  since: `${series.start}T00:00:00.000+00:00`,
+  days: 30,
+  since: `${month.start}T00:00:00.000+00:00`,
   provider_id: null,
   capability: null,
   totals: {
@@ -52,7 +51,7 @@ api.summary = {
     p50_latency_ms: 80,
     p95_latency_ms: 90,
   },
-  by_day: Array.from({ length: SERIES_DAYS }, (_, n) => ({ day: `day-${n}`, ...usage(n === SERIES_DAYS - 1 ? 9 : 0, 0) })),
+  by_day: [{ day: month.end, ...usage(9, 3, 1) }],
   by_model: [
     { provider_name: "Anthropic", model: "claude-x", ...usage(3, 2) },
     { provider_name: "OpenAI", model: "gpt-a", ...usage(3, 1, 1) },
@@ -65,8 +64,6 @@ api.summary = {
   by_prompt: [],
   by_capability: [],
 } satisfies UsageSummary;
-// The series end on today, as the summary's would.
-(api.summary as UsageSummary).by_day.at(-1)!.day = series.end;
 
 let host: HTMLDivElement;
 let root: Root;
@@ -84,10 +81,14 @@ afterEach(async () => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 const asked = (prefix: string) => api.asked.filter((path) => path.startsWith(prefix));
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name)!;
+const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const tab = (label: string) => tabs().find((t) => t.textContent?.startsWith(label))!;
 const breakdown = () =>
   [...host.querySelectorAll('[aria-label^="Requests by"] tbody tr[data-key]')].map((tr) =>
     [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()),
   );
+const key = (target: HTMLElement, name: string) => act(async () => target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })));
 
 async function render() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -103,16 +104,41 @@ async function render() {
   await settle();
 }
 
-it("asks for the month and the series behind it, and lists the month's requests", async () => {
+it("asks for the last 30 days, and lists the requests made on them", async () => {
   await render();
-  const month = toDayRange(lastDays(30));
-  expect(asked("/usage/summary?")).toEqual(
-    expect.arrayContaining([`/usage/summary?start=${series.start}&end=${series.end}`, `/usage/summary?start=${month.start}&end=${month.end}`]),
-  );
-  expect(asked("/usage/calls?")).toEqual([`/usage/calls?limit=25&since=${month.start}&offset=0`]);
-  const cards = [...host.querySelectorAll("button")].map((b) => b.textContent ?? "").filter((t) => t.includes("over 30 days"));
-  expect(cards.map((t) => t.match(/^[A-Za-z ]+/)?.[0])).toEqual(["Spend", "Requests", "Tokens", "Error rate", "Avg latency"]);
-  expect(host.textContent).toContain("p95 90ms over 30 days");
+  expect(asked("/usage/summary?")).toEqual([`/usage/summary?start=${month.start}&end=${month.end}`]);
+  expect(asked("/usage/calls?")).toEqual([`/usage/calls?limit=25&since=${month.start}&until=${month.end}&offset=0`]);
+});
+
+it("shows the range's figures as tiles, each the tab of one chart", async () => {
+  await render();
+  const tiles = [
+    ["Requests", "9", "11% errors"],
+    ["Tokens", "3,600", "3,000 in · 600 out"],
+    ["Spend", "$3.00", "3 unpriced"],
+    ["Latency p95", "90ms", "p50 80ms"],
+  ];
+  expect(tabs()).toHaveLength(tiles.length);
+  tabs().forEach((t, i) => {
+    const [label, value, hint] = tiles[i];
+    expect(t.textContent).toMatch(new RegExp(`^${label}.*${value.replace("$", "\\$")}.*${hint}$`));
+  });
+  expect(tab("Requests").getAttribute("aria-selected")).toBe("true");
+  expect(host.querySelector('[role="tabpanel"]')!.textContent).toContain("Requests, by day");
+
+  await act(async () => tab("Spend").click());
+  const panel = host.querySelector('[role="tabpanel"]')!;
+  expect(panel.textContent).toContain("Spend at the catalog's prices, by day");
+  expect(panel.textContent).toContain("3 requests have no price, so Spend leaves them out.");
+  expect(panel.querySelector("a")!.getAttribute("href")).toBe("/configure/models");
+
+  // Arrow keys move along the tiles, and wrap.
+  await key(tab("Spend"), "ArrowRight");
+  expect(tab("Latency").getAttribute("aria-selected")).toBe("true");
+  await key(tab("Latency"), "ArrowRight");
+  expect(tab("Requests").getAttribute("aria-selected")).toBe("true");
+  await key(tab("Requests"), "End");
+  expect(tab("Latency").getAttribute("aria-selected")).toBe("true");
 });
 
 it("breaks the requests down by model, then by provider", async () => {
@@ -122,42 +148,22 @@ it("breaks the requests down by model, then by provider", async () => {
     ["gpt-aOpenAI", "3", "1 · 33%", "1,200", "$1.00", "80ms"],
     ["gpt-unpricedOpenAI", "3", "0", "1,200", "$0.00", "80ms"],
   ]);
-  const byProvider = [...host.querySelectorAll<HTMLElement>('[role="radio"], button')].find((el) => el.textContent?.trim() === "Provider")!;
-  await act(async () => byProvider.click());
+  await act(async () => button("Provider").click());
   expect(breakdown().map((row) => row.slice(0, 3))).toEqual([
     ["Anthropic", "3", "0"],
     ["OpenAI", "6", "1 · 17%"],
   ]);
 });
 
-it("says how many requests are unpriced and where to price them", async () => {
+it("moves the figures, the breakdown and the requests to the range picked", async () => {
   await render();
-  const link = [...host.querySelectorAll("a")].find((a) => a.textContent === "Add prices")!;
-  expect(link.getAttribute("href")).toBe("/configure/models");
-  expect(link.parentElement!.textContent).toContain("3 unpriced");
-});
-
-const pick = (label: string) => [...host.querySelectorAll<HTMLElement>("button")].find((el) => el.textContent?.trim() === label)!;
-
-it("moves the figures, the breakdown and the log to the window picked in the header", async () => {
-  await render();
-  await act(async () => pick("7D").click());
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+  expect(trigger.getAttribute("aria-label")).toMatch(/^Range: /);
+  await act(async () => trigger.click());
+  await act(async () => button("Last 7 days").click());
+  await act(async () => button("Apply").click());
   await settle();
-  const days = toDayRange(lastDays(7));
-  expect(asked("/usage/summary?").at(-1)).toBe(`/usage/summary?start=${days.start}&end=${days.end}`);
-  expect(asked("/usage/calls?").at(-1)).toBe(`/usage/calls?limit=25&since=${days.start}&offset=0`);
-  expect(host.textContent).toContain("Last 7 days");
-  expect(host.textContent).toContain("over 7 days");
-});
-
-it("keeps the header's window and the chart's in step", async () => {
-  await render();
-  await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Spend"))!.click());
-  await settle();
-  const [header, chart] = [...host.querySelectorAll<HTMLElement>("button")].filter((el) => el.textContent?.trim() === "90D");
-  await act(async () => chart.click());
-  await settle();
-  expect(header.getAttribute("aria-checked") ?? header.getAttribute("aria-pressed") ?? header.dataset.state).toMatch(/true|on|active|checked/);
-  const days = toDayRange(lastDays(90));
-  expect(asked("/usage/calls?").at(-1)).toBe(`/usage/calls?limit=25&since=${days.start}&offset=0`);
+  const week = toDayRange(lastDays(7));
+  expect(asked("/usage/summary?").at(-1)).toBe(`/usage/summary?start=${week.start}&end=${week.end}`);
+  expect(asked("/usage/calls?").at(-1)).toBe(`/usage/calls?limit=25&since=${week.start}&until=${week.end}&offset=0`);
 });

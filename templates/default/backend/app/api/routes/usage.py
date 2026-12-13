@@ -20,10 +20,10 @@ def summary(
     provider: str = "",
     capability: str = "",
 ):
-    """The last `days` days, or `start` to `end` (YYYY-MM-DD, whole UTC days, both
-    included, 365 at most) in their place. `provider` (a provider id) narrows every figure
-    to the calls made through it, `capability` (text, transcribe, speech) to the calls
-    that did that."""
+    """The last `days` days, or `start` to `end` (YYYY-MM-DD, whole days in the workspace's
+    time zone, both included, 365 at most) in their place. `provider` (a provider id)
+    narrows every figure to the calls made through it, `capability` (text, transcribe,
+    speech) to the calls that did that."""
     if start is None and end is None:
         return calls.summary(db, days, provider_id=provider, capability=capability)
     if start is None or end is None:
@@ -48,9 +48,11 @@ def recent_calls(
     before: str = "",
     capability: str = "",
     since: date | None = None,
+    until: date | None = None,
 ):
     """Newest first. `offset` pages; X-Total-Count is how many match the filters.
-    `since` (YYYY-MM-DD) keeps the calls made from that UTC day on."""
+    `since` and `until` (YYYY-MM-DD, both included) keep the calls made on those days and
+    between them, in the workspace's time zone."""
     filters = {
         "prompt_key": prompt,
         "provider_id": provider,
@@ -58,6 +60,7 @@ def recent_calls(
         "before": before,
         "capability": capability,
         "since": since,
+        "until": until,
     }
     response.headers["X-Total-Count"] = str(calls.count(db, **filters))
     return calls.recent(db, limit=limit, offset=offset, **filters)
