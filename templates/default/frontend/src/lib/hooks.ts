@@ -70,6 +70,8 @@ export const useCalls = (filters: {
   provider?: string;
   status?: string;
   capability?: string;
+  /** YYYY-MM-DD: the calls made from that UTC day on. */
+  since?: string;
   limit?: number;
   offset?: number;
 }) => {

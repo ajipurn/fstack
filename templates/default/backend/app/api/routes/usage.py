@@ -47,14 +47,17 @@ def recent_calls(
     status: str = "",
     before: str = "",
     capability: str = "",
+    since: date | None = None,
 ):
-    """Newest first. `offset` pages; X-Total-Count is how many match the filters."""
+    """Newest first. `offset` pages; X-Total-Count is how many match the filters.
+    `since` (YYYY-MM-DD) keeps the calls made from that UTC day on."""
     filters = {
         "prompt_key": prompt,
         "provider_id": provider,
         "status": status,
         "before": before,
         "capability": capability,
+        "since": since,
     }
     response.headers["X-Total-Count"] = str(calls.count(db, **filters))
     return calls.recent(db, limit=limit, offset=offset, **filters)

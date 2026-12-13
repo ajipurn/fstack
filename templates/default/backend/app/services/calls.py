@@ -218,7 +218,9 @@ def summary(
         "COUNT(*) AS calls, COALESCE(SUM(cost_usd),0) AS cost_usd,"
         " COALESCE(SUM(input_tokens + output_tokens),0) AS tokens,"
         " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
-        " COALESCE(AVG(latency_ms),0) AS avg_latency_ms"
+        " COALESCE(AVG(latency_ms),0) AS avg_latency_ms,"
+        " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
+        " COALESCE(SUM(characters),0) AS characters"
     )
     by_day = db.execute(
         f"SELECT SUBSTR(created_at, 1, 10) AS day, {group} FROM trans_llm_calls"
@@ -228,6 +230,11 @@ def summary(
     by_model = db.execute(
         f"SELECT model, provider_name, {group} FROM trans_llm_calls WHERE {scope}"
         " GROUP BY model, provider_name ORDER BY cost_usd DESC, calls DESC LIMIT 20",
+        params,
+    ).fetchall()
+    by_provider = db.execute(
+        f"SELECT provider_id, provider_name, {group} FROM trans_llm_calls WHERE {scope}"
+        " GROUP BY provider_id, provider_name ORDER BY cost_usd DESC, calls DESC",
         params,
     ).fetchall()
     by_prompt = db.execute(
@@ -263,6 +270,7 @@ def summary(
         },
         "by_day": _fill_days([dict(r) for r in by_day], first, last),
         "by_model": [_num(dict(r)) for r in by_model],
+        "by_provider": [_num(dict(r)) for r in by_provider],
         "by_prompt": [_num(dict(r)) for r in by_prompt],
         "by_capability": [_num(dict(r)) for r in by_capability],
     }
@@ -271,8 +279,9 @@ def summary(
 def _num(row: dict[str, Any]) -> dict[str, Any]:
     for k in ("cost_usd", "avg_latency_ms"):
         row[k] = float(row[k] or 0)
-    for k in ("calls", "tokens", "errors"):
+    for k in ("calls", "tokens", "errors", "characters"):
         row[k] = int(row[k] or 0)
+    row["audio_seconds"] = round(float(row["audio_seconds"] or 0), 3)
     return row
 
 
@@ -291,17 +300,27 @@ def _fill_days(rows: list[dict[str, Any]], first: date, last: date) -> list[dict
                 "tokens": 0,
                 "errors": 0,
                 "avg_latency_ms": 0.0,
+                "audio_seconds": 0.0,
+                "characters": 0,
             }
         )
     return out
 
 
 def _filters(
-    prompt_key: str, provider_id: str, status: str, before: str, capability: str
+    prompt_key: str,
+    provider_id: str,
+    status: str,
+    before: str,
+    capability: str,
+    since: date | None,
 ) -> tuple[str, list[Any]]:
     """The calls `recent` lists and `count` counts, as a WHERE clause and its values."""
     sql = " WHERE 1=1"
     values: list[Any] = []
+    if since:
+        sql += " AND created_at >= ?"
+        values.append(_midnight(since))
     if capability:
         sql += " AND capability=?"
         values.append(capability)
@@ -330,9 +349,11 @@ def recent(
     status: str = "",
     before: str = "",
     capability: str = "",
+    since: date | None = None,
 ) -> list[dict[str, Any]]:
-    """Newest first: `limit` of them from `offset` (a page), or before `before` (a cursor)."""
-    where, values = _filters(prompt_key, provider_id, status, before, capability)
+    """Newest first: `limit` of them from `offset` (a page), or before `before` (a cursor).
+    `since` keeps the calls made from that UTC day on."""
+    where, values = _filters(prompt_key, provider_id, status, before, capability, since)
     sql = (
         "SELECT id, provider_id, provider_name, provider_kind, model, prompt_key, prompt_version,"
         " status, error, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,"
@@ -352,9 +373,10 @@ def count(
     status: str = "",
     before: str = "",
     capability: str = "",
+    since: date | None = None,
 ) -> int:
     """How many calls `recent` pages through with the same filters."""
-    where, values = _filters(prompt_key, provider_id, status, before, capability)
+    where, values = _filters(prompt_key, provider_id, status, before, capability, since)
     return db.execute(f"SELECT COUNT(*) AS n FROM trans_llm_calls{where}", values).fetchone()["n"]
 
 

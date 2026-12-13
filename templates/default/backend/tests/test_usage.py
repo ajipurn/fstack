@@ -150,6 +150,14 @@ def test_usage_can_be_narrowed_to_one_provider(any_database: str) -> None:
     assert sum(d["calls"] for d in mine["by_day"]) == 2
     assert [c["provider_id"] for c in theirs] == [OTHER["id"]]
     assert nobody["totals"]["calls"] == 0
+    # Every provider has a row, priciest first, whatever how many models it ran.
+    assert [
+        (r["provider_id"], r["provider_name"], r["calls"], r["errors"])
+        for r in everything["by_provider"]
+    ] == [
+        (OTHER["id"], "Other", 1, 0),
+        (OPENAI["id"], "OpenAI", 2, 1),
+    ]
 
 
 def test_the_usage_api_takes_a_provider(client: TestClient, database: str) -> None:
@@ -215,6 +223,25 @@ def test_usage_counts_units_and_narrows_to_a_capability(client: TestClient, data
         "text": 1,
         "transcribe": 1,
         "speech": 1,
+    }
+    # Each row and each day counts what was heard and spoken, as the totals do.
+    units = {r["model"]: (r["audio_seconds"], r["characters"]) for r in everything["by_model"]}
+    assert units == {
+        "gpt-test-mini": (0.0, 0),
+        "whisper-1": (61.25, 0),
+        "gpt-test-mini-tts": (0.0, 420),
+    }
+    assert everything["by_day"][-1]["audio_seconds"] == 61.25
+    assert everything["by_day"][-1]["characters"] == 420
+    assert everything["by_day"][0] | {"day": ""} == {
+        "day": "",
+        "calls": 0,
+        "cost_usd": 0.0,
+        "tokens": 0,
+        "errors": 0,
+        "avg_latency_ms": 0.0,
+        "audio_seconds": 0.0,
+        "characters": 0,
     }
     heard = client.get("/api/usage/summary?days=7&capability=transcribe").json()
     assert heard["totals"]["calls"] == 1 and heard["capability"] == "transcribe"
@@ -309,3 +336,17 @@ def test_calls_page_with_an_offset_and_say_how_many(client: TestClient, database
     assert page.headers["X-Total-Count"] == "5"
     assert client.get("/api/usage/calls?limit=2").headers["X-Total-Count"] == "6"
     assert client.get("/api/usage/calls?offset=-1").status_code == 422
+
+
+def test_calls_can_start_from_a_day(client: TestClient, database: str) -> None:
+    with transaction(database) as db:
+        record_at(db, "2026-01-01T23:59:59.999+00:00")
+        kept = [
+            record_at(db, "2026-01-02T00:00:00.000+00:00"),
+            record_at(db, "2026-01-05T10:00:00.000+00:00"),
+        ]
+    page = client.get("/api/usage/calls?since=2026-01-02")
+    assert [c["id"] for c in page.json()] == [*reversed(kept)]
+    assert page.headers["X-Total-Count"] == "2"
+    assert client.get("/api/usage/calls").headers["X-Total-Count"] == "3"
+    assert client.get("/api/usage/calls?since=2026-02-30").status_code == 422

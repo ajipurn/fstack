@@ -6,15 +6,15 @@ import { useCalls, useUsage } from "../../lib/hooks";
 import { ChartSkeleton, PageHeader, Panel, SectionHeader } from "../../ui";
 import { JobsSection } from "../jobs/JobsSection";
 import { CallsTable } from "../usage/CallsTable";
+import { endDateOf, RANGES, requestMetrics, SERIES_DAYS } from "../usage/metrics";
 import { lastDays, toDayRange } from "../usage/usage";
-import { endDateOf, overviewMetrics, RANGES, SERIES_DAYS } from "./metrics";
 
 export function OverviewPage() {
   // The longest window and the one before it, in whole UTC days up to today.
   const usage = useUsage(toDayRange(lastDays(SERIES_DAYS)));
   const calls = useCalls({ limit: 6 });
   const days = usage.data?.by_day;
-  const metrics = useMemo(() => (days?.length ? overviewMetrics(days) : undefined), [days]);
+  const metrics = useMemo(() => (days?.length ? requestMetrics(days, ["spend", "requests", "errors", "latency"]) : undefined), [days]);
   return (
     <>
       <PageHeader

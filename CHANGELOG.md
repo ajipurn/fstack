@@ -175,6 +175,17 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **Usage is pui's Metric explorer over one breakdown table.** Its figures (spend,
+  requests, tokens or audio heard or characters spoken, error rate, latency) are cards that
+  open into a chart beside the window before, for the last 7, 30 or 90 days, picked in the
+  header or the chart. Under them, one table breaks the window's requests down by model,
+  provider, prompt or capability, with their errors, and the request log keeps to the same
+  window. A line says how many requests are unpriced and links to Models & pricing, and
+  Clear usage moved into the header's ⋯ menu. The DateRangePicker, the daily bar chart, the
+  Sunburst and the two lists are gone. The summary adds `by_provider`, and every row and day
+  counts `audio_seconds` and `characters`; `GET /api/usage/calls` takes `since`
+  (`YYYY-MM-DD`). Overview's figures moved to `features/usage/metrics.ts`
+  (`requestMetrics(days, figures)`), and its explorer offers 90D too.
 - **Prompt studio picks its model with a pill, as pui's own studio does.** One
   ModelPicker lists every enabled provider's models, grouped by provider, in place of the
   Provider select and the model combobox; an id typed in runs on the chosen provider.

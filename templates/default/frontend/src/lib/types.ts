@@ -165,7 +165,16 @@ export type ModelsResponse = {
   models: CatalogModel[];
 };
 
-export type UsageRow = { calls: number; cost_usd: number; tokens: number; errors: number; avg_latency_ms: number };
+/** A group's requests, as the summary counts them: `audio_seconds` heard, `characters` spoken. */
+export type UsageRow = {
+  calls: number;
+  cost_usd: number;
+  tokens: number;
+  errors: number;
+  avg_latency_ms: number;
+  audio_seconds: number;
+  characters: number;
+};
 
 /** Whole UTC days, both included, as YYYY-MM-DD. */
 export type DayRange = { start: string; end: string };
@@ -195,6 +204,7 @@ export type UsageSummary = {
   };
   by_day: (UsageRow & { day: string })[];
   by_model: (UsageRow & { model: string; provider_name: string })[];
+  by_provider: (UsageRow & { provider_id: string | null; provider_name: string })[];
   by_prompt: (UsageRow & { prompt_key: string })[];
   by_capability: (UsageRow & { capability: Capability })[];
 };
