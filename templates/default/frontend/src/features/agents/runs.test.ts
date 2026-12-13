@@ -48,9 +48,9 @@ const answer: AgentStep = {
 
 function run(over: Partial<AgentRunDetail>): AgentRunDetail {
   return {
-    id: "r1", agent_id: "a1", agent_name: "Support triage", input: "Read the receipt", status: "running", model: "m", turns: 1,
+    id: "r1", session_id: "s1", seq: 1, agent_id: "a1", agent_name: "Support triage", input: "Read the receipt", status: "running", model: "m", turns: 1,
     error: null, approval_label: null, awaiting: null, job_id: "j1", job_status: "running", resumable: false,
-    created_at: "2026-12-01T09:59:58Z", finished_at: null, answer: null, provider: "OpenAI", prompt_key: "agent", prompt_version: 1,
+    created_at: "2026-12-01T09:59:58Z", updated_at: "2026-12-01T09:59:58Z", finished_at: null, answer: null, provider: "OpenAI", prompt_key: "agent", prompt_version: 1,
     steps: [turn], notes: [], usage: { calls: 1, input_tokens: 1, output_tokens: 1, cost_usd: 0 }, attachments: [],
     ...over,
   };

@@ -3,7 +3,17 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, del, get, getPage, post, put } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
-import type { Agent, AgentCreate, AgentRunDetail, AgentRunStatus, AgentRunSummary, AgentSettings, AgentSummary, AgentTool } from "./types";
+import type {
+  Agent,
+  AgentCreate,
+  AgentRunDetail,
+  AgentRunStatus,
+  AgentRunSummary,
+  AgentSession,
+  AgentSettings,
+  AgentSummary,
+  AgentTool,
+} from "./types";
 
 const agentKeys = {
   agents: ["agents"] as const,
@@ -94,31 +104,45 @@ export function useDeleteAgents() {
   });
 }
 
+/** A new run was queued: the agent's runs, its run count and the jobs reload. */
+const queued = (agentId: string) => {
+  void queryClient.invalidateQueries({ queryKey: agentKeys.agentRuns(agentId) });
+  void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
+  void queryClient.invalidateQueries({ queryKey: keys.jobs });
+};
+
 const setRun = (run: AgentRunDetail) => {
   queryClient.setQueryData(agentKeys.agentRun(run.id), run);
   void queryClient.invalidateQueries({ queryKey: agentKeys.agentRuns(run.agent_id) });
   void queryClient.invalidateQueries({ queryKey: keys.jobs });
 };
 
-/** Queue a run on an input and its images (ids from `useAttach`); the worker carries it on. */
-export function useStartAgentRun(agentId: string) {
+type Input = { input: string; attachments: string[] };
+
+/** Start a session on an input and its images (ids from `useAttach`); the worker carries
+ * its first turn on (`runs[0]`). */
+export function useStartAgentSession(agentId: string) {
   return useMutation({
-    mutationFn: (body: { input: string; attachments: string[] }) =>
-      post<AgentRunDetail>(`/agents/${encodeURIComponent(agentId)}/runs`, body),
-    onSuccess: (run) => {
-      setRun(run);
-      void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true }); // its run count
-    },
+    mutationFn: (body: Input) => post<AgentSession>(`/agents/${encodeURIComponent(agentId)}/sessions`, body),
+    onSuccess: () => queued(agentId),
   });
 }
 
 // ── the agent page's chat: plain requests, for AiChat's `respond` ───────────────
 
-/** Queue a run on a chat message and its images; the runs list and the run count reload. */
-export async function startRun(agentId: string, body: { input: string; attachments: string[] }, signal: AbortSignal) {
-  const run = await post<AgentRunDetail>(`/agents/${encodeURIComponent(agentId)}/runs`, body, signal);
-  setRun(run);
-  void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
+/** Start a session on the chat's first message and its images. Not aborted with the
+ * reply: the chat cancels the run it makes instead. */
+export async function startSession(agentId: string, body: Input) {
+  const session = await post<AgentSession>(`/agents/${encodeURIComponent(agentId)}/sessions`, body);
+  queued(agentId);
+  return session;
+}
+
+/** Queue the session's next turn on a chat message; 409 while its last one hasn't finished. */
+export async function sendToSession(sessionId: string, body: Input) {
+  const run = await post<AgentRunDetail>(`/agent-sessions/${encodeURIComponent(sessionId)}/runs`, body);
+  queryClient.setQueryData(agentKeys.agentRun(run.id), run);
+  queued(run.agent_id);
   return run;
 }
 

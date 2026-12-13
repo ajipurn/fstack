@@ -313,12 +313,33 @@ agents = sa.Table(
     **MYSQL,
 )
 
-# A run of an agent on one input. Its prompt version, provider and model are fixed when it
-# is queued, so a run that waits days for an approval goes on as it started.
+# A conversation with an agent: its runs are its turns, and each sees the completed turns
+# before it. Its prompt version, provider and model are fixed when it starts, so every turn
+# talks to the same model under the same instructions.
+agent_sessions = sa.Table(
+    "trans_agent_sessions",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("agent_id", sa.String(80), nullable=False),
+    sa.Column("agent_name", sa.String(160), nullable=False, server_default=""),
+    sa.Column("prompt_key", sa.String(80), nullable=False),
+    sa.Column("prompt_version_id", sa.String(80), nullable=False),
+    sa.Column("provider_id", sa.String(80), nullable=False),
+    sa.Column("model", sa.String(200), nullable=False),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    sa.Index("ix_agent_sessions_agent_id", "agent_id", "created_at"),
+    **MYSQL,
+)
+
+# A turn of a session: the agent working on one input. It runs on its session's prompt
+# version, provider and model, so a run that waits days for an approval goes on as it started.
 agent_runs = sa.Table(
     "trans_agent_runs",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("session_id", sa.String(80), nullable=False),
+    sa.Column("seq", sa.Integer(), nullable=False, server_default=sa.text("1")),  # its turn
     sa.Column("agent_id", sa.String(80), nullable=False),
     sa.Column("agent_name", sa.String(160), nullable=False, server_default=""),
     sa.Column("input", large_text(), nullable=False),
@@ -342,6 +363,7 @@ agent_runs = sa.Table(
     ts("finished_at", nullable=True),
     sa.Index("ix_agent_runs_agent_id", "agent_id", "created_at"),
     sa.Index("ix_agent_runs_status", "status", "created_at"),
+    sa.UniqueConstraint("session_id", "seq"),
     sa.CheckConstraint(
         "status IN ('queued','running','waiting','completed','failed','cancelled')",
         name="valid_status",

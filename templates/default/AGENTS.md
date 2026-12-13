@@ -118,7 +118,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `runs.call_with_retries` gives any provider request a run's throttle, retries and
   `Recorder` row. Requests that aren't a prompt's are recorded under a reserved key that
   starts with ":" (`:playground`), which no prompt key can.
-- Agents (`services/agents.py`) run as `agent.run` jobs. A step of a run (model turn,
+- Agents (`services/agents.py`) talk in sessions (`trans_agent_sessions`): each input is a
+  run, the session's next turn (`seq`), and it reads the session's completed turns before
+  it, replayed from their journals. Runs run as `agent.run` jobs. A step of a run (model turn,
   tool call, approval) is written once per name, by the lease holder only
   (`INSERT … SELECT … FROM trans_jobs WHERE … lease_token=?`), and a run replays its
   journal before it asks the model anything. Keep a tool that writes idempotent per

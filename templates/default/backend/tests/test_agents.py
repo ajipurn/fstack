@@ -23,10 +23,24 @@ def agent(client: TestClient) -> dict:
     return response.json()
 
 
-def start(client: TestClient, agent: dict, text: str = "What time is it?") -> dict:
-    response = client.post(f"/api/agents/{agent['id']}/runs", json={"input": text})
+def open_session(client: TestClient, agent: dict, text: str = "What time is it?") -> dict:
+    response = client.post(f"/api/agents/{agent['id']}/sessions", json={"input": text})
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def start(client: TestClient, agent: dict, text: str = "What time is it?") -> dict:
+    """The first turn of a new session on `text`."""
+    [run] = open_session(client, agent, text)["runs"]
+    return run
+
+
+def send(client: TestClient, session: dict, text: str):
+    return client.post(f"/api/agent-sessions/{session['id']}/runs", json={"input": text})
+
+
+def session_of(client: TestClient, session_id: str) -> dict:
+    return client.get(f"/api/agent-sessions/{session_id}").json()
 
 
 def detail(client: TestClient, run: dict) -> dict:
@@ -73,6 +87,9 @@ def test_a_change_waits_for_a_person_then_carries_on(
     assert waiting["status"] == "waiting" and waiting["approval_label"] == "1.1"
     assert waiting["awaiting"] == "Save a note: “The launch moves to Friday.”"
     assert waiting["notes"] == [] and len(fake_openai.requests) == 1
+    session = session_of(client, run["session_id"])
+    assert session["status"] == "waiting"
+    assert send(client, session, "And another thing").status_code == 409
 
     decided = client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"})
     assert decided.status_code == 200, decided.text
@@ -161,6 +178,9 @@ def test_an_interrupted_run_resumes_from_its_journal(
     worker.process_one(database)
     stopped = detail(client, run)
     assert stopped["status"] == "interrupted" and stopped["resumable"] is True
+    session = session_of(client, run["session_id"])
+    assert session["status"] == "stopped"
+    assert send(client, session, "Next").status_code == 409  # resume or cancel it first
     monkeypatch.setattr(agents, "_step", original)
 
     assert client.post(f"/api/agent-runs/{run['id']}/resume").status_code == 200
@@ -255,24 +275,21 @@ def test_an_agent_sees_the_images_sent_with_its_input(
 ) -> None:
     png = b"\x89PNG\r\n\x1a\n" + b"\x02" * 32
     image = client.post("/api/uploads/attachments?name=chart.png", content=png).json()
-    response = client.post(
-        f"/api/agents/{agent['id']}/runs",
-        json={"input": "Read this chart.", "attachments": [image["id"]]},
-    )
+    url = f"/api/agents/{agent['id']}/sessions"
+    response = client.post(url, json={"input": "Read this chart.", "attachments": [image["id"]]})
     assert response.status_code == 201, response.text
-    run = response.json()
+    run = detail(client, response.json()["runs"][0])
     assert [a["id"] for a in run["attachments"]] == [image["id"]]
     worker.process_one(database)
     [user] = [m for m in fake_openai.requests[0]["messages"] if m["role"] == "user"]
     assert user["content"][0] == {"type": "text", "text": "Read this chart."}
     assert user["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
-    only_image = client.post(f"/api/agents/{agent['id']}/runs", json={"attachments": [image["id"]]})
-    assert only_image.status_code == 201
-    assert client.post(f"/api/agents/{agent['id']}/runs", json={"input": " "}).status_code == 422
-    missing = client.post(
-        f"/api/agents/{agent['id']}/runs", json={"input": "x", "attachments": ["gone"]}
-    )
+    assert client.post(url, json={"attachments": [image["id"]]}).status_code == 201
+    assert client.post(url, json={"input": " "}).status_code == 422
+    missing = client.post(url, json={"input": "x", "attachments": ["gone"]})
     assert missing.status_code == 404
+    # The session it would have started went with its turn: every session has one.
+    assert client.get(url).headers["X-Total-Count"] == "2"
 
 
 def test_an_agents_runs_page_with_an_offset_and_say_how_many(
@@ -304,3 +321,123 @@ def test_a_prompt_an_agent_runs_on_stays_until_the_agent_goes(
     assert client.delete(f"/api/agents/{agent['id']}").status_code == 204
     assert client.get(f"/api/prompts/{key}").json()["agents"] == []
     assert client.delete(f"/api/prompts/{key}").status_code == 204
+
+
+def test_a_session_remembers_its_earlier_turns(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.replies = [[("current_time", {})], "It's noon.", "You asked for the time."]
+    session = open_session(client, agent, "What time is it?")
+    assert worker.process_one(database)
+    sent = send(client, session, "What did I ask?")
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["session_id"] == session["id"] and sent.json()["seq"] == 2
+    assert worker.process_one(database)
+
+    messages = fake_openai.requests[2]["messages"]
+    assert [m["role"] for m in messages] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "user",
+    ]
+    assert messages[1]["content"] == "What time is it?"
+    assert messages[2]["tool_calls"][0]["function"]["name"] == "current_time"
+    assert messages[3]["tool_call_id"] == messages[2]["tool_calls"][0]["id"]
+    assert messages[4]["content"] == "It's noon."
+    assert messages[5]["content"] == "What did I ask?"
+
+    done = session_of(client, session["id"])
+    assert done["status"] == "idle" and done["provider"] == "OpenAI"
+    assert [(r["seq"], r["answer"]) for r in done["runs"]] == [
+        (1, "It's noon."),
+        (2, "You asked for the time."),
+    ]
+    assert done["usage"]["calls"] == 3 and done["usage"]["input_tokens"] == 3600
+    assert done["last_activity_at"] == done["runs"][-1]["updated_at"]
+
+
+def test_a_session_takes_one_input_at_a_time_and_forgets_a_failed_turn(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.failures = [400]
+    session = open_session(client, agent, "First")
+    assert session["status"] == "queued"
+    refused = send(client, session, "Too soon")
+    assert refused.status_code == 409
+    assert "hasn't finished" in refused.json()["detail"]
+    assert worker.process_one(database)  # the first turn fails
+    assert session_of(client, session["id"])["status"] == "idle"
+
+    assert send(client, session, "Second").status_code == 201
+    assert worker.process_one(database)
+    asked = [m["content"] for m in fake_openai.requests[-1]["messages"] if m["role"] == "user"]
+    assert asked == ["Second"]
+
+
+def test_a_session_keeps_the_model_it_started_with(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    session = open_session(client, agent, "One")
+    assert worker.process_one(database)
+    settings = {k: agent[k] for k in ("name", "description", "provider_id", "tools")}
+    body = {**settings, "model": "gpt-test-large", "revision": agent["revision"]}
+    assert client.put(f"/api/agents/{agent['id']}", json=body).status_code == 200
+    assert send(client, session, "Two").status_code == 201
+    assert worker.process_one(database)
+    open_session(client, agent, "Three")
+    assert worker.process_one(database)
+    assert [r["model"] for r in fake_openai.requests] == [
+        "gpt-test-mini",
+        "gpt-test-mini",
+        "gpt-test-large",
+    ]
+
+
+def test_an_agents_sessions_are_listed_newest_first(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    older = open_session(client, agent, "Older")
+    assert worker.process_one(database)
+    assert send(client, older, "Follow-up").status_code == 201
+    newer = open_session(client, agent, "Newer")
+    with transaction(database) as db:
+        db.execute(
+            "UPDATE trans_agent_sessions SET created_at='2026-01-01T10:00:00.000+00:00' WHERE id=?",
+            (older["id"],),
+        )
+    url = f"/api/agents/{agent['id']}/sessions"
+    assert [s["id"] for s in client.get(url).json()] == [newer["id"], older["id"]]
+    page = client.get(f"{url}?limit=1&offset=1")
+    assert page.headers["X-Total-Count"] == "2"
+    [listed] = page.json()
+    assert listed["id"] == older["id"] and listed["input"] == "Older"
+    assert listed["runs"] == 2 and listed["status"] == "queued"
+    assert listed["usage"]["calls"] == 1 and listed["model"] == "gpt-test-mini"
+
+
+def test_a_deleted_agents_sessions_stay_but_take_no_input(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    session = open_session(client, agent)
+    assert worker.process_one(database)
+    assert client.delete(f"/api/agents/{agent['id']}").status_code == 204
+    assert session_of(client, session["id"])["status"] == "idle"
+    refused = send(client, session, "Still there?")
+    assert refused.status_code == 409 and "deleted" in refused.json()["detail"]
+    assert client.get("/api/agent-sessions/gone").status_code == 404
+
+
+def test_two_inputs_for_the_same_turn_conflict(
+    client: TestClient, agent: dict, database: str
+) -> None:
+    from app.core.exceptions import Conflict
+    from app.schemas.models import AgentRunCreate
+
+    session = open_session(client, agent)
+    with pytest.raises(Conflict), transaction(database) as db:
+        row = agents._session_row(db, session["id"])
+        agents._queue_turn(db, {"id": "dashboard"}, row, 1, AgentRunCreate(input="Again"))
+    assert len(session_of(client, session["id"])["runs"]) == 1

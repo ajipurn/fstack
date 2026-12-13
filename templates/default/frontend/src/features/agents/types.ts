@@ -42,6 +42,9 @@ export type AgentRunStatus = "queued" | "running" | "waiting" | "completed" | "f
 
 export type AgentRunSummary = {
   id: string;
+  /** The session it is a turn of, and which turn (1 for the first). */
+  session_id: string;
+  seq: number;
   agent_id: string;
   agent_name: string;
   /** The first 300 characters in a list; all of it in a run's detail. */
@@ -57,7 +60,35 @@ export type AgentRunSummary = {
   job_status: Job["status"] | null;
   resumable: boolean;
   created_at: string;
+  updated_at: string;
   finished_at: string | null;
+};
+
+/** A run's provider requests; `cost_usd` is null once any of them is unpriced. */
+export type AgentUsage = { calls: number; input_tokens: number; output_tokens: number; cost_usd: number | null };
+
+/** From its last turn: `idle` once that finished, so it takes the next input; `stopped` while
+ * that turn's job stopped part-way (resume or cancel it); otherwise the turn's status. */
+export type AgentSessionStatus = "idle" | "queued" | "running" | "waiting" | "stopped";
+
+/** A conversation with an agent: each input is a run (a turn), which sees the completed turns
+ * before it. It keeps the prompt version, provider and model it started with. */
+export type AgentSession = {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  prompt_key: string;
+  prompt_version_id: string;
+  prompt_version: number | null;
+  provider_id: string;
+  provider: string | null;
+  model: string;
+  created_by: string | null;
+  created_at: string;
+  status: AgentSessionStatus;
+  last_activity_at: string;
+  runs: (AgentRunSummary & { answer: string | null })[];
+  usage: AgentUsage;
 };
 
 export type AgentToolCall = { id: string; name: string; arguments: Record<string, unknown> };
@@ -80,7 +111,6 @@ export type AgentRunDetail = AgentRunSummary & {
   prompt_version: number | null;
   steps: AgentStep[];
   notes: AgentNote[];
-  /** The run's provider requests; `cost_usd` is null once any of them is unpriced. */
-  usage: { calls: number; input_tokens: number; output_tokens: number; cost_usd: number | null };
+  usage: AgentUsage;
   attachments: StoredFile[];
 };

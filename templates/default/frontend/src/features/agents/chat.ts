@@ -73,6 +73,22 @@ export function* changes(was: RunReply | null, now: RunReply): Generator<ChatStr
   if (now.end && "error" in now.end) yield { type: "error", message: now.end.error };
 }
 
+/** The session an agent's chat talks to: the replies that were its completed turns, in order
+ * (what the agent reads next), and the cancel of a turn that was stopped, which the next
+ * message waits for. */
+export type ChatSession = { id: string; completed: string[]; settling?: Promise<unknown> };
+
+/** Whether a message after the replies `before` (their ids, in order) goes on in `session`:
+ * all of the session's completed turns are on screen, and no other turn of it. Replies that
+ * aren't its completed turns (from before it started, or turns that failed or stopped) don't
+ * count. A retry or an edit of one of its turns leaves the session behind: that message
+ * starts a new one. */
+export function continues(session: ChatSession | null, before: string[]): session is ChatSession {
+  if (!session) return false;
+  const kept = before.filter((id) => session.completed.includes(id));
+  return kept.length === session.completed.length && kept.every((id, i) => id === session.completed[i]);
+}
+
 /** Waits `ms`, or rejects as soon as `signal` aborts. */
 export function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {

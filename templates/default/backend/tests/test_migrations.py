@@ -492,3 +492,66 @@ def test_revision_0010_comes_off_and_back(any_database: str) -> None:
     assert at_head(url)
     assert "deleted_at" in columns(url, "master_model_prices")
     assert schema_diff(url) == []
+
+
+def test_revision_0012_makes_each_run_a_session_of_its_own(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0011")
+    assert "trans_agent_sessions" not in tables(url)
+    assert not {"session_id", "seq"} & columns(url, "trans_agent_runs")
+    execute(
+        url,
+        "INSERT INTO trans_agent_runs (id, agent_id, agent_name, input, status, prompt_key,"
+        " prompt_version_id, provider_id, model, turns, created_by, created_at, updated_at)"
+        " VALUES ('r1', 'a1', 'Ops', 'Hi', 'completed', 'agent-ops', 'v1', 'p1', 'm', 1,"
+        " 'dashboard', '2026-01-01', '2026-01-01')",
+    )
+    migrate(url)
+    assert at_head(url)
+    assert schema_diff(url) == []
+    with engine_for(url).connect() as connection:
+        session = connection.execute(sa.text("SELECT * FROM trans_agent_sessions")).mappings().one()
+        run = connection.execute(sa.text("SELECT session_id, seq FROM trans_agent_runs")).one()
+    assert dict(session) == {
+        "id": "r1",
+        "agent_id": "a1",
+        "agent_name": "Ops",
+        "prompt_key": "agent-ops",
+        "prompt_version_id": "v1",
+        "provider_id": "p1",
+        "model": "m",
+        "created_by": "dashboard",
+        "created_at": "2026-01-01",
+    }
+    assert tuple(run) == ("r1", 1)
+
+    # MySQL commits each step: a revision stopped part-way is run again over what it made,
+    # and makes the session of a run that has its session_id but no session row yet.
+    execute(
+        url, "DELETE FROM trans_agent_sessions", f"UPDATE {VERSION_TABLE} SET version_num='0011'"
+    )
+    migrate(url)
+    assert at_head(url)
+    assert schema_diff(url) == []
+    with engine_for(url).connect() as connection:
+        made = connection.execute(sa.text("SELECT COUNT(*) FROM trans_agent_sessions")).scalar()
+    assert made == 1
+
+
+def test_revision_0012_stops_at_a_project_table_of_its_name(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0011")
+    execute(url, "CREATE TABLE trans_agent_sessions (id VARCHAR(80) PRIMARY KEY)")
+    with pytest.raises(RuntimeError, match="trans_agent_sessions"):
+        migrate(url)
+    assert "session_id" not in columns(url, "trans_agent_runs")  # nothing was changed
+
+
+def test_revision_0012_can_be_written_out_offline() -> None:
+    config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
+    config.output_buffer = io.StringIO()
+    command.upgrade(config, "0011:0012", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "CREATE TABLE trans_agent_sessions" in sql
+    assert "ADD COLUMN session_id VARCHAR(80)" in sql
+    assert "uq_agent_runs_session_id_seq" in sql

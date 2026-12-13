@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { changes, runReply } from "./chat";
+import { changes, continues, runReply } from "./chat";
 import type { AgentRunDetail, AgentStep } from "./types";
 
 const AT = "2026-12-13T10:00:00+00:00";
@@ -21,6 +21,8 @@ const approved: AgentStep = {
 function run(patch: Partial<AgentRunDetail>): AgentRunDetail {
   return {
     id: "r1",
+    session_id: "s1",
+    seq: 1,
     agent_id: "a1",
     agent_name: "Ops",
     input: "Save a note",
@@ -34,6 +36,7 @@ function run(patch: Partial<AgentRunDetail>): AgentRunDetail {
     job_status: "queued",
     resumable: false,
     created_at: AT,
+    updated_at: AT,
     finished_at: null,
     answer: null,
     provider: "OpenAI",
@@ -77,4 +80,16 @@ it("sends only what changed, then the end", () => {
   ]);
   const failed = runReply(run({ status: "failed", error: "The provider rejected the request.", steps: [tool] }), true);
   expect([...changes(waiting, failed)].at(-1)).toEqual({ type: "error", message: "The provider rejected the request." });
+});
+
+it("goes on in a session while all of its completed turns are on screen", () => {
+  const session = { id: "s2", completed: ["c", "d"] };
+  expect(continues(null, [])).toBe(false);
+  expect(continues(session, ["c", "d"])).toBe(true);
+  // Replies from before it started, and turns that failed or stopped, don't count.
+  expect(continues(session, ["a", "b", "c", "x", "d", "y"])).toBe(true);
+  expect(continues({ id: "s1", completed: [] }, ["a", "x"])).toBe(true);
+  // Retrying or editing one of its turns leaves the session.
+  expect(continues(session, ["a", "b", "c"])).toBe(false);
+  expect(continues(session, ["a", "b"])).toBe(false);
 });

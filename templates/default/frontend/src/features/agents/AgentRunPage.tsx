@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ago, count, dateTime, tokens, usd } from "../../lib/format";
 import { useHealth } from "../../lib/hooks";
 import { Card, CopyButton, Empty, Morph, PageHeader, PageSkeleton, Panel } from "../../ui";
-import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun, useStartAgentRun } from "./hooks";
+import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun, useStartAgentSession } from "./hooks";
 import { canCancel, runCard, runTask } from "./runs";
 import type { AgentRunDetail } from "./types";
 
@@ -31,7 +31,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
   const run = useAgentRun(runId);
   const cancel = useCancelAgentRun(runId);
   const decide = useDecideAgentRun(runId);
-  const again = useStartAgentRun(agentId);
+  const again = useStartAgentSession(agentId);
   const navigate = useNavigate();
   const worker = useHealth().data?.worker;
   const now = useNow(run.data?.status === "running");
@@ -59,7 +59,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
     if (again.isPending) return;
     again.mutate(
       { input: r.input, attachments: r.attachments.map((file) => file.id) },
-      { onSuccess: (next) => navigate(`/agents/${agentId}/runs/${next.id}`) },
+      { onSuccess: (session) => navigate(`/agents/${agentId}/runs/${session.runs[0].id}`) },
     );
   }
 

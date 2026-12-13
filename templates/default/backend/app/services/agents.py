@@ -2,7 +2,12 @@
 
 An agent's instructions are a prompt (`agent-<name>`, versioned in Prompts, with
 `{{input}}` as its user message), and it runs on a provider's model with the tools it may
-call (services/tools.py). Each input is a run, advanced by `agent.run` jobs in the worker.
+call (services/tools.py).
+
+People talk to an agent in sessions. A session keeps the prompt version, provider and model
+it started with, and each input to it is a run (its next turn, `seq`), advanced by
+`agent.run` jobs in the worker. A run sees the session's completed turns before it, replayed
+from their journals, and a session takes its next input only once its last turn finished.
 
 A run is durable. Every model turn, tool call and approval is a step in its journal
 (trans_agent_steps, once per name), written by the job holding the lease, and a run that
@@ -30,7 +35,13 @@ from app.workers.handlers import JobContext
 JOB_KIND = "agent.run"
 APPROVED, REJECTED = "approved", "rejected"
 ACTIVE = ("queued", "running")
+FINISHED = ("completed", "failed", "cancelled")
 STOPPED_JOBS = ("failed", "interrupted", "cancelled")
+RUN_SUMMARY = (
+    "r.id, r.session_id, r.seq, r.agent_id, r.agent_name, r.input, r.status, r.model, r.turns,"
+    " r.error, r.approval_label, r.awaiting, r.job_id, r.created_at, r.updated_at,"
+    " r.finished_at, j.status AS job_status"
+)
 
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
@@ -168,7 +179,7 @@ def update(
 
 
 def delete(db: Connection, actor: dict[str, Any], agent_id: str) -> None:
-    """The agent goes; its runs, their journals and its prompt stay (history)."""
+    """The agent goes; its sessions, their runs and journals and its prompt stay (history)."""
     get_row(db, agent_id)
     db.execute("DELETE FROM master_agents WHERE id=?", (agent_id,))
     audit.record(db, actor, f"agent:{agent_id}", "agent.deleted")
@@ -197,15 +208,28 @@ def _public_run(run: dict[str, Any], job_status: str | None) -> dict[str, Any]:
     return item
 
 
-def start(
+def _session_row(db: Connection, session_id: str) -> dict[str, Any]:
+    row = db.execute("SELECT * FROM trans_agent_sessions WHERE id=?", (session_id,)).fetchone()
+    if not row:
+        raise NotFound("Session not found.")
+    return dict(row)
+
+
+def _session_status(run: dict[str, Any], job_status: str | None) -> str:
+    """The session's status from its last turn (`run`, as stored): `idle` once that finished,
+    so it takes the next input; `stopped` while its job stopped part-way (resume or cancel
+    it); otherwise that turn's `queued`, `running` or `waiting`."""
+    if run["status"] in FINISHED:
+        return "idle"
+    return "stopped" if run["status"] in ACTIVE and job_status in STOPPED_JOBS else run["status"]
+
+
+def start_session(
     db: Connection, actor: dict[str, Any], agent_id: str, body: AgentRunCreate
 ) -> dict[str, Any]:
-    """A run on `body.input`, queued with the agent's prompt version, provider and model of
-    now, and the job that advances it."""
+    """A session on the agent's prompt version, provider and model of now, with its first
+    turn on `body` queued."""
     agent = get_row(db, agent_id)
-    provider = providers.get_row(db, agent["provider_id"])
-    if not provider["enabled"]:
-        raise Conflict(f"Provider '{provider['name']}' is disabled.")
     version = db.execute(
         "SELECT v.id FROM master_prompts p JOIN master_prompt_versions v"
         " ON v.id = p.active_version_id WHERE p.`key`=?",
@@ -213,33 +237,139 @@ def start(
     ).fetchone()
     if not version:
         raise Unprocessable(f"The agent's prompt '{agent['prompt_key']}' has no active version.")
+    session = {
+        "id": uid(),
+        "agent_id": agent_id,
+        "agent_name": agent["name"],
+        "prompt_key": agent["prompt_key"],
+        "prompt_version_id": version["id"],
+        "provider_id": agent["provider_id"],
+        "model": agent["model"],
+    }
+    db.execute(
+        "INSERT INTO trans_agent_sessions (id, agent_id, agent_name, prompt_key,"
+        " prompt_version_id, provider_id, model, created_by, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?)",
+        (*session.values(), actor["id"], stamp()),
+    )
+    _queue_turn(db, actor, session, 1, body)
+    return session_detail(db, session["id"])
+
+
+def send(
+    db: Connection, actor: dict[str, Any], session_id: str, body: AgentRunCreate
+) -> dict[str, Any]:
+    """The session's next turn on `body`, queued. A session works on one input at a time:
+    its last turn must have finished."""
+    session = _session_row(db, session_id)
+    if not db.execute("SELECT 1 FROM master_agents WHERE id=?", (session["agent_id"],)).fetchone():
+        raise Conflict("Its agent was deleted, so the session can't go on.")
+    last = db.execute(
+        "SELECT seq, status FROM trans_agent_runs WHERE session_id=? ORDER BY seq DESC LIMIT 1",
+        (session_id,),
+    ).fetchone()
+    if last["status"] not in FINISHED:
+        raise Conflict("The session's last turn hasn't finished: wait, or resume or cancel it.")
+    return _queue_turn(db, actor, session, last["seq"] + 1, body)
+
+
+def _queue_turn(
+    db: Connection, actor: dict[str, Any], session: dict[str, Any], seq: int, body: AgentRunCreate
+) -> dict[str, Any]:
+    """A run of `session` on `body` as its `seq`-th turn, and the job that advances it."""
+    provider = providers.get_row(db, session["provider_id"])
+    if not provider["enabled"]:
+        raise Conflict(f"Provider '{provider['name']}' is disabled.")
     for file_id in body.attachments:
         if files.get(db, file_id, purpose="attachment")["content_type"] not in files.IMAGES:
             raise Unprocessable("Only images can be attached to a run.")
     run_id = uid()
     job = jobs.enqueue(db, JOB_KIND, {"run_id": run_id}, actor["id"])
     now = stamp()
-    db.execute(
-        "INSERT INTO trans_agent_runs (id, agent_id, agent_name, input, attachments, status,"
-        " prompt_key, prompt_version_id, provider_id, model, turns, job_id, created_by,"
-        " created_at, updated_at) VALUES (?,?,?,?,?,'queued',?,?,?,?,0,?,?,?,?)",
-        (
-            run_id,
-            agent_id,
-            agent["name"],
-            body.input,
-            dumps(list(dict.fromkeys(body.attachments))) if body.attachments else None,
-            agent["prompt_key"],
-            version["id"],
-            provider["id"],
-            agent["model"],
-            job["id"],
-            actor["id"],
-            now,
-            now,
-        ),
-    )
+    try:
+        db.execute(
+            "INSERT INTO trans_agent_runs (id, session_id, seq, agent_id, agent_name, input,"
+            " attachments, status, prompt_key, prompt_version_id, provider_id, model, turns,"
+            " job_id, created_by, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,'queued',?,?,?,?,0,?,?,?,?)",
+            (
+                run_id,
+                session["id"],
+                seq,
+                session["agent_id"],
+                session["agent_name"],
+                body.input,
+                dumps(list(dict.fromkeys(body.attachments))) if body.attachments else None,
+                session["prompt_key"],
+                session["prompt_version_id"],
+                session["provider_id"],
+                session["model"],
+                job["id"],
+                actor["id"],
+                now,
+                now,
+            ),
+        )
+    except IntegrityError:
+        raise Conflict("Another input reached this session first. Reload it.") from None
     return run_detail(db, run_id)
+
+
+def count_sessions(db: Connection, agent_id: str) -> int:
+    sql = "SELECT COUNT(*) AS n FROM trans_agent_sessions WHERE agent_id=?"
+    return db.execute(sql, (agent_id,)).fetchone()["n"]
+
+
+def list_sessions(
+    db: Connection, agent_id: str, limit: int = 50, offset: int = 0
+) -> list[dict[str, Any]]:
+    """Newest first, `limit` from `offset`: each with its first input, how many turns it
+    has (`runs`), its status and last activity (its last turn's), and its usage."""
+    rows = db.execute(
+        "SELECT s.id, s.agent_id, s.agent_name, s.provider_id, s.model, s.created_at,"
+        " f.input, l.seq AS runs, l.status, l.updated_at AS last_activity_at,"
+        " j.status AS job_status FROM trans_agent_sessions s"
+        " JOIN trans_agent_runs f ON f.session_id = s.id AND f.seq = 1"
+        " JOIN trans_agent_runs l ON l.session_id = s.id AND l.seq ="
+        " (SELECT MAX(m.seq) FROM trans_agent_runs m WHERE m.session_id = s.id)"
+        " LEFT JOIN trans_jobs j ON j.id = l.job_id"
+        " WHERE s.agent_id=? ORDER BY s.created_at DESC LIMIT ? OFFSET ?",
+        (agent_id, max(1, min(limit, 200)), max(0, offset)),
+    ).fetchall()
+    usage = calls.by_sessions(db, [row["id"] for row in rows])
+    out = []
+    for row in rows:
+        item = dict(row)
+        item["input"] = item["input"][:300]
+        item["status"] = _session_status(item, item.pop("job_status"))
+        item["usage"] = usage[item["id"]]
+        out.append(item)
+    return out
+
+
+def session_detail(db: Connection, session_id: str) -> dict[str, Any]:
+    """The session, its status and last activity (its last turn's), its turns in order
+    (`runs`, with their answers) and its usage."""
+    item = _session_row(db, session_id)
+    rows = db.execute(
+        f"SELECT {RUN_SUMMARY}, r.answer FROM trans_agent_runs r"
+        " LEFT JOIN trans_jobs j ON j.id = r.job_id WHERE r.session_id=? ORDER BY r.seq",
+        (session_id,),
+    ).fetchall()
+    last = dict(rows[-1])
+    item["status"] = _session_status(last, last["job_status"])
+    item["last_activity_at"] = last["updated_at"]
+    item["runs"] = [_public_run(run, run.pop("job_status")) for run in map(dict, rows)]
+    provider = db.execute(
+        "SELECT name FROM master_providers WHERE id=?", (item["provider_id"],)
+    ).fetchone()
+    version = db.execute(
+        "SELECT version FROM master_prompt_versions WHERE id=?", (item["prompt_version_id"],)
+    ).fetchone()
+    item["provider"] = provider["name"] if provider else None
+    item["prompt_version"] = version["version"] if version else None
+    item["usage"] = calls.by_sessions(db, [session_id])[session_id]
+    return item
 
 
 def count_runs(db: Connection, agent_id: str) -> int:
@@ -252,9 +382,7 @@ def list_runs(
 ) -> list[dict[str, Any]]:
     """Newest first, `limit` from `offset`."""
     rows = db.execute(
-        "SELECT r.id, r.agent_id, r.agent_name, r.input, r.status, r.model, r.turns, r.error,"
-        " r.approval_label, r.awaiting, r.job_id, r.created_at, r.finished_at,"
-        " j.status AS job_status FROM trans_agent_runs r"
+        f"SELECT {RUN_SUMMARY} FROM trans_agent_runs r"
         " LEFT JOIN trans_jobs j ON j.id = r.job_id"
         " WHERE r.agent_id=? ORDER BY r.created_at DESC LIMIT ? OFFSET ?",
         (agent_id, max(1, min(limit, 200)), max(0, offset)),
@@ -267,19 +395,20 @@ def list_runs(
     return out
 
 
+def _stored(db: Connection, file_ids: list[str]) -> list[dict[str, Any]]:
+    """The files of these ids that are still stored, in order."""
+    found = (
+        db.execute(f"SELECT {files.COLUMNS} FROM trans_stored_files WHERE id=?", (i,)).fetchone()
+        for i in file_ids
+    )
+    return [dict(row) for row in found if row]
+
+
 def run_detail(db: Connection, run_id: str) -> dict[str, Any]:
     run = _run_row(db, run_id)
     job = db.execute("SELECT status FROM trans_jobs WHERE id=?", (run["job_id"],)).fetchone()
     item = _public_run(run, job["status"] if job else None)
-    item["attachments"] = [
-        files.public(row)
-        for file_id in loads(run["attachments"], [])
-        if (
-            row := db.execute(
-                f"SELECT {files.COLUMNS} FROM trans_stored_files WHERE id=?", (file_id,)
-            ).fetchone()
-        )
-    ]
+    item["attachments"] = [files.public(row) for row in _stored(db, loads(run["attachments"], []))]
     provider = db.execute(
         "SELECT name FROM master_providers WHERE id=?", (run["provider_id"],)
     ).fetchone()
@@ -429,6 +558,63 @@ def _unusable(reply: Reply) -> str | None:
     return None
 
 
+def _model_step(n: int) -> str:
+    return f"model turn {n}"
+
+
+def _tool_step(n: int, i: int, name: str) -> str:
+    """The journal name of the `i`-th call model turn `n` made."""
+    return f"tool {n}.{i} {name}"[:120]
+
+
+def _calls(said: dict[str, Any]) -> tuple[CalledTool, ...]:
+    return tuple(CalledTool(**c) for c in said["calls"])
+
+
+def _asked(version: dict[str, Any], run: dict[str, Any], images: list[dict[str, Any]]) -> Turn:
+    """A run's input as the user message its model reads. Reads the images: outside any
+    transaction."""
+    text = render(version["user_template"], {"input": run["input"]})
+    return Turn("user", text, images=tuple((files.read(i), i["content_type"]) for i in images))
+
+
+def _replayed(asked: Turn, journal: dict[str, Any]) -> list[Turn]:
+    """A completed run as its model saw it: the input, then each model turn and the results
+    of the calls it made, up to its answer."""
+    turns = [asked]
+    n = 1
+    while (said := journal.get(_model_step(n))) is not None:
+        called = _calls(said)
+        turns.append(Turn("assistant", said["text"], calls=called))
+        for i, call in enumerate(called, 1):
+            result = journal[_tool_step(n, i, call.name)]["output"]
+            turns.append(Turn("tool", call_id=call.id, name=call.name, result=result))
+        n += 1
+    return turns
+
+
+def _earlier(
+    db: Connection, run: dict[str, Any]
+) -> list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]]:
+    """The completed turns before `run` in its session, in order: each one's row, its images
+    (those still stored) and its journal. A turn that failed or was cancelled is left out."""
+    where = "session_id=? AND seq<? AND status='completed'"
+    params = (run["session_id"], run["seq"])
+    rows = db.execute(
+        f"SELECT id, input, attachments FROM trans_agent_runs WHERE {where} ORDER BY seq", params
+    ).fetchall()
+    journals: dict[str, dict[str, Any]] = {row["id"]: {} for row in rows}
+    for step in db.execute(
+        "SELECT run_id, name, output FROM trans_agent_steps WHERE run_id IN"
+        f" (SELECT id FROM trans_agent_runs WHERE {where})",
+        params,
+    ).fetchall():
+        journals[step["run_id"]][step["name"]] = loads(step["output"])
+    return [
+        (dict(row), _stored(db, loads(row["attachments"], [])), journals[row["id"]]) for row in rows
+    ]
+
+
 def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
     """The `agent.run` job: carry the run on from its journal until it answers, waits for
     a person, fails, or uses its turns."""
@@ -453,6 +639,7 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
                 "SELECT name, output FROM trans_agent_steps WHERE run_id=?", (run_id,)
             ).fetchall()
         }
+        earlier = _earlier(db, run)
         rates = None
         if provider:
             catalog = provider["catalog_id"] or default_catalog(
@@ -498,11 +685,17 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
     )
     patience = runs.Patience(runs.MAX_WAIT_SECONDS)
     system = version["system"]
-    images = tuple((files.read(row), row["content_type"]) for row in attached)
-    turns = [Turn("user", render(version["user_template"], {"input": run["input"]}), images=images)]
+    turns = [
+        *(
+            turn
+            for before, images, steps in earlier
+            for turn in _replayed(_asked(version, before, images), steps)
+        ),
+        _asked(version, run, attached),
+    ]
 
     for n in range(1, max_turns + 1):
-        name = f"model turn {n}"
+        name = _model_step(n)
         if name in journal:
             said = journal[name]
         else:
@@ -534,13 +727,13 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
             record(reply.usage, reply.latency_ms, "ok", None, request, answer)
             said = {"text": reply.text, "calls": [asdict(c) for c in reply.calls]}
             _step(ctx, run_id, name, "model", said, started)
-        called = tuple(CalledTool(**c) for c in said["calls"])
+        called = _calls(said)
         if not called:
             return _close(ctx, run_id, "completed", n, answer=said["text"])
         turns.append(Turn("assistant", said["text"], calls=called))
         for i, call in enumerate(called, 1):
             label = f"{n}.{i}"
-            step = f"tool {label} {call.name}"[:120]
+            step = _tool_step(n, i, call.name)
             if step in journal:
                 output = journal[step]["output"]
             else:

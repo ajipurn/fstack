@@ -167,19 +167,26 @@ recorded under the prompt version the system message came from, else `:playgroun
 
 An agent works on an input with tools until it answers. Its instructions are a prompt,
 `agent-<name>`, that **New agent** creates and publishes with `{{input}}` as its user
-message. Change the instructions in **Prompts**: a new version applies to runs started
+message. Change the instructions in **Prompts**: a new version applies to sessions started
 after it is active. An agent also names a provider, a model, the tools it may call
 (`app/services/tools.py`) and how many turns it gets.
 
-Each input is a run, and a run can carry images. The worker advances it, so start
-`uv run tasks.py worker`. Every model turn, tool call and approval is a step in the run's
+People talk to an agent in sessions. A session keeps the prompt version, provider and
+model it started with, and each input to it is a run, its next turn, which can carry
+images. A run sees the session's completed turns before it (their inputs, model turns, tool
+results and answers); a turn that failed or was cancelled is left out. A session takes its
+next input only once its last turn finished (a session whose turn stopped part-way is
+`stopped` until that turn is resumed or cancelled). The agent page's chat is a session; a
+retry or an edit of one of its replies starts a new one from that message. The worker
+advances each run, so start `uv run tasks.py worker`. Every model turn, tool call and approval is a step in the run's
 journal (`trans_agent_steps`). A run that starts again replays its journal instead of
 asking the model again. A tool that changes something waits for a person: `save_note`
 ships as the example. The run stops as `waiting`, and **Approve** or **Reject** queues it
 to carry on. A job that lost its worker shows `interrupted`. **Resume** runs it again,
 and only a model turn that was in flight is asked again, which the provider may bill
-twice. `POST /api/agents/{id}/runs` starts a run from code, and
-`GET /api/agent-runs/{id}` reads it.
+twice. From code, `POST /api/agents/{id}/sessions` starts a session with its first input,
+`POST /api/agent-sessions/{id}/runs` sends the next one, `GET /api/agent-sessions/{id}`
+reads a session and its turns, and `GET /api/agent-runs/{id}` reads a run.
 
 ## Audio
 

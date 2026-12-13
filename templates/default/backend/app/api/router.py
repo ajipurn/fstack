@@ -36,4 +36,5 @@ for module in (
     files,
 ):
     api_router.include_router(module.router)
+api_router.include_router(agents.sessions_router)
 api_router.include_router(agents.runs_router)

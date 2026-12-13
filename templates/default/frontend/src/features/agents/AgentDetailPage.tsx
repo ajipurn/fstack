@@ -13,11 +13,11 @@ import { Chip, CodeBlock, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, Sa
 import { AgentFields } from "./AgentFields";
 import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
-import { changes, pause, runReply, type RunReply } from "./chat";
-import { cancelRun, decideRun, readRun, startRun, useAgent, useAgentRuns, useAgentTools, useSaveAgent } from "./hooks";
+import { changes, continues, pause, runReply, type ChatSession, type RunReply } from "./chat";
+import { cancelRun, decideRun, readRun, sendToSession, startSession, useAgent, useAgentRuns, useAgentTools, useSaveAgent } from "./hooks";
 import { canCancel } from "./runs";
 import { RunStatusChip } from "./RunStatusChip";
-import type { Agent, AgentRunDetail, AgentRunSummary } from "./types";
+import type { Agent, AgentRunDetail, AgentRunStatus, AgentRunSummary } from "./types";
 
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 
@@ -152,7 +152,7 @@ function RunsTab({ agent }: { agent: Agent }) {
             loading={runs.isPending}
             rowLabel={(run) => run.input.slice(0, 80) || "Images only"}
             onRowAction={(run) => navigate(`/agents/${agent.id}/runs/${run.id}`)}
-            empty={<Empty title="No runs yet">Write a message above, with images if it needs them: each one starts a run.</Empty>}
+            empty={<Empty title="No runs yet">Write a message above, with images if it needs them: each one is a run.</Empty>}
           />
         </Panel>
       </section>
@@ -160,15 +160,18 @@ function RunsTab({ agent }: { agent: Agent }) {
   );
 }
 
-/** Each message starts a run of its own (a run is one task: the agent doesn't read the
- * messages before it). Its reply follows the run: tool calls and approvals as chips, a status
- * line while it waits for the worker, then its answer, with a link to the run's page. */
+/** The chat is a session: its first message starts one, and each message after it is the
+ * session's next run, which reads the completed turns before it. A reply follows its run: tool
+ * calls and approvals as chips, a status line while it waits for the worker, then its answer,
+ * with a link to the run's page. */
 function RunChat({ agent }: { agent: Agent }) {
   const providers = useProviders();
   const worker = useHealth().data?.worker;
   const upload = useChatAttach();
   // The run each reply follows, by reply id.
   const [runs, setRuns] = useState<Record<string, AgentRunDetail>>({});
+  // The session the messages go on in; New chat starts the next message in a new one.
+  const talk = useRef<ChatSession | null>(null);
 
   const provider = providers.data?.find((p) => p.id === agent.provider_id);
   const blocked = !agent.prompt
@@ -192,21 +195,56 @@ function RunChat({ agent }: { agent: Agent }) {
         yield { type: "error", message: now.current.blocked };
         return;
       }
-      const attachments = (asked.attachments ?? []).flatMap((a) => (a.id ? [a.id] : []));
-      let run: AgentRunDetail;
+      const body = { input: asked.content, attachments: (asked.attachments ?? []).flatMap((a) => (a.id ? [a.id] : [])) };
+      const before = messages.slice(0, -1).flatMap((m) => (m.role === "assistant" ? [m.id] : []));
+      // The turn this reply follows: the request that makes it, then the run as last read. Stop
+      // cancels it within the abort itself, so the next message, which AiChat starts right
+      // after, finds the cancel to wait for. The requests that make a run aren't aborted with
+      // the reply: a run they made goes on, so Stop cancels it once they answer.
+      let live: { session: ChatSession | null; run: Promise<{ id: string; status: AgentRunStatus }> } | null = null;
+      const stop = () => {
+        if (!live) return;
+        const cancelled = live.run.then((run) => (canCancel(run.status) ? cancelRun(run.id) : undefined)).catch(() => undefined);
+        if (live.session) live.session.settling = cancelled;
+      };
+      signal.addEventListener("abort", stop, { once: true });
       try {
-        run = await startRun(agent.id, { input: asked.content, attachments }, signal);
-      } catch (error) {
-        if (signal.aborted) throw error;
-        yield { type: "error", message: errorMessage(error) };
-        return;
-      }
-      let shown: RunReply | null = null;
-      try {
+        let session: ChatSession;
+        let run: AgentRunDetail;
+        try {
+          if (continues(talk.current, before)) {
+            session = talk.current;
+            await session.settling;
+            signal.throwIfAborted();
+            const posted = sendToSession(session.id, body);
+            live = { session, run: posted };
+            run = await posted;
+          } else {
+            const posted = startSession(agent.id, body);
+            live = { session: null, run: posted.then((started) => ({ id: started.runs[0].id, status: "queued" as const })) };
+            const started = await posted;
+            signal.throwIfAborted();
+            session = { id: started.id, completed: [] };
+            talk.current = session;
+            live = { session, run: live.run };
+            run = await readRun(started.runs[0].id, signal);
+          }
+          signal.throwIfAborted();
+        } catch (error) {
+          if (signal.aborted) throw error;
+          yield { type: "error", message: errorMessage(error) };
+          return;
+        }
+        let shown: RunReply | null = null;
         for (;;) {
           const current = run;
+          live = { session, run: Promise.resolve(run) };
           setRuns((all) => ({ ...all, [replyId]: current }));
           const reply = runReply(run, now.current.online);
+          // Before the reply's last events: AiChat stops reading a reply at its error.
+          if (run.status === "completed") session.completed.push(replyId);
+          // A run that stopped part-way would hold the session; its reply ends, so it does.
+          else if (reply.end && run.resumable) session.settling = cancelRun(run.id).catch(() => undefined);
           yield* changes(shown, reply);
           shown = reply;
           if (reply.end) return;
@@ -214,12 +252,10 @@ function RunChat({ agent }: { agent: Agent }) {
           run = await readRun(run.id, signal);
         }
       } catch (error) {
-        // Stop stops the run too; it is in the list below either way.
-        if (signal.aborted) {
-          if (canCancel(run.status)) cancelRun(run.id).catch(() => undefined);
-          throw error;
-        }
+        if (signal.aborted) throw error;
         yield { type: "error", message: errorMessage(error) };
+      } finally {
+        signal.removeEventListener("abort", stop);
       }
     },
     [agent.id],
@@ -237,7 +273,8 @@ function RunChat({ agent }: { agent: Agent }) {
       <AiChat
         respond={respond}
         greeting="What should the agent work on?"
-        placeholder="Each message starts a new run. Drop or paste images to attach them."
+        placeholder="Messages go on in one session. Drop or paste images to attach them."
+        onNewChat={() => (talk.current = null)}
         onAttach={upload}
         accept={ACCEPT}
         renderMeta={(message) => {

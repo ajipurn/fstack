@@ -15,7 +15,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
   AgentRun (an agent run's page, fed by `features/agents/runs.ts`), AiChat (the Playground's
-  conversation, and an agent's chat, where each message starts a run, fed by
+  conversation, and an agent's chat, a session whose messages are its runs, fed by
   `features/agents/chat.ts`; `useChatAttach` in `lib/hooks.ts` is its `onAttach`), ModelPicker (a text
   model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`; `pill` for the
   pill alone, as Prompt studio's header shows it; `effort` and `onEffortChange` give a

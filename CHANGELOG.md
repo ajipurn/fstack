@@ -253,10 +253,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   and its latency, tokens and cost under it, Edit and Retry keep versions of a turn, and the
   chat stays in this browser (`playground.v2`; the settings of `playground.v1` carry over,
   its conversation doesn't). A loaded prompt's user message is offered to send. On an
-  agent's page each message starts a run of its own (the agent doesn't read the messages
-  before it): its reply follows the run, with its tool calls, a call that waits for Approve
-  or Deny, a status line while it waits for the worker, then its answer, its tokens and
-  cost and a link to the run's page. Stop cancels the run. The New run form is gone.
+  agent's page each message is a run, a turn of the chat's session: its reply follows the
+  run, with its tool calls, a call that waits for Approve or Deny, a status line while it
+  waits for the worker, then its answer, its tokens and cost and a link to the run's page.
+  Stop cancels the run. The New run form is gone.
 - **An OpenAI model that takes tools only through the Responses API gets them there.**
   OpenAI's newest models refuse function tools on Chat Completions while they reason ("use
   /v1/responses"), so an agent or a Playground chat with tools on such a model failed with
@@ -380,6 +380,21 @@ or template changes a project has to act on (a migration, a new dependency, a
   from another catalog back to its kind's own and deletes the models.dev prices of other
   catalogs. Manual prices stay. After `fstack update`, run `uv run tasks.py seed` (or
   `prices`) to load the `azure` catalog.
+- **An agent talks in sessions, and remembers them.** A session keeps the prompt version,
+  provider and model it started with, and each input to it is a run, its next turn, which
+  sees the session's completed turns before it (their inputs, model turns, tool results and
+  answers; a turn that failed or was cancelled is left out). A session takes its next input
+  only once its last turn finished; while that turn's job stopped part-way the session is
+  `stopped` (resume or cancel the turn). The agent page's chat is a session: messages go on
+  in it until New chat, and a retry or an edit of one of its replies starts a new session
+  from that message, without the turns before it. A reply whose turn stopped part-way
+  cancels that turn, so the next message goes on. The API gains
+  `GET`/`POST /api/agents/{id}/sessions`, `GET /api/agent-sessions/{id}` and
+  `POST /api/agent-sessions/{id}/runs` (409 while the last turn hasn't finished);
+  **`POST /api/agents/{id}/runs` is gone**: code that started runs with it starts a session
+  instead, and finds the run in its `runs`. A run carries `session_id` and `seq`. This adds
+  a migration: revision 0012 adds `trans_agent_sessions` and makes each existing run a
+  session of its own, under the run's id (`uv run tasks.py migrate`).
 
 ## 0.9.0 — 2026-12-06
 
