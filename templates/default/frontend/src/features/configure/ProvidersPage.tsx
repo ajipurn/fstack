@@ -368,6 +368,10 @@ function providerColumns({
       key: "actions",
       header: <span className="sr-only">Actions</span>,
       className: "col-action",
+      // Its button's width, never resized: a fixed-layout table would otherwise share space out to it.
+      width: 44,
+      minWidth: 44,
+      resizable: false,
       cell: (p) => (
         <DropdownMenu
           trigger={

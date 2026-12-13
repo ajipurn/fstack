@@ -1,5 +1,6 @@
 import type { DataTableColumn, SortState, SortValue } from "pui/sortable-data-table";
 import { useMemo, useState } from "react";
+import { useColumnWidths } from "./columnWidths";
 import { pageRows, usePager } from "./pager";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -34,6 +35,7 @@ export function sortRows<T>(rows: readonly T[], columns: readonly DataTableColum
  */
 export function useLocalTable<T>(rows: readonly T[] | undefined, columns: readonly DataTableColumn<T>[], scope: string, filters = "") {
   const pager = usePager(scope, filters);
+  const widths = useColumnWidths(scope);
   const [sort, setSort] = useState<SortState | null>(null);
   const sorted = useMemo(() => (rows ? sortRows(rows, columns, sort) : undefined), [rows, columns, sort]);
   // The table sorts nothing itself: its headers only report the sort, which sorted applies.
@@ -45,6 +47,7 @@ export function useLocalTable<T>(rows: readonly T[] | undefined, columns: readon
     pager,
     total: rows?.length,
     table: {
+      ...widths,
       columns: headers,
       rows: pageRows(sorted, pager),
       sort,

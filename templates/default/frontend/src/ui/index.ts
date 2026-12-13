@@ -7,6 +7,7 @@ export { CatalogModelPicker } from "./CatalogModelPicker";
 export type { ModelRef } from "./catalogModels";
 export { ModelPicker } from "./ModelPicker";
 export { Morph } from "./Morph";
+export { useColumnWidths } from "./columnWidths";
 export { useLocalTable } from "./localTable";
 export { pageRows, usePager, type Pager } from "./pager";
 export { TablePager } from "./TablePager";

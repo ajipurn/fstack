@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
-import { Chip, Empty, Morph, PageHeader, Panel, Spinner, TablePager, usePager } from "../../ui";
+import { Chip, Empty, Morph, PageHeader, Panel, Spinner, TablePager, useColumnWidths, usePager } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
 import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
 import { RecordingDrawer } from "./RecordingDrawer";
@@ -142,6 +142,7 @@ export function AudioPage() {
 
 function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; onFiles: (files: File[]) => void; onOpen: (id: string) => void }) {
   const pager = usePager("recordings");
+  const widths = useColumnWidths("recordings");
   const recordings = useRecordings({ limit: pager.pageSize, offset: pager.offset });
   const rows = recordings.data?.items;
   return (
@@ -154,6 +155,7 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
         )}
         <Panel footer={<TablePager label="Recordings pages" pager={pager} total={recordings.data?.total} />}>
           <DataTable
+            {...widths}
             aria-label="Recordings"
             columns={COLUMNS}
             rows={rows}

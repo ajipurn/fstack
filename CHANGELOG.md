@@ -175,11 +175,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
-- **DataTable labels stay on one line, and its key column can be pinned.** A narrow page
-  scrolls a table sideways instead of stacking a label into a tall header. With
-  `className: "col-pinned"` on its key column, that column and the checkboxes before it stay
-  put while the rest pass under them, with a soft edge once scrolled (`styles/pui.css`). A
-  row's own action column is `col-action`, a little narrower.
+- **DataTable columns resize, and a key column can be pinned.** Every table's columns
+  resize by dragging a header's edge (Escape puts the width back, a double-click fits it),
+  and each table keeps its widths in the browser (`useColumnWidths(scope)`, spread on the
+  DataTable; `useLocalTable` includes it). A column with `pinned: true` stays put, with the
+  checkboxes before it, while a table too wide for its panel scrolls sideways. Labels stay
+  on one line. A row's own action column is `col-action`, 44px and not resizable.
 - **Configure's menu items sit a unit apart**, so the current item's ring no longer touches a
   hovered one.
 - **Models & pricing is pui's DataGrid.** Columns resize by dragging their edges. The Model

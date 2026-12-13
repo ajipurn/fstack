@@ -52,9 +52,11 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `SelectionBar` for what to do with them. The checkboxes, and a row's own action (an xs
   IconButton with `className="row-reveal"`), show while the row is hovered or focused, and
   every checkbox once one is ticked (`styles/pui.css`). That action's column is
-  `className: "col-action"`. A table wider than its panel scrolls sideways: give its key
-  column `className: "col-pinned"` and it stays put, with the checkboxes before it, while the
-  rest pass under. Column labels stay on one line. Rows that open or tick can't be drag-selected, so
+  `className: "col-action"` with `width: 44, minWidth: 44, resizable: false`. Columns resize
+  by dragging a header's edge, kept per table in the browser (`useColumnWidths(scope)`,
+  spread on the DataTable; `useLocalTable` includes it). A table wider than its panel
+  scrolls sideways: give its key column `pinned: true` and it stays put, with the
+  checkboxes before it. Column labels stay on one line. Rows that open or tick can't be drag-selected, so
   values people copy belong in the row's detail (`CopyButton`). Every table is a
   `DataTable` (no plain `<table>` markup), but for a read-only list of plain values to
   explore (Models & pricing's catalog): pui's `DataGrid`, with every column

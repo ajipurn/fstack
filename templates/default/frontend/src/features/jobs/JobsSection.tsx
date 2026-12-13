@@ -4,7 +4,7 @@ import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { ago, count } from "../../lib/format";
 import { useCancelJob, useJobs, useRequeueJob } from "../../lib/hooks";
 import type { Job } from "../../lib/types";
-import { Chip, Meter, Morph, Panel, SectionHeader, TablePager, usePager, type Tone } from "../../ui";
+import { Chip, Meter, Morph, Panel, SectionHeader, TablePager, useColumnWidths, usePager, type Tone } from "../../ui";
 
 const TONE: Record<Job["status"], Tone> = {
   queued: "neutral",
@@ -48,6 +48,7 @@ const COLUMNS: DataTableColumn<Job>[] = [
  */
 export function JobsSection() {
   const pager = usePager("jobs");
+  const widths = useColumnWidths("jobs");
   const { data } = useJobs({ limit: pager.pageSize, offset: pager.offset });
   if (!data?.total) return null;
   const { queued, running } = data.worker;
@@ -55,7 +56,7 @@ export function JobsSection() {
     <section className="mt-6">
       <SectionHeader title="Background jobs" meta={`${count(queued)} queued · ${count(running)} running`} />
       <Panel footer={<TablePager label="Jobs pages" pager={pager} total={data.total} />}>
-        <DataTable aria-label="Background jobs" columns={COLUMNS} rows={data.jobs} rowLabel={(job) => job.kind} />
+        <DataTable {...widths} aria-label="Background jobs" columns={COLUMNS} rows={data.jobs} rowLabel={(job) => job.kind} />
       </Panel>
     </section>
   );

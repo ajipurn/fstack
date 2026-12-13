@@ -6,7 +6,7 @@ import { ago, clock, count, dateTime, ms, perMillion, tokens, usageOf, usd } fro
 import { formatJson, locateInputs } from "../../lib/highlight";
 import { useCall, usePrompt } from "../../lib/hooks";
 import type { LlmCall, LlmCallDetail, UnitRates } from "../../lib/types";
-import { Chip, CodeBlock, CopyButton, DetailSkeleton, Dot, Empty } from "../../ui";
+import { Chip, CodeBlock, CopyButton, DetailSkeleton, Dot, Empty, useColumnWidths } from "../../ui";
 
 const COLUMNS: DataTableColumn<LlmCall>[] = [
   {
@@ -53,10 +53,13 @@ const COLUMNS: DataTableColumn<LlmCall>[] = [
 const COMPACT = COLUMNS.filter((column) => column.key !== "provider");
 
 export function CallsTable({ calls, loading, compact }: { calls: LlmCall[] | undefined; loading?: boolean; compact?: boolean }) {
+  // The Overview's short list and the Usage log keep their own widths.
+  const widths = useColumnWidths(compact ? "calls-latest" : "calls");
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
       <DataTable
+        {...widths}
         aria-label="Model calls"
         columns={compact ? COMPACT : COLUMNS}
         rows={calls}

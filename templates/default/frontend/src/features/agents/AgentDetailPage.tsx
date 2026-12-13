@@ -10,7 +10,7 @@ import { errorMessage } from "../../lib/api";
 import { ago } from "../../lib/format";
 import { useAttach, useHealth, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, Skeleton, TablePager, usePager } from "../../ui";
+import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, Skeleton, TablePager, useColumnWidths, usePager } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
@@ -136,6 +136,7 @@ function AgentView({ agentId }: { agentId: string }) {
 
 function RunsTab({ agent }: { agent: Agent }) {
   const pager = usePager("runs", agent.id);
+  const widths = useColumnWidths("runs");
   const runs = useAgentRuns(agent.id, { limit: pager.pageSize, offset: pager.offset });
   const navigate = useNavigate();
   return (
@@ -145,6 +146,7 @@ function RunsTab({ agent }: { agent: Agent }) {
         <SectionHeader title="Runs" />
         <Panel footer={<TablePager label="Runs pages" pager={pager} total={runs.data?.total} />}>
           <DataTable
+            {...widths}
             aria-label="Runs"
             columns={RUN_COLUMNS}
             rows={runs.data?.items}
