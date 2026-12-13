@@ -106,8 +106,8 @@ def create(db: Connection, actor: dict[str, Any], body: AgentWrite) -> dict[str,
     try:
         db.execute(
             "INSERT INTO master_agents (id, name, description, prompt_key, provider_id, model,"
-            " tools, max_turns, temperature, max_tokens, revision, created_by, created_at,"
-            " updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?)",
+            " tools, max_turns, temperature, max_tokens, reasoning_effort, revision, created_by,"
+            " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)",
             (
                 agent_id,
                 body.name,
@@ -119,6 +119,7 @@ def create(db: Connection, actor: dict[str, Any], body: AgentWrite) -> dict[str,
                 body.max_turns,
                 body.temperature,
                 body.max_tokens,
+                body.reasoning_effort,
                 actor["id"],
                 now,
                 now,
@@ -140,7 +141,8 @@ def update(
     try:
         changed = db.execute(
             "UPDATE master_agents SET name=?, description=?, provider_id=?, model=?, tools=?,"
-            " max_turns=?, temperature=?, max_tokens=?, revision=revision+1, updated_at=?"
+            " max_turns=?, temperature=?, max_tokens=?, reasoning_effort=?,"
+            " revision=revision+1, updated_at=?"
             " WHERE id=? AND revision=?",
             (
                 body.name,
@@ -151,6 +153,7 @@ def update(
                 body.max_turns,
                 body.temperature,
                 body.max_tokens,
+                body.reasoning_effort,
                 stamp(),
                 agent_id,
                 body.revision,
@@ -479,6 +482,7 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
         run["model"],
         temperature=agent["temperature"] if agent else None,
         max_tokens=max_tokens,
+        effort=agent["reasoning_effort"] if agent else None,
     )
     record = runs.Recorder(
         provider=provider,

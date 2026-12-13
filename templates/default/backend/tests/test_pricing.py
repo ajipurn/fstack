@@ -333,6 +333,7 @@ def test_a_providers_models_carry_the_facts_and_prices_they_are_billed_at(
             "context": 400000,
             "input": 0.25,
             "output": 2.0,
+            "reasoning": True,  # it takes a reasoning effort
         },
         # Not in its own catalog: billed at the first-party price, as find_rates does.
         {
@@ -341,8 +342,16 @@ def test_a_providers_models_carry_the_facts_and_prices_they_are_billed_at(
             "context": 1000000,
             "input": 1.0,
             "output": 5.0,
+            "reasoning": False,  # its catalog row says nothing of reasoning
         },
-        {"id": "made-up", "name": None, "context": None, "input": None, "output": None},
+        {
+            "id": "made-up",
+            "name": None,
+            "context": None,
+            "input": None,
+            "output": None,
+            "reasoning": False,
+        },
     ]
     with transaction(priced) as db:
         for model in listed:

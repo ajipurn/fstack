@@ -92,6 +92,8 @@ class ModelSpec:
     temperature: float | None  # None = the model's default (not sent)
     max_tokens: int | None  # None = the model's default (not sent)
     timeout: float
+    # How long a reasoning model thinks: low, medium or high. None = its default (not sent).
+    effort: str | None = None
 
 
 @dataclass(frozen=True)
@@ -281,7 +283,12 @@ def _openai(spec: ModelSpec) -> BaseAIModel:
         model = llmfy.OpenAIResponsesModel(
             model=spec.model,
             config=llmfy.OpenAIResponsesConfig(
-                temperature=spec.temperature, top_p=None, max_output_tokens=spec.max_tokens
+                temperature=spec.temperature,
+                top_p=None,
+                max_output_tokens=spec.max_tokens,
+                reasoning=llmfy.OpenAIResponsesReasoningConfig(
+                    enabled=spec.effort is not None, effort=spec.effort
+                ),
             ),
             api_key=key,
             base_url=base_url,
@@ -290,7 +297,12 @@ def _openai(spec: ModelSpec) -> BaseAIModel:
         model = llmfy.OpenAIChatModel(
             model=spec.model,
             config=llmfy.OpenAIChatConfig(
-                temperature=spec.temperature, top_p=None, max_tokens=spec.max_tokens
+                temperature=spec.temperature,
+                top_p=None,
+                max_tokens=spec.max_tokens,
+                thinking=llmfy.OpenAIChatThinkingConfig(
+                    enabled=spec.effort is not None, effort=spec.effort
+                ),
             ),
             api_key=key,
             base_url=base_url,
@@ -307,13 +319,36 @@ def _required_key(spec: ModelSpec) -> str:
     return key
 
 
+def _claude_thinking(spec: ModelSpec) -> Any:
+    """Claude's adaptive thinking at `spec.effort` (sent as `output_config.effort`)."""
+    if spec.effort is None:
+        return llmfy.AnthropicMessagesThinkingConfig()
+    return llmfy.AnthropicMessagesThinkingConfig(enabled=True, type="adaptive", effort=spec.effort)
+
+
+def _bedrock_thinking(spec: ModelSpec) -> Any:
+    """Effort on Bedrock: Nova's reasoning effort, or Claude's adaptive thinking. Other
+    models there take none (the dashboard offers effort on Nova and Claude only)."""
+    if spec.effort is None:
+        return llmfy.BedrockConverseThinkingConfig()
+    if "nova" in spec.model:
+        return llmfy.BedrockConverseThinkingConfig(enabled=True, reasoning_effort=spec.effort)
+    if "claude" in spec.model:
+        return llmfy.BedrockConverseThinkingConfig(
+            enabled=True, type="adaptive", effort=spec.effort
+        )
+    return llmfy.BedrockConverseThinkingConfig()
+
+
 def _anthropic(spec: ModelSpec) -> BaseAIModel:
     key = _required_key(spec)
     model: Any = llmfy.AnthropicMessagesModel(
         model=spec.model,
         # The Messages API requires max_tokens; runs fill in the model's output limit.
         config=llmfy.AnthropicMessagesConfig(
-            temperature=spec.temperature, max_tokens=spec.max_tokens or 4096
+            temperature=spec.temperature,
+            max_tokens=spec.max_tokens or 4096,
+            thinking=_claude_thinking(spec),
         ),
         api_key=key,
         base_url=spec.base_url or None,
@@ -380,7 +415,10 @@ def _bedrock(spec: ModelSpec) -> BaseAIModel:
         model=spec.model,
         # Newer Claude models reject temperature + top_p together.
         config=llmfy.BedrockConverseConfig(
-            temperature=spec.temperature, top_p=None, max_tokens=spec.max_tokens
+            temperature=spec.temperature,
+            top_p=None,
+            max_tokens=spec.max_tokens,
+            thinking=_bedrock_thinking(spec),
         ),
         aws_access_key_id=access,
         aws_secret_access_key=secret,
@@ -396,7 +434,13 @@ def _google(spec: ModelSpec) -> BaseAIModel:
     from google.genai import types
 
     key = _required_key(spec)
-    config = llmfy.GoogleAIGenerateConfig(max_tokens=spec.max_tokens)
+    config = llmfy.GoogleAIGenerateConfig(
+        max_tokens=spec.max_tokens,
+        # Gemini 3 names its thinking levels (the dashboard offers effort on those only).
+        thinking=llmfy.GoogleAIGenerateThinkingConfig(
+            enabled=spec.effort is not None, level=spec.effort.upper() if spec.effort else None
+        ),
+    )
     # llmfy types temperature as float (default 0.7); None reaches the SDK as
     # "unset", which leaves the model's own default in place.
     config.temperature = spec.temperature  # type: ignore[assignment]

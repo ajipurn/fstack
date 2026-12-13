@@ -64,6 +64,8 @@ export function AgentFields({
           providers={listed}
           value={{ provider: form.provider_id, model: form.model }}
           onValueChange={({ model }) => onChange({ model })}
+          effort={form.effort}
+          onEffortChange={(effort) => onChange({ effort })}
         />
       </div>
       <Field label="Tools" className="col-span-2 space-y-2">

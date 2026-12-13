@@ -18,6 +18,7 @@ const agent = (id: string, name: string): AgentSummary => ({
   model: "mock-chat",
   tools: [],
   max_turns: 8,
+  reasoning_effort: null,
   temperature: null,
   max_tokens: null,
   prompt_key: `agent-${id}`,

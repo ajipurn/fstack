@@ -218,6 +218,22 @@ def test_a_provider_failure_fails_the_run(
     assert done["status"] == "failed" and "simulated failure" in done["error"]
 
 
+def test_an_agents_reasoning_effort_is_kept_and_sent(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    assert agent["reasoning_effort"] is None  # the model's own default, not sent
+    settings = {k: agent[k] for k in ("name", "description", "provider_id", "model", "tools")}
+    body = {**settings, "reasoning_effort": "high", "revision": agent["revision"]}
+    saved = client.put(f"/api/agents/{agent['id']}", json=body)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["reasoning_effort"] == "high"
+    start(client, agent)
+    assert worker.process_one(database)
+    assert fake_openai.requests[0]["reasoning_effort"] == "high"
+    refused = client.put(f"/api/agents/{agent['id']}", json={**body, "reasoning_effort": "huge"})
+    assert refused.status_code == 422
+
+
 def test_agents_are_checked_before_they_are_saved(client: TestClient, agent: dict) -> None:
     base = {"name": "Other", "instructions": "x", "provider_id": agent["provider_id"], "model": "m"}
     assert client.post("/api/agents", json={**base, "tools": ["nope"]}).status_code == 422

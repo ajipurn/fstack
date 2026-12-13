@@ -1,6 +1,7 @@
 """What every backend default ships reports back besides text: why the model stopped,
 and how a failure should be retried."""
 
+import json
 from collections.abc import Callable
 
 import httpx
@@ -520,6 +521,46 @@ def test_a_refused_temperature_is_flagged_only_when_one_was_sent(
     assert sent.rejects_temperature and not sent.retryable
     unset = failure(lambda: complete(spec("openai"), "", "hi"))
     assert not unset.rejects_temperature
+
+
+@pytest.mark.parametrize(
+    ("kind", "model", "sent"),
+    [
+        ("anthropic", "claude-test", {"thinking": {"type": "adaptive"}, "effort": "high"}),
+        ("bedrock", "us.anthropic.claude-test", {"type": "adaptive", "effort": "high"}),
+        ("bedrock", "amazon.nova-2-lite-v1:0", {"reasoning_effort": "high"}),
+        ("bedrock", "meta.llama-test", {}),
+        ("google", "gemini-3-test", {"level": "HIGH"}),
+    ],
+)
+def test_each_provider_takes_the_effort_its_own_way(kind: str, model: str, sent: dict) -> None:
+    thinking = backends.build_model(spec(kind, model=model, effort="high")).config.thinking
+    if kind == "anthropic":
+        assert thinking.enabled and thinking.type == "adaptive" and thinking.effort == "high"
+    elif not sent:
+        assert not thinking.enabled
+    else:
+        assert thinking.enabled and all(getattr(thinking, k) == v for k, v in sent.items())
+    assert not backends.build_model(spec(kind, model=model)).config.thinking.enabled
+
+
+@pytest.mark.parametrize("protocol", ["chat", "responses"])
+def test_openai_sends_the_effort_through_either_api(
+    monkeypatch: pytest.MonkeyPatch, protocol: str
+) -> None:
+    sent: list[dict] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(400, json={"error": {"message": "stop here", "type": "test"}})
+
+    openai_through(monkeypatch, answer)
+    failure(lambda: complete(spec("openai", protocol=protocol, effort="medium"), "", "hi"))
+    failure(lambda: complete(spec("openai", protocol=protocol), "", "hi"))
+    if protocol == "chat":
+        assert sent[0]["reasoning_effort"] == "medium" and "reasoning_effort" not in sent[1]
+    else:
+        assert sent[0]["reasoning"]["effort"] == "medium" and "reasoning" not in sent[1]
 
 
 RESPONSES_ONLY = (

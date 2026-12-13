@@ -68,7 +68,11 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - Application code runs a **prompt** on a provider + model:
   `runs.run_prompt("summarize", {"text": ...}, provider="OpenAI", model="gpt-5.4-mini")`.
   Never import an SDK outside `app/llm/`.
-- Temperature and max tokens are optional; unset = the model's own default (never invent one).
+- Temperature, max tokens and the reasoning effort (`reasoning_effort`: low, medium, high) are
+  optional; unset = the model's own default (never invent one). `ModelSpec.effort` reaches
+  each provider its own way in `backends.py` (OpenAI's `reasoning_effort` or
+  `reasoning.effort`, Claude's adaptive thinking, Nova's reasoning effort, Gemini 3's level);
+  the dashboard offers it on the models its catalog says reason (`effortOf`).
   A model that refuses `temperature` is asked once more without it, and that provider's
   model goes without it for the rest of the process. An OpenAI model that Chat Completions
   refuses for the Responses API (tools while it reasons) is asked once more there, and

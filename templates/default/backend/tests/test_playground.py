@@ -129,6 +129,15 @@ def test_a_model_that_takes_tools_only_through_the_responses_api_gets_them_there
     assert [t["name"] for t in sent] == ["current_time"]  # the Responses API's tool shape
 
 
+def test_a_reasoning_effort_reaches_the_model_only_when_chosen(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI
+) -> None:
+    assert turn(client, provider, user("Hi"), reasoning_effort="low").status_code == 200
+    assert turn(client, provider, user("Hi")).status_code == 200
+    assert fake_openai.requests[0]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in fake_openai.requests[1]
+
+
 def test_a_tools_bad_arguments_go_back_to_the_model(
     client: TestClient, provider: dict, fake_openai: FakeOpenAI
 ) -> None:

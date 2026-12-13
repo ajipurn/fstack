@@ -14,6 +14,8 @@ it("sends blank model settings as the model's defaults and reads them back", () 
   const settings = settingsOf({ ...filled, name: " Reader ", temperature: "0.2" });
   expect(settings).toMatchObject({ name: "Reader", max_turns: 8, temperature: 0.2, max_tokens: null });
   expect(formOf(settings)).toEqual({ ...filled, temperature: "0.2" });
+  expect(settingsOf({ ...filled, effort: "high" }).reasoning_effort).toBe("high");
+  expect(settings.reasoning_effort).toBeNull(); // the model's own effort, not sent
 });
 
 it("counts the same tools in another order as no change", () => {

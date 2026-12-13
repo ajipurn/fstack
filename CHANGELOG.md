@@ -222,6 +222,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A table's column heads show where to drag.** pui's short separators between the heads
   mark a resizable column's edge, but on the table frame's gray they all but vanished; they
   now take the stronger line (`styles/pui.css`).
+- **A reasoning model's effort can be picked.** ModelPicker's Effort row (Low, Medium,
+  High) shows on the models their catalog says reason, in the Playground, Prompt studio's
+  test runs and an agent's settings; untouched, the model thinks at its own default and
+  nothing is sent. The backend sends it each provider's way (`ModelSpec.effort`: OpenAI's
+  `reasoning_effort` or `reasoning.effort`, Claude's adaptive thinking, Nova's reasoning
+  effort, Gemini 3's thinking level). `/runs`, `/playground/chat` and agents take
+  `reasoning_effort`, `runs.run_prompt` takes `reasoning_effort=`, and a provider's models
+  say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
+  run `uv run tasks.py migrate` (or `make migrate`).
 - **The Playground and an agent's page talk through pui's AiChat.** The Playground's
   conversation is AiChat beside its settings: the model pill sits in its header, images
   upload as they are attached, dropped or pasted, each reply shows its tool calls as chips

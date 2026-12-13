@@ -1,11 +1,11 @@
 import { MODEL_MARKS } from "pui/model-marks";
 import { expect, it } from "vitest";
 import type { Provider, ProviderKind } from "../lib/types";
-import { bare, catalogModels, letterMark, modelRefOf, pickerId, pickerModels, pickerProvider, providerMark } from "./catalogModels";
+import { bare, catalogModels, effortOf, letterMark, modelRefOf, pickerId, pickerModels, pickerProvider, providerMark } from "./catalogModels";
 
 it("names a model by its catalog name with the id under it, or by its id alone", () => {
   const [named, unnamed] = pickerModels("p1", [
-    { id: "gpt-test-mini", name: "GPT Test Mini", context: 400000, input: 0.25, output: 2 },
+    { id: "gpt-test-mini", name: "GPT Test Mini", context: 400000, input: 0.25, output: 2, reasoning: false },
     bare("made-up"),
   ]);
   expect(named).toEqual({
@@ -23,8 +23,8 @@ it("names a model by its catalog name with the id under it, or by its id alone",
 
 it("leaves out what the catalog doesn't know, so nothing shows as $0.00", () => {
   const [half, free] = pickerModels("p1", [
-    { id: "a", name: "a", context: null, input: 1, output: null },
-    { id: "b", name: null, context: 8000, input: 0, output: 0 },
+    { id: "a", name: "a", context: null, input: 1, output: null, reasoning: false },
+    { id: "b", name: null, context: 8000, input: 0, output: 0, reasoning: false },
   ]);
   expect(half.price).toEqual({ input: 1, output: undefined });
   expect(half.blurb).toBeUndefined();
@@ -68,7 +68,7 @@ it("lists every provider's models, with facts where they have loaded, and keeps 
     { id: "a", name: "OpenAI", models: ["gpt-test"] },
     { id: "b", name: "Local", models: ["llama-test"] },
   ] as Provider[];
-  const facts = [[{ id: "gpt-test", name: "GPT Test", context: 1000, input: 1, output: 2 }], undefined];
+  const facts = [[{ id: "gpt-test", name: "GPT Test", context: 1000, input: 1, output: 2, reasoning: false }], undefined];
   const models = catalogModels(providers, facts, { provider: "b", model: "typed-in" });
   expect(models.map((m) => [m.id, m.name, m.provider])).toEqual([
     ["a:gpt-test", "GPT Test", "a"],
@@ -76,4 +76,18 @@ it("lists every provider's models, with facts where they have loaded, and keeps 
     ["b:typed-in", "typed-in", "b"],
   ]);
   expect(catalogModels(providers, facts, { provider: "a", model: "gpt-test" })).toHaveLength(2);
+});
+
+it("offers an effort on the reasoning models the backend sends one to", () => {
+  const listed = [
+    { ...bare("gpt-6-luna"), reasoning: true },
+    bare("gpt-4.1-mini"),
+    { ...bare("gemini-2.5-pro"), reasoning: true },
+    { ...bare("gemini-3-pro"), reasoning: true },
+  ];
+  expect(pickerModels("p1", listed, "openai").map((m) => m.effort?.default)).toEqual(["medium", undefined, "medium", "medium"]);
+  expect(pickerModels("p1", listed, "google").map((m) => m.effort?.default)).toEqual([undefined, undefined, undefined, "high"]);
+  expect(pickerModels("p1", listed).every((m) => !m.effort)).toBe(true); // no kind, no effort
+  expect(effortOf("bedrock", "us.anthropic.claude-test")?.default).toBe("high");
+  expect(effortOf("bedrock", "meta.llama-test")).toBeUndefined();
 });

@@ -6,6 +6,7 @@ import { Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
 import { GenerationStats } from "pui/generation-stats";
 import { Input } from "pui/input";
+import type { Effort } from "pui/model-picker";
 import { Switch } from "pui/switch";
 import { Textarea } from "pui/textarea";
 import { createElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +37,8 @@ const STARTERS: { text: string; tool?: string }[] = [
 type Saved = {
   provider: string;
   model: string;
+  /** The model's reasoning effort; null = its own (not sent). */
+  effort: Effort | null;
   system: string;
   /** The prompt version the system message came from, until it is edited. */
   version: { id: string; key: string; version: number } | null;
@@ -55,6 +58,7 @@ type Saved = {
 const EMPTY: Saved = {
   provider: "",
   model: "",
+  effort: null,
   system: "",
   version: null,
   template: "",
@@ -175,6 +179,7 @@ export function PlaygroundPage() {
       tools: saved.tools.filter((name) => readOnly.some((t) => t.name === name)),
       ...(saved.temperature !== "" ? { temperature: Number(saved.temperature) } : {}),
       ...(saved.maxTokens !== "" ? { max_tokens: Number(saved.maxTokens) } : {}),
+      ...(saved.effort ? { reasoning_effort: saved.effort } : {}),
       ...(saved.retries !== "" ? { retries: Number(saved.retries) } : {}),
     };
   }
@@ -283,7 +288,15 @@ export function PlaygroundPage() {
           respond={respond}
           model={model || undefined}
           modelPicker={
-            <CatalogModelPicker pill size="sm" providers={enabled} value={{ provider: provider?.id ?? "", model }} onValueChange={(next) => update(next)} />
+            <CatalogModelPicker
+              pill
+              size="sm"
+              providers={enabled}
+              value={{ provider: provider?.id ?? "", model }}
+              onValueChange={(next) => update(next)}
+              effort={saved.effort}
+              onEffortChange={(effort) => update({ effort })}
+            />
           }
           greeting="What should we try?"
           placeholder="Write a message… drop or paste images to attach them."

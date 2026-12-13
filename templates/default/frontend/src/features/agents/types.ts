@@ -1,3 +1,4 @@
+import type { Effort } from "pui/model-picker";
 import type { Job, StoredFile } from "../../lib/types";
 
 /** A tool an agent may be given (GET /agents/tools). `read_only: false` ones change
@@ -15,6 +16,8 @@ export type AgentSettings = {
   max_turns: number;
   temperature: number | null;
   max_tokens: number | null;
+  /** How long a reasoning model thinks; null = its own default. */
+  reasoning_effort: Effort | null;
 };
 
 /** POST /agents: the instructions become a published prompt (`prompt_key`), edited in Prompts. */

@@ -30,13 +30,20 @@ export function openVersion(prompt: PromptDetail, picked?: string): PromptVersio
 
 /** A test run of the open version on the chosen provider and model. An empty field is left out, so
  * the API names it as missing instead of running the prompt with a blank. */
-export function runInput(promptKey: string, request: PromptRunRequest, provider: string, model: string): RunInput {
+export function runInput(
+  promptKey: string,
+  request: PromptRunRequest,
+  provider: string,
+  model: string,
+  effort: RunInput["reasoning_effort"] | null = null,
+): RunInput {
   return {
     prompt_key: promptKey,
     prompt_version_id: request.versionId,
     provider_id: provider,
     model,
     variables: Object.fromEntries(Object.entries(request.values).filter(([, value]) => value !== "")),
+    ...(effort ? { reasoning_effort: effort } : {}),
   };
 }
 

@@ -1,3 +1,4 @@
+import type { Effort } from "pui/model-picker";
 import type { AgentSettings } from "./types";
 
 /** An agent's settings as its form holds them: numbers as typed, "" for the model's default. */
@@ -10,6 +11,7 @@ export type AgentForm = {
   max_turns: string;
   temperature: string;
   max_tokens: string;
+  effort: Effort | null;
 };
 
 export const EMPTY_FORM: AgentForm = {
@@ -21,6 +23,7 @@ export const EMPTY_FORM: AgentForm = {
   max_turns: "8",
   temperature: "",
   max_tokens: "",
+  effort: null,
 };
 
 export function formOf(agent: AgentSettings): AgentForm {
@@ -33,6 +36,7 @@ export function formOf(agent: AgentSettings): AgentForm {
     max_turns: String(agent.max_turns),
     temperature: agent.temperature === null ? "" : String(agent.temperature),
     max_tokens: agent.max_tokens === null ? "" : String(agent.max_tokens),
+    effort: agent.reasoning_effort,
   };
 }
 
@@ -46,6 +50,7 @@ export function settingsOf(form: AgentForm): AgentSettings {
     max_turns: Number(form.max_turns),
     temperature: form.temperature.trim() === "" ? null : Number(form.temperature),
     max_tokens: form.max_tokens.trim() === "" ? null : Number(form.max_tokens),
+    reasoning_effort: form.effort,
   };
 }
 

@@ -1,3 +1,5 @@
+import type { Effort } from "pui/model-picker";
+
 /** `via` is "dashboard" for the cookie session, "api" for a bearer key. */
 export type Session = { via: "dashboard" | "api"; csrf_token: string };
 
@@ -29,7 +31,8 @@ export type Provider = {
 
 /** A provider's listed model with what its catalog knows (`/providers/{id}/models`): prices
  *  are the ones its calls are billed at, per 1M tokens. null = unknown. */
-export type ProviderModel = { id: string; name: string | null; context: number | null; input: number | null; output: number | null };
+/** `reasoning`: its catalog says it reasons, so it may take a reasoning effort. */
+export type ProviderModel = { id: string; name: string | null; context: number | null; input: number | null; output: number | null; reasoning: boolean };
 
 export type Capability = "text" | MediaCapability;
 export type MediaCapability = "transcribe" | "speech";
@@ -118,6 +121,8 @@ export type RunInput = {
   output?: string;
   temperature?: number;
   max_tokens?: number;
+  /** How long a reasoning model thinks (the levels `EFFORT_LEVELS` offers); unset = its own default. */
+  reasoning_effort?: Effort;
   /** Cap for the one retry after an answer cut off at max_tokens. Default: twice it, at most the model's limit (no retry when max_tokens is unset). */
   truncation_max_tokens?: number;
   /** Extra tries for failures the provider never processed (rate limit, overload, unreachable). Default 2. */

@@ -49,7 +49,7 @@ from app.llm import outputs, throttle
 from app.llm.backends import FILTERED, ModelSpec, Usage, default_catalog
 from app.llm.client import CallFailed, Completion, complete
 from app.llm.templates import as_text, missing, placeholders, render
-from app.schemas.models import RunPrompt
+from app.schemas.models import Effort, RunPrompt
 from app.services import calls, pricing, providers
 
 # Used only when Anthropic is asked for a model the catalog has no output limit for.
@@ -174,7 +174,11 @@ def resolve(db: Connection, run: RunPrompt) -> Plan:
         output=output,
         provider=provider,
         model_spec=providers.spec_for(
-            provider, run.model, temperature=run.temperature, max_tokens=max_tokens
+            provider,
+            run.model,
+            temperature=run.temperature,
+            max_tokens=max_tokens,
+            effort=run.reasoning_effort,
         ),
         version=dict(version),
         rates=rates,
@@ -190,6 +194,7 @@ def run_prompt(
     output: str | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    reasoning_effort: Effort | None = None,
     truncation_max_tokens: int | None = None,
     prompt_version_id: str | None = None,
     retries: int = 2,
@@ -212,6 +217,7 @@ def run_prompt(
         output=output,
         temperature=temperature,
         max_tokens=max_tokens,
+        reasoning_effort=reasoning_effort,
         truncation_max_tokens=truncation_max_tokens,
         prompt_version_id=prompt_version_id,
         retries=retries,

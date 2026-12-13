@@ -16,7 +16,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url: string) => {
       const listed = PROVIDERS.find((p) => url.includes(`/providers/${p.id}/`))?.models ?? [];
-      return Response.json(listed.map((id) => ({ id, name: null, context: null, input: null, output: null })));
+      return Response.json(listed.map((id) => ({ id, name: null, context: null, input: null, output: null, reasoning: false })));
     }),
   );
   host = document.body.appendChild(document.createElement("div"));

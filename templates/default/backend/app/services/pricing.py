@@ -156,6 +156,7 @@ def describe_models(db: Connection, catalog_id: str, models: Sequence[str]) -> l
                 "context": facts["context_limit"] if facts else None,
                 "input": billed["input"] if billed else None,
                 "output": billed["output"] if billed else None,
+                "reasoning": bool(facts["reasoning"]) if facts else False,
             }
         )
     return out

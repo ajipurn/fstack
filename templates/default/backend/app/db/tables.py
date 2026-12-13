@@ -305,6 +305,7 @@ agents = sa.Table(
     sa.Column("max_turns", sa.Integer(), nullable=False, server_default=sa.text("8")),
     sa.Column("temperature", sa.Double(), nullable=True),
     sa.Column("max_tokens", sa.Integer(), nullable=True),
+    sa.Column("reasoning_effort", sa.String(20), nullable=True),  # None = the model's default
     sa.Column("revision", sa.Integer(), nullable=False, server_default=sa.text("1")),
     sa.Column("created_by", sa.String(80), nullable=True),
     ts("created_at"),

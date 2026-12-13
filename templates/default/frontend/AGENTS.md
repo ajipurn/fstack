@@ -18,7 +18,8 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   conversation, and an agent's chat, where each message starts a run, fed by
   `features/agents/chat.ts`; `useChatAttach` in `lib/hooks.ts` is its `onAttach`), ModelPicker (a text
   model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`; `pill` for the
-  pill alone, as Prompt studio's header shows it),
+  pill alone, as Prompt studio's header shows it; `effort` and `onEffortChange` give a
+  reasoning model its Effort row, null for the model's own),
   MetricExplorer (Overview's figures, fed by `features/overview/metrics.ts`), and the rest:
   Breadcrumb, GenerationStats, DateRangePicker (Usage's range). Import each from its own path; its
   CSS comes with it. Pages compose them; don't

@@ -2,6 +2,7 @@ import { Comments, TrashBin } from "@gravity-ui/icons";
 import { Breadcrumb } from "pui/breadcrumb";
 import { Button, ButtonLink } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";
+import type { Effort } from "pui/model-picker";
 import { PromptStudio, type PromptRunHandler } from "pui/prompt-studio";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -95,7 +96,8 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
   const provider = enabled.find((x) => x.id === target.provider) ?? enabled[0];
   // The model last picked on this provider, else its first: the studio opens ready to run, as pui's does.
   const model = (provider && provider.id === target.provider && target.model) || provider?.models[0] || "";
-  const choose = (next: Target) => {
+  const choose = (patch: Partial<Target>) => {
+    const next = { ...target, ...patch };
     setTarget(next);
     try {
       localStorage.setItem(TARGET_KEY, JSON.stringify(next));
@@ -112,7 +114,7 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
     signal.throwIfAborted();
     signal.addEventListener("abort", run.stop);
     try {
-      const result = await run.mutateAsync(runInput(p.key, request, provider.id, model));
+      const result = await run.mutateAsync(runInput(p.key, request, provider.id, model, target.effort));
       return { text: result.text, stats: runStats(result) };
     } finally {
       signal.removeEventListener("abort", run.stop);
@@ -143,6 +145,8 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
               providers={enabled}
               value={{ provider: provider?.id ?? "", model }}
               onValueChange={choose}
+              effort={target.effort}
+              onEffortChange={(effort) => choose({ effort })}
             />
           )
         }
@@ -182,8 +186,9 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
   );
 }
 
-/** The provider and model test runs use, remembered in this browser. */
-type Target = { provider: string; model: string };
+/** The provider, model and reasoning effort test runs use, remembered in this browser. */
+type Target = { provider: string; model: string; effort: Effort | null };
+const EFFORTS: readonly string[] = ["low", "medium", "high"];
 const TARGET_KEY = "fstack-starter:prompt-test";
 
 function readTarget(): Target {
@@ -191,10 +196,11 @@ function readTarget(): Target {
     const saved: unknown = JSON.parse(localStorage.getItem(TARGET_KEY) ?? "null");
     if (saved && typeof saved === "object" && "provider" in saved && "model" in saved) {
       const { provider, model } = saved;
-      if (typeof provider === "string" && typeof model === "string") return { provider, model };
+      const effort = "effort" in saved && EFFORTS.includes(saved.effort as string) ? (saved.effort as Effort) : null;
+      if (typeof provider === "string" && typeof model === "string") return { provider, model, effort };
     }
   } catch {
     // blocked storage or a broken entry: start empty
   }
-  return { provider: "", model: "" };
+  return { provider: "", model: "", effort: null };
 }

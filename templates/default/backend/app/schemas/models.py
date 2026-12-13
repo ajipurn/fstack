@@ -145,6 +145,10 @@ class Activate(Model):
 
 # ── runs ─────────────────────────────────────────────────────────────────────
 
+# How long a reasoning model thinks before it answers. None = the model's own default (not
+# sent); the dashboard offers it on the models its catalog says reason.
+Effort = Literal["low", "medium", "high"]
+
 
 class RunPrompt(Model):
     """One run: a prompt, a provider and a model. Everything else is optional."""
@@ -160,6 +164,7 @@ class RunPrompt(Model):
     # None = the model's own default.
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    reasoning_effort: Effort | None = None
     # The cap for the one retry after an answer cut off at max_tokens. None = twice
     # max_tokens, at most the model's output limit (models.dev); with max_tokens unset
     # there is no retry unless this is set.
@@ -204,6 +209,7 @@ class PlaygroundChat(Model):
     tools: list[str] = Field(default_factory=list, max_length=20)  # read-only ones only
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    reasoning_effort: Effort | None = None
     retries: int = Field(default=2, ge=0, le=5)
 
     @model_validator(mode="after")
@@ -226,6 +232,7 @@ class AgentSettings(Model):
     max_turns: int = Field(default=8, ge=1, le=20)
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    reasoning_effort: Effort | None = None
 
     @field_validator("tools")
     @classmethod

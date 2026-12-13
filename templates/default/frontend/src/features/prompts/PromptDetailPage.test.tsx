@@ -16,7 +16,7 @@ vi.mock("../../lib/api", async (original) => ({
     api.calls.push({ method: "GET", path });
     if (path === "/providers") return api.providers;
     // The model picker's facts for a provider's models: none known, so it goes by their ids.
-    if (/^\/providers\/[^/]+\/models$/.test(path)) return [{ id: "gpt-test", name: null, context: null, input: null, output: null }];
+    if (/^\/providers\/[^/]+\/models$/.test(path)) return [{ id: "gpt-test", name: null, context: null, input: null, output: null, reasoning: false }];
     return api.prompt;
   },
   put: async (path: string, body: { revision: number }) => {

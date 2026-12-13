@@ -67,7 +67,11 @@ def chat_turn(
     if max_tokens is None and provider["kind"] == "anthropic":
         max_tokens = (rates.output_limit if rates else None) or runs.ANTHROPIC_MAX_TOKENS
     spec = providers.spec_for(
-        provider, body.model, temperature=body.temperature, max_tokens=max_tokens
+        provider,
+        body.model,
+        temperature=body.temperature,
+        max_tokens=max_tokens,
+        effort=body.reasoning_effort,
     )
     record = runs.Recorder(
         provider=provider,
