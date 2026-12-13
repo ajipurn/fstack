@@ -2,7 +2,6 @@ import { ArrowLeft, Comments, TrashBin } from "@gravity-ui/icons";
 import { Button, ButtonLink } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";
 import { PromptStudio, type PromptRunHandler } from "pui/prompt-studio";
-import { Select } from "pui/select";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { dateTime } from "../../lib/format";
@@ -18,7 +17,7 @@ import {
 } from "../../lib/hooks";
 import { keys, queryClient } from "../../lib/query";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
-import { Chip, Empty, ModelPicker, PageHeader, PageSkeleton } from "../../ui";
+import { CatalogModelPicker, Chip, Empty, PageHeader, PageSkeleton } from "../../ui";
 import { openVersion, runInput, runStats, studioVersions } from "./studio";
 import { useDraft } from "./useDraft";
 
@@ -94,9 +93,10 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
   const autosave = useDraft(p.key, draft);
   const versions = useMemo(() => studioVersions(p.versions), [p.versions]);
 
-  const enabled = (providers.data ?? []).filter((x) => x.enabled);
+  const enabled = useMemo(() => (providers.data ?? []).filter((x) => x.enabled), [providers.data]);
   const provider = enabled.find((x) => x.id === target.provider) ?? enabled[0];
-  const model = provider && provider.id === target.provider ? target.model : "";
+  // The model last picked on this provider, else its first: the studio opens ready to run, as pui's does.
+  const model = (provider && provider.id === target.provider && target.model) || provider?.models[0] || "";
   const choose = (next: Target) => {
     setTarget(next);
     try {
@@ -139,30 +139,13 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
               Add a provider to run
             </ButtonLink>
           ) : (
-            <div className="flex items-center gap-2">
-              <Select
-                size="sm"
-                label="Provider"
-                hideLabel
-                rootClassName="w-36"
-                placeholder="Provider"
-                disabled={!enabled.length}
-                value={provider?.id ?? ""}
-                onValueChange={(id) => choose({ provider: id, model: "" })}
-                options={enabled.map((x) => ({ value: x.id, label: x.name }))}
-              />
-              <div className="w-56">
-                <ModelPicker
-                  size="sm"
-                  label="Model"
-                  hideLabel
-                  models={provider?.models ?? []}
-                  value={model}
-                  disabled={!provider}
-                  onValueChange={(next) => provider && choose({ provider: provider.id, model: next })}
-                />
-              </div>
-            </div>
+            <CatalogModelPicker
+              pill
+              size="sm"
+              providers={enabled}
+              value={{ provider: provider?.id ?? "", model }}
+              onValueChange={choose}
+            />
           )
         }
         onRun={onRun}

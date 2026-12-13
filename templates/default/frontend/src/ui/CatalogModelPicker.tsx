@@ -20,6 +20,7 @@ export function CatalogModelPicker({
   onValueChange,
   label = "Model",
   size = "md",
+  pill = false,
 }: {
   providers: Provider[];
   value: ModelRef;
@@ -27,6 +28,9 @@ export function CatalogModelPicker({
   label?: string;
   /** The fields' size when no provider lists a model (the picker's pill has one size). */
   size?: "sm" | "md";
+  /** The pill alone, for a header or a toolbar: `label` names it but doesn't show, and the
+   *  facts under it (context, prices) stay out. */
+  pill?: boolean;
 }) {
   const id = useId();
   const facts = useProvidersModels(providers.map((p) => p.id));
@@ -40,10 +44,12 @@ export function CatalogModelPicker({
 
   if (!models.length) {
     return (
-      <div className="space-y-4">
+      <div className={pill ? "flex items-center gap-2" : "space-y-4"}>
         {providers.length > 1 && (
           <Select
             label="Provider"
+            hideLabel={pill}
+            rootClassName={pill ? "w-36" : undefined}
             size={size}
             value={value.provider}
             onValueChange={(provider) => onValueChange({ provider, model: "" })}
@@ -52,8 +58,10 @@ export function CatalogModelPicker({
         )}
         <Input
           label={label}
+          hideLabel={pill}
+          rootClassName={pill ? "w-48" : undefined}
           size={size}
-          description={providers.length ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
+          description={providers.length && !pill ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
           className="mono"
           value={value.model}
           disabled={!value.provider}
@@ -64,12 +72,18 @@ export function CatalogModelPicker({
     );
   }
   return (
-    <div>
-      <label className="label" htmlFor={id}>
-        {label}
-      </label>
+    // A pill gets room of its own (model-pill, styles/pui.css): pui's ModelPicker is an
+    // inline-size container, so a slot that sizes to its content would give it none.
+    <div className={pill ? "model-pill" : undefined}>
+      {!pill && (
+        <label className="label" htmlFor={id}>
+          {label}
+        </label>
+      )}
       <ModelPicker
-        id={id}
+        id={pill ? undefined : id}
+        label={label}
+        showSummary={!pill}
         layout="field"
         models={models}
         providers={groups}

@@ -15,7 +15,8 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
   AgentRun (an agent run's page, fed by `features/agents/runs.ts`), ModelPicker (a text
-  model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`),
+  model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`; `pill` for the
+  pill alone, as Prompt studio's header shows it),
   MetricExplorer (Overview's and Usage's figures, fed by `features/usage/metrics.ts`), and the
   rest: Breadcrumb, GenerationStats. Import each from its own path; its
   CSS comes with it. Pages compose them; don't

@@ -162,3 +162,16 @@ div.composer textarea.composer-input[rows]:enabled {
     opacity: 1;
   }
 }
+
+/* A ModelPicker as a pill alone (CatalogModelPicker's pill, in Prompt studio's header). The
+   picker is an inline-size container, so it has no width of its own to give a slot that
+   sizes to its content: it gets one here, and the pill sits at its end. */
+.model-pill {
+  width: calc(var(--spacing) * 60);
+  /* The pill is pui's md control; a header's controls are sm (the version chip beside it). */
+  --pui-control-height-md: var(--pui-control-height-sm);
+}
+/* The element outranks pui's field layout (.root[data-layout="field"] .stage: start). */
+div.model-pill [data-layout="field"] [class*="_stage_"] {
+  justify-items: end;
+}

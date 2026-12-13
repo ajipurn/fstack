@@ -175,6 +175,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **Prompt studio picks its model with a pill, as pui's own studio does.** One
+  ModelPicker lists every enabled provider's models, grouped by provider, in place of the
+  Provider select and the model combobox; an id typed in runs on the chosen provider.
+  `CatalogModelPicker` takes `pill` for the pill alone, with no label or facts under it.
 - **DataTable columns resize, and a key column can be pinned.** Every table's columns
   resize by dragging a header's edge (Escape puts the width back, a double-click fits it),
   and each table keeps its widths in the browser (`useColumnWidths(scope)`, spread on the
