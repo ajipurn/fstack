@@ -125,12 +125,14 @@ def client(database: str) -> Iterator[TestClient]:
 
 
 class FakeOpenAI:
-    """Answers Chat Completions requests through httpx.MockTransport."""
+    """Answers Chat Completions requests through httpx.MockTransport, and plain text
+    through the Responses API."""
 
     def __init__(self) -> None:
         self.replies: list[str | list[tuple[str, dict]]] = []
         self.finishes: list[str] = []  # finish_reason of each reply; "stop" once used up
         self.requests: list[dict] = []
+        self.paths: list[str] = []  # each request's path: which API it went through
         # Answered before succeeding: an HTTP status, a whole response, or an exception the
         # transport raises (httpx.ConnectError = the endpoint can't be reached).
         self.failures: list[int | httpx.Response | Exception] = []
@@ -144,6 +146,7 @@ class FakeOpenAI:
             return httpx.Response(200, json={"object": "list", "data": data})
         body = json.loads(request.content)
         self.requests.append(body)
+        self.paths.append(request.url.path)
         if self.failures:
             failure = self.failures.pop(0)
             if isinstance(failure, Exception):
@@ -153,6 +156,8 @@ class FakeOpenAI:
             error = {"error": {"message": "simulated failure", "type": "test"}}
             return httpx.Response(failure, json=error)
         content = self.replies.pop(0) if self.replies else "OK"
+        if request.url.path.endswith("/responses"):
+            return self.responses_answer(body, str(content))
         # A reply that is a list asks for those tool calls: [(name, {arguments}), ...].
         calls = content if isinstance(content, list) else []
         finish = self.finishes.pop(0) if self.finishes else ("tool_calls" if calls else "stop")
@@ -177,6 +182,31 @@ class FakeOpenAI:
                 "usage": self.usage,
             },
         )
+
+    def responses_answer(self, body: dict, content: str) -> httpx.Response:
+        text = {"type": "output_text", "text": content, "annotations": []}
+        message = {"type": "message", "id": "m", "role": "assistant", "status": "completed"}
+        usage = {
+            "input_tokens": self.usage["prompt_tokens"],
+            "output_tokens": self.usage["completion_tokens"],
+            "total_tokens": self.usage["total_tokens"],
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens_details": {"reasoning_tokens": 0},
+        }
+        answer = {
+            "id": "resp-test",
+            "object": "response",
+            "created_at": 0,
+            "model": body["model"],
+            "status": "completed",
+            "incomplete_details": None,
+            "output": [{**message, "content": [text]}],
+            "usage": usage,
+            "parallel_tool_calls": False,
+            "tool_choice": "auto",
+            "tools": [],
+        }
+        return httpx.Response(200, json=answer)
 
 
 @pytest.fixture()

@@ -70,7 +70,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   Never import an SDK outside `app/llm/`.
 - Temperature and max tokens are optional; unset = the model's own default (never invent one).
   A model that refuses `temperature` is asked once more without it, and that provider's
-  model goes without it for the rest of the process.
+  model goes without it for the rest of the process. An OpenAI model that Chat Completions
+  refuses for the Responses API (tools while it reasons) is asked once more there, and
+  that provider's model stays on it for the rest of the process.
 - A prompt that must return typed JSON is listed in `app/llm/outputs.py` (prompt key →
   pydantic model, or a key prefix in `FAMILIES` for variants), or in a module's
   `app/llm/outputs_<m>.py`; the run validates it and allows one correction round-trip.

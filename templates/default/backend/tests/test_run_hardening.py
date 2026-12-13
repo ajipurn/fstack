@@ -318,6 +318,34 @@ def test_a_model_that_refuses_temperature_goes_without_it(
     assert [c["status"] for c in calls(client)] == ["error", "ok", "ok", "ok"]
 
 
+# ── the Responses API ────────────────────────────────────────────────────────
+
+
+def needs_responses_api() -> httpx.Response:
+    message = (
+        "Function tools with reasoning_effort are not supported for gpt-test-mini in"
+        " /v1/chat/completions. To use function tools, use /v1/responses or set"
+        " reasoning_effort to 'none'."
+    )
+    error = {"message": message, "type": "invalid_request_error", "param": "reasoning_effort"}
+    return httpx.Response(400, json={"error": error})
+
+
+def test_a_model_that_chat_completions_refuses_goes_through_the_responses_api(
+    client: TestClient, fake_openai: FakeOpenAI
+) -> None:
+    add_provider(client, models=["gpt-test-mini", "gpt-test-large"])
+    fake_openai.failures = [needs_responses_api()]
+    result = rewrite(retries=0)  # not a retry: it never ran
+    assert result.text == "OK" and len(result.call_ids) == 2
+    assert fake_openai.paths == ["/v1/chat/completions", "/v1/responses"]
+
+    rewrite()  # remembered for this provider's model
+    runs.run_prompt("rewrite", REWRITE, provider="OpenAI", model="gpt-test-large")
+    assert fake_openai.paths[2:] == ["/v1/responses", "/v1/chat/completions"]  # another model
+    assert [c["status"] for c in calls(client)] == ["error", "ok", "ok", "ok"]
+
+
 # ── endpoints that can't be reached ──────────────────────────────────────────
 
 

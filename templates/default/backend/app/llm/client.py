@@ -24,6 +24,7 @@ from app.llm.backends import (
     watch,
 )
 from app.llm.errors import (
+    needs_responses,
     public_message,
     rate_limited,
     rejects_temperature,
@@ -76,6 +77,7 @@ class CallFailed(Exception):
         unreachable: bool = False,
         retry_after: float | None = None,
         rejects_temperature: bool = False,
+        needs_responses: bool = False,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -86,6 +88,7 @@ class CallFailed(Exception):
         self.unreachable = unreachable  # no connection at all (DNS, refused): wait longer
         self.retry_after = retry_after  # seconds the provider asked to wait, if it said
         self.rejects_temperature = rejects_temperature  # send it again without temperature
+        self.needs_responses = needs_responses  # send it again through the Responses API
 
 
 @dataclass(frozen=True)
@@ -151,6 +154,9 @@ def complete(
             unreachable=unreachable(exc),
             retry_after=retry_after(exc),
             rejects_temperature=spec.temperature is not None and rejects_temperature(exc),
+            needs_responses=spec.kind == "openai"
+            and spec.protocol == "chat"
+            and needs_responses(exc),
         ) from exc
     elapsed = round((time.monotonic() - started) * 1000)
     return Completion(text, usage, elapsed, reply.finish_reason)
@@ -191,6 +197,9 @@ def chat(
             unreachable=unreachable(exc),
             retry_after=retry_after(exc),
             rejects_temperature=spec.temperature is not None and rejects_temperature(exc),
+            needs_responses=spec.kind == "openai"
+            and spec.protocol == "chat"
+            and needs_responses(exc),
         ) from exc
     elapsed = round((time.monotonic() - started) * 1000)
     return Reply(text, calls, usage, elapsed, reply.finish_reason)

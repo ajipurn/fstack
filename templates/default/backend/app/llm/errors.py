@@ -62,6 +62,9 @@ _TEMPERATURE = re.compile(
     r"|(?:unsupported|not supported)\s+(?:parameter|param|field|argument)s?\W{0,4}temperature\b",
     re.IGNORECASE,
 )
+# OpenAI's newest models take function tools while they reason only through the Responses
+# API: Chat Completions refuses the request before generating anything, and says where to go.
+_RESPONSES_ONLY = re.compile(r"\buse\s+(?:the\s+)?/v1/responses\b", re.IGNORECASE)
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
@@ -115,6 +118,15 @@ def rejects_temperature(exc: BaseException) -> bool:
     refused = isinstance(exc, llmfy.InvalidRequestException)
     return (refused or getattr(exc, "status_code", None) == 400) and bool(
         _TEMPERATURE.search(str(exc))
+    )
+
+
+def needs_responses(exc: BaseException) -> bool:
+    """The provider refused a Chat Completions request only because the model takes it
+    through the Responses API (an OpenAI model offered tools while it reasons)."""
+    refused = isinstance(exc, llmfy.InvalidRequestException)
+    return (refused or getattr(exc, "status_code", None) == 400) and bool(
+        _RESPONSES_ONLY.search(str(exc))
     )
 
 

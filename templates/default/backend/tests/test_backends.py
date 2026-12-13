@@ -10,7 +10,14 @@ import pytest
 
 from app.llm import backends
 from app.llm.client import CallFailed, Completion, complete
-from app.llm.errors import public_message, rejects_temperature, retry_after, retryable, unreachable
+from app.llm.errors import (
+    needs_responses,
+    public_message,
+    rejects_temperature,
+    retry_after,
+    retryable,
+    unreachable,
+)
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -513,6 +520,34 @@ def test_a_refused_temperature_is_flagged_only_when_one_was_sent(
     assert sent.rejects_temperature and not sent.retryable
     unset = failure(lambda: complete(spec("openai"), "", "hi"))
     assert not unset.rejects_temperature
+
+
+RESPONSES_ONLY = (
+    "Function tools with reasoning_effort are not supported for model-test in"
+    " /v1/chat/completions. To use function tools, use /v1/responses or set"
+    " reasoning_effort to 'none'."
+)
+
+
+def test_a_refusal_for_the_responses_api_is_recognised() -> None:
+    assert needs_responses(llmfy.InvalidRequestException(RESPONSES_ONLY, status_code=400))
+    refused = llmfy.InvalidRequestException("max_tokens is too large", status_code=400)
+    assert not needs_responses(refused)
+    assert not needs_responses(llmfy.ServiceUnavailableException(RESPONSES_ONLY))
+
+
+def test_only_a_chat_completions_request_goes_on_to_the_responses_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        error = {"message": RESPONSES_ONLY, "type": "invalid_request_error"}
+        return httpx.Response(400, json={"error": error})
+
+    openai_through(monkeypatch, refused)
+    chat = failure(lambda: complete(spec("openai"), "", "hi"))
+    assert chat.needs_responses and not chat.retryable
+    responses = failure(lambda: complete(spec("openai", protocol="responses"), "", "hi"))
+    assert not responses.needs_responses
 
 
 def test_retry_after_reads_dates_and_ignores_garbage() -> None:

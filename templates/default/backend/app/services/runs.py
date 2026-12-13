@@ -76,6 +76,9 @@ ValidateOutput = Callable[[dict[str, Any]], None]
 
 # (provider id, model) that refused `temperature`: later requests leave it out from the start.
 NO_TEMPERATURE: set[tuple[str, str]] = set()
+# (provider id, model) that Chat Completions refused for the Responses API (an OpenAI model
+# offered tools while it reasons): later requests go through the Responses API from the start.
+RESPONSES_API: set[tuple[str, str]] = set()
 
 
 def never() -> bool:
@@ -457,13 +460,16 @@ def call_with_retries[T](
     rate limit queues instead of sending into it. Failures the provider never processed
     are retried up to `retries` times, as long as the run's `patience` covers the wait. A
     model that refuses `temperature` refused before generating anything: it is asked again
-    at once without it, and goes without it from then on."""
+    at once without it, and goes without it from then on. So is an OpenAI model that Chat
+    Completions refuses for the Responses API: it is asked again there, and stays there."""
     model = (provider_id, spec.model)
     slots = throttle.for_model(*model, get_settings().llm_max_in_flight)
     attempt = 0
     while True:
         if spec.temperature is not None and model in NO_TEMPERATURE:
             spec = replace(spec, temperature=None)
+        if spec.protocol == "chat" and model in RESPONSES_API:
+            spec = replace(spec, protocol="responses")
         if stop() or slots.acquire(stop):
             raise Cancelled("Run stopped.")
         try:
@@ -473,6 +479,9 @@ def call_with_retries[T](
             record(failure.usage, failure.latency_ms, "error", failure.message, request)
             if failure.rejects_temperature:
                 NO_TEMPERATURE.add(model)
+                continue
+            if failure.needs_responses:
+                RESPONSES_API.add(model)
                 continue
             wait = _wait(failure, attempt, retries)
             if wait is None or not patience.take(wait):

@@ -222,6 +222,12 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A table's column heads show where to drag.** pui's short separators between the heads
   mark a resizable column's edge, but on the table frame's gray they all but vanished; they
   now take the stronger line (`styles/pui.css`).
+- **An OpenAI model that takes tools only through the Responses API gets them there.**
+  OpenAI's newest models refuse function tools on Chat Completions while they reason ("use
+  /v1/responses"), so an agent or a Playground chat with tools on such a model failed with
+  a 400 on a provider set to Chat Completions. Such a request is now sent once more through
+  the Responses API, and that provider's model stays on it for the rest of the process, as
+  a refused `temperature` is left out (`errors.needs_responses`, `runs.RESPONSES_API`).
 - **The current menu item wears the hover's fill.** The sidebar's current space and page,
   and Configure's current page in the top navigation, show the same gray fill as a hovered
   item, not a raised white chip with a ring. The `--sidebar-active` and

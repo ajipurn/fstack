@@ -1,6 +1,7 @@
 import base64
 import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -108,6 +109,24 @@ def test_read_only_tools_run_and_the_model_reads_their_answers(
     assert second[1]["role"] == "assistant" and len(second[1]["tool_calls"]) == 2
     assert [m["tool_call_id"] for m in second[2:]] == ["call_0", "call_1"]
     assert len(recorded(database)) == 2 and len(reply["call_ids"]) == 2
+
+
+def test_a_model_that_takes_tools_only_through_the_responses_api_gets_them_there(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI
+) -> None:
+    message = (
+        "Function tools with reasoning_effort are not supported for gpt-test-mini in"
+        " /v1/chat/completions. To use function tools, use /v1/responses or set"
+        " reasoning_effort to 'none'."
+    )
+    error = {"message": message, "type": "invalid_request_error", "param": "reasoning_effort"}
+    fake_openai.failures = [httpx.Response(400, json={"error": error})]
+    response = turn(client, provider, user("What time is it?"), tools=["current_time"])
+    assert response.status_code == 200, response.text
+    assert response.json()["message"]["content"] == "OK"
+    assert fake_openai.paths == ["/v1/chat/completions", "/v1/responses"]
+    sent = fake_openai.requests[1]["tools"]
+    assert [t["name"] for t in sent] == ["current_time"]  # the Responses API's tool shape
 
 
 def test_a_tools_bad_arguments_go_back_to_the_model(
