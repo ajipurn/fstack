@@ -71,7 +71,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius. `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.4.9, and a new sidebar: a rail beside pui's NavSidebar**
+- **pui v0.4.11, and a new sidebar: a rail beside pui's NavSidebar**
   (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
   the rail, a 44px header, muted icons, the list fading out at its foot). The rail holds the brand, a
   Workspace and a Configure space, and the status and the account at its foot; beside it
@@ -236,14 +236,17 @@ or template changes a project has to act on (a migration, a new dependency, a
   `reasoning_effort`, `runs.run_prompt` takes `reasoning_effort=`, and a provider's models
   say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
   run `uv run tasks.py migrate` (or `make migrate`).
-- **A reply's Copy and Retry stay at the top when its stats open.** pui's AiChat centred
-  them on the meta beside them, so opening a Playground reply's GenerationStats details slid
-  them down to the middle; `styles/pui.css` keeps the row's items at its top until pui does.
+- **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
+  drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
+  beside it.
+- **A reply's Copy and Retry stay at the top when its stats open**, and its stats line sits
+  on their centre line, open or not (pui v0.4.11's AiChat; the overrides in
+  `styles/pui.css` are gone).
 - **A Playground reply's stats show what each row cost.** A reply says the rates its answer
   was billed at (`rates` in `POST /api/playground/chat`: USD per 1M input, output and cached
   tokens, null when unpriced), and GenerationStats' breakdown shows each row's rate and cost
-  under the total the call was billed. A reply's stats line also sits on its Copy and Retry
-  buttons' centre line (`styles/pui.css`, until pui's actions row does it).
+  under the total the call was billed. A cost under a hundredth of a cent shows its two
+  significant digits ($0.000038), not $0.0000 (pui v0.4.10).
 - **The Playground and an agent's page talk through pui's AiChat.** The Playground's
   conversation is AiChat beside its settings: the model pill sits in its header, images
   upload as they are attached, dropped or pasted, each reply shows its tool calls as chips
