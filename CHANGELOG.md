@@ -242,7 +242,8 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A Playground reply's stats show what each row cost.** A reply says the rates its answer
   was billed at (`rates` in `POST /api/playground/chat`: USD per 1M input, output and cached
   tokens, null when unpriced), and GenerationStats' breakdown shows each row's rate and cost
-  under the total the call was billed.
+  under the total the call was billed. A reply's stats line also sits on its Copy and Retry
+  buttons' centre line (`styles/pui.css`, until pui's actions row does it).
 - **The Playground and an agent's page talk through pui's AiChat.** The Playground's
   conversation is AiChat beside its settings: the model pill sits in its header, images
   upload as they are attached, dropped or pasted, each reply shows its tool calls as chips

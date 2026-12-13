@@ -120,9 +120,20 @@ div.prompt-studio > section {
 
 /* pui's AiChat centres a reply's Copy and Retry on the meta beside them, so opening the
    reply's stats (GenerationStats' details, under its line) slid them down to the middle.
-   They stay at the top. Drop this once pui's actions row does (asked of pui). */
+   They stay at the top, and the meta's first line sits on their centre line: GenerationStats'
+   line (the sm control's height) half the difference below the buttons' top (7.5 units
+   square), anything else as tall as the buttons. Drop this once pui's actions row does. */
 section[aria-label="AI chat"] [class*="_actions_"] {
   align-items: flex-start;
+}
+section[aria-label="AI chat"] [class*="_actions_"] > [class*="_meta_"] {
+  align-items: flex-start;
+}
+section[aria-label="AI chat"] [class*="_meta_"] > [class*="_inline_"] {
+  margin-top: calc((7.5 * var(--pui-unit) - var(--pui-control-height-sm)) / 2);
+}
+section[aria-label="AI chat"] [class*="_meta_"] > :not([class*="_inline_"]) {
+  min-height: calc(7.5 * var(--pui-unit));
 }
 
 /* An agent's chat (pui's AiChat, above its runs): a height of its own, not the window's. */
