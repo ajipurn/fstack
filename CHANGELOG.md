@@ -205,10 +205,12 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Prompt studio picks its model with a pill, as pui's own studio does.** One
   ModelPicker lists every enabled provider's models, grouped by provider, in place of the
   Provider select and the model combobox; an id typed in runs on the chosen provider.
-  `CatalogModelPicker` takes `pill` for the pill alone, with no label or facts under it.
+  `CatalogModelPicker` takes `pill` for the pill alone (ModelPicker's inline layout), with
+  no label or facts under it, and `size` sets its height, so the studio's header controls
+  share one height and the theme's corners.
 - **A prompt's page names it once.** A breadcrumb (Prompts / its key) and the actions head
   the page, and the studio's card carries the name. The card ends at the Run button: the
-  reply's area appears with the first run (`styles/pui.css` hides PromptStudio's empty one),
+  reply's area appears with the first run (PromptStudio's `idleOutput="hidden"`),
   and the version's facts line (published when, digest, calls) is gone.
 - **A table's column heads show where to drag.** pui's short separators between the heads
   mark a resizable column's edge, but on the table frame's gray they all but vanished; they

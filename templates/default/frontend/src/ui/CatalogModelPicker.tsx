@@ -26,10 +26,10 @@ export function CatalogModelPicker({
   value: ModelRef;
   onValueChange: (next: ModelRef) => void;
   label?: string;
-  /** The fields' size when no provider lists a model (the picker's pill has one size). */
+  /** The pill's height, and the fields' when no provider lists a model. */
   size?: "sm" | "md";
-  /** The pill alone, for a header or a toolbar: `label` names it but doesn't show, and the
-   *  facts under it (context, prices) stay out. */
+  /** The pill alone, for a header or a toolbar (ModelPicker's inline layout): `label` names it
+   *  but doesn't show, and the facts under it (context, prices) stay out. */
   pill?: boolean;
 }) {
   const id = useId();
@@ -72,9 +72,7 @@ export function CatalogModelPicker({
     );
   }
   return (
-    // A pill gets room of its own (model-pill, styles/pui.css): pui's ModelPicker is an
-    // inline-size container, so a slot that sizes to its content would give it none.
-    <div className={pill ? "model-pill" : undefined}>
+    <div>
       {!pill && (
         <label className="label" htmlFor={id}>
           {label}
@@ -84,7 +82,8 @@ export function CatalogModelPicker({
         id={pill ? undefined : id}
         label={label}
         showSummary={!pill}
-        layout="field"
+        layout={pill ? "inline" : "field"}
+        size={size}
         models={models}
         providers={groups}
         featured={featured}

@@ -117,10 +117,6 @@ div.prompt-studio {
 div.prompt-studio > section {
   max-width: none;
 }
-/* The reply's frame waits for the first run: before it, it only says where the reply will be. */
-div.prompt-studio [class*="_outputFrame_"]:has([data-state="idle"]) {
-  display: none;
-}
 
 /* An agent run as a page's main column: the column's width, not the block's 720px. */
 section.agent-run {
@@ -170,17 +166,6 @@ div.composer textarea.composer-input[rows]:enabled {
   .panel-body table[role="grid"] tbody tr:is(:hover, :focus-within) .row-reveal {
     opacity: 1;
   }
-}
-
-/* A ModelPicker as a pill alone (CatalogModelPicker's pill, in Prompt studio's header). The
-   picker is an inline-size container, for the facts under it, which a pill doesn't show;
-   as a container it has no width of its own, so in a slot that sizes to its content it
-   collapses. Here it sizes to its pill, at the sm height of the header's other controls. */
-.model-pill {
-  --pui-control-height-md: var(--pui-control-height-sm);
-}
-div.model-pill [data-layout="field"] {
-  container-type: normal;
 }
 
 /* pui's Switch insets its knob by the track's padding, and the browser snaps the track's and

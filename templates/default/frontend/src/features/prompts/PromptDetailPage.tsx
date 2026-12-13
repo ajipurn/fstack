@@ -130,6 +130,7 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
         versionId={open.id}
         onVersionIdChange={onOpen}
         saveState={autosave.state}
+        idleOutput="hidden"
         modelPicker={
           providers.data && !enabled.length ? (
             <ButtonLink size="sm" variant="secondary" href="/configure/providers">
