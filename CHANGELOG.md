@@ -222,6 +222,9 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A table's column heads show where to drag.** pui's short separators between the heads
   mark a resizable column's edge, but on the table frame's gray they all but vanished; they
   now take the stronger line (`styles/pui.css`).
+- **A run that failed says Failed.** An agent run the provider or the agent failed shows
+  "Failed" in pui's AgentRun (v0.4.9's `failed`), its error in a danger panel, with Run
+  again; a cancelled or interrupted run still shows "Stopped" (`features/agents/runs.ts`).
 - **A reasoning model's effort can be picked.** ModelPicker's Effort row (Low, Medium,
   High) shows on the models their catalog says reason, in the Playground, Prompt studio's
   test runs and an agent's settings; untouched, the model thinks at its own default and

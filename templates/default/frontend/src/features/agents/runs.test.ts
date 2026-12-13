@@ -80,7 +80,7 @@ it("gives pui's AgentRun a state for every status, never an idle one", () => {
   const card = Object.fromEntries(STATUSES.map((status) => [status, runCard(run({ status }), NOW).status]));
   expect(card).toEqual({
     queued: "working", running: "working", waiting: "waiting", completed: "done",
-    failed: "stopped", cancelled: "stopped", interrupted: "stopped",
+    failed: "failed", cancelled: "stopped", interrupted: "stopped",
   });
 });
 

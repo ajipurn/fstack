@@ -26,7 +26,7 @@ const CARD: Record<AgentRunStatus, RunStatus> = {
   running: "working",
   waiting: "waiting",
   completed: "done",
-  failed: "stopped",
+  failed: "failed",
   cancelled: "stopped",
   interrupted: "stopped",
 };
