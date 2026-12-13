@@ -236,6 +236,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   `reasoning_effort`, `runs.run_prompt` takes `reasoning_effort=`, and a provider's models
   say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
   run `uv run tasks.py migrate` (or `make migrate`).
+- **A reply's Copy and Retry stay at the top when its stats open.** pui's AiChat centred
+  them on the meta beside them, so opening a Playground reply's GenerationStats details slid
+  them down to the middle; `styles/pui.css` keeps the row's items at its top until pui does.
 - **The Playground and an agent's page talk through pui's AiChat.** The Playground's
   conversation is AiChat beside its settings: the model pill sits in its header, images
   upload as they are attached, dropped or pasted, each reply shows its tool calls as chips

@@ -118,6 +118,13 @@ div.prompt-studio > section {
   max-width: none;
 }
 
+/* pui's AiChat centres a reply's Copy and Retry on the meta beside them, so opening the
+   reply's stats (GenerationStats' details, under its line) slid them down to the middle.
+   They stay at the top. Drop this once pui's actions row does (asked of pui). */
+section[aria-label="AI chat"] [class*="_actions_"] {
+  align-items: flex-start;
+}
+
 /* An agent's chat (pui's AiChat, above its runs): a height of its own, not the window's. */
 section.agent-chat {
   --chat-height: 34rem;
