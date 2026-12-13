@@ -190,6 +190,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   ModelPicker lists every enabled provider's models, grouped by provider, in place of the
   Provider select and the model combobox; an id typed in runs on the chosen provider.
   `CatalogModelPicker` takes `pill` for the pill alone, with no label or facts under it.
+- **A table's column heads show where to drag.** pui's short separators between the heads
+  mark a resizable column's edge, but on the table frame's gray they all but vanished; they
+  now take the stronger line (`styles/pui.css`).
 - **DataTable columns resize, and a key column can be pinned.** Every table's columns
   resize by dragging a header's edge (Escape puts the width back, a double-click fits it),
   and each table keeps its widths in the browser (`useColumnWidths(scope)`, spread on the

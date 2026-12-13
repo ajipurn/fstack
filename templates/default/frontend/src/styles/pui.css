@@ -40,6 +40,11 @@
   font-size: var(--text-xs);
   white-space: nowrap;
 }
+/* pui's short separators between the column heads, where a resizable column's edge is: on
+   the frame's gray its border color all but vanishes, so they take the stronger line. */
+.panel-body table[role="grid"] thead th[data-column]:not(:last-child)::after {
+  background: var(--pui-border-strong);
+}
 /* A pinned head sits on the frame's gray as the others do, but opaque: the heads scrolling
    sideways pass under it. */
 .panel-body table[role="grid"] th[data-pinned] {
