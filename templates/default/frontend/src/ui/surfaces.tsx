@@ -122,10 +122,6 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("skeleton", className)} />;
-}
-
 export function Empty({
   icon,
   title,

@@ -6,7 +6,7 @@ import { Textarea } from "pui/textarea";
 import { errorMessage } from "../../lib/api";
 import { clock, count, ms, usd } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
-import { AudioPlayer, Empty, Kbd, ModelPicker, Morph, Panel, Skeleton } from "../../ui";
+import { AudioPlayer, Empty, Kbd, ModelPicker, Morph, Panel, PanelSkeleton, Skeleton } from "../../ui";
 import { capable, MAX_SPEECH, voicesFor, type SpeechForm } from "./audio";
 import { useSpeak, useWaveform } from "./hooks";
 import type { SpeechResult } from "./types";
@@ -38,7 +38,7 @@ export function SpeechTab({
     speak.mutate({ provider_id: provider.id, model: model.trim(), voice, text: form.text, ...(instructions ? { instructions } : {}) });
   }
 
-  if (providers.isPending) return <Skeleton className="h-96" />;
+  if (providers.isPending) return <PanelSkeleton />;
   if (!able.length) {
     return (
       <Panel>
@@ -143,7 +143,7 @@ export function SpeechTab({
             </div>
           )}
         </Panel>
-        {speak.isPending ? <Skeleton className="h-28" /> : speak.data && <SpeechMade result={speak.data} />}
+        {speak.isPending ? <Skeleton height="calc(var(--spacing) * 28)" radius="var(--panel-r)" /> : speak.data && <SpeechMade result={speak.data} />}
       </div>
     </div>
   );

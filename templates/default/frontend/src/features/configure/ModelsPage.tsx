@@ -9,7 +9,7 @@ import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { ago, perMillion, tokens } from "../../lib/format";
 import { useDeletePrices, useModels, useSyncPrices } from "../../lib/hooks";
 import type { CatalogModel, PriceKey, UnitRates } from "../../lib/types";
-import { Chip, Empty, PageHeader, Panel, SectionHeader, SelectionBar, Skeleton, TablePager, useLocalTable } from "../../ui";
+import { Chip, Empty, PageHeader, Panel, SectionHeader, SelectionBar, TablePager, useLocalTable } from "../../ui";
 
 /** A row's key: catalog ids hold no "/", model ids may ("@cf/openai/gpt-oss-120b"). */
 const keyOf = (m: PriceKey) => `${m.catalog_id}/${m.model_id}`;
@@ -144,9 +144,8 @@ export function ModelsPage() {
         }
       />
       <Panel footer={<TablePager label="Models pages" pager={list.pager} total={list.total} />}>
-        {models.isPending ? (
-          <Skeleton className="m-4 h-48" />
-        ) : !summary?.models && !deleted ? (
+        {/* While the first page loads, the table draws its own skeleton rows. */}
+        {!models.isPending && !summary?.models && !deleted ? (
           <Empty
             icon={<ArrowsRotateRight />}
             title="No prices yet"
@@ -164,7 +163,7 @@ export function ModelsPage() {
             {...list.table}
             rowKey={keyOf}
             rowLabel={(m) => m.name}
-            loading={models.isPlaceholderData}
+            loading={models.isPending || models.isPlaceholderData}
             selectedKeys={selected}
             onSelectionChange={setSelected}
             empty={

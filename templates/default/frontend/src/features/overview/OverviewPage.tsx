@@ -3,7 +3,7 @@ import { MetricExplorer } from "pui/metric-explorer";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { useCalls, useUsage } from "../../lib/hooks";
-import { PageHeader, Panel, SectionHeader, Skeleton } from "../../ui";
+import { ChartSkeleton, PageHeader, Panel, SectionHeader } from "../../ui";
 import { JobsSection } from "../jobs/JobsSection";
 import { CallsTable } from "../usage/CallsTable";
 import { lastDays, toDayRange } from "../usage/usage";
@@ -36,7 +36,7 @@ export function OverviewPage() {
           defaultRange="30d"
         />
       ) : (
-        <Skeleton className="h-40" />
+        <ChartSkeleton head height="12rem" />
       )}
 
       <section className="mt-6">

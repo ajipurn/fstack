@@ -175,6 +175,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **Loading looks like what it loads**, with pui's SkeletonMorph. It replaces the app's one
+  gray block: a page shows its header and a panel, a drawer its label and value rows, a
+  chart its bars, and Overview's Metric explorer its tabs, value and bars. A table draws
+  DataTable's own skeleton rows; Models & pricing used to draw a block. `Skeleton` now takes
+  `lines`, or `width` and `height`, and `children` that morph in when `loading` ends.
+  `className="h-40"` no longer sizes it. The `.skeleton` styles are gone.
 - **Models & pricing can delete models.** A row's checkbox and its own Delete show on
   hover. Shift-click ticks a range, and ticked rows bring up pui's SelectionToolbar to
   delete them all. A deleted model bills no call (its calls are "unpriced"). It stays

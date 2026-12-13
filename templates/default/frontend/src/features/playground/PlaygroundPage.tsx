@@ -15,7 +15,7 @@ import { errorMessage } from "../../lib/api";
 import { tokens, usd } from "../../lib/format";
 import { useAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import { CatalogModelPicker, Chip, CodeBlock, CopyButton, Empty, Field, Kbd, Morph, PageHeader, Panel, ScrollArea, Skeleton } from "../../ui";
+import { CatalogModelPicker, Chip, CodeBlock, CopyButton, Empty, Field, Kbd, Morph, PageHeader, PageSkeleton, Panel, ScrollArea, Skeleton } from "../../ui";
 import { usePlaygroundChat, usePlaygroundTools } from "./hooks";
 import { modelFamily, replyStats, statsModel, type ReplyStats } from "./stats";
 import type { ChatMessage, PlaygroundChat, ToolRun } from "./types";
@@ -215,7 +215,7 @@ export function PlaygroundPage() {
   const last = saved.messages[saved.messages.length - 1];
   const failed = !chat.isPending && chat.isError && last?.role === "user";
 
-  if (providers.isPending) return <Skeleton className="h-96" />;
+  if (providers.isPending) return <PageSkeleton />;
   if (!enabled.length) {
     return (
       <Empty
@@ -319,8 +319,7 @@ export function PlaygroundPage() {
                 ))}
                 {chat.isPending && (
                   <div className="space-y-2.5">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton lines={2} width="75%" />
                     <GenerationStats variant="inline" status="waiting" startedAt={sentAt} model={statsModel(model)} />
                   </div>
                 )}
@@ -356,7 +355,7 @@ export function PlaygroundPage() {
                       </span>
                     ))}
                     {Array.from({ length: uploading }, (_, i) => (
-                      <Skeleton key={i} className="size-14" />
+                      <Skeleton key={i} width="calc(var(--spacing) * 14)" height="calc(var(--spacing) * 14)" />
                     ))}
                   </div>
                 )}

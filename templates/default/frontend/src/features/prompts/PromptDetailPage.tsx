@@ -18,14 +18,14 @@ import {
 } from "../../lib/hooks";
 import { keys, queryClient } from "../../lib/query";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
-import { Chip, Empty, ModelPicker, PageHeader, Skeleton } from "../../ui";
+import { Chip, Empty, ModelPicker, PageHeader, PageSkeleton } from "../../ui";
 import { openVersion, runInput, runStats, studioVersions } from "./studio";
 import { useDraft } from "./useDraft";
 
 export function PromptDetailPage() {
   const { key = "" } = useParams();
   const prompt = usePrompt(key);
-  if (prompt.isPending) return <Skeleton className="h-96" />;
+  if (prompt.isPending) return <PageSkeleton />;
   if (!prompt.data) return <p className="text-sm text-muted">Prompt not found.</p>;
   // One prompt per mount: a draft's autosave never carries over into another prompt.
   return <Prompt key={prompt.data.key} prompt={prompt.data} />;

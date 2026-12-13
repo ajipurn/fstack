@@ -104,3 +104,9 @@ it("ticks a range with shift-click, shows pui's selection toolbar, and deletes e
   });
   expect(host.querySelectorAll("tbody tr[data-selected]")).toHaveLength(0);
 });
+
+it("draws skeleton rows while the catalog loads, not one block", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  await render();
+  expect(host.querySelectorAll("tbody tr[data-skeleton]").length).toBeGreaterThan(1);
+});

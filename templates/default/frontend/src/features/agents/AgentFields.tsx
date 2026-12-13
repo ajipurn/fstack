@@ -68,7 +68,7 @@ export function AgentFields({
       </div>
       <Field label="Tools" className="col-span-2 space-y-2">
         {!tools ? (
-          <Skeleton className="h-10" />
+          <Skeleton lines={2} />
         ) : !tools.length && !gone.length ? (
           <p className="text-xs text-muted">No tools are registered (backend/app/services/tools.py).</p>
         ) : (

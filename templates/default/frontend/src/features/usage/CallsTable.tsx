@@ -6,7 +6,7 @@ import { ago, clock, count, dateTime, ms, perMillion, tokens, usageOf, usd } fro
 import { formatJson, locateInputs } from "../../lib/highlight";
 import { useCall, usePrompt } from "../../lib/hooks";
 import type { LlmCall, LlmCallDetail, UnitRates } from "../../lib/types";
-import { Chip, CodeBlock, CopyButton, Dot, Empty, Skeleton } from "../../ui";
+import { Chip, CodeBlock, CopyButton, DetailSkeleton, Dot, Empty } from "../../ui";
 
 const COLUMNS: DataTableColumn<LlmCall>[] = [
   {
@@ -99,7 +99,7 @@ function CallDrawer({ id, onClose }: { id: string | null; onClose: () => void })
         width="40rem"
       >
         {!call ? (
-          <Skeleton className="h-40" />
+          <DetailSkeleton />
         ) : (
           <div className="space-y-6">
             <section>

@@ -2,7 +2,7 @@ import { Check } from "@gravity-ui/icons";
 import { SegmentedControl } from "pui/segmented-control";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
 import type { Accent, Density, NavPosition, Radius, Scale } from "../../lib/types";
-import { Field, PageHeader, SectionHeader, Skeleton } from "../../ui";
+import { Field, PageHeader, PanelSkeleton, SectionHeader, Skeleton } from "../../ui";
 
 type Option = { value: NavPosition; title: string; description: string };
 
@@ -112,8 +112,8 @@ export function AppearancePage() {
       <SectionHeader title="Navigation" meta="Below 768px the sidebar folds into the header" />
       {current === undefined ? (
         <div className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
-          <Skeleton className="h-64 rounded-[15px]" />
-          <Skeleton className="h-64 rounded-[15px]" />
+          <Skeleton height="calc(var(--spacing) * 64)" radius="var(--panel-r)" />
+          <Skeleton height="calc(var(--spacing) * 64)" radius="var(--panel-r)" />
         </div>
       ) : (
         <div role="radiogroup" aria-label="Navigation" className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
@@ -131,7 +131,9 @@ export function AppearancePage() {
         <SectionHeader title="Theme" meta="pui's options, on every page, menu and dialog" />
       </div>
       {current === undefined ? (
-        <Skeleton className="h-48 max-w-3xl" />
+        <div className="max-w-3xl">
+          <PanelSkeleton rows={4} />
+        </div>
       ) : (
         <div className="grid max-w-3xl grid-cols-1 items-start gap-x-3 gap-y-5">
           <Field label="Accent" hint="Buttons, the current page, checks and focus rings. Project is the accent the project was made with.">

@@ -11,7 +11,7 @@ import { errorMessage } from "../../lib/api";
 import { ago } from "../../lib/format";
 import { useAttach, useHealth, useProviders } from "../../lib/hooks";
 import type { StoredFile } from "../../lib/types";
-import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, Panel, SaveBar, SectionHeader, Skeleton, TablePager, usePager } from "../../ui";
+import { Chip, CodeBlock, Dot, Empty, Kbd, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, Skeleton, TablePager, usePager } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
 import { useAgent, useAgentRuns, useAgentTools, useDeleteAgent, useSaveAgent, useStartAgentRun } from "./hooks";
@@ -70,7 +70,7 @@ function AgentView({ agentId }: { agentId: string }) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const tab: Tab = params.get("tab") === "settings" ? "settings" : "runs";
 
-  if (agent.isPending) return <Skeleton className="h-96" />;
+  if (agent.isPending) return <PageSkeleton />;
   if (!agent.data) {
     return (
       <Empty
@@ -234,7 +234,7 @@ function RunComposer({ agent }: { agent: Agent }) {
                 </span>
               ))}
               {Array.from({ length: uploading }, (_, i) => (
-                <Skeleton key={i} className="size-14" />
+                <Skeleton key={i} width="calc(var(--spacing) * 14)" height="calc(var(--spacing) * 14)" />
               ))}
             </div>
           )}

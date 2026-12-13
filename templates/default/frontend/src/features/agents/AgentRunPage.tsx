@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ago, count, dateTime, tokens, usd } from "../../lib/format";
 import { useHealth } from "../../lib/hooks";
-import { Card, CopyButton, Empty, Morph, PageHeader, Panel, Skeleton } from "../../ui";
+import { Card, CopyButton, Empty, Morph, PageHeader, PageSkeleton, Panel } from "../../ui";
 import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun, useStartAgentRun } from "./hooks";
 import { canCancel, runCard, runTask } from "./runs";
 import type { AgentRunDetail } from "./types";
@@ -37,7 +37,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
   const now = useNow(run.data?.status === "running");
   const back = `/agents/${agentId}`;
 
-  if (run.isPending) return <Skeleton className="h-96" />;
+  if (run.isPending) return <PageSkeleton />;
   if (!run.data) {
     return (
       <Empty

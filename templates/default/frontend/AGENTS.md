@@ -31,7 +31,11 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   pui components play a demo when `status` or `data` is missing. Tests load pui through Vite
   (`vite.config.ts`).
 - The app's own compositions (`src/ui/index.ts`): Panel, Card, PageHeader, SectionHeader,
-  Field, Chip, Dot, Kbd, Empty, Skeleton, Spinner, Stat, BarChart, Meter, CodeBlock,
+  Field, Chip, Dot, Kbd, Empty, Skeleton and its shapes (pui's SkeletonMorph: `Skeleton`
+  for one piece, `lines` or a block, that morphs into its `children`; `PageSkeleton`,
+  `PanelSkeleton`, `DetailSkeleton`, `ChartSkeleton` for a page, a panel, a drawer's rows and
+  a chart; a table loads with DataTable's own `loading` rows, never a block), Spinner, Stat,
+  BarChart, Meter, CodeBlock,
   CopyButton, Morph, AudioPlayer, ScrollArea, CatalogModelPicker (pui's ModelPicker over the
   text models of one provider or several, grouped by provider, with their catalog names,
   context and billed prices from `/providers/{id}/models`, and any typed id, which runs on

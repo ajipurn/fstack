@@ -13,6 +13,7 @@ export { TablePager } from "./TablePager";
 export { SaveBar } from "./SaveBar";
 export { BodyScrollbars, ScrollArea } from "./ScrollArea";
 export { useScrollbars } from "./scrollbars";
-export { Card, Chip, Dot, Empty, Field, Kbd, PageHeader, Panel, SectionHeader, Skeleton, Spinner, type Tone } from "./surfaces";
+export { Card, Chip, Dot, Empty, Field, Kbd, PageHeader, Panel, SectionHeader, Spinner, type Tone } from "./surfaces";
+export { ChartSkeleton, DetailSkeleton, PageSkeleton, PanelSkeleton, Skeleton } from "./Skeleton";
 export { Stat } from "./Stat";
 export { SelectionBar } from "./SelectionBar";

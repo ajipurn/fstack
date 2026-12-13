@@ -10,7 +10,7 @@ import { clock, count, ms, percent, shortDay, tokens, usd } from "../../lib/form
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";
 import { notify } from "../../lib/notify";
 import type { Capability, UsageSummary } from "../../lib/types";
-import { BarChart, Chip, Meter, PageHeader, Panel, SectionHeader, Skeleton, Stat, TablePager, usePager } from "../../ui";
+import { BarChart, ChartSkeleton, Chip, Meter, PageHeader, Panel, SectionHeader, Stat, TablePager, usePager } from "../../ui";
 import { CallsTable } from "./CallsTable";
 import { dayCount, lastDays, MAX_DAYS, PRESETS, spendTree, toDayRange, utcToday } from "./usage";
 
@@ -137,7 +137,7 @@ export function UsagePage() {
 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel className="lg:row-span-2" title="Spend by provider" bodyClassName="p-4">
-          {data ? <SpendChart data={data} /> : <Skeleton className="h-64" />}
+          {data ? <SpendChart data={data} /> : <ChartSkeleton />}
         </Panel>
         <Breakdown
           title="By model"

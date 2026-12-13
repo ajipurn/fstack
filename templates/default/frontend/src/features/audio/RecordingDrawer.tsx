@@ -9,7 +9,7 @@ import { Fragment, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { ago, bytes, clock, dateTime, usd } from "../../lib/format";
 import { useHealth, useProviders } from "../../lib/hooks";
-import { AudioPlayer, Card, Chip, CopyButton, Dot, Empty, ModelPicker, SectionHeader, Skeleton, type PlayerHandle } from "../../ui";
+import { AudioPlayer, Card, Chip, CopyButton, DetailSkeleton, Dot, Empty, ModelPicker, SectionHeader, Skeleton, type PlayerHandle } from "../../ui";
 import { capable, isTranscribing, SOURCE, transcriptStatus, validLanguage, type TranscribeForm } from "./audio";
 import {
   useDeleteRecording,
@@ -65,7 +65,7 @@ export function RecordingDrawer({
           recording.isError ? (
             <Empty title="Recording not found">It may have been deleted.</Empty>
           ) : (
-            <Skeleton className="h-40" />
+            <DetailSkeleton rows={4} />
           )
         ) : (
           <div className="space-y-6">
@@ -168,7 +168,7 @@ function Transcripts({ recordingId, player }: { recordingId: string; player: Ref
     <section>
       <SectionHeader title="Transcripts" meta={transcripts.data?.length ? String(transcripts.data.length) : undefined} />
       {transcripts.isPending ? (
-        <Skeleton className="h-24" />
+        <Skeleton lines={3} />
       ) : !transcripts.data?.length ? (
         <p className="text-sm text-muted">None yet. Pick a model above: the background worker transcribes the recording.</p>
       ) : (
@@ -223,7 +223,7 @@ function TranscriptCard({ summary, player }: { summary: TranscriptSummary; playe
           )}
         </div>
       )}
-      {completed && (t ? <TranscriptText transcript={t} player={player} /> : <Skeleton className="h-16" />)}
+      {completed && (t ? <TranscriptText transcript={t} player={player} /> : <Skeleton lines={2} />)}
     </Card>
   );
 }
