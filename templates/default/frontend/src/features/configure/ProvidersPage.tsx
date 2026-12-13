@@ -367,7 +367,7 @@ function providerColumns({
     {
       key: "actions",
       header: <span className="sr-only">Actions</span>,
-      className: "w-0",
+      className: "col-action",
       cell: (p) => (
         <DropdownMenu
           trigger={

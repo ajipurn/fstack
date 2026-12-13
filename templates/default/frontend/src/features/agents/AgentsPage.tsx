@@ -54,7 +54,7 @@ function deleteColumn(onDelete: (agent: AgentSummary) => void): DataTableColumn<
   return {
     key: "action",
     header: <span className="sr-only">Actions</span>,
-    className: "w-0",
+    className: "col-action",
     cell: (agent) => (
       <Tooltip content="Delete">
         <IconButton size="xs" variant="ghost-danger" className="row-reveal" aria-label={`Delete ${agent.name}`} onClick={() => onDelete(agent)}>

@@ -50,7 +50,10 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   Set of ids that outlives paging (shift-click or Shift+↑/↓ for a range), with a
   `SelectionBar` for what to do with them. The checkboxes, and a row's own action (an xs
   IconButton with `className="row-reveal"`), show while the row is hovered or focused, and
-  every checkbox once one is ticked (`styles/pui.css`). Rows that open or tick can't be drag-selected, so
+  every checkbox once one is ticked (`styles/pui.css`). That action's column is
+  `className: "col-action"`. A table wider than its panel scrolls sideways: give its key
+  column `className: "col-pinned"` and it stays put, with the checkboxes before it, while the
+  rest pass under. Column labels stay on one line. Rows that open or tick can't be drag-selected, so
   values people copy belong in the row's detail (`CopyButton`). Every table is a
   `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
   foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,

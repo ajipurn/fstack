@@ -175,6 +175,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   Agents, prompts and the price catalog (now up to 500 matches) page in the browser with
   `useLocalTable`, whose headers sort the whole list. The app's own `Pagination` (and
   `pageItems`, `pageOf`) is gone.
+- **DataTable labels stay on one line, and its key column can be pinned.** A narrow page
+  scrolls a table sideways instead of stacking a label into a tall header. With
+  `className: "col-pinned"` on its key column, that column and the checkboxes before it stay
+  put while the rest pass under them, with a soft edge once scrolled (`styles/pui.css`). A
+  row's own action column is `col-action`, a little narrower.
 - **Loading looks like what it loads**, with pui's SkeletonMorph. It replaces the app's one
   gray block: a page shows its header and a panel, a drawer its label and value rows, a
   chart its bars, and Overview's Metric explorer its tabs, value and bars. A table draws

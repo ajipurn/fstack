@@ -30,12 +30,15 @@
   background: transparent;
   box-shadow: none;
 }
+/* Column labels stay on one line: a narrow page scrolls the table sideways rather than
+   stacking a label into a tall header. */
 .panel-body table[role="grid"] th {
   height: calc(2.5rem * var(--pui-scale));
   border-bottom: 0;
   background: transparent;
   color: var(--muted);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 .panel-body table[role="grid"] th:not([data-sortable], [class*="selectCell"]),
 .panel-body table[role="grid"] th[data-sortable] button,
@@ -82,6 +85,57 @@
 }
 .panel-body table[role="grid"] tbody tr[data-selected] td {
   background: var(--accent-soft);
+}
+
+/* A row's own action (an IconButton) needs no more room than its button and a little air. */
+.panel-body table[role="grid"] :is(th, td).col-action {
+  width: 0;
+  padding-inline: 0.5rem;
+}
+
+/* Pinned columns: a column with className "col-pinned" (and the checkboxes before it) stays
+   put while a table too wide for its panel scrolls sideways, the rows passing under it. Its
+   cells keep their opaque fills, and a soft edge shows once the table has scrolled. */
+.panel-body table[role="grid"]:has(.col-pinned) :is(th, td)[class*="selectCell"],
+.panel-body table[role="grid"] .col-pinned {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+/* The checkbox column is pui's width for it, which a pinned column after it starts from (left
+   to itself, auto layout shrinks it to the checkbox). */
+.panel-body table[role="grid"] :is(th, td)[class*="selectCell"] {
+  width: var(--pui-control-height-lg);
+  min-width: var(--pui-control-height-lg);
+}
+.panel-body table[role="grid"]:has([class*="selectCell"]) .col-pinned {
+  left: var(--pui-control-height-lg);
+}
+.panel-body table[role="grid"] th:is(.col-pinned, [class*="selectCell"]) {
+  z-index: 2;
+  background: var(--surface-3);
+}
+.panel-body table[role="grid"] .col-pinned::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  right: -0.5rem;
+  width: 0.5rem;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to right, rgb(19 19 22 / 0.08), transparent);
+}
+@supports (animation-timeline: scroll()) {
+  .panel-body table[role="grid"] .col-pinned::after {
+    animation: pinned-edge linear both;
+    animation-timeline: scroll(nearest inline);
+    animation-range: 0 1.5rem;
+  }
+}
+@keyframes pinned-edge {
+  to {
+    opacity: 1;
+  }
 }
 
 /* A table's pagination across its panel's foot: the range at one end, the pager at the other.
@@ -148,3 +202,4 @@ div.composer textarea.composer-input[rows]:enabled {
     opacity: 1;
   }
 }
+
