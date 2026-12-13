@@ -175,9 +175,10 @@ div.composer textarea.composer-input[rows]:enabled {
 
 /* pui's dialog grows in from 97%: the browser paints it at that scale while it animates and
    may keep that paint once it stops, until something repaints a part of it (a switch's
-   knob then sits a pixel off until it is hovered). The dialog slides and fades in at full
-   size instead, so what it paints is what it shows. */
-div[role="dialog"][data-state="open"] {
+   knob then sits a pixel off until it is hovered, a confirm's button stays small and pale).
+   The dialog, and a ConfirmDialog (an alertdialog), slides and fades in at full size
+   instead, so what it paints is what it shows. */
+div:is([role="dialog"], [role="alertdialog"])[data-state="open"] {
   animation-name: dialog-reveal;
 }
 @keyframes dialog-reveal {

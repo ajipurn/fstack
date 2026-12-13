@@ -200,8 +200,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   where the system has none (slim images): run `uv sync` in `backend/`.
 - **A dialog opens at full size.** pui's dialog grew in from 97%, and a browser could keep
   what it painted at that scale once the dialog stopped, until something repainted part of
-  it: the Add provider dialog's Enabled switch showed its knob a pixel high until hovered.
-  Dialogs now slide and fade in without scaling (`dialog-reveal` in `styles/pui.css`).
+  it: the Add provider dialog's Enabled switch showed its knob a pixel high until hovered,
+  and a confirmation's red button stayed small and pale beside Cancel. Dialogs, confirmations
+  (an `alertdialog`) too, now slide and fade in without scaling (`dialog-reveal` in
+  `styles/pui.css`).
 - **Providers and models wear their logos**, from pui's `pui/model-marks`. A provider shows
   its platform's (OpenAI, Anthropic, Amazon Bedrock, Gemini, Cloudflare Workers AI,
   Microsoft Foundry) in the Providers table, the model picker's groups and Usage's
