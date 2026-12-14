@@ -2,6 +2,16 @@
 
 The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 
+## UI and UX
+
+PUI (`pui`) is the dashboard’s primary UI library. Start with the installed PUI components
+and the shared compositions in `src/ui`. Match the interaction patterns on similar pages,
+including keyboard navigation, focus, loading, empty and error states. Use custom markup
+only for patterns those components do not cover, and use the shared theme tokens for them.
+Check that focus indicators stay visible inside dialogs and scrolling containers.
+
+## Implementation conventions
+
 - Server state lives in TanStack Query. `lib/hooks.ts` owns the keys + endpoints that core
   pages or more than one feature use, and a feature's or module's own
   `features/<m>/hooks.ts` owns the rest. No global stores.
