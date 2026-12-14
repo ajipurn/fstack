@@ -472,6 +472,15 @@ a.crumb:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--spacing) * 3);
 }
+/* A panel part's head: its name, then a hint or an xs button, one height with either, so
+   Reset showing up moves nothing under it. */
+.studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 2);
+  min-height: var(--control-h-xs);
+}
 /* A panel row: its name, then its control, every control's right edge on one line. */
 .studio-row {
   display: grid;

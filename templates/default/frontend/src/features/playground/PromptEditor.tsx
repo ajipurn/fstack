@@ -31,7 +31,7 @@ type Props = {
 function Part({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="studio-head">
         <h2 className="font-medium">{title}</h2>
         {hint && <span className="truncate text-xs text-muted">{hint}</span>}
       </div>

@@ -215,3 +215,12 @@ div:is([role="dialog"], [role="alertdialog"])[data-state="open"] {
 .appearance-row .appearance-ruler {
   --ruler-height: calc(14 * var(--pui-unit));
 }
+
+/* The Playground panel's model pill as wide as the number fields under it, its chevron at
+   the end like a Select's (pui's field layout keeps the pill as wide as its name). */
+.studio-control [data-layout="field"] button[aria-haspopup] {
+  width: 100%;
+}
+.studio-control [data-layout="field"] button[aria-haspopup] > svg:last-child {
+  margin-inline-start: auto;
+}

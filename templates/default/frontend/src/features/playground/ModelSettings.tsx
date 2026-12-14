@@ -39,7 +39,7 @@ export function ModelSettings({ saved, update, tools, offer, model }: Props) {
   return (
     <>
       <section className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="studio-head">
           <h2 className="font-medium">Model</h2>
           {tuned && (
             <Button size="xs" variant="ghost" onClick={() => update({ temperature: "", maxTokens: "", retries: "" })}>
@@ -85,7 +85,7 @@ export function ModelSettings({ saved, update, tools, offer, model }: Props) {
       </section>
       {tools.length > 0 && (
         <section className="space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="studio-head">
             <h2 className="font-medium">Tools</h2>
             <span className="text-xs text-muted">{enabled ? `${enabled} enabled` : "None enabled"}</span>
           </div>
