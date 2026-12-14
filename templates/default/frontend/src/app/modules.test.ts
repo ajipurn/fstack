@@ -22,4 +22,12 @@ describe("withModuleTabs", () => {
     expect(withModuleTabs(tabs, [])).toEqual(tabs);
     expect(targets(withModuleTabs(tabs.slice(0, 1), [tab("/widgets", "Workspace")]))).toEqual(["/", "/widgets"]);
   });
+
+  it("puts them right after the tab they follow, when there is one", () => {
+    const targets = (list: Tab[]) => list.map((item) => item.to);
+    const core = [tab("/", "Workspace"), tab("/tools", "Workspace"), tab("/usage", "Workspace"), ...tabs.slice(1)];
+    const extra = [tab("/a", "Workspace"), tab("/b", "Workspace")];
+    expect(targets(withModuleTabs(core, extra, "/tools"))).toEqual(["/", "/tools", "/a", "/b", "/usage", "/configure", "/help"]);
+    expect(targets(withModuleTabs(core, extra, "/gone"))).toEqual(["/", "/tools", "/usage", "/a", "/b", "/configure", "/help"]);
+  });
 });

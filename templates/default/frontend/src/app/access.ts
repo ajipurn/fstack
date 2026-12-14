@@ -11,7 +11,6 @@ export const PAGE_ACCESS: Record<string, Permission[]> = {
   "/": ["usage.view"], // Overview shows Usage's figures and calls
   "/playground": ["playground.use"],
   "/agents": ["agents.view"],
-  "/audio": ["audio.view"],
   "/prompts": ["prompts.view"],
   "/usage": ["usage.view"],
   "/configure/providers": ["providers.view"],

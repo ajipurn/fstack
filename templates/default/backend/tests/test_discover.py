@@ -1,5 +1,5 @@
 """Features (app/core/discover.py): a feature is a package in app/features whose modules plug
-into the registries: routes, tables, job handlers, outputs, tools and permissions. These
+into the registries: routes, uploads, tables, job handlers, outputs, tools and permissions. These
 tests build features in a temporary folder, and import a project's own in fresh
 interpreters."""
 
@@ -32,7 +32,7 @@ from tests.conftest import ACCESS_KEY
 BACKEND = Path(__file__).resolve().parents[1]
 OWNER = {"Authorization": f"Bearer {ACCESS_KEY}"}
 # The modules a feature may have, each named after the registry it fills.
-PARTS = ("routes", "tables", "handlers", "outputs", "tools", "permissions")
+PARTS = ("routes", "uploads", "tables", "handlers", "outputs", "tools", "permissions")
 
 PERMISSIONS = """
     from enum import StrEnum
@@ -63,14 +63,15 @@ ROUTES = """
     def read(_: Actor):
         return {"ok": True}
 """
-# Takes bodies up to 2 MiB, read in the endpoint once the access key is checked.
-UPLOAD = """
+# Takes raw bodies up to 2 MiB under its prefix, read in the endpoint once the access key is
+# checked: less than the core's uploads take, under the longer prefix.
+UPLOADS = """
     from fastapi import APIRouter, Request
 
     from app.api.deps import Actor, allowed
 
     MAX_BODY_BYTES = 2 * 1024 * 1024
-    router = APIRouter(prefix="/api/imports")
+    router = APIRouter(prefix="/api/uploads/imports")
 
 
     @router.post("", dependencies=[allowed()])
@@ -141,6 +142,7 @@ TOOLS = """
 """
 DEMO = {
     "routes": ROUTES,
+    "uploads": UPLOADS,
     "tables": TABLES,
     "handlers": HANDLERS,
     "outputs": OUTPUTS,
@@ -377,32 +379,34 @@ def test_a_permission_listed_twice_stops_the_api_naming_both(plug: Plug, databas
         create_app(database)
 
 
-def test_a_feature_takes_bodies_up_to_its_own_limit(plug: Plug, database: str) -> None:
-    plug({"imports": {"routes": UPLOAD}})
+def test_a_features_uploads_take_bodies_up_to_their_own_limit(plug: Plug, database: str) -> None:
+    plug({"demo": {"routes": ROUTES, "permissions": PERMISSIONS, "uploads": UPLOADS}})
     from app.main import MAX_BODY_BYTES, create_app
 
     assert api_modules.body_limits() == {
         "/api/uploads": uploads.MAX_BODY_BYTES,
-        "/api/imports": 2 * MAX_BODY_BYTES,
+        "/api/uploads/imports": 2 * MAX_BODY_BYTES,
     }
     key = {**OWNER, "Content-Type": "text/csv"}
     larger = b"x" * (MAX_BODY_BYTES + 10)
     with TestClient(create_app(database)) as client:
-        assert client.post("/api/imports", content=larger, headers=key).json() == {
-            "size": len(larger)
-        }
-        streamed = client.post("/api/imports", content=iter([larger]), headers=key)
+        taken = client.post("/api/uploads/imports", content=larger, headers=key)
+        assert taken.json() == {"size": len(larger)}
+        streamed = client.post("/api/uploads/imports", content=iter([larger]), headers=key)
         assert streamed.json() == {"size": len(larger)}
         # Signed out, the key is checked before the body is read.
-        assert client.post("/api/imports", content=larger).status_code == 401
+        assert client.post("/api/uploads/imports", content=larger).status_code == 401
         too_large = b"x" * (2 * MAX_BODY_BYTES + 1)
-        for path, body in [
-            ("/api/imports", too_large),
-            ("/api/imports", iter([too_large])),
-            ("/api/imports-old", larger),  # under its prefix only
-            ("/api/jobs", larger),
+        for path, body, status in [
+            # Its own limit, under its prefix: the longest one that matches.
+            ("/api/uploads/imports", too_large, 413),
+            ("/api/uploads/imports", iter([too_large]), 413),
+            ("/api/uploads/imports-old", too_large, 404),  # the core's uploads' limit
+            # The feature's other routes keep 1 MiB, as every route outside /api/uploads/ does.
+            ("/api/demo", larger, 413),
+            ("/api/jobs", larger, 413),
         ]:
-            assert client.post(path, content=body, headers=key).status_code == 413, path
+            assert client.post(path, content=body, headers=key).status_code == status, path
 
 
 # ── fresh interpreters ───────────────────────────────────────────────────────
@@ -436,7 +440,7 @@ def paths(routes):
     return [route.path for route in iter_route_contexts(routes)]
 
 
-router = getattr(module, "router", None) if first.endswith(".routes") else None
+router = getattr(module, "router", None) if first.endswith((".routes", ".uploads")) else None
 print(json.dumps({
     "paths": paths(app.main.app.routes),
     "core": paths(api_router.routes),

@@ -131,8 +131,8 @@ removing a member, signs out the sessions their old key opened.
 
 **Configure → Roles** ticks what each role may do. Every database starts with three: Admin
 may do everything. Editor may do everything but manage providers, models, settings, jobs,
-members and roles, or clear usage history. Viewer may only look at prompts, agents, audio,
-usage, jobs and providers. Edit them, delete them, or add your own; a role that members
+members and roles, or clear usage history. Viewer may only look at prompts, agents, usage,
+jobs and providers. Edit them, delete them, or add your own; a role that members
 still hold can't be deleted. A permission change applies on its members' next request. A
 member whose role can manage members and roles can change anyone's role, their own too:
 treat their key as the owner's.
@@ -236,32 +236,18 @@ twice. From code, `POST /api/agents/{id}/sessions` starts a session with its fir
 reads a session with its turns, their journals and its requests, `DELETE` deletes it with
 its runs (their calls stay in Usage), and `GET /api/agent-runs/{id}` reads a run.
 
-## Audio
-
-**Audio** keeps recordings: upload audio or video files, or record from the microphone.
-Each one is decoded to mono 16 kHz FLAC with PyAV (FFmpeg comes with it), with a waveform
-computed once. Only audio and video types are decoded: FFmpeg's playlist formats could
-read other files. **Transcribe** queues an `audio.transcribe` job, so run the worker. It
-works on OpenAI and OpenAI-compatible endpoints and on Gemini. Whisper models give each
-word's time, and a word in the transcript seeks the player. A recording over about 24 MB
-or 10 minutes goes in parts, cut at quiet moments. A requeued job skips the parts it
-finished, and **Resume** on a transcript does that. **Speech** speaks text in a voice and
-keeps the result as a recording. A provider that can't transcribe or speak (Anthropic,
-Bedrock, Workers AI) answers 422 with the reason. Uploads are capped at `APP_AUDIO_MAX_MB`
-(500) and `APP_AUDIO_MAX_MINUTES` (240).
-
 ## Files
 
-Uploads and what models make (speech) are files: a row in `trans_stored_files`
+Uploads and what models make are files: a row in `trans_stored_files`
 and the bytes on disk under `APP_DATA_DIR` (`backend/.data/files`, git-ignored), or in an
 S3 bucket when `APP_S3_BUCKET` is set (`APP_S3_PREFIX`, `APP_S3_REGION`,
 `APP_S3_ENDPOINT_URL` for an S3-compatible service; blank keys use the AWS credential
 chain). A file is kept only if its first bytes are a type the app knows (PNG, JPEG, GIF,
 WebP; FLAC, MP3, WAV, Ogg, WebM, M4A), whatever its name says, and `GET /api/files/{id}`
 serves it back from disk (with Range, so audio seeks) or through a five-minute S3 link.
-Uploads stream to `/api/uploads/...` as raw bodies (`upload()` in `lib/api.ts`), capped at
-`APP_IMAGE_MAX_MB` (20) and `APP_AUDIO_MAX_MB` (500). In Docker, mount a volume at `/data`
-for the API and the worker, or set `APP_S3_BUCKET`.
+Uploads stream to `/api/uploads/...` as raw bodies (`upload()` in `lib/api.ts`): an image
+is capped at `APP_IMAGE_MAX_MB` (20), and a feature's uploads at limits of their own. In
+Docker, mount a volume at `/data` for the API and the worker, or set `APP_S3_BUCKET`.
 
 ## pui components
 
@@ -303,4 +289,6 @@ leave your applied revisions as they are.
 ## Layout
 
 See [AGENTS.md](AGENTS.md) for conventions, and [frontend/AGENTS.md](frontend/AGENTS.md) for
-the dashboard's. `uv run tasks.py help` lists every task.
+the dashboard's. A feature keeps its own README and notes in its folders,
+`backend/app/features/<f>/` and `frontend/src/features/<f>/`. `uv run tasks.py help` lists
+every task.

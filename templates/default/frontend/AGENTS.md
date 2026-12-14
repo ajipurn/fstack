@@ -57,7 +57,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   text models of one provider or several, grouped by provider, with their catalog names,
   context and billed prices from `/providers/{id}/models`, and any typed id, which runs on
   the chosen provider; its value is a `ModelRef`, `{ provider, model }`), ModelPicker (pui's Combobox over a plain list
-  of model ids: the audio pages and a prompt's test run), TablePager (pui's Pagination at a
+  of model ids: a prompt's test run), TablePager (pui's Pagination at a
   table's foot, with `usePager` and `useLocalTable`), SelectionBar (pui's SelectionToolbar,
   `inverted`, floating at the window's foot while rows are ticked), SaveBar.
 - Providers uses a compact connection list with a shared Panel, PUI menus and a TablePager
@@ -80,7 +80,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   values people copy belong in the row's detail (`CopyButton`). Every table is a
   `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
   foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,
-  recordings, runs, jobs) pages on the server: `usePager(scope, filters)` gives
+  runs, jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
   (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
   1. A short table the browser holds whole (agents, prompts) is
@@ -107,9 +107,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   20rem panel (`ModelSettings`: the model, parameters and tools; `PromptEditor`: system
   message, example turns, variables) beside its AiChat, with Compare in the header. Comparing,
   it is two AiChats (`composer={false}`, each with its own model) over one `ChatComposer`
-  that sends to both (`AiChatHandle.send`). Audio's recordings are their list beside the open one
-  (`.recordings`, the same container query; stacked when narrower): `?recording=` opens one,
-  else the page's first, and its row is lit.
+  that sends to both (`AiChatHandle.send`).
 - Icons are Tabler's, as pui's are, from `ui/icons.tsx`: the theme's icon stroke
   (`--pui-icon-stroke`), 16px unless CSS sizes them. An icon it doesn't list is
   `glyph(IconName)` in the file that needs it, so `fstack update` never merges into the list.

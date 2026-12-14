@@ -14,7 +14,7 @@ export type ConfigurePage = { to: string; label: string; icon: ReactNode; lazy: 
 export type Module = {
   /** Routes beside the core pages (`{ path: "widgets", lazy: … }`), on paths of their own. */
   routes?: RouteObject[];
-  /** Main navigation tabs, just before Settings. */
+  /** Main navigation tabs, right after the Playground, beside the other tools. */
   tabs?: Tab[];
   /** Pages under Configure (`to` is relative: "widgets" is /configure/widgets), on paths of their own. */
   configure?: ConfigurePage[];
@@ -35,9 +35,11 @@ export const MODULE_TABS = MODULES.flatMap((module) => module.tabs ?? []);
 export const MODULE_CONFIGURE = MODULES.flatMap((module) => module.configure ?? []);
 export const MODULE_ACCESS: Record<string, Permission[]> = Object.assign({}, ...MODULES.map((module) => module.access ?? {}));
 
-/** `tabs` with `extra` (the modules' tabs) just before the first Settings tab, or at the end
- *  without one: the rest keep their order, and so their sidebar groups. */
-export function withModuleTabs(tabs: Tab[], extra: Tab[] = MODULE_TABS): Tab[] {
-  const at = tabs.findIndex((tab) => tab.group === "Settings");
+/** `tabs` with `extra` (the modules' tabs) right after the tab to `after`; without one, just
+ *  before the first Settings tab, or at the end without that. The rest keep their order, and
+ *  so their sidebar groups. */
+export function withModuleTabs(tabs: Tab[], extra: Tab[] = MODULE_TABS, after?: string): Tab[] {
+  const anchor = after === undefined ? -1 : tabs.findIndex((tab) => tab.to === after);
+  const at = anchor >= 0 ? anchor + 1 : tabs.findIndex((tab) => tab.group === "Settings");
   return at < 0 ? [...tabs, ...extra] : [...tabs.slice(0, at), ...extra, ...tabs.slice(at)];
 }

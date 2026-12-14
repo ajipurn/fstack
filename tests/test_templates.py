@@ -73,14 +73,15 @@ def test_template_makefile_has_the_standard_tasks(name):
     assert STANDARD_TASKS <= targets, f"{name}'s Makefile lacks {sorted(STANDARD_TASKS - targets)}"
 
 
-def test_the_default_template_ships_no_features():
+def test_the_default_templates_features_plug_in_on_both_sides():
     """A feature plugs in as backend/app/features/<f>/ (backend/app/core/discover.py) and
     frontend/src/features/<f>/module.ts (frontend/src/app/modules.ts). The default template
-    has none: every registry is the core one."""
+    has every feature fstack offers, each on both sides: Audio, so far."""
     _, tree = _render(DEFAULT_TEMPLATE)
-    feature = re.compile(r"backend/app/features/(?!__init__\.py$).*|frontend/src/features/[^/]+/module\.ts")
+    backend = {m[1] for rel in tree if (m := re.fullmatch(r"backend/app/features/([^_/][^/]*)/__init__\.py", rel))}
+    frontend = {m[1] for rel in tree if (m := re.fullmatch(r"frontend/src/features/([^/]+)/module\.ts", rel))}
     assert "backend/app/features/__init__.py" in tree
-    assert [rel for rel in tree if feature.fullmatch(rel)] == []
+    assert backend == frontend == {"audio"}
 
 
 @pytest.mark.parametrize("name", NAMES)

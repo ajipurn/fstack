@@ -22,10 +22,9 @@ it("opens a page for a key holding any one of what it needs", () => {
   expect(canOpen("/prompts", EVERY_PERMISSION)).toBe(true);
 });
 
-// The API's registry is the one list of permissions. The dashboard names them only to ask
-// for one (useCan, PAGE_ACCESS): each must be one the registry lists.
-const BACKEND = import.meta.glob<string>("../../../backend/app/core/permissions.py", { query: "?raw", import: "default", eager: true });
-const registry = [...Object.values(BACKEND)[0].matchAll(/^\s+[A-Z_]+ = "([a-z_]+\.[a-z_]+)"$/gm)].map((match) => match[1]);
+// The API's registry is the one list of permissions (EVERY_PERMISSION reads it). The dashboard
+// names them only to ask for one (useCan, PAGE_ACCESS, a module's access): each must be one
+// the registry lists.
 const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/*.test.ts", "!../**/*.test.tsx", "!../test/**"], {
   query: "?raw",
   import: "default",
@@ -33,8 +32,8 @@ const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/*
 });
 
 it("asks only for permissions the API's registry lists", () => {
-  expect(registry.length).toBeGreaterThan(10);
-  expect(EVERY_PERMISSION).toEqual(registry);
+  expect(EVERY_PERMISSION.length).toBeGreaterThan(10);
+  expect(new Set(EVERY_PERMISSION).size).toBe(EVERY_PERMISSION.length);
   const asked = new Set(Object.values(PAGE_ACCESS).flat());
   for (const source of Object.values(SOURCES)) {
     for (const call of source.matchAll(/useCan\(([^)]*)\)/g)) {
@@ -42,5 +41,5 @@ it("asks only for permissions the API's registry lists", () => {
     }
   }
   expect(asked.size).toBeGreaterThan(10);
-  expect([...asked].filter((permission) => !registry.includes(permission))).toEqual([]);
+  expect([...asked].filter((permission) => !EVERY_PERMISSION.includes(permission))).toEqual([]);
 });

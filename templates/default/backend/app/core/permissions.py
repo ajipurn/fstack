@@ -23,8 +23,6 @@ class Permission(StrEnum):
     AGENTS_VIEW = "agents.view"
     AGENTS_EDIT = "agents.edit"
     AGENTS_RUN = "agents.run"
-    AUDIO_VIEW = "audio.view"
-    AUDIO_EDIT = "audio.edit"
     USAGE_VIEW = "usage.view"
     USAGE_MANAGE = "usage.manage"
     JOBS_VIEW = "jobs.view"
@@ -52,8 +50,6 @@ PERMISSIONS: tuple[Spec, ...] = (
     Spec(P.AGENTS_VIEW, "Agents", "View agents and their sessions"),
     Spec(P.AGENTS_EDIT, "Agents", "Create, edit and delete agents"),
     Spec(P.AGENTS_RUN, "Agents", "Run agents and approve their calls"),
-    Spec(P.AUDIO_VIEW, "Audio", "View recordings and transcripts"),
-    Spec(P.AUDIO_EDIT, "Audio", "Upload, transcribe, speak and delete recordings"),
     Spec(P.USAGE_VIEW, "Usage", "View usage"),
     Spec(P.USAGE_MANAGE, "Usage", "Clear usage history"),
     Spec(P.JOBS_VIEW, "Jobs", "View jobs"),

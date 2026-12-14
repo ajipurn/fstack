@@ -50,7 +50,7 @@ class BodyLimit:
 
     def __init__(self, app: ASGIApp, limits: dict[str, int] | None = None) -> None:
         self.app = app
-        # A routes module's own MAX_BODY_BYTES (uploads', a feature's), by its router's
+        # An uploads module's own MAX_BODY_BYTES (the core's, a feature's), by its router's
         # prefix (app/api/modules.py).
         self.limits = limits or {}
 
@@ -168,7 +168,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return JSONResponse({"detail": detail, "issues": issues}, status_code=422)
 
     app.include_router(api_router)
-    mount(app)  # features' routers (app/features/<f>/routes.py), after every route above
+    mount(app)  # features' routers (routes.py, then uploads.py), after every route above
     return app
 
 

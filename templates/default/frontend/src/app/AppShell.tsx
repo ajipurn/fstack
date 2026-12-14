@@ -5,7 +5,6 @@ import {
   FileText,
   Gear,
   House,
-  Microphone,
   Persons,
   Plus,
   Pulse,
@@ -28,7 +27,7 @@ import { glyph } from "../ui/icons";
 import { canOpen } from "./access";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
-import { withModuleTabs } from "./modules";
+import { MODULE_TABS, withModuleTabs } from "./modules";
 import { NavTabs, type Tab } from "./NavTabs";
 import { useLook } from "./look";
 import { useNavLayout } from "./navLayout";
@@ -41,14 +40,14 @@ const TABS: Tab[] = [
   { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace" },
   { to: "/playground", label: "Playground", icon: <Comments />, group: "Workspace" },
   { to: "/agents", label: "Agents", icon: <Persons />, group: "Workspace" },
-  { to: "/audio", label: "Audio", icon: <Microphone />, group: "Workspace" },
   { to: "/prompts", label: "Prompts", icon: <FileText />, group: "Workspace" },
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
   { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },
 ];
 
-// Modules' tabs (./modules.ts) go just before Settings; TABS keep their order.
-const NAV = withModuleTabs(TABS);
+// Modules' tabs (./modules.ts) go right after the Playground, beside the other tools; TABS
+// keep their order.
+const NAV = withModuleTabs(TABS, MODULE_TABS, "/playground");
 const Lock = glyph(IconLock);
 
 /** The tabs and Configure pages the signed-in role can open (app/access.ts). */

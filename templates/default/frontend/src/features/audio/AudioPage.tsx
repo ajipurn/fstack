@@ -48,7 +48,8 @@ const transcriptCount = (n: number) => (n ? `${count(n)} transcript${n === 1 ? "
 
 /** One column, as narrow as the list beside the open recording: its name, and under it where it
  *  came from, its length, its transcripts and its age. The open one's cell says `aria-current`
- *  (its row is lit, `styles/pui.css`). */
+ *  (its row is lit, `styles/pui.css`). The list never scrolls sideways:
+ *  one column, nothing to pin (`ui/pinnedColumns.test.ts`). */
 function recordingColumn(open: string): DataTableColumn<Recording> {
   return {
     key: "name",

@@ -75,8 +75,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   row and removes them if the row fails; deleting takes the row first and the bytes after
   commit (`files.remove`, then `files.discard`). Storage keys are made by the server, never
   taken from a request.
-- Large bodies only under `/api/uploads` (`routes/uploads.py`, the one `MAX_BODY_BYTES`
-  above 1 MiB): raw-body routes with no body parameter, streamed to a temp file with
+- Large bodies only under `/api/uploads/` (`routes/uploads.py` and a feature's `uploads.py`,
+  the only `MAX_BODY_BYTES` above 1 MiB; nginx passes large bodies there alone): raw-body
+  routes with no body parameter, streamed to a temp file with
   `_upload.receive(request, limit)` after `Actor`. Every JSON route keeps 1 MiB, signed
   out too (FastAPI reads a body parameter before the access key is checked).
 
@@ -151,9 +152,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `(run, step)`: `ToolContext.step` names the step.
 - Transcription and speech are `app/llm/media.py`'s, and `media.supports(kind, base_url,
   capability)` says which providers can. A probe lists each capability's models
-  (`master_providers.media_models`) beside the text ones. Audio is decoded only by
-  `core/audio.py` (PyAV), and only after `services/files.sniff` names an audio or video
-  type: FFmpeg's playlist formats can open other files.
+  (`master_providers.media_models`) beside the text ones.
 
 ## Frontend rules
 
@@ -164,16 +163,19 @@ In `frontend/AGENTS.md`, which agents load when they work under `frontend/`.
 A feature plugs into the app with modules named after the registries it fills, instead of
 editing them (`app/core/discover.py`), so `fstack update` never merges into the
 registries. A feature is a package, `backend/app/features/<f>/`, with an empty
-`__init__.py`; a package whose name starts with `_` is none. A default project has no
-features, and every registry is then the core one. The app reads these modules of each
-feature, in feature order; the rest (its services, schemas, helpers) is the feature's own:
+`__init__.py`; a package whose name starts with `_` is none. Without features, every
+registry is the core one. The app reads these modules of each feature, in feature order;
+the rest (its services, schemas, helpers) is the feature's own:
 
 - `routes.py` with a `router` (prefix `/api/<f>`, every route takes `Actor` and declares
   `allowed(...)`): `create_app()` mounts it after the routes `app/api/router.py` registers
-  (`app/api/modules.py`). Bodies are capped at 1 MiB: a feature that takes larger files
-  sets `MAX_BODY_BYTES`, which applies under its prefix, and reads such a body in the
-  endpoint, after `Actor` (`await request.body()`; `upload(path, file)` in `lib/api.ts`
-  sends one): a body parameter is read before the access key is checked.
+  (`app/api/modules.py`). Its bodies are capped at 1 MiB, as every JSON route's are.
+- `uploads.py` with a `router` for large raw bodies (a file's bytes, as `upload(path,
+  file)` in `lib/api.ts` sends them) and `MAX_BODY_BYTES`, the most it takes. Its prefix
+  is under `/api/uploads/` (`/api/uploads/<x>`), and the limit applies under that prefix:
+  a path takes the limit of the longest prefix it starts with. Its routes have no body
+  parameter and read the body after `Actor`, with `_upload.receive(request, limit)`.
+  `create_app()` mounts it after the features' routes.
 - `tables.py`: tables on `app.db.tables.metadata`, built like the core ones (`MYSQL`,
   `ts()`, `large_text()`). Their names are plain `master_`/`trans_`/`sys_` ones like the
   core's, with no feature infix (`trans_participants`), so all tables share one namespace.
@@ -189,8 +191,8 @@ feature, in feature order; the rest (its services, schemas, helpers) is the feat
   their `Spec`s. `permissions.registry()` lists the core's, then each feature's: the roles
   checklist shows them, the owner's key holds them, and `allowed(...)` takes any of them.
 - `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access }
-  satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs before
-  Settings, pages under Configure, each on a path no other page uses (`router.test.ts`), and
+  satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs right
+  after the Playground, pages under Configure, each on a path no other page uses (`router.test.ts`), and
   what each page needs (`app/access.ts`). It loads with the shell: pages behind `lazy`,
   icons with `createElement`, types imported as types.
 
@@ -199,7 +201,12 @@ A key or permission that two of them define, a module without its `HANDLERS`, `O
 `TOOLS` or `PERMISSIONS`, or one that reads its registry while it is imported (an import
 cycle) stops them there. `tests/test_discover.py` imports each feature's modules first in a
 fresh interpreter, `test_security` holds every route, a feature's too, to the access key,
-and `test_permissions` to a permission the registry lists.
+`test_permissions` to a permission the registry lists, and `test_files` every large-body
+prefix to `/api/uploads/`.
+
+fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
+and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`
+(as `frontend/` does): `backend/app/features/<f>/` and `frontend/src/features/<f>/`.
 
 Migrations:
 

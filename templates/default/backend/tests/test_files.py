@@ -104,13 +104,15 @@ def test_uploads_need_the_access_key_before_any_byte_is_read(database: str) -> N
 
 def test_only_uploads_take_large_bodies_and_they_declare_none() -> None:
     """A large limit applies to its whole prefix, and FastAPI reads a body parameter before
-    the access key is checked: so the prefix with one holds raw-body routes only."""
+    the access key is checked: so a prefix with one (the core's uploads, a feature's
+    uploads.py) is under /api/uploads/, which holds raw-body routes only. nginx, too, only
+    passes large bodies there (frontend/nginx.conf)."""
     from app.api.modules import body_limits
     from app.main import MAX_BODY_BYTES, create_app
 
     limits = body_limits()
-    assert set(limits) == {"/api/uploads"}
     assert limits["/api/uploads"] > MAX_BODY_BYTES
+    assert [prefix for prefix in limits if not f"{prefix}/".startswith("/api/uploads/")] == []
     paths = create_app().openapi()["paths"]
     under = [ops for path, ops in paths.items() if path.startswith("/api/uploads/")]
     assert under

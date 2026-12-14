@@ -75,15 +75,16 @@ or template changes a project has to act on (a migration, a new dependency, a
   revision. A revision of your own whose `down_revision` names 0001–0012 (a merge
   revision too) names `"0013"` instead. `fstack update` removes the merged files; one you
   changed stays (`! kept`): delete it.
-- **A feature is a package, `backend/app/features/<f>/`.** Its `routes.py`, `tables.py`,
-  `handlers.py`, `outputs.py`, `tools.py` and `permissions.py` fill the registries, in
-  feature order (`app/core/discover.py`). Its router is mounted after the core routes, and
-  its `MAX_BODY_BYTES` applies under the router's prefix. The API also loads the features'
-  tools and permissions as it starts, and the worker their tools. A default project has no
-  features, so nothing changes until you add one. The flat module files are gone:
-  `app/api/routes/<m>.py` is no longer mounted on its own, and `app/db/tables_<m>.py`,
-  `app/workers/handlers_<m>.py`, `app/llm/outputs_<m>.py` and `app/services/tools_<m>.py`
-  are no longer read. Move such a module into a feature package of its own.
+- **A feature is a package, `backend/app/features/<f>/`.** Its `routes.py`, `uploads.py`,
+  `tables.py`, `handlers.py`, `outputs.py`, `tools.py` and `permissions.py` fill the
+  registries, in feature order (`app/core/discover.py`). Its routers are mounted after the
+  core routes, and the one in `uploads.py`, under `/api/uploads/`, takes raw bodies up to
+  its own `MAX_BODY_BYTES`. The API also loads the features' tools and permissions as it
+  starts, and the worker their tools. Audio is the first of fstack's (below). The flat
+  module files are gone: `app/api/routes/<m>.py` is no longer mounted on its own, and
+  `app/db/tables_<m>.py`, `app/workers/handlers_<m>.py`, `app/llm/outputs_<m>.py` and
+  `app/services/tools_<m>.py` are no longer read. Move such a module into a feature
+  package of its own.
 - **Permissions come from a registry, a feature's too.** `permissions.registry()` lists the
   core's `PERMISSIONS` (it was `REGISTRY`), then each feature's: a StrEnum of its own and a
   `PERMISSIONS` tuple of `Spec`s in its `permissions.py`. `Spec.permission` is a `str`.
@@ -99,7 +100,25 @@ or template changes a project has to act on (a migration, a new dependency, a
   revision. `merge_heads` also joins heads that are all fstack's. `adopt(tables)`
   (`app/db/migrations.py`) is for a feature's first revision: a database that has all of
   its tables keeps them, one with none gets them, and one with only some stops before
-  anything is changed. This release adds no revision.
+  anything is changed.
+- **Audio is a feature.** Its routes, the recordings upload, its service, its PyAV decoding,
+  its tables, the `audio.transcribe` job and its permissions move out of the core into
+  `backend/app/features/audio/`, its tests into `backend/tests/audio/`, and its page's
+  route, tab and access into `frontend/src/features/audio/module.ts`. Its rules and README
+  are in those folders now. The URLs, the job kind, the tables and the permissions'
+  values stay as they were: `Permission.AUDIO_VIEW` and `AUDIO_EDIT` are now
+  `AudioPermission.VIEW` and `EDIT` (`app/features/audio/permissions.py`). The Audio tab
+  moves after Usage, where modules' tabs go, and its permissions come last in the roles
+  checklist. `POST /api/uploads/recordings` keeps taking up to `APP_AUDIO_MAX_MB`, from the
+  feature's `uploads.py`; the core's uploads now take 100 MiB at most (`APP_IMAGE_MAX_MB`'s
+  ceiling), and `APP_AUDIO_*` stay in `app/core/config.py`. Revision 0013 no longer makes
+  `trans_recordings` and `trans_transcripts`: Audio's own revision 0015
+  (`backend/alembic/versions/audio/`, branch `audio`, on 0013) makes them, and a database
+  that has them already keeps them, rows and all. After `fstack update`, run
+  `uv run tasks.py migrate`. Code of your own that imports `app.services.audio`,
+  `app.core.audio`, `TranscriptionCreate` or `SpeechCreate` imports them from
+  `app.features.audio` (`service`, `decode`, `schemas`) instead. One of the old files you
+  changed stays (`! kept`): move your change into the feature and delete it.
 
 ## 0.12.0 — 2026-12-14
 

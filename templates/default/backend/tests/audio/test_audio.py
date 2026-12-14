@@ -11,14 +11,13 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core import audio as core_audio
-from app.core.audio import load_pcm
 from app.core.config import get_settings
 from app.db.session import transaction
+from app.features.audio import decode, service
+from app.features.audio.decode import load_pcm
 from app.llm import media
 from app.llm.backends import ModelSpec, Usage
 from app.llm.client import CallFailed
-from app.services import audio
 from app.workers import worker
 from tests.conftest import ACCESS_KEY, add_provider
 
@@ -195,6 +194,25 @@ def test_a_file_without_audio_is_refused_and_nothing_is_kept(client: TestClient)
     assert client.get("/api/audio/recordings").json() == []
 
 
+def test_an_upload_may_be_larger_than_a_json_body_up_to_its_own_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recordings upload takes up to APP_AUDIO_MAX_MB; Audio's JSON routes keep the
+    1 MiB every JSON route has."""
+    from app.main import MAX_BODY_BYTES
+
+    wav = tone(30.0)
+    assert len(wav) > MAX_BODY_BYTES
+    assert upload(client, wav).status_code == 201
+    speech = {"provider_id": "x", "model": "tts", "voice": "alloy", "text": "x" * len(wav)}
+    assert client.post("/api/audio/speech", json=speech).status_code == 413
+    monkeypatch.setenv("APP_AUDIO_MAX_MB", "1")
+    get_settings.cache_clear()
+    refused = upload(client, wav)
+    assert refused.status_code == 413
+    assert refused.json() == {"detail": "The file is larger than 1 MB."}
+
+
 def limit_minutes(monkeypatch: pytest.MonkeyPatch, minutes: int) -> None:
     monkeypatch.setenv("APP_AUDIO_MAX_MINUTES", str(minutes))
     get_settings.cache_clear()
@@ -203,14 +221,14 @@ def limit_minutes(monkeypatch: pytest.MonkeyPatch, minutes: int) -> None:
 def counting_decodes(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """The samples of every frame decoded from now on."""
     decoded: list[int] = []
-    original = core_audio._resampled
+    original = decode._resampled
 
     def counted(container, fmt: str, rate: int):
         for frame in original(container, fmt, rate):
             decoded.append(frame.samples)
             yield frame
 
-    monkeypatch.setattr(core_audio, "_resampled", counted)
+    monkeypatch.setattr(decode, "_resampled", counted)
     return decoded
 
 
@@ -235,10 +253,10 @@ def test_decoding_stops_once_past_the_limit_when_the_container_does_not_say(
 ) -> None:
     source, dest = tmp_path / "long.wav", tmp_path / "out.flac"
     source.write_bytes(tone(5.0, rate=8000))
-    monkeypatch.setattr(core_audio, "declared_seconds", lambda container: 0.0)
+    monkeypatch.setattr(decode, "declared_seconds", lambda container: 0.0)
     decoded = counting_decodes(monkeypatch)
-    with pytest.raises(core_audio.TooLong):
-        core_audio.extract_audio(source, dest, max_seconds=1.0)
+    with pytest.raises(decode.TooLong):
+        decode.extract_audio(source, dest, max_seconds=1.0)
     assert not dest.exists()
     assert 16000 < sum(decoded) < 2 * 16000
 
@@ -331,7 +349,7 @@ def test_a_long_recording_is_sent_in_parts_cut_in_its_pauses(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setattr(audio, "CHUNK_SECONDS", 1.0)
+    monkeypatch.setattr(service, "CHUNK_SECONDS", 1.0)
     provider = add_provider(client)
     item = upload(client, tone(2.5, quiet=((0.7, 1.0), (1.6, 1.9)))).json()
     queued = transcribe(client, item, provider)
@@ -355,7 +373,7 @@ def test_a_requeued_transcription_skips_the_parts_it_finished(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client, database = any_client, any_database
-    monkeypatch.setattr(audio, "CHUNK_SECONDS", 1.0)
+    monkeypatch.setattr(service, "CHUNK_SECONDS", 1.0)
     provider = add_provider(client)
     item = upload(client, tone(2.5, quiet=((0.7, 1.0), (1.6, 1.9)))).json()
     fake_audio.failures = {2: 400}
@@ -384,7 +402,7 @@ def test_a_stopped_transcription_resumes_after_the_parts_it_finished(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client, database = any_client, any_database
-    monkeypatch.setattr(audio, "CHUNK_SECONDS", 1.0)
+    monkeypatch.setattr(service, "CHUNK_SECONDS", 1.0)
     provider = add_provider(client)
     item = upload(client, tone(2.5, quiet=((0.7, 1.0), (1.6, 1.9)))).json()
     fake_audio.failures = {2: 400}
@@ -433,7 +451,7 @@ def test_only_the_lease_holder_writes_a_transcript(
     queued = transcribe(client, upload(client, tone(1.0)).json(), provider)
     stale = JobContext(queued["job_id"], database, None, lambda: False, lease_token="not-mine")
     with pytest.raises(Cancelled):
-        audio.run_transcription({"transcript_id": queued["id"]}, stale)
+        service.run_transcription({"transcript_id": queued["id"]}, stale)
     assert transcript(client, queued)["status"] == "queued"
     assert fake_audio.transcriptions == []
     job = client.post("/api/jobs", json={"kind": "audio.transcribe", "payload": {"x": 1}})

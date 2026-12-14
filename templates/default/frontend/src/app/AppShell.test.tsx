@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../lib/query";
 import { signIn } from "../test/session";
 import { AppShell } from "./AppShell";
+import { MODULE_TABS } from "./modules";
 
 let root: Root;
 beforeEach(() => {
@@ -69,7 +70,9 @@ it("starts a role on the first page it can open", async () => {
 it("opens every page for the owner's key", async () => {
   signIn();
   await open("/");
-  expect(tabs()).toEqual(["Overview", "Playground", "Agents", "Audio", "Prompts", "Usage", "Configure"]);
+  // Every module's tabs right after the Playground, then the rest of the core's.
+  const modules = MODULE_TABS.map((tab) => tab.label);
+  expect(tabs()).toEqual(["Overview", "Playground", ...modules, "Agents", "Prompts", "Usage", "Configure"]);
   expect(document.querySelector('[aria-label^="Account menu, Owner"]')).toBeTruthy();
   expect(document.body.textContent).toContain("Overview page");
 });

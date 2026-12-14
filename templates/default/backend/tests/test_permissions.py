@@ -16,9 +16,12 @@ from app.core.permissions import PERMISSIONS, Permission, everything, registry
 from tests.conftest import ACCESS_KEY
 
 P = Permission
-# The routes fstack serves and what each needs; () = any signed-in key. A feature's routes,
-# and a project's own, are held to declaring one by the tests after this table.
-TABLE: dict[tuple[str, str], tuple[Permission, ...]] = {
+# Routes and what each needs: (method, path) → the permissions any one of which lets a key
+# through; () = any signed-in key.
+Table = dict[tuple[str, str], tuple[str, ...]]
+# The core's routes. A feature's routes, and a project's own, are held to declaring one by
+# the tests after this table; fstack's features check theirs with `needs` and `answers_by`.
+TABLE: Table = {
     ("GET", "/api/auth/me"): (),
     ("GET", "/api/providers"): (P.PROVIDERS_VIEW,),
     ("GET", "/api/providers/{provider_id}/models"): (P.PROVIDERS_VIEW,),
@@ -56,15 +59,6 @@ TABLE: dict[tuple[str, str], tuple[Permission, ...]] = {
     ("POST", "/api/agent-runs/{run_id}/decision"): (P.AGENTS_RUN,),
     ("POST", "/api/agent-runs/{run_id}/resume"): (P.AGENTS_RUN,),
     ("POST", "/api/agent-runs/{run_id}/cancel"): (P.AGENTS_RUN,),
-    ("GET", "/api/audio/recordings"): (P.AUDIO_VIEW,),
-    ("GET", "/api/audio/recordings/{recording_id}"): (P.AUDIO_VIEW,),
-    ("GET", "/api/audio/recordings/{recording_id}/waveform"): (P.AUDIO_VIEW,),
-    ("DELETE", "/api/audio/recordings/{recording_id}"): (P.AUDIO_EDIT,),
-    ("POST", "/api/audio/recordings/{recording_id}/transcriptions"): (P.AUDIO_EDIT,),
-    ("GET", "/api/audio/recordings/{recording_id}/transcriptions"): (P.AUDIO_VIEW,),
-    ("GET", "/api/audio/transcriptions/{transcript_id}"): (P.AUDIO_VIEW,),
-    ("POST", "/api/audio/transcriptions/{transcript_id}/resume"): (P.AUDIO_EDIT,),
-    ("POST", "/api/audio/speech"): (P.AUDIO_EDIT,),
     ("GET", "/api/models"): (),
     ("POST", "/api/models/delete"): (P.MODELS_MANAGE,),
     ("POST", "/api/models/restore"): (P.MODELS_MANAGE,),
@@ -94,7 +88,6 @@ TABLE: dict[tuple[str, str], tuple[Permission, ...]] = {
     ("DELETE", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
     ("POST", "/api/members/{member_id}/key"): (P.ROLES_MANAGE,),
     ("POST", "/api/uploads/attachments"): (P.PLAYGROUND_USE, P.AGENTS_RUN),
-    ("POST", "/api/uploads/recordings"): (P.AUDIO_EDIT,),
     ("GET", "/api/files/{file_id}"): (),
     ("DELETE", "/api/files/{file_id}"): (P.PLAYGROUND_USE, P.AGENTS_RUN),
 }
@@ -183,14 +176,19 @@ def test_a_route_without_a_gate_is_named() -> None:
     assert undeclared(app.routes) == ["GET /api/widgets", "POST /api/widgets"]
 
 
-def test_fstacks_routes_need_what_the_table_says(database: str) -> None:
+def needs(database: str, table: Table) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """What the routes in `table` declare they need, and what the table says, by "GET /api/x"."""
     from app.main import create_app
 
     found = gates(create_app(database).routes)
-    declared = {name: set(found[name][0].permissions) for name in found}
-    assert {f"{m} {p}": set(need) for (m, p), need in TABLE.items()} == {
-        name: declared[name] for name in (f"{m} {p}" for m, p in TABLE)
-    }
+    names = [f"{m} {p}" for m, p in table]
+    declared = {name: set(found[name][0].permissions) if name in found else None for name in names}
+    return declared, {f"{m} {p}": set(need) for (m, p), need in table.items()}
+
+
+def test_fstacks_routes_need_what_the_table_says(database: str) -> None:
+    declared, wanted = needs(database, TABLE)
+    assert declared == wanted
 
 
 # ── and answers by it ────────────────────────────────────────────────────────
@@ -204,7 +202,7 @@ def api(database: str) -> Iterator[TestClient]:
         yield test_client
 
 
-def member_key(api: TestClient, permissions: Iterable[Permission]) -> str:
+def member_key(api: TestClient, permissions: Iterable[str]) -> str:
     """The key of a member whose role holds exactly `permissions`, made once per app."""
     made: dict[frozenset, str] = api.app.state.__dict__.setdefault("member_keys", {})
     wanted = frozenset(permissions)
@@ -227,17 +225,24 @@ def call(api: TestClient, method: str, path: str, key: str) -> int:
     return api.request(method, url, json=body, headers=headers).status_code
 
 
-def test_a_role_without_the_permission_gets_403_and_one_with_it_gets_through(
-    api: TestClient,
-) -> None:
+def answers_by(api: TestClient, table: Table) -> None:
+    """A member whose role holds nothing gets 403 from every route in `table` that needs a
+    permission; one holding any one of what a route needs gets through, and so does the
+    owner's key."""
     nothing = member_key(api, [])
-    refused = {f"{m} {p}" for (m, p), need in TABLE.items() if call(api, m, p, nothing) == 403}
-    assert refused == {f"{m} {p}" for (m, p), need in TABLE.items() if need}
-    for (method, path), need in TABLE.items():
+    refused = {f"{m} {p}" for (m, p), need in table.items() if call(api, m, p, nothing) == 403}
+    assert refused == {f"{m} {p}" for (m, p), need in table.items() if need}
+    for (method, path), need in table.items():
         for permission in need:  # any one of them is enough
             assert call(api, method, path, member_key(api, [permission])) != 403, (method, path)
         # and the owner's key, which holds them all
         assert call(api, method, path, ACCESS_KEY) != 403, (method, path)
+
+
+def test_a_role_without_the_permission_gets_403_and_one_with_it_gets_through(
+    api: TestClient,
+) -> None:
+    answers_by(api, TABLE)
 
 
 def test_the_403_names_what_the_role_cant_do(api: TestClient) -> None:

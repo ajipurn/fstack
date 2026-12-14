@@ -6,9 +6,10 @@ A database still at 0001–0012 is migrated with fstack 0.12.0's template first
 anything when the database already has one of these tables (another app's, or another
 fstack project's): MySQL commits each table on its own.
 
-A database that ran the old 0007, 0008 and 0012 has five CHECK constraints named twice over
-(`ck_trans_recordings_ck_trans_recordings_valid_source`); here they're named once. A later
-revision that changes one of them finds its name by inspection.
+A database that ran the old 0007 and 0012 has CHECK constraints named twice over
+(`ck_trans_agent_runs_ck_trans_agent_runs_valid_status`); here they're named once. A later
+revision that changes one of them finds its name by inspection. Audio's tables are its own
+revision's, 0015 (versions/audio/).
 
 Revision ID: 0013
 Revises:
@@ -43,9 +44,7 @@ TABLES = (
     "trans_agent_steps",
     "trans_jobs",
     "trans_llm_calls",
-    "trans_recordings",
     "trans_stored_files",
-    "trans_transcripts",
 )
 
 
@@ -390,27 +389,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_llm_calls_run_id", "trans_llm_calls", ["run_id"], unique=False)
     op.create_table(
-        "trans_recordings",
-        sa.Column("id", sa.String(length=80), nullable=False),
-        sa.Column("name", sa.String(length=255), server_default="", nullable=False),
-        sa.Column("file_id", sa.String(length=80), nullable=False),
-        sa.Column("source", sa.String(length=20), nullable=False),
-        sa.Column("duration_s", sa.Double(), nullable=False),
-        sa.Column("sample_rate", sa.Integer(), nullable=False),
-        sa.Column("bytes", sa.BigInteger(), nullable=False),
-        sa.Column("peaks", sa.Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=False),
-        sa.Column("created_by", sa.String(length=80), nullable=True),
-        sa.Column("created_at", sa.String(length=40), nullable=False),
-        sa.CheckConstraint(
-            "source IN ('upload','speech')", name=op.f("ck_trans_recordings_valid_source")
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_recordings")),
-        mysql_charset="utf8mb4",
-        mysql_collate="utf8mb4_bin",
-        mysql_engine="InnoDB",
-    )
-    op.create_index("ix_recordings_created_at", "trans_recordings", ["created_at"], unique=False)
-    op.create_table(
         "trans_stored_files",
         sa.Column("id", sa.String(length=80), nullable=False),
         sa.Column("purpose", sa.String(length=20), nullable=False),
@@ -432,39 +410,6 @@ def upgrade() -> None:
     )
     op.create_index(
         "ix_stored_files_purpose", "trans_stored_files", ["purpose", "created_at"], unique=False
-    )
-    op.create_table(
-        "trans_transcripts",
-        sa.Column("id", sa.String(length=80), nullable=False),
-        sa.Column("recording_id", sa.String(length=80), nullable=False),
-        sa.Column("provider_id", sa.String(length=80), nullable=False),
-        sa.Column("provider_name", sa.String(length=160), server_default="", nullable=False),
-        sa.Column("model", sa.String(length=200), nullable=False),
-        sa.Column("language", sa.String(length=20), nullable=True),
-        sa.Column("status", sa.String(length=20), nullable=False),
-        sa.Column("text", sa.Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True),
-        sa.Column("words", sa.Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True),
-        sa.Column("segments", sa.Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True),
-        sa.Column("parts", sa.Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True),
-        sa.Column("error", sa.String(length=1000), nullable=True),
-        sa.Column("job_id", sa.String(length=80), nullable=True),
-        sa.Column("created_by", sa.String(length=80), nullable=True),
-        sa.Column("created_at", sa.String(length=40), nullable=False),
-        sa.Column("finished_at", sa.String(length=40), nullable=True),
-        sa.CheckConstraint(
-            "status IN ('queued','running','completed','failed')",
-            name=op.f("ck_trans_transcripts_valid_status"),
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_transcripts")),
-        mysql_charset="utf8mb4",
-        mysql_collate="utf8mb4_bin",
-        mysql_engine="InnoDB",
-    )
-    op.create_index(
-        "ix_transcripts_recording_id",
-        "trans_transcripts",
-        ["recording_id", "created_at"],
-        unique=False,
     )
     op.create_table(
         "master_prompt_versions",
@@ -514,12 +459,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("master_prompt_versions")
-    op.drop_index("ix_transcripts_recording_id", table_name="trans_transcripts")
-    op.drop_table("trans_transcripts")
     op.drop_index("ix_stored_files_purpose", table_name="trans_stored_files")
     op.drop_table("trans_stored_files")
-    op.drop_index("ix_recordings_created_at", table_name="trans_recordings")
-    op.drop_table("trans_recordings")
     op.drop_index("ix_llm_calls_run_id", table_name="trans_llm_calls")
     op.drop_index("ix_llm_calls_prompt_key", table_name="trans_llm_calls")
     op.drop_index("ix_llm_calls_model", table_name="trans_llm_calls")

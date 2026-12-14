@@ -307,10 +307,10 @@ def test_admin_editor_and_viewer_are_there_from_the_start(owner: TestClient) -> 
         P.ROLES_MANAGE,
         P.JOBS_MANAGE,
     }
-    assert set(roles["viewer"]["permissions"]) == {
+    # Of the core's permissions; a feature's tests check what each role holds of its own.
+    assert set(roles["viewer"]["permissions"]) & set(Permission) == {
         P.PROMPTS_VIEW,
         P.AGENTS_VIEW,
-        P.AUDIO_VIEW,
         P.USAGE_VIEW,
         P.JOBS_VIEW,
         P.PROVIDERS_VIEW,

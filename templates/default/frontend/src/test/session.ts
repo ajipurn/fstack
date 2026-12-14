@@ -1,28 +1,18 @@
 import { keys, queryClient } from "../lib/query";
 import type { Permission, Session } from "../lib/types";
 
-/** Every permission the API's registry lists (backend app/core/permissions.py), as the
- *  owner's key holds them. app/access.test.ts keeps the two lists the same. */
-export const EVERY_PERMISSION: Permission[] = [
-  "prompts.view",
-  "prompts.edit",
-  "prompts.run",
-  "playground.use",
-  "agents.view",
-  "agents.edit",
-  "agents.run",
-  "audio.view",
-  "audio.edit",
-  "usage.view",
-  "usage.manage",
-  "jobs.view",
-  "jobs.manage",
-  "providers.view",
-  "providers.manage",
-  "models.manage",
-  "settings.edit",
-  "roles.manage",
-];
+// The API's registry: backend app/core/permissions.py, then each feature's
+// app/features/<f>/permissions.py in feature order, as their StrEnums name them.
+const REGISTRY = import.meta.glob<string>(["../../../backend/app/core/permissions.py", "../../../backend/app/features/*/permissions.py"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+/** Every permission the API's registry lists, in its order, as the owner's key holds them. */
+export const EVERY_PERMISSION: Permission[] = Object.keys(REGISTRY)
+  .sort() // core/ comes before features/, and the features go by name
+  .flatMap((path) => [...REGISTRY[path].matchAll(/^\s+[A-Z_]+ = "([a-z_]+\.[a-z_]+)"$/gm)].map((match) => match[1]));
 
 /** Signs the shared query client in, as the owner's key or as a member whose role holds
  *  `permissions`: a page rendered alone, outside Root's gate, has no session, and `useCan`

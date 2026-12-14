@@ -3,6 +3,8 @@ named after the registry they fill, instead of editing it. fstack's own features
 project's do, so `fstack update` never has to merge into the registries:
 
 - `routes.py` with a `router`: mounted after the core routes (api/modules.py)
+- `uploads.py` with a `router` under /api/uploads/ and MAX_BODY_BYTES: large raw bodies
+  (api/modules.py)
 - `tables.py`: tables on `app.db.tables.metadata`, which imports them
 - `handlers.py` with HANDLERS (and CHECKS): job kinds (`handlers.registered()`)
 - `outputs.py` with OUTPUTS: typed prompts (`app.llm.output.registered()`)

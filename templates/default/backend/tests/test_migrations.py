@@ -210,19 +210,20 @@ def test_merge_heads_runs_a_projects_own_revisions_before_fstacks_new_ones(
         BACKEND_ROOT / "alembic", scripts, ignore=shutil.ignore_patterns("versions", "__pycache__")
     )
     (scripts / "versions").mkdir()
+    versions = BACKEND_ROOT / "alembic" / "versions"
     for script in ScriptDirectory.from_config(alembic_config()).walk_revisions():
-        if FSTACK_REVISION.fullmatch(script.revision):
-            shutil.copy(script.path, scripts / "versions")
-    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+        if FSTACK_REVISION.fullmatch(script.revision) and Path(script.path).parent == versions:
+            shutil.copy(script.path, scripts / "versions")  # the core's, without the features'
+    url = f"sqlite:///{tmp_path / 'new.db'}"
+    config = alembic_config(url)
+    config.set_main_option("script_location", str(scripts))
+    head = ScriptDirectory.from_config(config).get_current_head()
     assert head is not None
     following = f"{int(head) + 1:04d}"
     own = OWN_REVISION.replace("HEAD", head)
     (scripts / "versions" / "20261220_a1b2c3d4e5f6_customer_ref.py").write_text(own)
     fstack_next = FSTACK_NEXT.replace("HEAD", head).replace("NEXT", following)
     (scripts / "versions" / f"20261221_{following}_job_note.py").write_text(fstack_next)
-    url = f"sqlite:///{tmp_path / 'new.db'}"
-    config = alembic_config(url)
-    config.set_main_option("script_location", str(scripts))
     assert len(ScriptDirectory.from_config(config).get_heads()) == 2
 
     merged = merge_heads(config)
@@ -313,7 +314,7 @@ def test_migrate_runs_each_features_revisions_from_their_folder(
 ) -> None:
     add_feature(backend, FEATURE_FIRST, FEATURE_NEXT)
     url = f"sqlite:///{tmp_path / 'new.db'}"
-    assert len(ScriptDirectory.from_config(alembic_config(url)).get_heads()) == 2
+    assert "0902" in ScriptDirectory.from_config(alembic_config(url)).get_heads()  # its own
     migrate(url)
     check_schema(url)  # at every head
     assert {"trans_jobs", "trans_demo_items", "trans_demo_notes"} <= tables(url)

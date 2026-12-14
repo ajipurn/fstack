@@ -58,6 +58,8 @@ export default defineConfig({
     strictPort: true,
     // Unproxied paths fall through to index.html with a 200 — keep every API prefix here.
     proxy: { "/api": { target: API, changeOrigin: false, timeout: 0, proxyTimeout: 0 } },
+    // Tests read the API's permission registry from its source (src/test/session.ts).
+    fs: process.env.VITEST ? { allow: [".", "../backend/app"] } : undefined,
   },
   preview: { host: "127.0.0.1", port: 5710 },
   // react-dom + react-aria-components (with its Table) + motion (notch-toast) ≈ 1.0–1.05 MB,

@@ -4,12 +4,15 @@ in memory."""
 import os
 import tempfile
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Query, Request
 
 from app.core.exceptions import AppError
 
 MIB = 1024 * 1024
+# The file's name, as `upload()` in lib/api.ts sends it (`?name=`).
+Name = Annotated[str, Query(max_length=255)]
 
 
 class TooLarge(AppError):

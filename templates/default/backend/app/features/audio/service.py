@@ -1,7 +1,7 @@
 """Audio: recordings (the audio of an upload, or speech a model made) and their transcripts.
 
-A recording keeps only its audio, decoded to mono FLAC (app/core/audio.py) and stored as a
-file (services/files.py), with its loudness worked out once for a waveform. Decoding takes
+A recording keeps only its audio, decoded to mono FLAC (decode.py) and stored as a file
+(services/files.py), with its loudness worked out once for a waveform. Decoding takes
 a while, so it holds no transaction. Only files whose first bytes are a known audio or
 video type are decoded: FFmpeg's playlist formats would read other files. Audio longer
 than APP_AUDIO_MAX_MINUTES is refused before anything is stored.
@@ -21,17 +21,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn
 
-from app.core.audio import (
-    RATE,
-    AudioError,
-    AudioInfo,
-    TooLong,
-    envelope,
-    extract_audio,
-    peaks,
-    quiet_cuts,
-    split,
-)
 from app.core.config import get_settings
 from app.core.exceptions import (
     AppError,
@@ -43,9 +32,20 @@ from app.core.exceptions import (
 )
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, transaction
+from app.features.audio.decode import (
+    RATE,
+    AudioError,
+    AudioInfo,
+    TooLong,
+    envelope,
+    extract_audio,
+    peaks,
+    quiet_cuts,
+    split,
+)
+from app.features.audio.schemas import SpeechCreate, TranscriptionCreate
 from app.llm import media
 from app.llm.backends import SPEECH, TRANSCRIBE, default_catalog
-from app.schemas.models import SpeechCreate, TranscriptionCreate
 from app.services import audit, calls, files, jobs, pricing, providers, runs
 from app.workers.handlers import JobContext
 
