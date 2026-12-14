@@ -21,6 +21,7 @@ const COLUMNS: DataTableColumn<AgentSummary>[] = [
   {
     key: "name",
     header: "Agent",
+    pinned: true,
     className: "max-w-[24rem]",
     sortValue: (agent) => agent.name,
     cell: (agent) => (

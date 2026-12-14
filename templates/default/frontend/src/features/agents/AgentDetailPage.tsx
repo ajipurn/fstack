@@ -30,6 +30,7 @@ function sessionColumns(onDelete?: (session: AgentSessionSummary) => void): Data
     {
       key: "input",
       header: "Session",
+      pinned: true,
       rowHeader: true,
       className: "max-w-[32rem]",
       cell: (session) => (

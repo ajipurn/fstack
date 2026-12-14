@@ -12,6 +12,7 @@ const COLUMNS: DataTableColumn<LlmCall>[] = [
   {
     key: "prompt",
     header: "Prompt",
+    pinned: true,
     cell: (call) => (
       <div className="flex items-center gap-2">
         <Dot tone={call.status === "ok" ? "ok" : "danger"} />

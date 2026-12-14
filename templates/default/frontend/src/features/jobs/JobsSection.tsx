@@ -20,6 +20,7 @@ const COLUMNS: DataTableColumn<Job>[] = [
   {
     key: "job",
     header: "Job",
+    pinned: true,
     className: "max-w-[18rem]",
     cell: (job) => (
       <>

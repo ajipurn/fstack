@@ -18,7 +18,7 @@ const UserShield = glyph(IconUserShield);
 const MANAGES_ROLES: Permission = "roles.manage";
 
 const COLUMNS: DataTableColumn<Role>[] = [
-  { key: "name", header: "Role", sortValue: (role) => role.name, cell: (role) => <span className="font-medium">{role.name}</span> },
+  { key: "name", header: "Role", pinned: true, sortValue: (role) => role.name, cell: (role) => <span className="font-medium">{role.name}</span> },
   {
     key: "permissions",
     header: "Permissions",

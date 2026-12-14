@@ -57,7 +57,7 @@
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-.panel-body:has(+ .panel-foot) {
+.panel-body:has(+ .panel-foot:not(:empty)) {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -73,6 +73,10 @@
   background: var(--surface-2);
   color: var(--muted);
   font-size: var(--text-xs);
+}
+/* A pager with nothing to page renders nothing: its foot goes, so an empty table has no bare strip. */
+.panel-foot:empty {
+  display: none;
 }
 
 .stat-value {

@@ -19,6 +19,7 @@ const COLUMNS: DataTableColumn<PromptSummary>[] = [
   {
     key: "prompt",
     header: "Prompt",
+    pinned: true,
     sortValue: (p) => p.name,
     cell: (p) => (
       <>
