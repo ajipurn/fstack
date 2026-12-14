@@ -1,5 +1,5 @@
 import { ChevronDown, FileText, FloppyDisk, Wrench } from "../../ui/icons";
-import { Disclosure } from "pui/accordion";
+import { PlaygroundSettings, type ChatSettings } from "./PlaygroundSettings";
 import { AiChat, type AiChatMessage, type ChatModel, type ChatRespond, type ChatSuggestion, type ChatTool } from "pui/ai-chat";
 import { Button, ButtonLink } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
@@ -7,14 +7,12 @@ import { DropdownMenu } from "pui/dropdown-menu";
 import { GenerationStats } from "pui/generation-stats";
 import { Input } from "pui/input";
 import type { Effort } from "pui/model-picker";
-import { Switch } from "pui/switch";
-import { Textarea } from "pui/textarea";
 import { createElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { tokens, usd } from "../../lib/format";
 import { useChatAttach, useCreatePrompt, usePrompt, usePrompts, useProviders, useProvidersModels } from "../../lib/hooks";
-import { CatalogModelPicker, Chip, Empty, Field, Morph, PageHeader, PageSkeleton, Panel, ScrollArea } from "../../ui";
+import { CatalogModelPicker, Empty, Morph, PageHeader, PageSkeleton } from "../../ui";
 import { catalogModels, modelRefOf, providerMark } from "../../ui/catalogModels";
 import { playgroundStream, usePlaygroundTools } from "./hooks";
 import { replyStats, type ReplyStats } from "./stats";
@@ -35,21 +33,13 @@ const STARTERS: { text: string; tool?: string }[] = [
   { text: "Explain what a system message does, in two sentences." },
 ];
 
-type Saved = {
+type Saved = ChatSettings & {
   provider: string;
   model: string;
   /** The model's reasoning effort; null = its own (not sent). */
   effort: Effort | null;
-  system: string;
-  /** The prompt version the system message came from, until it is edited. */
-  version: { id: string; key: string; version: number } | null;
   /** The loaded prompt's user message, offered to send while the chat is empty. */
   template: string;
-  tools: string[];
-  variables: Record<string, string>;
-  temperature: string;
-  maxTokens: string;
-  retries: string;
   /** The chat as AiChat last settled it, without React nodes. */
   messages: AiChatMessage[];
   /** Each reply's measured stats, by its id (`respond`'s `replyId`). */
@@ -147,7 +137,6 @@ export function PlaygroundPage() {
     () => variablesIn(saved.system, saved.template, ...saved.messages.filter((m) => m.role === "user").map((m) => m.content)),
     [saved.system, saved.template, saved.messages],
   );
-  const tuned = saved.temperature !== "" || saved.maxTokens !== "" || saved.retries !== "";
   const replies = saved.messages.flatMap((m) => (saved.stats[m.id] ? [saved.stats[m.id]] : []));
   const used = replies.reduce((sum, r) => sum + r.usage.total_tokens, 0);
   const spent = replies.reduce<number | null>((sum, r) => (sum === null || r.cost_usd === null ? null : sum + r.cost_usd), 0);
@@ -354,87 +343,7 @@ export function PlaygroundPage() {
           renderMeta={(message) => saved.stats[message.id] && <GenerationStats variant="inline" {...replyStats(saved.stats[message.id])} />}
         />
 
-        <Panel bodyClassName="flex min-h-0 flex-col" title="Settings">
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="space-y-4 p-4">
-              <Textarea
-                label="System message"
-                size="sm"
-                rows={6}
-                description={saved.version ? `From ${saved.version.key} v${saved.version.version}: requests are recorded under it until you edit it.` : undefined}
-                placeholder="How the model should behave: tone, tools, answer format."
-                value={saved.system}
-                onChange={(e) => update({ system: e.target.value, version: null })}
-              />
-              {variables.map((name) => (
-                <Input
-                  key={name}
-                  size="sm"
-                  label={<span className="mono">{`{{${name}}}`}</span>}
-                  value={saved.variables[name] ?? ""}
-                  onChange={(e) => update({ variables: { ...saved.variables, [name]: e.target.value } })}
-                />
-              ))}
-              {readOnly.length > 0 && (
-                <Field label="Tools">
-                  <div className="divide-y divide-line">
-                    {readOnly.map((tool) => (
-                      <div key={tool.name} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                        <label htmlFor={`tool-${tool.name}`} className="min-w-0 cursor-pointer">
-                          <span className="mono block text-xs text-ink">{tool.name}</span>
-                          <span className="block text-xs text-muted">{tool.description}</span>
-                        </label>
-                        <Switch
-                          id={`tool-${tool.name}`}
-                          size="sm"
-                          checked={saved.tools.includes(tool.name)}
-                          onCheckedChange={(on) => offer(tool.name, on)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </Field>
-              )}
-              <Disclosure title={<>Advanced{tuned && <Chip tone="accent" className="ml-1">custom</Chip>}</>}>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-start">
-                  <Input
-                    label="Temperature"
-                    size="sm"
-                    type="number"
-                    min={0}
-                    max={2}
-                    step={0.1}
-                    placeholder="Model default"
-                    value={saved.temperature}
-                    onChange={(e) => update({ temperature: e.target.value })}
-                  />
-                  <Input
-                    label="Max output tokens"
-                    size="sm"
-                    type="number"
-                    min={1}
-                    step={1}
-                    placeholder="Model default"
-                    value={saved.maxTokens}
-                    onChange={(e) => update({ maxTokens: e.target.value })}
-                  />
-                  <Input
-                    label="Retries"
-                    size="sm"
-                    description="Rate limits, overload, unreachable"
-                    type="number"
-                    min={0}
-                    max={5}
-                    step={1}
-                    placeholder="2"
-                    value={saved.retries}
-                    onChange={(e) => update({ retries: e.target.value })}
-                  />
-                </div>
-              </Disclosure>
-            </div>
-          </ScrollArea>
-        </Panel>
+        <PlaygroundSettings saved={saved} update={update} variables={variables} tools={readOnly} offer={offer} />
       </div>
       <SaveAsPrompt
         open={saving}
