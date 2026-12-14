@@ -8,10 +8,9 @@ import asyncio
 
 from fastapi import APIRouter, Request
 
-from app.api.deps import Actor, DatabaseUrl, allowed
+from app.api.deps import Actor, DatabaseUrl, attaching
 from app.api.routes._upload import MIB, Name, receive
 from app.core.config import get_settings
-from app.core.permissions import Permission
 from app.services import files
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
@@ -22,7 +21,7 @@ MAX_BODY_BYTES = 100 * MIB
 @router.post(
     "/attachments",
     status_code=201,
-    dependencies=[allowed(Permission.PLAYGROUND_USE, Permission.AGENTS_RUN)],
+    dependencies=[attaching()],
 )
 async def attachment(request: Request, actor: Actor, url: DatabaseUrl, name: Name = ""):
     """An image to send to a model with a message (PNG, JPEG, GIF, WebP)."""

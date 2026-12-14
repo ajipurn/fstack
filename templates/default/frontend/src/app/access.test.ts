@@ -4,13 +4,13 @@ import { canOpen, PAGE_ACCESS, pageNeeds } from "./access";
 
 it("finds what a page needs by the longest listed start of its path", () => {
   expect(pageNeeds("/")).toEqual(["usage.view"]);
-  expect(pageNeeds("/agents/a1/runs/r1")).toEqual(["agents.view"]);
+  expect(pageNeeds("/prompts/summarize")).toEqual(["prompts.view"]);
   expect(pageNeeds("/configure/members")).toEqual(["roles.manage"]);
   expect(pageNeeds("/configure/roles")).toEqual(["roles.manage"]);
   // Not listed: open to every signed-in key. "/" covers the start alone, not every path.
   expect(pageNeeds("/configure/appearance")).toEqual([]);
   expect(pageNeeds("/configure")).toEqual([]);
-  expect(pageNeeds("/agentsx")).toEqual([]);
+  expect(pageNeeds("/promptsx")).toEqual([]);
 });
 
 it("opens a page for a key holding any one of what it needs", () => {
@@ -18,7 +18,7 @@ it("opens a page for a key holding any one of what it needs", () => {
   expect(canOpen("/widgets/42", ["widgets.edit"], widgets)).toBe(true);
   expect(canOpen("/widgets/admin/x", ["widgets.edit"], widgets)).toBe(false);
   expect(canOpen("/elsewhere", [], widgets)).toBe(true);
-  expect(canOpen("/prompts", ["agents.view"])).toBe(false);
+  expect(canOpen("/prompts", ["usage.view"])).toBe(false);
   expect(canOpen("/prompts", EVERY_PERMISSION)).toBe(true);
 });
 

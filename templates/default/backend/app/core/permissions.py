@@ -20,9 +20,6 @@ class Permission(StrEnum):
     PROMPTS_EDIT = "prompts.edit"
     PROMPTS_RUN = "prompts.run"
     PLAYGROUND_USE = "playground.use"
-    AGENTS_VIEW = "agents.view"
-    AGENTS_EDIT = "agents.edit"
-    AGENTS_RUN = "agents.run"
     USAGE_VIEW = "usage.view"
     USAGE_MANAGE = "usage.manage"
     JOBS_VIEW = "jobs.view"
@@ -39,6 +36,9 @@ class Spec:
     permission: str  # a member of Permission, or of a feature's own StrEnum
     area: str  # groups the dashboard's checklist: "Prompts"
     title: str  # what it lets a role do, as a person reads it: "View prompts"
+    # It also lets a role keep and remove the images sent to a model with a message
+    # (`attaching()` in app/api/deps.py): the Playground's, and a feature's that sends them.
+    attaches: bool = False
 
 
 P = Permission
@@ -46,10 +46,7 @@ PERMISSIONS: tuple[Spec, ...] = (
     Spec(P.PROMPTS_VIEW, "Prompts", "View prompts"),
     Spec(P.PROMPTS_EDIT, "Prompts", "Edit, publish and delete prompts"),
     Spec(P.PROMPTS_RUN, "Prompts", "Run prompts"),
-    Spec(P.PLAYGROUND_USE, "Playground", "Use the Playground"),
-    Spec(P.AGENTS_VIEW, "Agents", "View agents and their sessions"),
-    Spec(P.AGENTS_EDIT, "Agents", "Create, edit and delete agents"),
-    Spec(P.AGENTS_RUN, "Agents", "Run agents and approve their calls"),
+    Spec(P.PLAYGROUND_USE, "Playground", "Use the Playground", attaches=True),
     Spec(P.USAGE_VIEW, "Usage", "View usage"),
     Spec(P.USAGE_MANAGE, "Usage", "Clear usage history"),
     Spec(P.JOBS_VIEW, "Jobs", "View jobs"),

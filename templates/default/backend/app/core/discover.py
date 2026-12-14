@@ -10,6 +10,8 @@ project's do, so `fstack update` never has to merge into the registries:
 - `outputs.py` with OUTPUTS: typed prompts (`app.llm.output.registered()`)
 - `tools.py` with TOOLS: tools a model may call (`app.services.tools.registered()`)
 - `permissions.py` with PERMISSIONS: what a role may do (`app.core.permissions.registry()`)
+- `prompts.py` with `used_by(db, key)`: what of it runs on each prompt
+  (`app.services.prompts.used_by()`)
 
 Anything else in a feature (its services, schemas) is the feature's own: nothing reads it.
 A package whose name starts with `_` is no feature. Without features, every registry is the

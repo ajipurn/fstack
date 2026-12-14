@@ -1,10 +1,11 @@
-"""Tools a model may call: in the Playground (read-only ones) and by agents.
+"""Tools a model may call: in the Playground (read-only ones), and in a feature's runs.
 
 A tool is a plain function with typed arguments (a pydantic model), so the model is told
 exactly what to send and what it sends is checked before anything runs. One that changes
-something (`read_only=False`) never runs in the Playground, and an agent asks a person
-first (`describe` says what it would do). Add a project's tools to TOOLS here; a feature's
-go in `app/features/<f>/tools.py` (a TOOLS dict of its own, merged by `registered()`).
+something (`read_only=False`) never runs in the Playground; a feature that runs it asks a
+person first (`describe` says what it would do). Add a project's tools to TOOLS here; a
+feature's go in `app/features/<f>/tools.py` (a TOOLS dict of its own, merged by
+`registered()`).
 
 A tool answers with text for the model, never raises for a bad input: a mistake goes
 back to the model as its answer, so it can try again. Tools that write keep their writes
@@ -19,7 +20,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from app.core.discover import collect
-from app.core.utils import dumps, stamp, uid
+from app.core.utils import dumps
 from app.db.session import transaction
 from app.llm.backends import ToolDefinition
 from app.services import calls, settings
@@ -29,8 +30,8 @@ MAX_OUTPUT_CHARS = 20_000
 
 @dataclass(frozen=True)
 class ToolContext:
-    """Where a tool runs: the database, and the agent run and step that called it (None in
-    the Playground)."""
+    """Where a tool runs: the database, and the run and step of a feature's that called it
+    (None in the Playground)."""
 
     database_url: str | None
     run_id: str | None = None
@@ -84,33 +85,6 @@ def _usage_summary(ctx: ToolContext, args: UsageArgs) -> str:
     )
 
 
-class NoteArgs(BaseModel):
-    text: str = Field(min_length=1, max_length=4000, description="What the note says")
-
-
-def _save_note(ctx: ToolContext, args: NoteArgs) -> str:
-    """One note per run step: a step that runs again finds the note it saved."""
-    if not ctx.run_id or not ctx.step:
-        return "Notes are saved by agent runs only."
-    with transaction(ctx.database_url) as db:
-        row = db.execute(
-            "SELECT id FROM trans_agent_notes WHERE run_id=? AND step=?", (ctx.run_id, ctx.step)
-        ).fetchone()
-        if row is None:
-            note_id = uid()
-            # Only while the run is there: a session deleted meanwhile takes no note.
-            saved = db.execute(
-                "INSERT INTO trans_agent_notes (id, run_id, step, body, created_at)"
-                " SELECT ?,?,?,?,? FROM trans_agent_runs WHERE id=?",
-                (note_id, ctx.run_id, ctx.step, args.text, stamp(), ctx.run_id),
-            ).rowcount
-            if not saved:
-                return "The run is gone, so the note wasn't saved."
-        else:
-            note_id = row["id"]
-    return f"Saved note {note_id[:8]}."
-
-
 TOOLS: dict[str, AppTool] = {
     tool.name: tool
     for tool in (
@@ -125,14 +99,6 @@ TOOLS: dict[str, AppTool] = {
             "Model requests, tokens and spend in USD over the last `days` days.",
             UsageArgs,
             _usage_summary,
-        ),
-        AppTool(
-            "save_note",
-            "Save a short note for the team. A person approves each note before it is saved.",
-            NoteArgs,
-            _save_note,
-            read_only=False,
-            describe=lambda args: f"Save a note: “{args.text[:300]}”",
         ),
     )
 }

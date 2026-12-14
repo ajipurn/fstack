@@ -24,7 +24,7 @@ const version = (over: Partial<PromptVersion>): PromptVersion => ({
 const prompt = (versions: PromptVersion[], active: string | null): PromptDetail => ({
   key: "summarize",
   name: "Summarize",
-  agents: [],
+  used_by: [],
   description: "",
   active_version_id: active,
   active_version: null,

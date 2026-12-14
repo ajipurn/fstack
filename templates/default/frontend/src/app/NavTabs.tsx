@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
+import type { Branch } from "./sidebar";
 
-/** `group` labels a run of tabs in the sidebar (the header ignores it). */
-export type Tab = { to: string; label: string; icon?: ReactNode; end?: boolean; group?: string };
+/** `group` labels a run of tabs in the sidebar, and `useBranch`, a React hook, gives the tab's
+ *  sidebar row a count or the pages it folds open to (`Branch`); the header ignores both. */
+export type Tab = { to: string; label: string; icon?: ReactNode; end?: boolean; group?: string; useBranch?: () => Branch };
 
 type Box = { x: number; y: number; w: number; h: number };
 type Hover = { box: Box; visible: boolean; instant: boolean };

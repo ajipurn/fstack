@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.core.exceptions import Cancelled
 from app.db.session import transaction
-from app.services import agents
+from app.features.agents import service
 from app.workers import worker
 from tests.conftest import FakeOpenAI, add_provider
 
@@ -161,7 +161,7 @@ def test_an_interrupted_run_resumes_from_its_journal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake_openai.replies = [[("current_time", {})], "Done."]
-    original = agents._step
+    original = service._step
 
     def interrupted(ctx, run_id, name, *args):
         original(ctx, run_id, name, *args)
@@ -173,7 +173,7 @@ def test_an_interrupted_run_resumes_from_its_journal(
                 )
             raise Cancelled("lease lost")
 
-    monkeypatch.setattr(agents, "_step", interrupted)
+    monkeypatch.setattr(service, "_step", interrupted)
     run = start(client, agent)
     worker.process_one(database)
     stopped = detail(client, run)
@@ -181,7 +181,7 @@ def test_an_interrupted_run_resumes_from_its_journal(
     session = session_of(client, run["session_id"])
     assert session["status"] == "stopped"
     assert send(client, session, "Next").status_code == 409  # resume or cancel it first
-    monkeypatch.setattr(agents, "_step", original)
+    monkeypatch.setattr(service, "_step", original)
 
     assert client.post(f"/api/agent-runs/{run['id']}/resume").status_code == 200
     assert worker.process_one(database)
@@ -197,7 +197,7 @@ def test_only_the_lease_holder_writes_steps(client: TestClient, agent: dict, dat
     run = start(client, agent)
     stale = JobContext(run["job_id"], database, None, lambda: False, lease_token="not-mine")
     with pytest.raises(Cancelled):
-        agents._step(stale, run["id"], "model turn 1", "model", {"text": "x"}, "2026-01-01")
+        service._step(stale, run["id"], "model turn 1", "model", {"text": "x"}, "2026-01-01")
     assert detail(client, run)["steps"] == []
 
 
@@ -296,18 +296,33 @@ def test_a_prompt_an_agent_runs_on_stays_until_the_agent_goes(
     client: TestClient, agent: dict
 ) -> None:
     key = agent["prompt_key"]
-    listed = {p["key"]: p["agents"] for p in client.get("/api/prompts").json()}
-    assert listed[key] == ["Ops Helper"] and listed["summarize"] == []
-    assert client.get(f"/api/prompts/{key}").json()["agents"] == ["Ops Helper"]
+    used = [{"label": "Agent Ops Helper", "href": f"/agents/{agent['id']}"}]
+    listed = {p["key"]: p["used_by"] for p in client.get("/api/prompts").json()}
+    assert listed[key] == used and listed["summarize"] == []
+    assert client.get(f"/api/prompts/{key}").json()["used_by"] == used
 
     refused = client.delete(f"/api/prompts/{key}")
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "Ops Helper runs on this prompt. Delete the agent first."
+    assert refused.json()["detail"] == "Agent Ops Helper runs on this prompt. Delete it first."
     assert client.get(f"/api/prompts/{key}").status_code == 200
 
     assert client.delete(f"/api/agents/{agent['id']}").status_code == 204
-    assert client.get(f"/api/prompts/{key}").json()["agents"] == []
+    assert client.get(f"/api/prompts/{key}").json()["used_by"] == []
     assert client.delete(f"/api/prompts/{key}").status_code == 204
+
+
+def test_agents_get_save_note_and_the_playground_never_runs_it(client: TestClient) -> None:
+    offered = {tool["name"]: tool["read_only"] for tool in client.get("/api/agents/tools").json()}
+    assert offered["save_note"] is False and offered["current_time"] is True
+    provider = add_provider(client)
+    body = {
+        "provider_id": provider["id"],
+        "model": "gpt-test-mini",
+        "messages": [{"role": "user", "content": "Note it"}],
+        "tools": ["save_note"],
+    }
+    refused = client.post("/api/playground/chat", json=body)
+    assert refused.status_code == 422 and "read-only" in refused.json()["detail"]
 
 
 def test_a_session_remembers_its_earlier_turns(
@@ -433,12 +448,12 @@ def test_two_inputs_for_the_same_turn_conflict(
     client: TestClient, agent: dict, database: str
 ) -> None:
     from app.core.exceptions import Conflict
-    from app.schemas.models import AgentRunCreate
+    from app.features.agents.schemas import AgentRunCreate
 
     session = open_session(client, agent)
     with pytest.raises(Conflict), transaction(database) as db:
-        row = agents._session_row(db, session["id"])
-        agents._queue_turn(db, {"id": "dashboard"}, row, 1, AgentRunCreate(input="Again"))
+        row = service._session_row(db, session["id"])
+        service._queue_turn(db, {"id": "dashboard"}, row, 1, AgentRunCreate(input="Again"))
     assert len(session_of(client, session["id"])["runs"]) == 1
 
 
@@ -473,7 +488,9 @@ def test_a_note_for_a_run_that_is_gone_is_not_saved(database: str) -> None:
     from app.services import tools
 
     context = tools.ToolContext(database, "gone", "tool 1.1 save_note")
-    output, _ = tools.run(tools.TOOLS["save_note"], {"text": "x"}, context)
+    note = tools.find("save_note")
+    assert note is not None
+    output, _ = tools.run(note, {"text": "x"}, context)
     assert output == "The run is gone, so the note wasn't saved."
     with transaction(database) as db:
         assert db.execute("SELECT COUNT(*) AS n FROM trans_agent_notes").fetchone()["n"] == 0

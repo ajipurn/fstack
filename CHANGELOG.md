@@ -108,17 +108,43 @@ or template changes a project has to act on (a migration, a new dependency, a
   are in those folders now. The URLs, the job kind, the tables and the permissions'
   values stay as they were: `Permission.AUDIO_VIEW` and `AUDIO_EDIT` are now
   `AudioPermission.VIEW` and `EDIT` (`app/features/audio/permissions.py`). The Audio tab
-  moves after Usage, where modules' tabs go, and its permissions come last in the roles
-  checklist. `POST /api/uploads/recordings` keeps taking up to `APP_AUDIO_MAX_MB`, from the
-  feature's `uploads.py`; the core's uploads now take 100 MiB at most (`APP_IMAGE_MAX_MB`'s
-  ceiling), and `APP_AUDIO_*` stay in `app/core/config.py`. Revision 0013 no longer makes
-  `trans_recordings` and `trans_transcripts`: Audio's own revision 0015
-  (`backend/alembic/versions/audio/`, branch `audio`, on 0013) makes them, and a database
-  that has them already keeps them, rows and all. After `fstack update`, run
+  keeps its place after the Playground, where modules' tabs go, and its permissions come
+  last in the roles checklist. `POST /api/uploads/recordings` keeps taking up to
+  `APP_AUDIO_MAX_MB`, from the feature's `uploads.py`; the core's uploads now take 100 MiB
+  at most (`APP_IMAGE_MAX_MB`'s ceiling), and `APP_AUDIO_*` stay in `app/core/config.py`.
+  Revision 0013 no longer makes `trans_recordings` and `trans_transcripts`: Audio's own
+  revision 0015 (`backend/alembic/versions/audio/`, branch `audio`, on 0013) makes them,
+  and a database that has them already keeps them, rows and all. After `fstack update`, run
   `uv run tasks.py migrate`. Code of your own that imports `app.services.audio`,
   `app.core.audio`, `TranscriptionCreate` or `SpeechCreate` imports them from
   `app.features.audio` (`service`, `decode`, `schemas`) instead. One of the old files you
   changed stays (`! kept`): move your change into the feature and delete it.
+- **Agents is a feature.** Its routes (agents, sessions and runs), its service, its tables,
+  the `agent.run` job, the `save_note` tool, its permissions and its schemas move out of the
+  core into `backend/app/features/agents/`, its tests into `backend/tests/agents/`, and its
+  pages' routes, tab and access into `frontend/src/features/agents/module.ts`. Its rules
+  and README are in those folders now. The URLs, the job kind, the tables, the tool and the
+  permissions' values stay as they were: `Permission.AGENTS_VIEW`, `AGENTS_EDIT` and
+  `AGENTS_RUN` are now `AgentPermission.VIEW`, `EDIT` and `RUN`
+  (`app/features/agents/permissions.py`). Modules' tabs go in folder order, so the tabs read
+  as before: Overview, Playground, Agents, Audio, Prompts, Usage. Agents' permissions come
+  after the core's in the roles checklist. The core no longer names Agents: a prompt's
+  `agents` (names) is now `used_by`, a list of `{label, href}` that features fill from their
+  `prompts.py` (`used_by(db, key)`); the prompt's page links each in place of Delete, and
+  deleting a prompt in use still answers 409. A tab's sidebar rows come from its
+  `useBranch` hook (`Branch` in `src/app/sidebar.ts`), and `sidebarItems()` no longer takes
+  `counts`. `POST /api/uploads/attachments` and `DELETE /api/files/{id}` let through any
+  permission whose `Spec` has `attaches=True`: `playground.use` and `agents.run`, as before.
+  Revision 0013 no longer makes `master_agents` and the `trans_agent_*` tables: Agents' own
+  revision 0016 (`backend/alembic/versions/agents/`, branch `agents`, on 0013) makes them,
+  and a database that has them already keeps them, rows and all. After `fstack update`, run
+  `uv run tasks.py migrate`; nothing else is needed. Code of your own that imports
+  `app.services.agents`, `app.api.routes.agents` or the agent schemas in
+  `app.schemas.models` imports them from `app.features.agents` (`service`, `routes`,
+  `schemas`) instead; `calls.by_run` and `calls.by_sessions` are `service.run_usage` and
+  `service.session_usage`, and code that reads a prompt's `agents` reads `used_by`. One of
+  the old files you changed stays (`! kept`): move your change into the feature and delete
+  it.
 - **Usage's day test passes at every hour.** `test_days_still_counts_back_from_now` took
   today's date in UTC while Usage counts days in the workspace's time zone, so with
   Asia/Jakarta (UTC+7) it failed every night from midnight to 07:00. It takes the date in

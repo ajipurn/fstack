@@ -808,8 +808,8 @@ th.num {
   white-space: nowrap;
 }
 
-/* A row of a session's trace (features/agents/SessionTrace.tsx): a span to pick; the picked
-   one wears the accent's wash. Its indent is set inline, by depth. */
+/* A row of a trace: a span to pick; the picked one wears the accent's wash. Its indent is
+   set inline, by depth. */
 .trace-row {
   display: flex;
   align-items: center;

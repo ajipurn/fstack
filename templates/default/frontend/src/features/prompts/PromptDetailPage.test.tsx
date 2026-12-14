@@ -59,7 +59,7 @@ const draft: PromptVersion = { ...published, id: "v2", version: 2, status: "draf
 const prompt: PromptDetail = {
   key: "summarize",
   name: "Summarize",
-  agents: [],
+  used_by: [],
   description: "",
   active_version_id: "v1",
   active_version: 1,
@@ -113,6 +113,7 @@ const render = () =>
         <MemoryRouter initialEntries={["/prompts/summarize"]}>
           <Routes>
             <Route path="/prompts/:key" element={<PromptDetailPage />} />
+            <Route path="/digests/:name" element={<p>Digest page</p>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -210,4 +211,33 @@ it("asks before it discards the draft, and keeps it on Cancel", async () => {
   await act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent?.trim() === "Discard draft")!.click());
   await settle();
   expect(api.calls.filter((call) => call.method === "DELETE")).toEqual([{ method: "DELETE", path: "/prompts/summarize/draft" }]);
+});
+
+it("offers Delete on a prompt nothing runs on", async () => {
+  await render();
+  await settle();
+  expect(buttonNamed("Delete prompt")).toBeDefined();
+  expect(host.textContent).not.toContain("Used by");
+});
+
+it("shows what runs on the prompt, each a link to its page, in place of Delete", async () => {
+  api.prompt = {
+    ...prompt,
+    used_by: [
+      { label: "Nightly digest", href: "/digests/nightly" },
+      { label: "Weekly digest", href: "/digests/weekly" },
+    ],
+  };
+  await render();
+  await settle();
+  expect(buttonNamed("Delete prompt")).toBeUndefined();
+  const line = [...host.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Used by"))!;
+  expect(line.textContent).toBe("Used by Nightly digest, Weekly digest");
+  const links = [...line.querySelectorAll("a")];
+  expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+    ["Nightly digest", "/digests/nightly"],
+    ["Weekly digest", "/digests/weekly"],
+  ]);
+  await act(() => links[0].click());
+  expect(host.textContent).toContain("Digest page");
 });

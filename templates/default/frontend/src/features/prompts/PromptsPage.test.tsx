@@ -6,12 +6,12 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
 import { signIn } from "../../test/session";
-import type { PromptSummary } from "../../lib/types";
+import type { PromptSummary, PromptUser } from "../../lib/types";
 import { PromptsPage } from "./PromptsPage";
 
 vi.mock("../../lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-const prompt = (key: string, name: string, agents: string[] = []): PromptSummary => ({
+const prompt = (key: string, name: string, used_by: PromptUser[] = []): PromptSummary => ({
   key,
   name,
   description: "",
@@ -20,7 +20,7 @@ const prompt = (key: string, name: string, agents: string[] = []): PromptSummary
   published_count: 1,
   has_draft: false,
   structured: false,
-  agents,
+  used_by,
   revision: 1,
   updated_at: "2026-12-01T00:00:00Z",
 });
@@ -33,7 +33,7 @@ let deleted: string[];
 beforeEach(() => {
   signIn();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  prompts = [prompt("summarize", "Summarize"), prompt("agent-ops-helper", "Agent: Ops Helper", ["Ops Helper"]), prompt("rewrite", "Rewrite")];
+  prompts = [prompt("summarize", "Summarize"), prompt("digest", "Digest", [{ label: "Nightly digest", href: "/digests/nightly" }]), prompt("rewrite", "Rewrite")];
   deleted = [];
   vi.stubGlobal(
     "fetch",
@@ -108,11 +108,11 @@ it("deletes every ticked prompt after one confirmation", async () => {
   expect(host.querySelectorAll("tbody tr[data-selected]")).toHaveLength(0);
 });
 
-it("keeps an agent's instructions out of reach: no tick, no Delete", async () => {
+it("keeps a prompt something runs on out of reach: no tick, no Delete", async () => {
   await render();
-  const agents = row("Agent: Ops Helper")!;
-  expect(agents.querySelector('[aria-label="Select"]')?.hasAttribute("disabled") ?? true).toBe(true);
-  expect(agents.querySelector('button[aria-label^="Delete"]')).toBeNull();
+  const used = row("Digest")!;
+  expect(used.querySelector('[aria-label="Select"]')?.hasAttribute("disabled") ?? true).toBe(true);
+  expect(used.querySelector('button[aria-label^="Delete"]')).toBeNull();
   expect(row("Summarize")!.querySelector('button[aria-label="Delete Summarize"]')).not.toBeNull();
 });
 

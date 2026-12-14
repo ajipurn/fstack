@@ -47,11 +47,11 @@ const COLUMNS: DataTableColumn<PromptSummary>[] = [
   { key: "updated", header: "Updated", numeric: true, sortValue: (p) => p.updated_at, firstSort: "desc", cell: (p) => <span className="text-muted">{ago(p.updated_at)}</span> },
 ];
 
-/** An agent's instructions go with the agent: the API refuses them while it runs on them. */
-const deletable = (p: PromptSummary) => !p.agents.length;
+/** A prompt something runs on stays: the API refuses to delete it (409). */
+const deletable = (p: PromptSummary) => !p.used_by.length;
 
 /** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`); none for
- *  an agent's instructions. */
+ *  a prompt something runs on. */
 function deleteColumn(onDelete: (prompt: PromptSummary) => void): DataTableColumn<PromptSummary> {
   return {
     key: "action",

@@ -4,13 +4,19 @@ A prompt has numbered versions: at most one `draft` (editable, autosaved),
 any number of `published` (immutable, digest-stamped) and `retired`. The
 prompt's `active_version_id` is what runs use by default; rolling back is pointing it at
 an older published version. Every llm_call records the version id + digest.
+
+A feature that runs on prompts of its own says which in its `prompts.py`: `used_by(db, key)`
+gives what runs on each prompt (one prompt's, given `key`) as `{prompt key: [User]}`. The
+prompt lists them (`used_by`), and it can't be deleted while one is left.
 """
 
 import hashlib
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
+from app.core.discover import parts
 from app.core.exceptions import Conflict, NotFound, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, IntegrityError
@@ -39,17 +45,39 @@ def get_prompt_row(db: Connection, key: str) -> dict[str, Any]:
     return dict(row)
 
 
-def _agents_by_prompt(db: Connection, key: str | None = None) -> dict[str, list[str]]:
-    """The names of the agents each prompt is the instructions of (one prompt's, given `key`)."""
-    sql = "SELECT prompt_key, name FROM master_agents"
-    rows = db.execute(
-        f"{sql} WHERE prompt_key=? ORDER BY name" if key else f"{sql} ORDER BY name",
-        (key,) if key else (),
-    ).fetchall()
-    out: dict[str, list[str]] = {}
-    for row in rows:
-        out.setdefault(row["prompt_key"], []).append(row["name"])
-    return out
+class User(TypedDict):
+    """Something that runs on a prompt: what people call it ("Digest Nightly") and its page
+    in the dashboard ("/digests/7")."""
+
+    label: str
+    href: str
+
+
+UsedBy = Callable[[Connection, str | None], dict[str, list[User]]]
+
+
+def finders() -> tuple[UsedBy, ...]:
+    """Every feature's `used_by` (its prompts.py), in feature order. A prompts module without
+    one is an error naming it: the API reads these as it starts."""
+    found = []
+    for module in parts("prompts"):
+        if not callable(getattr(module, "used_by", None)):
+            raise RuntimeError(
+                f"{module.__name__} has no used_by: a feature's prompts module says what runs"
+                " on each prompt."
+            )
+        found.append(module.used_by)
+    return tuple(found)
+
+
+def used_by(db: Connection, key: str | None = None) -> dict[str, list[User]]:
+    """What runs on each prompt (one prompt's, given `key`), every feature's in feature
+    order. A prompt nothing runs on isn't in it."""
+    found: dict[str, list[User]] = {}
+    for users_of in finders():
+        for prompt_key, users in users_of(db, key).items():
+            found.setdefault(prompt_key, []).extend(users)
+    return found
 
 
 def list_prompts(db: Connection) -> list[dict[str, Any]]:
@@ -63,13 +91,13 @@ def list_prompts(db: Connection) -> list[dict[str, Any]]:
         " ORDER BY p.name"
     ).fetchall()
     typed = structured.registered()
-    agents = _agents_by_prompt(db)
+    users = used_by(db)
     out = []
     for row in rows:
         item = dict(row)
         item["has_draft"] = bool(item["has_draft"])
         item["structured"] = item["key"] in typed
-        item["agents"] = agents.get(item["key"], [])
+        item["used_by"] = users.get(item["key"], [])
         out.append(item)
     return out
 
@@ -88,7 +116,7 @@ def get_prompt(db: Connection, key: str) -> dict[str, Any]:
         "versions": [_version(v) for v in versions],
         "structured": output is not None,
         "output_schema": output.model_json_schema() if output else None,
-        "agents": _agents_by_prompt(db, key).get(key, []),
+        "used_by": used_by(db, key).get(key, []),
     }
 
 
@@ -251,13 +279,13 @@ def discard_draft(db: Connection, actor: dict[str, Any], key: str) -> None:
 def delete(db: Connection, actor: dict[str, Any], key: str) -> dict[str, Any]:
     """Remove a prompt and all its versions. Call history keeps the prompt key.
     A prompt that still has `prompts/<key>.md` comes back on the next `uv run tasks.py seed`.
-    One an agent runs on (its instructions) stays: the agent goes first."""
+    One that something runs on (`used_by`) stays: that goes first."""
     get_prompt_row(db, key)
-    if users := _agents_by_prompt(db, key).get(key):
+    if users := used_by(db, key).get(key):
         one = len(users) == 1
         raise Conflict(
-            f"{', '.join(users)} {'runs' if one else 'run'} on this prompt."
-            f" Delete {'the agent' if one else 'those agents'} first."
+            f"{', '.join(user['label'] for user in users)} {'runs' if one else 'run'} on this"
+            f" prompt. Delete {'it' if one else 'them'} first."
         )
     versions = db.execute("DELETE FROM master_prompt_versions WHERE prompt_key=?", (key,)).rowcount
     db.execute("DELETE FROM master_prompts WHERE `key`=?", (key,))

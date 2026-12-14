@@ -3,14 +3,13 @@ import { MODULE_ACCESS } from "./modules";
 
 /**
  * What a page needs, by its path: any one of these permissions. A path under a listed one
- * needs the same ("/agents/42" as "/agents"); a page not listed opens for every signed-in
- * key. The navigation hides what a role can't open, and the shell shows "Your role can't
- * open this page" in its place. Modules list their own pages' needs in `access`.
+ * needs the same ("/prompts/summarize" as "/prompts"); a page not listed opens for every
+ * signed-in key. The navigation hides what a role can't open, and the shell shows "Your
+ * role can't open this page" in its place. Modules list their own pages' needs in `access`.
  */
 export const PAGE_ACCESS: Record<string, Permission[]> = {
   "/": ["usage.view"], // Overview shows Usage's figures and calls
   "/playground": ["playground.use"],
-  "/agents": ["agents.view"],
   "/prompts": ["prompts.view"],
   "/usage": ["usage.view"],
   "/configure/providers": ["providers.view"],

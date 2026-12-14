@@ -44,21 +44,6 @@ TABLE: Table = {
     ("GET", "/api/playground/tools"): (P.PLAYGROUND_USE,),
     ("POST", "/api/playground/chat"): (P.PLAYGROUND_USE,),
     ("POST", "/api/playground/chat/stream"): (P.PLAYGROUND_USE,),
-    ("GET", "/api/agents/tools"): (P.AGENTS_VIEW,),
-    ("GET", "/api/agents"): (P.AGENTS_VIEW,),
-    ("POST", "/api/agents"): (P.AGENTS_EDIT,),
-    ("GET", "/api/agents/{agent_id}"): (P.AGENTS_VIEW,),
-    ("PUT", "/api/agents/{agent_id}"): (P.AGENTS_EDIT,),
-    ("DELETE", "/api/agents/{agent_id}"): (P.AGENTS_EDIT,),
-    ("GET", "/api/agents/{agent_id}/sessions"): (P.AGENTS_VIEW,),
-    ("POST", "/api/agents/{agent_id}/sessions"): (P.AGENTS_RUN,),
-    ("GET", "/api/agent-sessions/{session_id}"): (P.AGENTS_VIEW,),
-    ("DELETE", "/api/agent-sessions/{session_id}"): (P.AGENTS_RUN,),
-    ("POST", "/api/agent-sessions/{session_id}/runs"): (P.AGENTS_RUN,),
-    ("GET", "/api/agent-runs/{run_id}"): (P.AGENTS_VIEW,),
-    ("POST", "/api/agent-runs/{run_id}/decision"): (P.AGENTS_RUN,),
-    ("POST", "/api/agent-runs/{run_id}/resume"): (P.AGENTS_RUN,),
-    ("POST", "/api/agent-runs/{run_id}/cancel"): (P.AGENTS_RUN,),
     ("GET", "/api/models"): (),
     ("POST", "/api/models/delete"): (P.MODELS_MANAGE,),
     ("POST", "/api/models/restore"): (P.MODELS_MANAGE,),
@@ -87,10 +72,13 @@ TABLE: Table = {
     ("PUT", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
     ("DELETE", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
     ("POST", "/api/members/{member_id}/key"): (P.ROLES_MANAGE,),
-    ("POST", "/api/uploads/attachments"): (P.PLAYGROUND_USE, P.AGENTS_RUN),
+    ("POST", "/api/uploads/attachments"): (P.PLAYGROUND_USE,),
     ("GET", "/api/files/{file_id}"): (),
-    ("DELETE", "/api/files/{file_id}"): (P.PLAYGROUND_USE, P.AGENTS_RUN),
+    ("DELETE", "/api/files/{file_id}"): (P.PLAYGROUND_USE,),
 }
+# The routes that keep and remove the images sent with a message (`attaching()`): a
+# feature's permission whose Spec attaches opens them too, beside the Playground's.
+ATTACHING = ("POST /api/uploads/attachments", "DELETE /api/files/{file_id}")
 
 
 def test_the_registry_lists_every_permission_once() -> None:
@@ -188,6 +176,9 @@ def needs(database: str, table: Table) -> tuple[dict[str, set[str]], dict[str, s
 
 def test_fstacks_routes_need_what_the_table_says(database: str) -> None:
     declared, wanted = needs(database, TABLE)
+    features = {spec.permission for spec in registry() if spec.attaches} - set(Permission)
+    for name in ATTACHING:
+        wanted[name] |= features
     assert declared == wanted
 
 
@@ -252,6 +243,6 @@ def test_the_403_names_what_the_role_cant_do(api: TestClient) -> None:
     assert refused.status_code == 403
     assert refused.json() == {"detail": "Your role can't edit, publish and delete prompts."}
     either = api.delete("/api/files/x", headers=headers)
-    assert either.json()["detail"] == (
-        "Your role can't use the Playground or run agents and approve their calls."
-    )
+    assert either.status_code == 403
+    # The Playground's title first, then any feature's that attaches.
+    assert either.json()["detail"].startswith("Your role can't use the Playground")

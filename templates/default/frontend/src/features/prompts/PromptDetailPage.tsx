@@ -4,8 +4,8 @@ import { Button, ButtonLink } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";
 import type { Effort } from "pui/model-picker";
 import { PromptStudio, type PromptRunHandler } from "pui/prompt-studio";
-import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Fragment, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import {
   useActivate,
   useDiscardDraft,
@@ -17,7 +17,7 @@ import {
 } from "../../lib/hooks";
 import { useCan } from "../../app/session";
 import { keys, queryClient } from "../../lib/query";
-import type { PromptDetail, PromptVersion } from "../../lib/types";
+import type { PromptDetail, PromptUser, PromptVersion } from "../../lib/types";
 import { CatalogModelPicker, Chip, Empty, PageSkeleton } from "../../ui";
 import { openVersion, runInput, runStats, studioVersions } from "./studio";
 import { DeletePromptsDialog } from "./DeletePromptsDialog";
@@ -51,11 +51,15 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
         </div>
         <div className="flex items-center gap-2">
           {p.structured && <Chip tone="info">JSON output</Chip>}
-          {/* An agent's instructions go with the agent (the API refuses them while it runs on them). */}
-          {!p.agents.length && canEdit && (
-            <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
-              <TrashBin /> Delete prompt
-            </Button>
+          {/* A prompt something runs on can't be deleted (the API refuses): it says what runs on it. */}
+          {p.used_by.length ? (
+            <UsedBy users={p.used_by} />
+          ) : (
+            canEdit && (
+              <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+                <TrashBin /> Delete prompt
+              </Button>
+            )
           )}
           {canPlay && (
             <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
@@ -73,6 +77,23 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
       )}
       <DeletePromptsDialog prompts={[p]} open={deleting} onOpenChange={setDeleting} onDeleted={() => navigate("/prompts")} />
     </>
+  );
+}
+
+/** What runs on the prompt, each a link to its page. */
+function UsedBy({ users }: { users: PromptUser[] }) {
+  return (
+    <p className="text-xs text-muted">
+      Used by{" "}
+      {users.map((user, at) => (
+        <Fragment key={user.href}>
+          {at > 0 && ", "}
+          <Link to={user.href} className="text-ink underline decoration-line-3 underline-offset-2">
+            {user.label}
+          </Link>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 

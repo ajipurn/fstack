@@ -1,5 +1,6 @@
 """Features (app/core/discover.py): a feature is a package in app/features whose modules plug
-into the registries: routes, uploads, tables, job handlers, outputs, tools and permissions. These
+into the registries: routes, uploads, tables, job handlers, outputs, tools, permissions and
+what runs on prompts. These
 tests build features in a temporary folder, and import a project's own in fresh
 interpreters."""
 
@@ -31,8 +32,9 @@ from tests.conftest import ACCESS_KEY
 
 BACKEND = Path(__file__).resolve().parents[1]
 OWNER = {"Authorization": f"Bearer {ACCESS_KEY}"}
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x01" * 64
 # The modules a feature may have, each named after the registry it fills.
-PARTS = ("routes", "uploads", "tables", "handlers", "outputs", "tools", "permissions")
+PARTS = ("routes", "uploads", "tables", "handlers", "outputs", "tools", "permissions", "prompts")
 
 PERMISSIONS = """
     from enum import StrEnum
@@ -140,6 +142,16 @@ TOOLS = """
 
     TOOLS = {"demo_echo": AppTool("demo_echo", "Says the text back.", EchoArgs, echo)}
 """
+# What of the feature runs on a prompt, by the prompt's key: its users, as the Prompts pages
+# name and link them.
+PROMPTS = """
+    from app.services.prompts import User
+
+
+    def used_by(db, key):
+        found = {"summarize": [User(label="Digest Nightly", href="/digests/7")]}
+        return {prompt: users for prompt, users in found.items() if key in (None, prompt)}
+"""
 DEMO = {
     "routes": ROUTES,
     "uploads": UPLOADS,
@@ -148,6 +160,7 @@ DEMO = {
     "outputs": OUTPUTS,
     "tools": TOOLS,
     "permissions": PERMISSIONS,
+    "prompts": PROMPTS,
 }
 
 Plug = Callable[[dict[str, dict[str, str]]], Path]
@@ -228,6 +241,7 @@ def test_without_features_every_registry_is_the_core_one(plug: Plug) -> None:
     assert output.registered() == outputs.OUTPUTS
     assert tools.registered() == tools.TOOLS
     assert permissions.registry() == permissions.PERMISSIONS
+    assert prompts.finders() == ()
 
 
 def test_features_load_in_name_order_and_underscore_ones_never(plug: Plug) -> None:
@@ -292,11 +306,18 @@ def test_a_feature_never_replaces_what_the_core_has(plug: Plug) -> None:
 
 
 def test_a_feature_without_its_registry_fails_loudly(plug: Plug) -> None:
-    plug({"a": {"handlers": "HANDLER = {}", "permissions": "PERMISSION = ()"}})  # misspelt
+    misspelt = {
+        "handlers": "HANDLER = {}",
+        "permissions": "PERMISSION = ()",
+        "prompts": "USED = {}",
+    }
+    plug({"a": misspelt})
     with pytest.raises(RuntimeError, match=r"app.features.a.handlers has no HANDLERS"):
         handlers.registered()
     with pytest.raises(RuntimeError, match=r"app.features.a.permissions has no PERMISSIONS"):
         permissions.registry()
+    with pytest.raises(RuntimeError, match=r"app.features.a.prompts has no used_by"):
+        prompts.finders()
 
 
 def test_a_features_checks_are_optional(plug: Plug) -> None:
@@ -330,6 +351,27 @@ def test_a_features_tools_are_offered_and_run(plug: Plug, client: TestClient) ->
     tool = tools.find("demo_echo")
     assert tool is not None
     assert tools.run(tool, {"text": "hi"}, tools.ToolContext(None)) == ("echo: hi", True)
+
+
+def test_what_features_run_on_a_prompt_is_listed_and_keeps_it(
+    plug: Plug, client: TestClient
+) -> None:
+    weekly = PROMPTS.replace("Nightly", "Weekly").replace("/digests/7", "/digests/8")
+    plug({"b": {"prompts": weekly}, "a": {"prompts": PROMPTS}})
+    users = [
+        {"label": "Digest Nightly", "href": "/digests/7"},
+        {"label": "Digest Weekly", "href": "/digests/8"},
+    ]
+    listed = {item["key"]: item["used_by"] for item in client.get("/api/prompts").json()}
+    assert listed == {"rewrite": [], "summarize": users}
+    assert client.get("/api/prompts/summarize").json()["used_by"] == users
+    refused = client.delete("/api/prompts/summarize")
+    assert refused.status_code == 409
+    assert refused.json() == {
+        "detail": "Digest Nightly, Digest Weekly run on this prompt. Delete them first."
+    }
+    assert client.get("/api/prompts/summarize").status_code == 200
+    assert client.delete("/api/prompts/rewrite").status_code == 204
 
 
 # ── routes and permissions ───────────────────────────────────────────────────
@@ -368,6 +410,26 @@ def test_a_features_permissions_join_the_registry(plug: Plug, database: str) -> 
         assert refused.json() == {"detail": "Your role can't view demos."}
         unknown = {"name": "Flyers", "permissions": ["demo.fly"]}
         assert client.post("/api/roles", headers=OWNER, json=unknown).status_code == 422
+
+
+def test_a_features_permission_that_attaches_opens_the_attachment_routes(
+    plug: Plug, database: str
+) -> None:
+    """The routes that keep and remove the images sent with a message take a feature's
+    permission too when its Spec says it attaches, so the core never names the feature."""
+    attaches = PERMISSIONS.replace('"Edit demos")', '"Edit demos", attaches=True)')
+    plug({"demo": {"permissions": attaches}})
+    from app.main import create_app
+
+    with TestClient(create_app(database)) as client:
+        editor = {**member(client, "demo.edit"), "Content-Type": "image/png"}
+        sent = client.post("/api/uploads/attachments", content=PNG, headers=editor)
+        assert sent.status_code == 201, sent.text
+        assert client.delete(f"/api/files/{sent.json()['id']}", headers=editor).status_code == 204
+        viewer = {**member(client, "demo.view"), "Content-Type": "image/png"}
+        refused = client.post("/api/uploads/attachments", content=PNG, headers=viewer)
+        assert refused.status_code == 403
+        assert refused.json() == {"detail": "Your role can't use the Playground or edit demos."}
 
 
 def test_a_permission_listed_twice_stops_the_api_naming_both(plug: Plug, database: str) -> None:

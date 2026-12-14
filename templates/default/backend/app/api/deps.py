@@ -66,13 +66,24 @@ Actor = Annotated[dict[str, Any], Depends(authenticate)]
 
 @dataclass(frozen=True)
 class Allowed:
-    """A route's gate; see `allowed`."""
+    """A route's gate; see `allowed` and `attaching`."""
 
-    permissions: frozenset[str]
+    named: frozenset[str] = frozenset()
+    # Every permission whose Spec attaches, instead of `named` (`attaching`).
+    attaches: bool = False
+
+    @property
+    def permissions(self) -> frozenset[str]:
+        """What lets an actor through: any one of these. A gate that attaches reads the
+        registry when asked, so it holds every feature's permission once they have loaded."""
+        if self.attaches:
+            return frozenset(spec.permission for spec in registry() if spec.attaches)
+        return self.named
 
     def __call__(self, actor: Actor) -> None:
-        if self.permissions and not self.permissions & actor["permissions"]:
-            wanted = [s.title for s in registry() if s.permission in self.permissions]
+        permissions = self.permissions
+        if permissions and not permissions & actor["permissions"]:
+            wanted = [s.title for s in registry() if s.permission in permissions]
             raise Forbidden(f"Your role can't {' or '.join(t[0].lower() + t[1:] for t in wanted)}.")
 
 
@@ -83,6 +94,14 @@ def allowed(*permissions: str) -> params.Depends:
     the access key declares one, from the registry (tests/test_permissions.py fails on one
     that doesn't), so a new route never opens to every role by accident."""
     return Depends(Allowed(frozenset(permissions)))
+
+
+def attaching() -> params.Depends:
+    """The gate of the routes that keep and remove the images sent to a model with a
+    message: any permission whose Spec `attaches` lets an actor through, the Playground's and
+    a feature's whose runs take images. A feature says so in its own Spec, so these core
+    routes never name it."""
+    return Depends(Allowed(attaches=True))
 
 
 def signed_in(request: Request, db: Connection) -> bool:

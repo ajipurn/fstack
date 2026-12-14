@@ -428,10 +428,10 @@ a.crumb:hover {
   }
 }
 
-/* A workbench (an agent session: its chat beside its panes) splits into its panes once the
-   page has room for both (the content area's width, sidebar or not): then it is as tall as
-   the window and the panes scroll inside, so the composer stays in view. Narrower, the
-   panes stack, the conversation scrolls in its own height, and the page scrolls. */
+/* A workbench (a chat beside its panes) splits into its panes once the page has room for
+   both (the content area's width, sidebar or not): then it is as tall as the window and the
+   panes scroll inside, so the composer stays in view. Narrower, the panes stack, the
+   conversation scrolls in its own height, and the page scrolls. */
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -24,11 +24,8 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
-  PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`),
-  AgentRun (an agent run's page, fed by `features/agents/runs.ts`), AiChat (the Playground's
-  conversation, and an agent session's, `features/agents/SessionChat.tsx`, whose messages are
-  its runs, fed by `features/agents/chat.ts`; `useChatAttach` in `lib/hooks.ts` is its
-  `onAttach`), AgentTimeline (a session's timeline, fed by `features/agents/session.ts`), ModelPicker (a text
+  PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`), AiChat (the
+  Playground's conversation; `useChatAttach` in `lib/hooks.ts` is its `onAttach`), ModelPicker (a text
   model's pick, through `ui/CatalogModelPicker`, fed by `ui/catalogModels.tsx`; `pill` for the
   pill alone, as Prompt studio's header shows it; `effort` and `onEffortChange` give a
   reasoning model its Effort row, null for the model's own),
@@ -80,10 +77,10 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   values people copy belong in the row's detail (`CopyButton`). Every table is a
   `DataTable` (no plain `<table>` markup), paged with pui's `Pagination` in its panel's
   foot: `<Panel footer={<TablePager label pager total />}>`. A log that grows (requests,
-  runs, jobs) pages on the server: `usePager(scope, filters)` gives
+  jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
   (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
-  1. A short table the browser holds whole (agents, prompts) is
+  1. A short table the browser holds whole (prompts, roles, members) is
   `useLocalTable(rows, COLUMNS, scope)`: spread its `table` on the DataTable, so the
   headers sort the whole list, not one page. Rows per page are kept per `scope`
   (`usePageSize`), and a page past the end moves to the last one. A form with unsaved edits
@@ -101,9 +98,9 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   pagination: range at one end, pager at the other) around an inset card of 60px rows. It
   has no head: the table's title and controls go in a `SectionHeader` above it
   (`ui/tablePanels.test.ts` checks).
-  An agent session's `workbench` (its conversation, trace and details) fills the window once
-  the content area is wide enough for its panes (`styles/layout.css`, a container query on
-  `.app-content`), and its panes scroll inside. The Playground is a `studio` the same way: a
+  A `workbench` (a chat beside its panes) fills the window once the content area is wide
+  enough for its panes (`styles/layout.css`, a container query on `.app-content`), and its
+  panes scroll inside. The Playground is a `studio` the same way: a
   20rem panel (`ModelSettings`: the model, parameters and tools; `PromptEditor`: system
   message, example turns, variables) beside its AiChat, with Compare in the header. Comparing,
   it is two AiChats (`composer={false}`, each with its own model) over one `ChatComposer`
@@ -132,6 +129,13 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   its label, `ghost-danger` as an icon-only row action (`ui/deleteButtons.test.ts` checks);
   its ConfirmDialog is `tone="danger"`. Selects, inputs and SegmentedControls take the same
   `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
+- The navigation's tabs are `TABS` in `app/AppShell.tsx`, with modules' tabs right after the
+  Playground (`app/modules.ts`). A tab's `useBranch`, a React hook, feeds its sidebar row
+  (`Branch` in `app/sidebar.ts`): `count` is its badge, and `items`, even none yet, fold it
+  open to "All …" (the page), the items, then `add`. Overview counts the running jobs, and
+  Prompts folds open to each prompt and New prompt. The shell calls every tab's hook on every
+  render, whatever the role can open, so a hook gates what it fetches with `useCan`
+  (`usePrompts(useCan("prompts.view"))`).
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
 - Workspace-wide preferences are `services/settings.py` keys with a default, read with

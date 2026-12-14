@@ -12,7 +12,7 @@ vi.mock("./AppShell", async () => {
   return {
     AppShell: () => (
       <>
-        <Breadcrumb items={[{ label: "Agents", href: "/agents" }, { label: "Run" }]} />
+        <Breadcrumb items={[{ label: "Prompts", href: "/prompts" }, { label: "summarize" }]} />
         <Outlet />
       </>
     ),
@@ -34,17 +34,17 @@ afterEach(async () => {
 
 it("sends pui's links through the router, not a page load", async () => {
   const router = createMemoryRouter(
-    [{ element: <Root />, children: [{ path: "/agents/:id/runs/:run" }, { path: "/agents", element: <p>Agent list</p> }] }],
-    { initialEntries: ["/agents/a1/runs/r1"] },
+    [{ element: <Root />, children: [{ path: "/prompts/:key" }, { path: "/prompts", element: <p>Prompt list</p> }] }],
+    { initialEntries: ["/prompts/summarize"] },
   );
   await act(() => root.render(<RouterProvider router={router} />));
 
-  const crumb = [...host.querySelectorAll("a")].find((a) => a.textContent === "Agents")!;
-  expect(crumb.getAttribute("href")).toBe("/agents");
+  const crumb = [...host.querySelectorAll("a")].find((a) => a.textContent === "Prompts")!;
+  expect(crumb.getAttribute("href")).toBe("/prompts");
   const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
   await act(async () => void crumb.dispatchEvent(click));
 
   expect(click.defaultPrevented).toBe(true);
-  expect(router.state.location.pathname).toBe("/agents");
-  expect(host.textContent).toContain("Agent list");
+  expect(router.state.location.pathname).toBe("/prompts");
+  expect(host.textContent).toContain("Prompt list");
 });

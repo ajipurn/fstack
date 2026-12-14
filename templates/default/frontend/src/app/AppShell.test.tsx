@@ -10,10 +10,13 @@ import { AppShell } from "./AppShell";
 import { MODULE_TABS } from "./modules";
 
 let root: Root;
+// What the API answers, by URL; anything else is an empty list.
+let api: Record<string, unknown>;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   // The header layout: its tabs are plain links.
-  vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/settings") ? { nav_position: "top" } : url.endsWith("/health") ? { status: "ok" } : []));
+  api = { "/api/settings": { nav_position: "top" }, "/api/health": { status: "ok" } };
+  vi.stubGlobal("fetch", async (url: string) => Response.json(api[url] ?? []));
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 afterEach(async () => {
@@ -50,6 +53,10 @@ async function open(path: string) {
 }
 
 const tabs = () => [...document.querySelectorAll('nav[aria-label="Main"] a')].map((a) => a.textContent?.trim());
+// The sidebar's links in `scope` as a person reads them: where each goes, its label and any count.
+const links = (scope: Element) => [...scope.querySelectorAll("a")].map((a) => [a.getAttribute("href"), ...[...a.children].map((part) => part.textContent).filter(Boolean)]);
+const sidebar = () => document.querySelector('nav[aria-label="Workspace"]')!;
+const folder = (label: string) => [...sidebar().querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((button) => button.textContent === label)!;
 
 it("shows a member the pages their role can open, and in place of one it can't, says so", async () => {
   signIn(["prompts.view"], { id: "r1", name: "Readers" }, { id: "m1", name: "Jordan Blake" });
@@ -72,7 +79,22 @@ it("opens every page for the owner's key", async () => {
   await open("/");
   // Every module's tabs right after the Playground, then the rest of the core's.
   const modules = MODULE_TABS.map((tab) => tab.label);
-  expect(tabs()).toEqual(["Overview", "Playground", ...modules, "Agents", "Prompts", "Usage", "Configure"]);
+  expect(tabs()).toEqual(["Overview", "Playground", ...modules, "Prompts", "Usage", "Configure"]);
   expect(document.querySelector('[aria-label^="Account menu, Owner"]')).toBeTruthy();
   expect(document.body.textContent).toContain("Overview page");
+});
+
+it("counts the running jobs on Overview's row, and folds Prompts open to each prompt and New prompt, in the sidebar", async () => {
+  signIn();
+  api["/api/settings"] = { nav_position: "side" };
+  api["/api/health"] = { status: "ok", worker: { online: true, workers: 1, queued: 0, running: 2 } };
+  api["/api/prompts"] = [{ key: "summarize", name: "Summarize", published_count: 3, used_by: [] }];
+  await open("/");
+  expect(links(sidebar())[0]).toEqual(["/", "Overview", "2"]);
+  await act(async () => folder("Prompts").click());
+  expect(links(folder("Prompts").parentElement!)).toEqual([
+    ["/prompts", "All prompts", "1"],
+    ["/prompts/summarize", "Summarize", "3"],
+    ["/prompts?new", "New prompt"],
+  ]);
 });

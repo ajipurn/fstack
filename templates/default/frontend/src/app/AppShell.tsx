@@ -5,7 +5,6 @@ import {
   FileText,
   Gear,
   House,
-  Persons,
   Plus,
   Pulse,
   Volume,
@@ -17,7 +16,6 @@ import { UserMenu } from "pui/user-menu";
 import { Tooltip } from "pui/tooltip";
 import { useState } from "react";
 import { Navigate, Outlet, useLocation, type Location } from "react-router";
-import { useAgents } from "../features/agents/hooks";
 import { CONFIGURE_PAGES } from "../features/configure/pages";
 import { useHealth, usePrompts } from "../lib/hooks";
 import { useSoundEnabled } from "../lib/sound";
@@ -36,11 +34,27 @@ import { currentTab, sidebarItems, sidebarPages, sidebarSpaces, spaceOf, type Br
 import { appStatus, type AppStatus } from "./status";
 import { useCan, usePermissions, useSignedInAs, useSignOut } from "./session";
 
+/** Overview's row counts the jobs running now. */
+function useOverviewBranch(): Branch {
+  return { count: useHealth().data?.worker?.running || undefined };
+}
+
+/** The Prompts row folds open to each prompt, with its published versions as badge, and New
+ *  prompt for a role that may make one. */
+function usePromptsBranch(): Branch {
+  const prompts = usePrompts(useCan("prompts.view")).data;
+  const canAdd = useCan("prompts.edit");
+  return {
+    count: prompts?.length,
+    items: (prompts ?? []).map((p) => ({ href: `/prompts/${p.key}`, label: p.name, badge: p.published_count || undefined })),
+    add: canAdd ? { href: "/prompts?new", label: "New prompt", icon: <Plus /> } : undefined,
+  };
+}
+
 const TABS: Tab[] = [
-  { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace" },
+  { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace", useBranch: useOverviewBranch },
   { to: "/playground", label: "Playground", icon: <Comments />, group: "Workspace" },
-  { to: "/agents", label: "Agents", icon: <Persons />, group: "Workspace" },
-  { to: "/prompts", label: "Prompts", icon: <FileText />, group: "Workspace" },
+  { to: "/prompts", label: "Prompts", icon: <FileText />, group: "Workspace", useBranch: usePromptsBranch },
   { to: "/usage", label: "Usage", icon: <ChartColumn />, group: "Workspace" },
   { to: "/configure", label: "Configure", icon: <Gear />, group: "Settings" },
 ];
@@ -49,6 +63,15 @@ const TABS: Tab[] = [
 // keep their order.
 const NAV = withModuleTabs(TABS, MODULE_TABS, "/playground");
 const Lock = glyph(IconLock);
+
+/** Every tab's branch (`useBranch`), by its path. It calls the hook of every tab in NAV, in
+ *  NAV's order, whatever the role can open: NAV never changes, so the hooks run in the same
+ *  order on every render. */
+function useBranches(): Record<string, Branch> {
+  const branches: Record<string, Branch> = {};
+  for (const tab of NAV) if (tab.useBranch) branches[tab.to] = tab.useBranch();
+  return branches;
+}
 
 /** The tabs and Configure pages the signed-in role can open (app/access.ts). */
 function useOpenPages() {
@@ -137,17 +160,14 @@ function Header() {
 /**
  * The sidebar layout's column (`RailSidebar`): a rail with the brand, the Workspace and
  * Configure spaces, and the status and the account at its foot; beside it the space's pages
- * in pui's NavSidebar, where Agents and Prompts fold open to each agent and prompt. Its rows
- * are links, and the URL picks the current one.
+ * in pui's NavSidebar, each row with what its tab's `useBranch` gives: a count, or the pages
+ * it folds open to (Prompts to each prompt). Its rows are links, and the URL picks the
+ * current one.
  */
 function Sidebar() {
   const location = useLocation();
   const { pathname } = location;
-  const running = useHealth().data?.worker?.running;
-  const agents = useAgents(useCan("agents.view")).data;
-  const prompts = usePrompts(useCan("prompts.view")).data;
-  const newAgent = useCan("agents.edit");
-  const newPrompt = useCan("prompts.edit");
+  const branches = useBranches();
   const open = useOpenPages();
   const spaces = sidebarSpaces(open.tabs, open.configure, { workspace: <House />, configure: <Gear /> });
   // The rail shows a space without leaving the page; any navigation (Back too: each one is a
@@ -155,21 +175,6 @@ function Sidebar() {
   const [picked, setPicked] = useState<{ id: string; at: Location }>();
   const id = picked?.at === location ? picked.id : spaceOf(pathname);
   const space = spaces.find((s) => s.id === id) ?? spaces[0];
-
-  const branches: Record<string, Branch> =
-    space.id === "workspace"
-      ? {
-          "/agents": {
-            items: (agents ?? []).map((a) => ({ href: `/agents/${a.id}`, label: a.name, badge: a.runs || undefined })),
-            add: newAgent ? { href: "/agents?new", label: "New agent", icon: <Plus /> } : undefined,
-          },
-          "/prompts": {
-            items: (prompts ?? []).map((p) => ({ href: `/prompts/${p.key}`, label: p.name, badge: p.published_count || undefined })),
-            add: newPrompt ? { href: "/prompts?new", label: "New prompt", icon: <Plus /> } : undefined,
-          },
-        }
-      : {};
-  const counts = { "/": running || undefined, "/agents": agents?.length, "/prompts": prompts?.length };
 
   return (
     <div className="app-sidebar">
@@ -188,7 +193,7 @@ function Sidebar() {
             <AccountMenu placement="rail" />
           </>
         }
-        groups={[{ items: sidebarItems(space.pages, counts, branches) }]}
+        groups={[{ items: sidebarItems(space.pages, branches) }]}
         current={currentTab(sidebarPages(space.pages, branches), pathname)}
       />
     </div>

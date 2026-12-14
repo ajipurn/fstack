@@ -3,7 +3,7 @@ import { useDeletePrompts } from "../../lib/hooks";
 import type { PromptSummary } from "../../lib/types";
 
 /** Asks before deleting `prompts`, one or many, with all their versions. Stays open, with the
- *  error, if a delete fails (an agent runs on it). */
+ *  error, if a delete fails (something runs on it). */
 export function DeletePromptsDialog({
   prompts,
   open,

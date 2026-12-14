@@ -2,7 +2,7 @@
 
 An agent's instructions are a prompt (`agent-<name>`, versioned in Prompts, with
 `{{input}}` as its user message), and it runs on a provider's model with the tools it may
-call (services/tools.py).
+call (`tools.registered()`).
 
 People talk to an agent in sessions. A session keeps the prompt version, provider and model
 it started with, and each input to it is a run (its next turn, `seq`), advanced by
@@ -19,6 +19,7 @@ itself (its model turn may already be billed): Resume requeues it.
 """
 
 import re
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import asdict
 from typing import Any
@@ -26,11 +27,12 @@ from typing import Any
 from app.core.exceptions import Cancelled, Conflict, NotFound, ProviderError, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, IntegrityError, transaction
+from app.features.agents.schemas import AgentRunCreate, AgentUpdate, AgentWrite
 from app.llm.backends import FILTERED, CalledTool, Turn, default_catalog
 from app.llm.client import Reply, chat
 from app.llm.templates import render
-from app.schemas.models import AgentRunCreate, AgentUpdate, AgentWrite, PromptCreate, Publish
-from app.services import audit, calls, files, jobs, pricing, prompts, providers, runs, tools
+from app.schemas.models import PromptCreate, Publish
+from app.services import audit, files, jobs, pricing, prompts, providers, runs, tools
 from app.workers.handlers import JobContext
 
 JOB_KIND = "agent.run"
@@ -337,7 +339,7 @@ def list_sessions(
         " WHERE s.agent_id=? ORDER BY s.created_at DESC LIMIT ? OFFSET ?",
         (agent_id, max(1, min(limit, 200)), max(0, offset)),
     ).fetchall()
-    usage = calls.by_sessions(db, [row["id"] for row in rows])
+    usage = session_usage(db, [row["id"] for row in rows])
     out = []
     for row in rows:
         item = dict(row)
@@ -395,7 +397,7 @@ def session_detail(db: Connection, session_id: str) -> dict[str, Any]:
     ).fetchone()
     item["provider"] = provider["name"] if provider else None
     item["prompt_version"] = version["version"] if version else None
-    item["usage"] = calls.by_sessions(db, [session_id])[session_id]
+    item["usage"] = session_usage(db, [session_id])[session_id]
     return item
 
 
@@ -416,6 +418,49 @@ def delete_session(db: Connection, actor: dict[str, Any], session_id: str) -> No
     db.execute("DELETE FROM trans_agent_runs WHERE session_id=?", (session_id,))
     db.execute("DELETE FROM trans_agent_sessions WHERE id=?", (session_id,))
     audit.record(db, actor, f"agent-session:{session_id}", "agent.session_deleted")
+
+
+_USAGE = (
+    "COUNT(*) AS calls, COALESCE(SUM(c.input_tokens),0) AS input_tokens,"
+    " COALESCE(SUM(c.output_tokens),0) AS output_tokens, SUM(c.cost_usd) AS cost_usd,"
+    " SUM(CASE WHEN c.cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
+)
+
+
+def _usage_of(row: Any) -> dict[str, Any]:
+    unpriced = int(row["unpriced"] or 0)
+    return {
+        "calls": int(row["calls"] or 0),
+        "input_tokens": int(row["input_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "cost_usd": None if unpriced else float(row["cost_usd"] or 0),
+    }
+
+
+def run_usage(db: Connection, run_id: str) -> dict[str, Any]:
+    """A run's model requests (the trans_llm_calls rows that name it, as runs.Recorder
+    writes them): how many, tokens and cost (None once any is unpriced)."""
+    sql = f"SELECT {_USAGE} FROM trans_llm_calls c WHERE c.run_id=?"
+    return _usage_of(db.execute(sql, (run_id,)).fetchone())
+
+
+def session_usage(db: Connection, session_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """Each session's requests (its runs'), as `run_usage` counts them. The ids are a page
+    of sessions at most (200), well within one IN list."""
+    found = {}
+    if session_ids:
+        marks = ",".join("?" * len(session_ids))
+        found = {
+            row["session_id"]: _usage_of(row)
+            for row in db.execute(
+                f"SELECT r.session_id, {_USAGE} FROM trans_agent_runs r"
+                f" JOIN trans_llm_calls c ON c.run_id = r.id WHERE r.session_id IN ({marks})"
+                " GROUP BY r.session_id",
+                list(session_ids),
+            ).fetchall()
+        }
+    none = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+    return {session_id: found.get(session_id, none) for session_id in session_ids}
 
 
 def _stored(db: Connection, file_ids: list[str]) -> list[dict[str, Any]]:
@@ -457,7 +502,7 @@ def run_detail(db: Connection, run_id: str) -> dict[str, Any]:
             (run_id,),
         ).fetchall()
     ]
-    item["usage"] = calls.by_run(db, run_id)
+    item["usage"] = run_usage(db, run_id)
     return item
 
 

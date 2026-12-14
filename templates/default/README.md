@@ -131,8 +131,8 @@ removing a member, signs out the sessions their old key opened.
 
 **Configure → Roles** ticks what each role may do. Every database starts with three: Admin
 may do everything. Editor may do everything but manage providers, models, settings, jobs,
-members and roles, or clear usage history. Viewer may only look at prompts, agents, usage,
-jobs and providers. Edit them, delete them, or add your own; a role that members
+members and roles, or clear usage history. Viewer may only look at prompts, usage, jobs and
+providers. Edit them, delete them, or add your own; a role that members
 still hold can't be deleted. A permission change applies on its members' next request. A
 member whose role can manage members and roles can change anyone's role, their own too:
 treat their key as the owner's.
@@ -161,7 +161,9 @@ Drafts autosave; publishing freezes the text, stamps a SHA-256 and (optionally) 
 it. Runs use the prompt's **active** version unless they pin one; rollback = activate an
 older one. Every call records the version and digest it used. Deleting a prompt removes
 its versions but not its call history; a prompt that still has `prompts/<key>.md` comes
-back on the next `uv run tasks.py seed`.
+back on the next `uv run tasks.py seed`. A prompt that a feature runs on (its `prompts.py`
+says what) shows what uses it, each with a link to its page, and can't be deleted until
+that goes.
 
 ## Observability
 
@@ -192,49 +194,12 @@ provider's listed models can transcribe or speak.
 `system` message, `variables`, `tools`, optional `prompt_version_id` and the model's
 settings) and answers with the model's message, the tools it ran and what it cost.
 Images go by stored-file id (`POST /api/uploads/attachments` first), so the request stays
-small. The tools a model may call live in `app/services/tools.py` (`TOOLS`): a function
-with typed arguments (a pydantic model), `read_only` or not. The Playground offers only
-read-only ones and answers up to five rounds of calls in a turn; a bad argument or a
-failing tool is the model's to read, not an error. Every request is a row in Usage,
-recorded under the prompt version the system message came from, else `:playground`.
-
-## Agents
-
-An agent works on an input with tools until it answers. Its instructions are a prompt,
-`agent-<name>`, that **New agent** creates and publishes with `{{input}}` as its user
-message. Change the instructions in **Prompts**: a new version applies to sessions started
-after it is active. An agent also names a provider, a model, the tools it may call
-(`app/services/tools.py`) and how many turns it gets.
-
-People talk to an agent in sessions. A session keeps the prompt version, provider and
-model it started with, and each input to it is a run, its next turn, which can carry
-images. A run sees the session's completed turns before it (their inputs, model turns, tool
-results and answers); a turn that failed or was cancelled is left out. A session takes its
-next input only once its last turn finished (a session whose turn stopped part-way is
-`stopped` until that turn is resumed or cancelled). The worker advances each run, so start
-`uv run tasks.py worker`.
-
-An agent's page lists its sessions; **Start session** opens a new one. A session's page
-shows its facts (status, model, turns, tool calls, tokens, cost), a timeline of its model
-turns, tool calls and waits for an approval, and three panes: the conversation, whose
-messages are the session's next turns; the trace (each turn, its model turns, and each call
-under them); and the picked span's details (an input and answer, a model turn's text,
-calls, tokens and cost, with its request and response when `APP_LOG_LLM_PAYLOADS` keeps
-them, a call's arguments and output). A retry or an edit of a reply that completed starts a
-new session from that message; retrying one that failed goes on in the session. Stop cancels
-a turn going, and so does another message, a retry or an edit; leaving the page or New chat
-leaves it going.
-
-Every model turn, tool call and approval is a step in the run's journal
-(`trans_agent_steps`), and a model turn names the request it made (`call_id`). A run that starts again replays its journal instead of
-asking the model again. A tool that changes something waits for a person: `save_note`
-ships as the example. The run stops as `waiting`, and **Approve** or **Reject** queues it
-to carry on. A job that lost its worker shows `interrupted`. **Resume** runs it again,
-and only a model turn that was in flight is asked again, which the provider may bill
-twice. From code, `POST /api/agents/{id}/sessions` starts a session with its first input,
-`POST /api/agent-sessions/{id}/runs` sends the next one, `GET /api/agent-sessions/{id}`
-reads a session with its turns, their journals and its requests, `DELETE` deletes it with
-its runs (their calls stay in Usage), and `GET /api/agent-runs/{id}` reads a run.
+small. The tools a model may call live in `app/services/tools.py` (`TOOLS`), and a
+feature's in its own `tools.py`: a function with typed arguments (a pydantic model),
+`read_only` or not. The Playground offers only read-only ones and answers up to five rounds
+of calls in a turn; a bad argument or a failing tool is the model's to read, not an error.
+Every request is a row in Usage, recorded under the prompt version the system message came
+from, else `:playground`.
 
 ## Files
 

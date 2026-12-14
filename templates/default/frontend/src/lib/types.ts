@@ -117,6 +117,10 @@ export type PromptVersion = {
   call_count: number;
 };
 
+/** Something a feature runs on a prompt, as people read it ("Nightly digest"), and its page
+ *  ("/digests/nightly"). */
+export type PromptUser = { label: string; href: string };
+
 export type PromptSummary = {
   key: string;
   name: string;
@@ -127,8 +131,8 @@ export type PromptSummary = {
   has_draft: boolean;
   /** Runs return validated JSON (schema in app/llm/outputs.py). */
   structured: boolean;
-  /** The agents whose instructions it is: it can't be deleted while one is left. */
-  agents: string[];
+  /** What runs on it: it can't be deleted while something does. */
+  used_by: PromptUser[];
   revision: number;
   updated_at: string;
 };

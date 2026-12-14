@@ -320,7 +320,7 @@ export function useClearUsage() {
 }
 
 /** Delete these prompts and all their versions. The list reloads either way, so one that
- *  failed part-way (an agent still runs on it: 409) shows what is left. */
+ *  failed part-way (something still runs on it: 409) shows what is left. */
 export function useDeletePrompts() {
   return useMutation({
     mutationFn: (promptKeys: readonly string[]) => Promise.all(promptKeys.map((key) => del(`/prompts/${encodeURIComponent(key)}`))),

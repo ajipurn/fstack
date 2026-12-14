@@ -14,7 +14,10 @@ export type ConfigurePage = { to: string; label: string; icon: ReactNode; lazy: 
 export type Module = {
   /** Routes beside the core pages (`{ path: "widgets", lazy: … }`), on paths of their own. */
   routes?: RouteObject[];
-  /** Main navigation tabs, right after the Playground, beside the other tools. */
+  /** Main navigation tabs, right after the Playground, beside the other tools. A tab's
+   *  `useBranch`, a React hook, gives its sidebar row a count, or the pages it folds open to
+   *  (`Branch` in app/sidebar.ts). The shell calls it whatever the role can open: gate what it
+   *  fetches with `useCan`. */
   tabs?: Tab[];
   /** Pages under Configure (`to` is relative: "widgets" is /configure/widgets), on paths of their own. */
   configure?: ConfigurePage[];

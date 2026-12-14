@@ -139,17 +139,12 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   and returns the model's `Reply`: tool calls come back unrun, for the caller to run (or to
   ask a person first). Tools are `services/tools.py` entries (or a feature's `tools.py`
   TOOLS): typed arguments, `read_only` for ones that change nothing, `describe` for the
-  sentence a person approves; a tool answers with text, never raises at the model.
-  `runs.call_with_retries` gives any provider request a run's throttle, retries and
-  `Recorder` row. Requests that aren't a prompt's are recorded under a reserved key that
-  starts with ":" (`:playground`), which no prompt key can.
-- Agents (`services/agents.py`) talk in sessions (`trans_agent_sessions`): each input is a
-  run, the session's next turn (`seq`), and it reads the session's completed turns before
-  it, replayed from their journals. Runs run as `agent.run` jobs. A step of a run (model turn,
-  tool call, approval) is written once per name, by the lease holder only
-  (`INSERT … SELECT … FROM trans_jobs WHERE … lease_token=?`), and a run replays its
-  journal before it asks the model anything. Keep a tool that writes idempotent per
-  `(run, step)`: `ToolContext.step` names the step.
+  sentence a person approves; a tool answers with text, never raises at the model. A tool
+  that writes stays idempotent per `(run, step)` (`ToolContext.step` names the step): a
+  run that resumes may run a step twice. `runs.call_with_retries` gives any provider
+  request a run's throttle, retries and `Recorder` row. Requests that aren't a prompt's
+  are recorded under a reserved key that starts with ":" (`:playground`), which no prompt
+  key can.
 - Transcription and speech are `app/llm/media.py`'s, and `media.supports(kind, base_url,
   capability)` says which providers can. A probe lists each capability's models
   (`master_providers.media_models`) beside the text ones.
@@ -167,9 +162,10 @@ registries. A feature is a package, `backend/app/features/<f>/`, with an empty
 registry is the core one. The app reads these modules of each feature, in feature order;
 the rest (its services, schemas, helpers) is the feature's own:
 
-- `routes.py` with a `router` (prefix `/api/<f>`, every route takes `Actor` and declares
-  `allowed(...)`): `create_app()` mounts it after the routes `app/api/router.py` registers
-  (`app/api/modules.py`). Its bodies are capped at 1 MiB, as every JSON route's are.
+- `routes.py` with a `router` (prefix `/api/<f>`, or `/api` with each path naming its part;
+  every route takes `Actor` and declares `allowed(...)`): `create_app()` mounts it after the
+  routes `app/api/router.py` registers (`app/api/modules.py`). Its bodies are capped at
+  1 MiB, as every JSON route's are.
 - `uploads.py` with a `router` for large raw bodies (a file's bytes, as `upload(path,
   file)` in `lib/api.ts` sends them) and `MAX_BODY_BYTES`, the most it takes. Its prefix
   is under `/api/uploads/` (`/api/uploads/<x>`), and the limit applies under that prefix:
@@ -186,23 +182,30 @@ the rest (its services, schemas, helpers) is the feature's own:
 - `outputs.py`: an `OUTPUTS` dict, read with `outputs.OUTPUTS` through
   `app.llm.output.registered()` (runs and the prompts service).
 - `tools.py`: a `TOOLS` dict of `AppTool`s, merged by `tools.registered()` (the Playground
-  and agents).
+  and a feature's runs).
 - `permissions.py`: a `StrEnum` of its own (`"<f>.view"`) and `PERMISSIONS`, a tuple of
   their `Spec`s. `permissions.registry()` lists the core's, then each feature's: the roles
-  checklist shows them, the owner's key holds them, and `allowed(...)` takes any of them.
+  checklist shows them, the owner's key holds them, and `allowed(...)` takes any of them. A
+  `Spec` with `attaches=True` also lets a role keep and remove the images sent to a model
+  with a message (`attaching()` gates those core routes), as `playground.use` does.
+- `prompts.py` with `used_by(db, key)`: what of the feature runs on each prompt (one
+  prompt's, given `key`), `{prompt key: [User]}`, each `User` a `label` and the `href` of
+  its page. `prompts.used_by()` merges them: the prompts API lists them (`used_by`), and a
+  prompt something runs on can't be deleted (409).
 - `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access }
   satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs right
-  after the Playground, pages under Configure, each on a path no other page uses (`router.test.ts`), and
-  what each page needs (`app/access.ts`). It loads with the shell: pages behind `lazy`,
-  icons with `createElement`, types imported as types.
+  after the Playground (a tab's `useBranch` hook gives its sidebar row a count or the pages
+  it folds open to), pages under Configure, each on a path no other page uses
+  (`router.test.ts`), and what each page needs (`app/access.ts`). It loads with the shell:
+  pages behind `lazy`, icons with `createElement`, types imported as types.
 
 The API loads every feature as it starts, and the worker its job kinds, outputs and tools.
 A key or permission that two of them define, a module without its `HANDLERS`, `OUTPUTS`,
-`TOOLS` or `PERMISSIONS`, or one that reads its registry while it is imported (an import
-cycle) stops them there. `tests/test_discover.py` imports each feature's modules first in a
-fresh interpreter, `test_security` holds every route, a feature's too, to the access key,
-`test_permissions` to a permission the registry lists, and `test_files` every large-body
-prefix to `/api/uploads/`.
+`TOOLS`, `PERMISSIONS` or `used_by`, or one that reads its registry while it is imported
+(an import cycle) stops them there. `tests/test_discover.py` imports each feature's modules
+first in a fresh interpreter, `test_security` holds every route, a feature's too, to the
+access key, `test_permissions` to a permission the registry lists, and `test_files` every
+large-body prefix to `/api/uploads/`.
 
 fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
 and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`

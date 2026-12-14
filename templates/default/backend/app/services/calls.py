@@ -417,45 +417,6 @@ def count(
     return db.execute(f"SELECT COUNT(*) AS n FROM trans_llm_calls{where}", values).fetchone()["n"]
 
 
-_RUN_USAGE = (
-    "COUNT(*) AS calls, COALESCE(SUM(c.input_tokens),0) AS input_tokens,"
-    " COALESCE(SUM(c.output_tokens),0) AS output_tokens, SUM(c.cost_usd) AS cost_usd,"
-    " SUM(CASE WHEN c.cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
-)
-
-
-def _run_usage(row: Any) -> dict[str, Any]:
-    unpriced = int(row["unpriced"] or 0)
-    return {
-        "calls": int(row["calls"] or 0),
-        "input_tokens": int(row["input_tokens"] or 0),
-        "output_tokens": int(row["output_tokens"] or 0),
-        "cost_usd": None if unpriced else float(row["cost_usd"] or 0),
-    }
-
-
-def by_run(db: Connection, run_id: str) -> dict[str, Any]:
-    """An agent run's requests: how many, tokens and cost (None once any is unpriced)."""
-    sql = f"SELECT {_RUN_USAGE} FROM trans_llm_calls c WHERE c.run_id=?"
-    return _run_usage(db.execute(sql, (run_id,)).fetchone())
-
-
-def by_sessions(db: Connection, session_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
-    """Each agent session's requests (its runs'), as `by_run` counts them."""
-    found = {
-        row["session_id"]: _run_usage(row)
-        for chunk in _chunks(session_ids)
-        for row in db.execute(
-            f"SELECT r.session_id, {_RUN_USAGE} FROM trans_agent_runs r"
-            f" JOIN trans_llm_calls c ON c.run_id = r.id WHERE r.session_id IN ({_marks(chunk)})"
-            " GROUP BY r.session_id",
-            chunk,
-        ).fetchall()
-    }
-    none = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
-    return {session_id: found.get(session_id, none) for session_id in session_ids}
-
-
 def clear(db: Connection) -> int:
     """Delete every recorded call (tokens, cost, payloads). Returns how many."""
     return db.execute("DELETE FROM trans_llm_calls").rowcount
