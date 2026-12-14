@@ -23,8 +23,8 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 - **pui v0.5.5.** Run `bun install` in `frontend/` after `fstack update`.
 - **Members, each a name and a role with their own key.** `APP_ACCESS_KEY` is the owner's
-  key and still does everything. Configure → Members (pui's `TeamMembers` in `mode="add"`)
-  adds people by name with a role and shows each one's key once; New key replaces a lost
+  key and still does everything. Configure → Members, a table like Roles, adds people by
+  name with a role and shows each one's key once; New key, after asking, replaces a lost
   one. A key alone signs in to the dashboard, and it works as a Bearer key. Admin, Editor
   and Viewer come with the database; Configure → Roles edits their permissions
   (`app/core/permissions.py`) or adds roles. A new role or permission applies on the
