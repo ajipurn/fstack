@@ -111,23 +111,31 @@ tokens and cost, which is null once any call is unpriced.
 ## Access
 
 Two kinds of key open the dashboard and the API. The owner's key, `APP_ACCESS_KEY` in
-`backend/.env`, can do everything. A role's key can do what its role allows. The dashboard
-trades either for an HttpOnly session cookie; scripts and other services send it on every
-request:
+`backend/.env`, can do everything. Each member has a key of their own, which can do what
+their role allows. The dashboard trades a key for an HttpOnly session cookie; scripts and
+other services send it on every request:
 
 ```bash
 curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/summary
 ```
 
 Rotate the owner's key with `uv run tasks.py key` → paste into `backend/.env` → restart the
-API. Every session the owner's key opened ends, role keys keep working; update the scripts
-that use it.
+API. Every session the owner's key opened ends, members' keys keep working; update the
+scripts that use it.
 
-**Configure → Roles** creates roles, ticks what each may do, and issues each role one key,
-shown once: copy it then. A new key, a revoked one or a deleted role signs out everyone who
-used the old key; a permission change applies on the role's next request. `uv run tasks.py
-seed` starts a workspace with Admin, Editor and Viewer, without keys. A role that can manage
-roles can change every role, its own too: treat its key as the owner's.
+**Configure → Members** invites people by email address, each with one role. Each address
+gets its own key, shown once: copy it then and hand it over, as nothing is emailed. The
+invite becomes a member when its key is first used, to sign in or as a Bearer key. Resend
+gives an invite a new key. A new role applies on the member's next request. Removing a
+member, or giving them a new key, signs out the sessions their old key opened.
+
+**Configure → Roles** ticks what each role may do. Every database starts with three: Admin
+may do everything. Editor may do everything but manage providers, models, settings, jobs,
+members and roles, or clear usage history. Viewer may only look at prompts, agents, audio,
+usage, jobs and providers. Edit them, delete them, or add your own; a role that members
+still hold can't be deleted. A permission change applies on its members' next request. A
+member whose role can manage members and roles can change anyone's role, their own too:
+treat their key as the owner's.
 
 Permissions are code. `backend/app/core/permissions.py` lists them: a `Permission` member
 each, and its `REGISTRY` entry with the area and title the checklist shows. Every route that
@@ -142,8 +150,9 @@ def create_widget(body: WidgetWrite, db: DB, actor: Actor): ...
 and any other gets 403. `tests/test_permissions.py` fails on a route that takes the key
 without one. A new permission is a `Permission` member and a `REGISTRY` entry; the checklist
 shows it at once. In the dashboard, `useCan("widgets.edit")` (`app/session.ts`) hides what
-a role can't do, and `app/access.ts` (or a module's `access`) lists what each page needs, so
-its tab hides and its route says the role can't open it. The API decides either way.
+a member's role can't do, and `app/access.ts` (or a module's `access`) lists what each page
+needs, so its tab hides and its route says the role can't open it. The API decides either
+way.
 
 ## Prompt versioning
 

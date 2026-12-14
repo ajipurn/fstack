@@ -41,16 +41,19 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - After `fstack update` adds revisions to a project with its own, join the two heads with
   `uv run python -m app.cli.merge_heads` (in `backend/`): a new database then runs the
   project's revisions first, as existing ones did.
-- Auth is access keys, not users. The owner's key (`APP_ACCESS_KEY`) may do everything; a
-  role (`sys_roles`, Configure → Roles) has at most one key, which may do what the role's
-  permissions allow. Permissions are code: `app/core/permissions.py` (`Permission`, and its
-  `REGISTRY` entry with the area and title the dashboard shows). Protected routes take
-  `actor: Actor` — `{"id": "dashboard"}` (cookie session) or `{"id": "api"}` (bearer key),
-  with its `role` (None for the owner) and `permissions`, read on every request — and
-  declare what they need on the decorator: `dependencies=[allowed(Permission.X)]` (any one
-  of several), `allowed()` for every signed-in key. `tests/test_permissions.py` fails on a
-  route that takes the key without one. A role that holds `roles.manage` can change every
-  role, its own too: it is as good as the owner's key. The dashboard hides what a role
+- Auth is access keys. The owner's key (`APP_ACCESS_KEY`) may do everything. Each member
+  (`sys_members`, Configure → Members: a name, an email address, one role) has a key of
+  their own, stored as its hash, which may do what their role (`sys_roles`, Configure →
+  Roles) allows. A member whose key was never used is an invite. Permissions are code:
+  `app/core/permissions.py` (`Permission`, and its `REGISTRY` entry with the area and title
+  the dashboard shows). Protected routes take `actor: Actor` — `{"id": "dashboard"}` (cookie
+  session) or `{"id": "api"}` (bearer key), with its `member` and `role` (None for the
+  owner) and `permissions`, read on every request — and declare what they need on the
+  decorator: `dependencies=[allowed(Permission.X)]` (any one of several), `allowed()` for
+  every signed-in key. `tests/test_permissions.py` fails on a route that takes the key
+  without one. Removing a member or issuing them a new key ends their sessions in the same
+  transaction. A member whose role holds `roles.manage` can change anyone's role and every
+  role, their own too: it is as good as the owner's key. The dashboard hides what a role
   can't do with `useCan(...)` (`app/session.ts`) and the pages it can't open with
   `app/access.ts`; the API decides either way.
 - New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
