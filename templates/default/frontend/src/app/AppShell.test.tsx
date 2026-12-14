@@ -51,7 +51,7 @@ async function open(path: string) {
 const tabs = () => [...document.querySelectorAll('nav[aria-label="Main"] a')].map((a) => a.textContent?.trim());
 
 it("shows a member the pages their role can open, and in place of one it can't, says so", async () => {
-  signIn(["prompts.view"], { id: "r1", name: "Readers" }, { id: "m1", name: "Jordan Blake", email: "jordan@example.com" });
+  signIn(["prompts.view"], { id: "r1", name: "Readers" }, { id: "m1", name: "Jordan Blake" });
   await open("/usage");
   expect(tabs()).toEqual(["Prompts", "Configure"]);
   expect(document.querySelector('[aria-label^="Account menu, Jordan Blake"]')).toBeTruthy();

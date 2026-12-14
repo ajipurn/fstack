@@ -9,7 +9,7 @@ export type Permission = string;
 export type Session = {
   via: "dashboard" | "api";
   csrf_token: string;
-  member: { id: string; name: string; email: string } | null;
+  member: { id: string; name: string } | null;
   role: { id: string; name: string } | null;
   permissions: Permission[];
 };
@@ -26,23 +26,19 @@ export type Role = {
   updated_at: string;
 };
 
-/** A person with a key of their own and one role. `last_seen_at` is null until the key is
- *  first used: until then they are an invite. The key itself is shown once. */
+/** A person with a key of their own and one role; no two share a name, whatever its case.
+ *  `last_seen_at` is their last sign-in, null until the first. The key itself is shown once. */
 export type Member = {
   id: string;
   name: string;
-  email: string;
   role_id: string;
   last_seen_at: string | null;
   key_created_at: string;
   created_at: string;
 };
 
-/** GET /members: who has used their key, and who hasn't yet. */
-export type Members = { members: Member[]; invites: Member[] };
-
 /** A key as it is issued, shown this once. */
-export type IssuedKey = { id: string; email: string; key: string };
+export type IssuedKey = { id: string; name: string; key: string };
 
 export type ProviderKind = "openai" | "anthropic" | "bedrock" | "google";
 

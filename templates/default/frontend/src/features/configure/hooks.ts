@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { del, get, post, put } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
-import type { IssuedKey, Member, Members, Permission, PermissionSpec, Role } from "../../lib/types";
+import type { IssuedKey, Member, Permission, PermissionSpec, Role } from "../../lib/types";
 
 const accessKeys = {
   members: ["members"] as const,
@@ -12,7 +12,7 @@ const accessKeys = {
   permissions: ["permission-specs"] as const,
 };
 
-export const useMembers = () => useQuery({ queryKey: accessKeys.members, queryFn: () => get<Members>("/members") });
+export const useMembers = () => useQuery({ queryKey: accessKeys.members, queryFn: () => get<Member[]>("/members") });
 export const useRoles = () => useQuery({ queryKey: accessKeys.roles, queryFn: () => get<Role[]>("/roles") });
 export const usePermissionSpecs = () =>
   useQuery({ queryKey: accessKeys.permissions, queryFn: () => get<PermissionSpec[]>("/roles/permissions"), staleTime: Infinity });
@@ -53,11 +53,11 @@ export function useDeleteRole() {
 // The Members page's block says what happened, and what failed, in its own status line: these
 // stay out of the toasts (meta.silent).
 
-/** An invite per address, each with its key, returned this once. */
-export function useInviteMembers() {
+/** A member per name, each with their key, returned this once. */
+export function useAddMembers() {
   return useMutation({
     meta: { silent: true },
-    mutationFn: (body: { emails: string[]; role_id: string }) => post<IssuedKey[]>("/members/invite", body),
+    mutationFn: (body: { names: string[]; role_id: string }) => post<IssuedKey[]>("/members", body),
     onSuccess: refresh,
   });
 }
@@ -70,7 +70,7 @@ export function useSetMemberRole() {
   });
 }
 
-/** A member or an invite: their key stops working and their sessions end. */
+/** Their key stops working and their sessions end. */
 export function useRemoveMember() {
   return useMutation({
     meta: { silent: true },

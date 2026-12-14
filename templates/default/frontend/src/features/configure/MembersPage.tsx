@@ -1,15 +1,15 @@
 import { Button } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
-import { TeamMembers, type Invite, type Member as Row, type RoleOption } from "pui/team-members";
+import { TeamMembers, type Member as Row, type RoleOption } from "pui/team-members";
 import { useState } from "react";
 import { APP_NAME } from "../../app/brand";
 import { useSignedInAs } from "../../app/session";
 import { ago } from "../../lib/format";
-import type { IssuedKey, Member, Role } from "../../lib/types";
+import type { IssuedKey, Role } from "../../lib/types";
 import { CopyButton, PageSkeleton } from "../../ui";
-import { useInviteMembers, useIssueMemberKey, useMembers, useRemoveMember, useRoles, useSetMemberRole } from "./hooks";
+import { useAddMembers, useIssueMemberKey, useMembers, useRemoveMember, useRoles, useSetMemberRole } from "./hooks";
 
-// The least access: where the invite row starts, when the role is there.
+// The least access: where the add row starts, when the role is there.
 const FIRST_ROLE = "viewer";
 // The owner's key (APP_ACCESS_KEY) is no member: its row is the block's fixed Owner row.
 const OWNER_ROW = "owner";
@@ -20,54 +20,50 @@ const option = (role: Role): RoleOption => ({
   description: `${role.permissions.length} ${role.permissions.length === 1 ? "permission" : "permissions"}`,
 });
 
-/** A pending member, as the block lists it: when its key went out. */
-const invite = (member: Member): Invite => ({
-  id: member.id,
-  email: member.email,
-  role: member.role_id,
-  sent: member.key_created_at > member.created_at ? `New key ${ago(member.key_created_at)}` : `Invited ${ago(member.created_at)}`,
-});
+/** Keys just issued, each shown this once; `replaced` when one took an old key's place. */
+type Issued = { keys: IssuedKey[]; replaced: boolean };
 
 export function MembersPage() {
   const people = useMembers();
   const roles = useRoles();
   const me = useSignedInAs().member;
-  const inviting = useInviteMembers();
+  const adding = useAddMembers();
   const setRole = useSetMemberRole();
   const remove = useRemoveMember();
   const issue = useIssueMemberKey();
-  const [issued, setIssued] = useState<IssuedKey[] | null>(null);
+  const [issued, setIssued] = useState<Issued | null>(null);
 
   if (!people.data || !roles.data) return <PageSkeleton />;
-  const owner: Row = { id: OWNER_ROW, name: "Owner", email: "APP_ACCESS_KEY: every permission", role: "", owner: true, you: !me };
-  const members: Row[] = people.data.members.map((member) => ({
+  const owner: Row<"add"> = { id: OWNER_ROW, name: "Owner", detail: "APP_ACCESS_KEY: every permission", role: "", owner: true, you: !me };
+  const members: Row<"add">[] = people.data.map((member) => ({
     id: member.id,
     name: member.name,
-    email: member.email,
     role: member.role_id,
-    active: `Active ${ago(member.last_seen_at)}`,
+    active: member.last_seen_at ? `Signed in ${ago(member.last_seen_at)}` : "Never signed in",
     you: member.id === me?.id,
   }));
 
   return (
     <>
       <TeamMembers
+        mode="add"
         workspace={APP_NAME}
         roles={roles.data.map(option)}
         defaultInviteRole={roles.data.some((role) => role.id === FIRST_ROLE) ? FIRST_ROLE : undefined}
         members={[owner, ...members]}
-        invites={people.data.invites.map(invite)}
-        inviteHint="Each address gets its own key, shown once. Nothing is emailed."
-        onInvite={async (emails, role) => setIssued(await inviting.mutateAsync({ emails, role_id: role }))}
-        onResend={async ({ id, email }) => {
-          const { key } = await issue.mutateAsync(id);
-          setIssued([{ id, email, key }]);
-        }}
+        inviteHint="Each person gets their own key, shown once."
+        onAdd={async (names, role) => setIssued({ keys: await adding.mutateAsync({ names, role_id: role }), replaced: false })}
         onRoleChange={async (member, role) => {
           await setRole.mutateAsync({ id: member.id, role_id: role });
         }}
         onRemove={(member) => remove.mutateAsync(member.id)}
-        onRevoke={(invited) => remove.mutateAsync(invited.id)}
+        memberAction={{
+          label: "New key",
+          onAction: async ({ id, name }) => {
+            const { key } = await issue.mutateAsync(id);
+            setIssued({ keys: [{ id, name, key }], replaced: true });
+          },
+        }}
       />
       <KeysDialog issued={issued} onClose={() => setIssued(null)} />
     </>
@@ -75,13 +71,15 @@ export function MembersPage() {
 }
 
 /** Keys just issued, each shown this once. */
-function KeysDialog({ issued, onClose }: { issued: IssuedKey[] | null; onClose: () => void }) {
-  const one = issued?.length === 1;
+function KeysDialog({ issued, onClose }: { issued: Issued | null; onClose: () => void }) {
+  const keys = issued?.keys ?? [];
+  const one = keys.length === 1;
+  const replaced = issued?.replaced ? ` ${keys[0].name}’s old key no longer works, and the sessions it opened have ended.` : "";
   return (
     <Dialog open={!!issued} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        title={one ? `Key for ${issued[0].email}` : `Keys for ${issued?.length ?? 0} people`}
-        description={`Copy ${one ? "it" : "each"} now: it won’t be shown again, and nothing was emailed. Hand each person their key. They sign in with it, or send it as Authorization: Bearer <key>.`}
+        title={one ? `Key for ${keys[0].name}` : `Keys for ${keys.length} people`}
+        description={`Copy ${one ? "it" : "each"} now: it won’t be shown again. Hand each person their key: they sign in with it alone, or send it as Authorization: Bearer <key>.${replaced}`}
         width="34rem"
         footer={
           <Button size="sm" onClick={onClose}>
@@ -90,11 +88,11 @@ function KeysDialog({ issued, onClose }: { issued: IssuedKey[] | null; onClose: 
         }
       >
         <ul className="grid gap-3">
-          {issued?.map(({ id, email, key }) => (
+          {keys.map(({ id, name, key }) => (
             <li key={id} className="grid gap-1">
-              <span className="text-xs text-muted">{email}</span>
+              <span className="text-xs text-muted">{name}</span>
               <div className="flex items-center gap-2 rounded-(--control-r) bg-surface-2 py-1 pl-3 pr-1">
-                <code className="mono min-w-0 flex-1 truncate text-xs" aria-label={`Key for ${email}`}>
+                <code className="mono min-w-0 flex-1 truncate text-xs" aria-label={`Key for ${name}`}>
                   {key}
                 </code>
                 <CopyButton text={key} label="Copy" size="sm" />
