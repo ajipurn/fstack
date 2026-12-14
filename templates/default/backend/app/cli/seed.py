@@ -1,5 +1,5 @@
-"""`uv run tasks.py seed` — idempotent: migrate, prompts from files, the starting roles,
-optional env provider, models.dev prices. Never runs at API startup.
+"""`uv run tasks.py seed` — idempotent: migrate, prompts from files, optional env provider,
+models.dev prices. Never runs at API startup.
 
     python -m app.cli.seed [--skip-prices]
 """
@@ -15,7 +15,7 @@ from app.db.migrations import ensure_database, migrate
 from app.db.session import transaction
 from app.llm.backends import CATALOGS
 from app.schemas.models import ProviderWrite
-from app.services import pricing, prompts, providers, roles
+from app.services import pricing, prompts, providers
 
 
 def say(text: str) -> None:
@@ -33,17 +33,6 @@ def seed_prompts() -> None:
     with transaction() as db:
         for line in prompts.sync_files(db, BACKEND_ROOT / "prompts") or ["prompts: up to date"]:
             say(line)
-
-
-def seed_roles() -> None:
-    """Admin, Editor and Viewer, when there are no roles yet. Their keys are the owner's
-    to issue (Configure → Roles)."""
-    with transaction() as db:
-        made = roles.seed(db)
-    if made:
-        say(f"roles: created {', '.join(made)} (no keys yet: issue them in Configure → Roles)")
-    else:
-        say("roles: roles exist, skipped")
 
 
 def seed_provider() -> None:
@@ -97,7 +86,6 @@ def main(argv: list[str] | None = None) -> None:
     say("schema: migrated")
     try:
         seed_prompts()
-        seed_roles()
         seed_provider()
         if not args.skip_prices:
             seed_prices()

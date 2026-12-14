@@ -1,5 +1,5 @@
 """What a role may do: the one list of permissions. The routes' gates (`allowed()` in
-app/api/deps.py), the roles API, the seed and the dashboard's checklist all read it.
+app/api/deps.py), the roles API and the dashboard's checklist all read it.
 
 A project adds one here: a `Permission` member and its `Spec` in REGISTRY, then gates its
 routes with `allowed(Permission.X)`. A stored permission that is no longer listed here is
@@ -58,7 +58,7 @@ REGISTRY: tuple[Spec, ...] = (
     Spec(P.PROVIDERS_MANAGE, "Providers", "Add, edit, test and delete providers"),
     Spec(P.MODELS_MANAGE, "Models", "Sync, price, delete and restore models"),
     Spec(P.SETTINGS_EDIT, "Settings", "Change the workspace's appearance and time zone"),
-    Spec(P.ROLES_MANAGE, "Roles", "Manage roles and their keys"),
+    Spec(P.ROLES_MANAGE, "Roles", "Manage members and roles"),
 )
 ALL: frozenset[Permission] = frozenset(Permission)
 TITLES: dict[Permission, str] = {spec.permission: spec.title for spec in REGISTRY}

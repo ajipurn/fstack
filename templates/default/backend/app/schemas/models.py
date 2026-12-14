@@ -42,6 +42,35 @@ class RoleWrite(Model):
         return list(dict.fromkeys(value))
 
 
+# ── members ──────────────────────────────────────────────────────────────────
+
+
+def _email(value: str) -> str:
+    """An address, lower-cased: one address is one member, whatever its case."""
+    address = value.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+        raise ValueError(f"{value} isn't an email address.")
+    return address
+
+
+Email = Annotated[str, Field(max_length=320), AfterValidator(_email)]
+
+
+class MemberInvite(Model):
+    emails: list[Email] = Field(min_length=1, max_length=50)
+    role_id: str = Field(min_length=1, max_length=80)
+
+    @field_validator("emails")
+    @classmethod
+    def unique_emails(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(value))
+
+
+class MemberWrite(Model):
+    role_id: str = Field(min_length=1, max_length=80)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+
+
 # ── providers ────────────────────────────────────────────────────────────────
 
 ProviderKind = Literal["openai", "anthropic", "bedrock", "google"]

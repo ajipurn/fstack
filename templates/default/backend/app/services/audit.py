@@ -12,11 +12,22 @@ def record(
     detail: dict[str, Any] | None = None,
 ) -> None:
     """Dotted action names: prompt.published, provider.tested, provider.updated…
-    `actor` is "dashboard", "api", or None for seed/system work."""
+    `actor` is "dashboard", "api", or None for seed/system work; its `member` (None for the
+    owner's key) is who acted."""
+    actor = actor or {}
+    member = actor.get("member")
     db.execute(
-        "INSERT INTO sys_audit_events (id, actor, entity_id, action, detail, created_at)"
-        " VALUES (?,?,?,?,?,?)",
-        (uid(), (actor or {}).get("id"), entity_id, action, dumps(detail or {}), stamp()),
+        "INSERT INTO sys_audit_events (id, actor, entity_id, action, detail, created_at,"
+        " member_id) VALUES (?,?,?,?,?,?,?)",
+        (
+            uid(),
+            actor.get("id"),
+            entity_id,
+            action,
+            dumps(detail or {}),
+            stamp(),
+            member["id"] if member else None,
+        ),
     )
 
 

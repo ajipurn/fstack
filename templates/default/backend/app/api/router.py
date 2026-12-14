@@ -7,6 +7,7 @@ from app.api.routes import (
     files,
     health,
     jobs,
+    members,
     models,
     playground,
     prompts,
@@ -34,6 +35,7 @@ for module in (
     jobs,
     settings,
     roles,
+    members,
     uploads,
     files,
 ):

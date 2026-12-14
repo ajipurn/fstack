@@ -81,23 +81,38 @@ sessions = sa.Table(
     sa.Column("csrf_token", sa.String(80), nullable=False),
     sa.Column("expires_at", sa.Double(), nullable=False),
     ts("created_at"),
-    # The role whose key opened it (sys_roles); NULL = the owner's key (APP_ACCESS_KEY).
-    sa.Column("role_id", sa.String(80), nullable=True),
+    # The member whose key opened it (sys_members); NULL = the owner's key (APP_ACCESS_KEY).
+    sa.Column("member_id", sa.String(80), nullable=True),
     **MYSQL,
 )
 
-# What a role may do, and the key that signs in as it (services/roles.py). The owner's key
-# (APP_ACCESS_KEY) is no row: it may do everything.
+# What a role may do (services/roles.py). Revision 0014 makes Admin, Editor and Viewer.
 roles = sa.Table(
     "sys_roles",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("name", sa.String(160), nullable=False, unique=True),
     sa.Column("permissions", large_text(), nullable=False),  # JSON list[str] (core/permissions)
-    # sha256 of its key (security.digest), NULL until one is issued. The key itself is
-    # shown once and never stored.
-    sa.Column("key_hash", sa.String(64), nullable=True, unique=True),
-    ts("key_created_at", nullable=True),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    ts("updated_at"),
+    **MYSQL,
+)
+
+# A person who may sign in, with one role and a key of their own (services/members.py).
+# The owner's key (APP_ACCESS_KEY) is no row: it may do everything.
+members = sa.Table(
+    "sys_members",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("name", sa.String(160), nullable=False),
+    sa.Column("email", sa.String(320), nullable=False, unique=True),  # lower-case
+    sa.Column("role_id", sa.String(80), sa.ForeignKey("sys_roles.id"), nullable=False),
+    # sha256 of their key (security.digest). The key itself is shown once and never stored.
+    sa.Column("key_hash", sa.String(64), nullable=False, unique=True),
+    ts("key_created_at"),
+    # The key's first use, then each sign-in. NULL = an invite: the key was never used.
+    ts("last_seen_at", nullable=True),
     sa.Column("created_by", sa.String(80), nullable=True),
     ts("created_at"),
     ts("updated_at"),
@@ -123,6 +138,7 @@ audit_events = sa.Table(
     sa.Column("action", sa.String(80), nullable=False),
     sa.Column("detail", large_text(), nullable=False),
     ts("created_at"),
+    sa.Column("member_id", sa.String(80), nullable=True),  # who acted; NULL = owner or system
     sa.Index("ix_audit_events_entity_id", "entity_id", "created_at"),
     **MYSQL,
 )

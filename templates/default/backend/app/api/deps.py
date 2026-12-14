@@ -33,10 +33,10 @@ DatabaseUrl = Annotated[str, Depends(get_database_url)]
 
 def authenticate(request: Request) -> dict[str, Any]:
     """`Authorization: Bearer <key>` (scripts, other services) or the dashboard's session
-    cookie + CSRF header, with the owner's key or a role's. Browsers never attach the bearer
-    header on their own, so it needs no CSRF token. The actor's `role` ({"id", "name"}, None
-    for the owner) and `permissions` are read now, so a role's edit applies to its next
-    request."""
+    cookie + CSRF header, with the owner's key or a member's. Browsers never attach the
+    bearer header on their own, so it needs no CSRF token. The actor's `member` and `role`
+    (None for the owner) and `permissions` are read now, so a change to either applies to the
+    member's next request."""
     url = get_database_url(request)
     header = request.headers.get("authorization")
     if header is not None:
