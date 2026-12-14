@@ -39,16 +39,11 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     origin = f"{source.repo} @ {source.commit[:7]}" if source.repo and source.commit else "unknown origin"
     print(f"\n  templates: {source.root}\n             {styled('2', origin)}")
     for name in template_names(source.root):
-        dirty = [name] if name in source.dirty else []
         try:
-            template = source.template(name)
-            about = template.description + (f" (extends {template.base.name})" if template.base else "")
-            dirty = source.dirty_layers(template)
+            about = source.template(name).description
         except FstackError as exc:
             about = str(exc)
-        if name in dirty:
+        if name in source.dirty:
             about += " (uncommitted changes)"
-        elif dirty:
-            about += f" (uncommitted changes in {', '.join(dirty)})"
         print(f"    {name:<12} {styled('2', about)}")
     return 1 if missing else 0

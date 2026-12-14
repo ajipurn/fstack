@@ -18,8 +18,7 @@ from app.db.session import database_url, engine_for
 # own keeps another app's Alembic in the same database on its `alembic_version`.
 VERSION_TABLE = "sys_alembic_version"
 
-# fstack's revisions have four-digit ids: default's 0001–0999, an overlay template's its own
-# thousand (1001–1999 for the first); a project's are Alembic's hex.
+# fstack's revisions have four-digit ids, 0001–0999; a project's are Alembic's hex.
 FSTACK_REVISION = re.compile(r"\d{4}")
 
 # ── Databases from before the template's revisions were merged ────────────────

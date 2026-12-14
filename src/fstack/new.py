@@ -88,22 +88,8 @@ def run(cmd: list[str], cwd: Path, label: str) -> bool:
     return True
 
 
-def composed_name(template: Template) -> str:
-    """`plus on default` for an overlay, else the template's name."""
-    return f"{template.name} on {template.base.name}" if template.base else template.name
-
-
-def dirty_templates(template: Template, dirty: list[str]) -> str:
-    """Which of `template`'s layers are `dirty`, for "the … has uncommitted changes"."""
-    if template.base is None or dirty == [template.name]:
-        return f"{template.name} template"
-    if template.name not in dirty:
-        return f"{template.base.name} template (which {template.name} extends)"
-    return f"{template.name} template (and the {template.base.name} template it extends)"
-
-
 def _summary(template: Template, answers: Answers) -> str:
-    parts = [composed_name(template)]
+    parts = [template.name]
     parts += [f"api :{answers.api_port}"] if answers.api_port is not None else []
     parts += [f"web :{answers.web_port}"] if answers.web_port is not None else []
     parts += [f"pm {answers.pm}"] if answers.pm is not None else []
@@ -139,8 +125,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     new_env = env is not None and not args.database_url and not os.path.lexists(env)
     password, password_source = root_password() if new_env else ("", "")
     write_tree(tree, dest)
-    dirty_in = source.dirty_layers(template)
-    dirty = bool(dirty_in)
+    dirty = template.name in source.dirty
     write_meta(dest, answers, template, source.commit, dirty)
     created_env = has_env and write_env(dest, args.database_url, names, password)
     ok(f"files written ({len(tree)})  {_summary(template, answers)}")
@@ -154,7 +139,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     if source.commit is None:
         warn("can't tell which fstack commit this is: `fstack update` will need --from <rev>")
     elif dirty:
-        warn(f"the {dirty_templates(template, dirty_in)} has uncommitted changes (noted in .fstack.json): commit them in fstack")
+        warn(f"the {template.name} template has uncommitted changes (noted in .fstack.json): commit them in fstack")
 
     fields = answers.fields()
     if not args.no_install:

@@ -12,20 +12,19 @@ from pathlib import Path
 
 from fstack import __version__, merge
 from fstack.answers import META, SLUG, Answers, infer_answers, json_object, parse_answers, read_meta, write_meta
-from fstack.new import composed_name, dirty_templates
 from fstack.output import FstackError, ok, shown, step, styled, warn
 from fstack.source import (
     REV,
     Source,
     check_not_older,
-    checkout_layers,
+    checkout_template,
     extract,
     fstack_repo,
     git_list,
     git_output,
     installed_source,
 )
-from fstack.template import DEFAULT_TEMPLATE, Template, compose, read_entry, snapshot
+from fstack.template import DEFAULT_TEMPLATE, Template, read_entry, render_tree, snapshot
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
 DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
@@ -111,7 +110,7 @@ def resolve_base(
         return snapshot(scaffold_dir), answers, f"fstack {made_from} (scaffold {scaffold[0][:7]})"
     assert gitdir is not None and rev
     label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
-    return compose(checkout_layers(gitdir, rev, template.name, tmp / "old"), answers), answers, label
+    return render_tree(checkout_template(gitdir, rev, template.name, tmp / "old"), answers), answers, label
 
 
 def _short(rev: str | None) -> str:
@@ -151,11 +150,10 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     meta = read_meta(root)
     source = installed_source()
     template = source.template(project_template(meta))
-    dirty_in = source.dirty_layers(template)
-    dirty = bool(dirty_in)
+    dirty = template.name in source.dirty
     if dirty and not (allow_dirty or dry_run):
         raise FstackError(
-            f"fstack's {dirty_templates(template, dirty_in)} has uncommitted changes, which the next update couldn't rebuild: "
+            f"fstack's {template.name} template has uncommitted changes, which the next update couldn't rebuild: "
             "commit them first (or pass --allow-dirty)"
         )
 
@@ -174,7 +172,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
 
     # The title and the paths (the scaffold commit's too) come from the project: printed with
     # control characters escaped.
-    print(f"\n  {styled('1', shown(answers.names.title))}  {styled('2', f'{composed_name(template)} · {base_label} → {new_label}')}\n")
+    print(f"\n  {styled('1', shown(answers.names.title))}  {styled('2', f'{template.name} · {base_label} → {new_label}')}\n")
     for change in changes:
         color, mark = REPORT[change.kind]
         path = shown(f"{change.old} → {change.path}" if change.old else change.path)
@@ -206,8 +204,8 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     hints = []
     if conflicted:
         hints.append(("git diff --check", "# lists leftover conflict markers (✗): fix them by hand"))
-    # A template's `update` hints replace the built-in one; an overlay's add to its base's.
-    if not (template.base or template).update and touched & DEPENDENCY_FILES:
+    # A template's `update` hints replace the built-in one.
+    if not template.update and touched & DEPENDENCY_FILES:
         hints.append((f"{task} setup", "# dependencies changed: refresh the lockfiles"))
     for patterns, command, comment in template.update:  # the template says what to run
         if any(fnmatch.fnmatchcase(path, pattern) for path in touched for pattern in patterns):

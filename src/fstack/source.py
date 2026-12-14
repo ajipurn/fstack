@@ -11,23 +11,13 @@ import re
 import shutil
 import subprocess
 import tarfile
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from fstack import merge
-from fstack.answers import SLUG, Answers
+from fstack.answers import Answers
 from fstack.output import FstackError, step
-from fstack.template import (
-    DEFAULT_TEMPLATE,
-    MANIFEST,
-    TEMPLATES,
-    Layer,
-    Template,
-    compose,
-    load_template,
-    templates_root,
-)
+from fstack.template import DEFAULT_TEMPLATE, TEMPLATES, Template, load_template, render_tree, templates_root
 
 LEGACY_DIR = "template"  # where `default` lived before there were several templates
 
@@ -47,23 +37,14 @@ class Source:
     def template(self, name: str) -> Template:
         return load_template(self.root, name)
 
-    def files_of(self, name: str) -> frozenset[str] | None:
-        if self.files is None:
-            return None
-        prefix = f"{name}/"
-        return frozenset(p.removeprefix(prefix) for p in self.files if p.startswith(prefix))
-
-    def layers(self, template: Template) -> list[Layer]:
-        """`template`'s folders as this fstack has them, each limited to its own files git sees."""
-        return [Layer(t.name, t.path, self.files_of(t.name), t.python) for t in template.layers]
-
     def render(self, template: Template, answers: Answers) -> merge.Tree:
-        """The project `answers` make from `template` as this fstack has it."""
-        return compose(self.layers(template), answers)
-
-    def dirty_layers(self, template: Template) -> list[str]:
-        """Which of the templates `template` is rendered from have uncommitted changes."""
-        return [t.name for t in template.layers if t.name in self.dirty]
+        """The project `answers` make from `template` as this fstack has it: in a checkout,
+        only the files git doesn't ignore."""
+        only = None
+        if self.files is not None:
+            prefix = f"{template.name}/"
+            only = frozenset(p.removeprefix(prefix) for p in self.files if p.startswith(prefix))
+        return render_tree(template.path, answers, only)
 
 
 def git_output(cwd: Path, *args: str) -> str:
@@ -173,37 +154,3 @@ def checkout_template(gitdir: Path, rev: str, name: str, dest: Path) -> Path:
         if extract(gitdir, rev, dest, path):
             return dest / path
     raise FstackError(f"fstack revision {rev!r} has no {TEMPLATES}/{name}/")
-
-
-def checkout_layers(gitdir: Path, rev: str, name: str, dest: Path) -> list[Layer]:
-    """Template `name` as it was at fstack revision `rev`, extracted under `dest`, as the
-    layers to compose: itself, or its base and itself if its manifest then had `extends`."""
-    top = checkout_template(gitdir, rev, name, dest)
-    parent, python = _composition(top / MANIFEST, name, rev)
-    if parent is None:
-        return [Layer(name, top)]
-    base = checkout_template(gitdir, rev, parent, dest)  # dest/templates/<parent> beside dest/templates/<name>
-    return [Layer(parent, base), Layer(name, top, python=python)]
-
-
-def _composition(manifest: Path, name: str, rev: str) -> tuple[str | None, tuple[str, ...]]:
-    """What an old revision's manifest says about composing its template, `extends` and
-    [deps] python, read leniently and nothing else: rules tightened since can't strand the
-    projects made then. (None, ()) for a standalone template or the legacy template/."""
-    if not manifest.is_file():
-        return None, ()
-    where = f"{TEMPLATES}/{name}/{MANIFEST} at fstack {rev[:7]}"
-    try:
-        spec = tomllib.loads(manifest.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
-        raise FstackError(f"{where} is malformed: {exc}") from exc
-    parent = spec.get("extends")
-    if parent is None:
-        return None, ()
-    if not isinstance(parent, str) or not SLUG.fullmatch(parent) or parent == name:
-        raise FstackError(f"{where} is malformed: extends {parent!r} isn't another template's name")
-    deps = spec.get("deps")
-    python = deps.get("python", []) if isinstance(deps, dict) else []
-    if not isinstance(python, list) or not all(isinstance(r, str) for r in python):
-        raise FstackError(f"{where} is malformed: [deps] python isn't a list of requirements")
-    return parent, tuple(python)

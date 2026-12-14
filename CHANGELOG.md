@@ -18,6 +18,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   (`uv run templates/default/tasks.py dev`; the README says how to set it up), and
   `uv run fstack new` from the checkout to see what a project gets. `make` keeps `help`,
   `templates` and `test`.
+- **Overlay templates are gone.** No template has used them since `assess` was removed.
+  fstack drops `extends`, `fstack-append/`, `[deps]`, `[overrides]` and `scripts/overlay.py`.
+  A template is one folder, rendered alone.
 
 ### Template (default)
 

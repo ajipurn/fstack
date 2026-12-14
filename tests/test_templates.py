@@ -1,5 +1,4 @@
-"""The templates fstack ships: each one loads and renders without leftover tokens, and an
-overlay sits on its base the way `fstack update` can keep up with."""
+"""The templates fstack ships: each one loads and renders without leftover tokens."""
 
 import ast
 import functools
@@ -20,8 +19,8 @@ from fstack.update import MIGRATIONS
 
 ROOT = templates_root()
 NAMES = template_names(ROOT)
-# The templates whose projects have an Alembic history (an overlay may add to its base's).
-ALEMBIC = [n for n in NAMES if any((t.path / MIGRATIONS).is_dir() for t in load_template(ROOT, n).layers)]
+# The templates whose projects have an Alembic history.
+ALEMBIC = [n for n in NAMES if (ROOT / n / MIGRATIONS).is_dir()]
 # A template answer → the starter token it replaces.
 TOKENS = {"api_port": "8710", "web_port": "5710", "accent": "#2f3037"}
 # The `make` targets every template's Makefile has.
@@ -30,7 +29,7 @@ STANDARD_TASKS = {"help", "setup", "db-up", "db-down", "migrate", "dev", "check"
 
 @functools.cache
 def _render(name: str) -> tuple[Template, merge.Tree]:
-    """Template `name` and a project made from it, the way `fstack new` composes it."""
+    """Template `name` and a project made from it, the way `fstack new` renders it."""
     template = load_template(ROOT, name)
     names = Names("demo-app", "demo_app", "Demo App")
     pm = "bun" if "pm" in template.asks else None
@@ -76,9 +75,9 @@ def test_template_makefile_has_the_standard_tasks(name):
 
 
 def test_the_default_template_ships_no_modules():
-    """Modules (backend/app/core/discover.py, frontend/src/app/modules.ts) are an overlay's or
-    a project's own: in default every registry is the core one, which its tests can't tell
-    from a project's modules."""
+    """Modules (backend/app/core/discover.py, frontend/src/app/modules.ts) are a project's
+    own: in default every registry is the core one, which its tests can't tell from a
+    project's modules."""
     _, tree = _render(DEFAULT_TEMPLATE)
     router = ast.parse(tree["backend/app/api/router.py"].data.decode("utf-8"))
     registered = {
@@ -105,20 +104,9 @@ def test_manifest_keys_are_known(name):
     assert rules.manifest_problems(ROOT, name) == []
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_overlays_add_to_their_base_without_hiding_it(name):
-    """An overlay's files don't replace its base's (unless pinned in [overrides]), its
-    fstack-append/ fragments and [deps] have a target, and only overlays have those."""
-    assert rules.overlay_problems(installed_source(), name) == []
-
-
 @pytest.mark.parametrize("name", ALEMBIC)
 def test_alembic_history_has_one_head(name):
-    """A default revision needs an overlay's join revision in the same commit, or a project of
-    the overlay would have two heads."""
-    template, tree = _render(name)
-    overlay = rules.files(ROOT, name, installed_source().files_of(name)) if template.base else set()
-    assert rules.alembic_problems(name, tree, overlay, rules.numbered(template)) == []
+    assert rules.alembic_problems(name, _render(name)[1]) == []
 
 
 # ── client names: the repository is public ───────────────────────────────────────────
@@ -216,7 +204,7 @@ COMPOSE_PASSWORD = re.compile(r'MYSQL_ROOT_PASSWORD: "\$\{DB_ROOT_PASSWORD:\?[^"
 def test_compose_mysql_requires_a_root_password(name):
     """Compose takes root's password from DB_ROOT_PASSWORD and refuses to start without one:
     no default, no literal, none in the healthcheck; the port only on 127.0.0.1."""
-    text = _render(name)[1]["compose.yaml"].data.decode("utf-8")  # an overlay's comes from its base
+    text = _render(name)[1]["compose.yaml"].data.decode("utf-8")
     (setting,) = [line.strip() for line in text.splitlines() if "MYSQL_ROOT_PASSWORD" in line]
     assert COMPOSE_PASSWORD.fullmatch(setting), f"{name}: {setting}"
     assert "MYSQL_ALLOW_EMPTY_PASSWORD" not in text

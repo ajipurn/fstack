@@ -6,10 +6,7 @@ Usage:
     fstack doctor
 
 Each template under ``templates/<name>/`` is a runnable project called
-"fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it), or an
-overlay (``extends`` in that file) rendered on top of one: its files win, its
-``fstack-append/<path>`` files are appended to the base's ``<path>`` and its
-``[deps] python`` join the base's ``backend/pyproject.toml``.
+"fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it).
 Scaffolding copies one, renames the starter tokens, writes a ``.env`` with fresh
 secrets when it has a backend, installs dependencies and makes the first commit.
 It also writes ``.fstack.json`` (fstack version + commit + template + the answers),
