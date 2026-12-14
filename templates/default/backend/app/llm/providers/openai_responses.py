@@ -70,10 +70,15 @@ class Responses:
             params["max_output_tokens"] = spec.max_tokens
         if spec.temperature is not None:
             params["temperature"] = spec.temperature
-        if spec.effort is not None:
-            params["reasoning"] = {"effort": spec.effort}
-            if (spec.base_url, spec.model) not in NO_SUMMARY:
-                params["reasoning"]["summary"] = "auto"
+        # A reasoning model's summary is asked for at its default effort too.
+        reasoning: dict[str, Any] = {"effort": spec.effort} if spec.effort is not None else {}
+        if (spec.effort is not None or spec.reasons) and (
+            spec.base_url,
+            spec.model,
+        ) not in NO_SUMMARY:
+            reasoning["summary"] = "auto"
+        if reasoning:
+            params["reasoning"] = reasoning
         if tools:
             params["tools"] = self.tools(tools)
         return params
@@ -87,7 +92,10 @@ class Responses:
             if "summary" not in params.get("reasoning", {}) or not refuses_summary(exc):
                 raise
         NO_SUMMARY.add((self.spec.base_url, self.spec.model))
-        return self._sent({**params, "reasoning": {"effort": self.spec.effort}})
+        rest = {k: v for k, v in params.items() if k != "reasoning"}
+        if self.spec.effort is not None:
+            rest["reasoning"] = {"effort": self.spec.effort}
+        return self._sent(rest)
 
     def _sent(self, params: dict[str, Any]) -> Any:
         try:

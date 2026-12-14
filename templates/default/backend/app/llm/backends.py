@@ -94,6 +94,9 @@ class ModelSpec:
     timeout: float
     # How long a reasoning model thinks: low, medium or high. None = its default (not sent).
     effort: str | None = None
+    # Its catalog says it reasons: ask for its reasoning back where the API returns it on
+    # request (a Responses summary, Gemini's thoughts), even at its default effort.
+    reasons: bool = False
 
 
 @dataclass(frozen=True)

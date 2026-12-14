@@ -55,6 +55,7 @@ def chat_turn(
             raise Conflict(f"Provider '{provider['name']}' is disabled.")
         catalog = provider["catalog_id"] or default_catalog(provider["kind"], provider["base_url"])
         rates = pricing.find_rates(db, catalog, body.model)
+        reasons = pricing.reasons(db, catalog, body.model)
         version = _version(db, body.prompt_version_id)
         attached = {
             file_id: files.get(db, file_id, purpose="attachment")
@@ -88,6 +89,7 @@ def chat_turn(
         temperature=body.temperature,
         max_tokens=max_tokens,
         effort=body.reasoning_effort,
+        reasons=reasons,
     )
     record = runs.Recorder(
         provider=provider,

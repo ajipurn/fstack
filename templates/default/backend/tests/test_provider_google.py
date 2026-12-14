@@ -158,6 +158,15 @@ def test_temperature_and_effort_are_sent_when_set(monkeypatch: pytest.MonkeyPatc
     assert config["thinkingConfig"] == {"thinking_level": "MEDIUM", "include_thoughts": True}
 
 
+def test_a_thinking_models_thoughts_are_asked_for_at_its_default_level(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent = through(monkeypatch, answering(TEXT))
+    backends.provider(spec(reasons=True)).send("", [Turn("user", "hi")])
+    config = json.loads(sent[0].content)["generationConfig"]
+    assert config["thinkingConfig"] == {"include_thoughts": True}
+
+
 def test_an_image_type_gemini_doesnt_take_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     sent = through(monkeypatch, answering(TEXT))
     with pytest.raises(ValueError, match="image/svg"):

@@ -187,6 +187,17 @@ def test_a_streamed_turn_that_fails_says_why(
     assert events[-1]["type"] == "error" and "credentials" in events[-1]["message"]
 
 
+def test_a_reasoning_model_is_asked_for_its_reasoning(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    with transaction(database) as db:
+        assert pricing.reasons(db, "openai", "gpt-test-mini")  # the catalog says it reasons
+        assert not pricing.reasons(db, "openai", "made-up")
+    responses = add_provider(client, name="Responses", protocol="responses")
+    assert turn(client, responses, user("Hi")).status_code == 200
+    assert fake_openai.requests[-1]["reasoning"] == {"summary": "auto"}
+
+
 def test_a_tools_bad_arguments_go_back_to_the_model(
     client: TestClient, provider: dict, fake_openai: FakeOpenAI
 ) -> None:

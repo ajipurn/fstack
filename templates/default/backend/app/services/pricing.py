@@ -171,6 +171,12 @@ def billed_rates(rates: Rates | None, input_tokens: int) -> dict[str, float | No
     return {"input": price["input"], "output": price["output"], "cache_read": price["cache_read"]}
 
 
+def reasons(db: Connection, catalog_id: str, model: str) -> bool:
+    """Whether the catalog says `model` reasons (describe_models' `reasoning`)."""
+    [described] = describe_models(db, catalog_id, [model])
+    return bool(described["reasoning"])
+
+
 def _tier(rates: Rates, input_tokens: int) -> dict[str, Any]:
     """The rates of the largest tier the call passes. A size that is not a finite
     non-negative number, or a rate `_rate` refuses, is ignored (a stored row may predate

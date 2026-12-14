@@ -241,6 +241,28 @@ def test_the_effort_asks_for_a_reasoning_summary(monkeypatch: pytest.MonkeyPatch
     assert sent[0]["reasoning"] == {"effort": "high", "summary": "auto"}
 
 
+def test_a_reasoning_model_is_asked_for_its_summary_at_its_default_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent = wire(monkeypatch, answered(message("OK")), answered(message("OK")))
+    Responses(spec(reasons=True)).send("", [Turn("user", "Hi")])
+    Responses(spec()).send("", [Turn("user", "Hi")])
+    assert sent[0]["reasoning"] == {"summary": "auto"}  # no effort: the model's own
+    assert "reasoning" not in sent[1]  # a model that doesn't reason is asked nothing
+
+
+def test_a_refused_summary_at_the_default_effort_goes_without_reasoning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    summary = refused(400, UNVERIFIED, param="reasoning.summary", code="unsupported_value")
+    sent = wire(monkeypatch, summary, answered(message("OK")))
+    assert (
+        Responses(spec(reasons=True, model="gpt-default")).send("", [Turn("user", "Hi")]).text
+        == "OK"
+    )
+    assert sent[0]["reasoning"] == {"summary": "auto"} and "reasoning" not in sent[1]
+
+
 # ── the answer ───────────────────────────────────────────────────────────────
 
 

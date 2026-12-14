@@ -188,6 +188,7 @@ def spec_for(
     temperature: float | None,
     max_tokens: int | None,
     effort: str | None = None,
+    reasons: bool = False,
     secret: dict[str, str] | None = None,
 ) -> ModelSpec:
     return ModelSpec(
@@ -201,6 +202,7 @@ def spec_for(
         max_tokens=max_tokens,
         timeout=get_settings().llm_timeout_seconds,
         effort=effort,
+        reasons=reasons,
     )
 
 

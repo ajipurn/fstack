@@ -236,6 +236,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   `reasoning_effort`, `runs.run_prompt` takes `reasoning_effort=`, and a provider's models
   say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
   run `uv run tasks.py migrate` (or `make migrate`).
+- **A reasoning model's reply says how long it thought, and what.** In the Playground, a
+  reply from a model its catalog says reasons wears the model's mark with "Thinking", then
+  "Thought for Ns" once the answer starts, which opens onto its reasoning where the provider
+  returns it. Such a model is asked for its reasoning at its default effort too, not only
+  when an effort is picked (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses
+  API for a summary, Gemini for its thoughts. A reply from any other model has no head, so
+  no mark stands alone above its answer.
 - **Model calls go through the providers' own SDKs; llmfy is gone.** `app/llm/providers/`
   has one adapter per wire API (OpenAI Chat Completions and Responses, Anthropic Messages,
   Bedrock Converse, Gemini) on `openai`, `anthropic`, `boto3` and `google-genai`, each a

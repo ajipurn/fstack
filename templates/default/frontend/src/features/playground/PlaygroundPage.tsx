@@ -126,18 +126,21 @@ export function PlaygroundPage() {
   const provider = enabled.find((p) => p.id === saved.provider) ?? enabled[0];
   const model = provider && provider.id === saved.provider ? saved.model : "";
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
-  // Each reply's head wears the mark of the model that wrote it (AiChat's `models`).
+  // The models their catalog says reason. A reasoning model's reply says "Thinking", then
+  // "Thought for Ns" beside its mark (AiChat's `models`); a reply of any other model has no
+  // head, so no mark stands alone above its answer.
   const facts = useProvidersModels(enabled.map((p) => p.id));
+  const reasoning = useMemo(() => new Set(facts.flatMap((list) => (list ?? []).filter((m) => m.reasoning).map((m) => m.id))), [facts]);
   const chatModels = useMemo<ChatModel[]>(() => {
     const seen = new Set<string>();
     return catalogModels(enabled, facts, { provider: provider?.id ?? "", model }).flatMap((m) => {
       const id = modelRefOf(m.id).model;
       const owner = enabled.find((p) => p.id === m.provider);
-      if (seen.has(id) || !owner) return [];
+      if (seen.has(id) || !owner || !reasoning.has(id)) return [];
       seen.add(id);
       return [{ id, name: m.name, note: owner.name, mark: createElement(m.mark ?? providerMark(owner)) }];
     });
-  }, [enabled, facts, provider, model]);
+  }, [enabled, facts, reasoning, provider, model]);
   const readOnly = (tools.data ?? []).filter((t) => t.read_only);
   const variables = useMemo(
     () => variablesIn(saved.system, saved.template, ...saved.messages.filter((m) => m.role === "user").map((m) => m.content)),
@@ -199,8 +202,10 @@ export function PlaygroundPage() {
   }
   // AiChat keeps the `respond` it was given; it reads the settings as they are when it sends.
   const request = useRef(body);
+  const reasons = useRef(reasoning);
   useEffect(() => {
     request.current = body;
+    reasons.current = reasoning;
   });
 
   const respond = useCallback<ChatRespond>(async function* (messages, { signal, replyId }) {
@@ -212,6 +217,8 @@ export function PlaygroundPage() {
     // Until the first piece arrives, the reply says who it waits for.
     yield { type: "status", text: `Waiting for ${sent.model}${sent.tools.length ? ", which may call its tools" : ""}` };
     const started = performance.now();
+    // A reasoning model thinks before it answers, whether or not its provider sends the text.
+    const reasoned = reasons.current.has(sent.model);
     let firstToken: number | undefined;
     let thinking = false;
     try {
@@ -224,7 +231,7 @@ export function PlaygroundPage() {
           if (firstToken === undefined) {
             firstToken = performance.now() - started;
             // The model has stopped thinking: its line now says for how long.
-            if (thinking) yield { type: "reasoning-end" };
+            if (thinking || reasoned) yield { type: "reasoning-end" };
             yield { type: "status", text: null };
           }
           yield { type: "text", delta: event.delta };

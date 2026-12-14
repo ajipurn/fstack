@@ -69,6 +69,9 @@ class Gemini:
                 "thinking_level": spec.effort.upper(),
                 "include_thoughts": True,
             }
+        elif spec.reasons:
+            # A thinking model's thoughts come back at its default level too.
+            config["thinking_config"] = {"include_thoughts": True}
         return {"model": spec.model, "contents": self.messages(system, turns), "config": config}
 
     def send(
