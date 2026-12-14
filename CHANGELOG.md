@@ -29,6 +29,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   `worker.workers` adds those up across live workers: one worker at 2 reads "Worker: 2
   online". This adds a migration: revision 0013 puts `slots` on `sys_worker_heartbeats`
   (`uv run tasks.py migrate`), and a worker reads as 1 until it restarts on the new code.
+- **A row's own action stays at the table's right edge.** Its column takes whatever width
+  the others leave, so its button (an agent's Delete, a provider's menu…) sits at the end
+  of it however they are resized, and stays in view while a wide table scrolls sideways
+  (`col-action` in `styles/pui.css`).
 
 ## 0.11.0 — 2026-12-14
 

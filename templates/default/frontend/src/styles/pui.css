@@ -97,9 +97,19 @@
   background: var(--accent-soft);
 }
 
-/* A row's own action (an IconButton) needs no more room than its button and a little air. */
+/* A row's own action (an IconButton) needs no more room than its button and a little air.
+   It stays at the table's right edge: the last column takes whatever width the others leave
+   (wider or narrower as they resize), so its button sits at the column's end, and it stays
+   in view, opaque, while a wide table scrolls sideways under it. */
 .panel-body table[role="grid"] :is(th, td).col-action {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
   padding-inline: 0.5rem;
+  text-align: end;
+}
+.panel-body table[role="grid"] th.col-action {
+  background: var(--surface-3);
 }
 
 
