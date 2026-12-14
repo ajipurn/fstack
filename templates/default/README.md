@@ -123,11 +123,11 @@ Rotate the owner's key with `uv run tasks.py key` → paste into `backend/.env` 
 API. Every session the owner's key opened ends, members' keys keep working; update the
 scripts that use it.
 
-**Configure → Members** invites people by email address, each with one role. Each address
-gets its own key, shown once: copy it then and hand it over, as nothing is emailed. The
-invite becomes a member when its key is first used, to sign in or as a Bearer key. Resend
-gives an invite a new key. A new role applies on the member's next request. Removing a
-member, or giving them a new key, signs out the sessions their old key opened.
+**Configure → Members** adds people by name, each with one role, and they are members at
+once. No two members share a name, whatever its case. Each person gets their own key, shown
+once: copy it then and hand it over. They sign in with the key alone, and the list shows
+when each last signed in. A new role applies on the member's next request. New key, or
+removing a member, signs out the sessions their old key opened.
 
 **Configure → Roles** ticks what each role may do. Every database starts with three: Admin
 may do everything. Editor may do everything but manage providers, models, settings, jobs,

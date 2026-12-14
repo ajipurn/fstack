@@ -42,9 +42,9 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `uv run python -m app.cli.merge_heads` (in `backend/`): a new database then runs the
   project's revisions first, as existing ones did.
 - Auth is access keys. The owner's key (`APP_ACCESS_KEY`) may do everything. Each member
-  (`sys_members`, Configure → Members: a name, an email address, one role) has a key of
-  their own, stored as its hash, which may do what their role (`sys_roles`, Configure →
-  Roles) allows. A member whose key was never used is an invite. Permissions are code:
+  (`sys_members`, Configure → Members: a name no other member has, whatever its case, and
+  one role) has a key of their own, stored as its hash, which may do what their role
+  (`sys_roles`, Configure → Roles) allows. Permissions are code:
   `app/core/permissions.py` (`Permission`, and its `REGISTRY` entry with the area and title
   the dashboard shows). Protected routes take `actor: Actor` — `{"id": "dashboard"}` (cookie
   session) or `{"id": "api"}` (bearer key), with its `member` and `role` (None for the
