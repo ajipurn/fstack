@@ -21,17 +21,20 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
-- **Roles: a key does only what its role allows.** `APP_ACCESS_KEY` is the owner's key and
-  still does everything. Configure → Roles makes roles from a checklist of permissions
-  (`app/core/permissions.py`) and issues one key per role, shown once: it signs in to the
-  dashboard and works as a Bearer key. A new key, a revoked one or a deleted role ends that
-  role's sessions; a permission edit applies on its next request. Every API route declares
-  what it needs with `allowed(...)`, and `tests/test_permissions.py` fails on a route that
-  declares nothing: give routes of your own `dependencies=[allowed(Permission.X)]`, or
-  `allowed()` for every signed-in key. The dashboard hides the pages and controls a role
-  can't use. Revision 0014 adds `sys_roles` and `sys_sessions.role_id`: run
-  `uv run tasks.py seed`, which also makes Admin, Editor and Viewer, without keys. A role
-  with `roles.manage` can change any role, its own too, so treat it as the owner's key.
+- **Members, each with their own key and role.** `APP_ACCESS_KEY` is the owner's key and
+  still does everything. Configure → Members (pui's `TeamMembers`) invites people by
+  address with a role and shows each one's key once; nothing is emailed. A key signs in to
+  the dashboard and works as a Bearer key, and an invite stays pending until its key is
+  first used. Admin, Editor and Viewer come with the database; Configure → Roles edits their
+  permissions (`app/core/permissions.py`) or adds roles. A new role or permission applies on
+  the member's next request; removing a member or giving them a new key ends their sessions.
+  Every API route declares what it needs with `allowed(...)`, and
+  `tests/test_permissions.py` fails on a route that declares nothing: give routes of your
+  own `dependencies=[allowed(Permission.X)]`, or `allowed()` for every signed-in key. The
+  dashboard hides the pages and controls a role can't use. Revision 0014 adds `sys_roles`
+  (with the three roles), `sys_members`, `sys_sessions.member_id` and
+  `sys_audit_events.member_id`: run `uv run tasks.py migrate`. pui is v0.5.3. A member with
+  `roles.manage` can change any role and member, so treat it as the owner's key.
 - **Appearance lines up.** Its panel spans the page to the header's right edge (no 60rem
   cap), Navigation is a SegmentedControl like Density, Corners and Scale (the layout
   cards are gone), and every row is one height with its label and control on one centre
