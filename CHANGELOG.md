@@ -26,6 +26,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   scrolls the rest sideways under it; `src/ui/pinnedColumns.test.ts` fails on a table that
   pins none. An empty table's panel no longer ends in a bare strip: a foot with nothing in
   it (`TablePager` with no rows) is hidden.
+- **The Playground's title sits where every page's does.** It says in a line what the page
+  is for, as the others do; without one, its title dropped to the foot of the actions.
+  `src/ui/pageHeaders.test.ts` fails on a `PageHeader` with neither a `description` nor an
+  `eyebrow`.
 - **pui v0.5.5.** Run `bun install` in `frontend/` after `fstack update`.
 - **Members, each a name and a role with their own key.** `APP_ACCESS_KEY` is the owner's
   key and still does everything. Configure → Members, a table like Roles, adds people by
