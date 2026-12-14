@@ -1,82 +1,77 @@
-import { Check } from "../../ui/icons";
+import { IconBorderRadius, IconClock, IconLineHeight, IconTextSize } from "@tabler/icons-react";
+import { Button } from "pui/button";
+import { Tooltip } from "pui/tooltip";
+import { Check, glyph, LayoutSideContentLeft, Palette } from "../../ui/icons";
 import { Combobox, type ComboboxOption } from "pui/combobox";
 import { SegmentedControl } from "pui/segmented-control";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { LOOK_DEFAULTS } from "../../app/look";
 import { DEFAULT_TIME_ZONE } from "../../lib/format";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
 import type { Accent, Density, NavPosition, Radius, Scale } from "../../lib/types";
-import { Field, PageHeader, PanelSkeleton, SectionHeader, Skeleton } from "../../ui";
+import { Empty, PageHeader, Panel, PanelSkeleton } from "../../ui";
 
-type Option = { value: NavPosition; title: string; description: string };
+const Corners = glyph(IconBorderRadius);
+const Clock = glyph(IconClock);
+const DensityIcon = glyph(IconLineHeight);
+const TextSize = glyph(IconTextSize);
 
-const OPTIONS: Option[] = [
-  {
-    value: "side",
-    title: "Sidebar",
-    description: "A rail for Workspace and Configure beside a panel of their pages, with your agents and prompts.",
-  },
-  {
-    value: "top",
-    title: "Top navigation",
-    description: "Tabs in a header across the top. The page gets the full width.",
-  },
+const OPTIONS: { value: NavPosition; title: string }[] = [
+  { value: "side", title: "Sidebar" },
+  { value: "top", title: "Top navigation" },
 ];
 
-/** A miniature of each layout, drawn with the theme's own tokens. */
-function Preview({ value }: { value: NavPosition }) {
-  if (value === "top") {
-    return (
-      <div className="layout-preview" data-layout="top" aria-hidden="true">
-        <div className="lp-bar">
-          <span className="lp-mark" />
-          <span className="lp-line w-10" />
-          <span className="ml-auto lp-dot" />
-        </div>
-        <div className="lp-tabs">
-          <span className="lp-tab" data-active="" />
-          <span className="lp-tab" />
-          <span className="lp-tab" />
-          <span className="lp-tab" />
-        </div>
-        <div className="lp-body">
-          <span className="lp-line w-16" />
-          <div className="lp-cards">
-            <span />
-            <span />
-            <span />
-          </div>
-          <span className="lp-block" />
-        </div>
-      </div>
-    );
-  }
+function Setting({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
   return (
-    <div className="layout-preview" data-layout="side" aria-hidden="true">
-      <div className="lp-icons">
-        <span className="lp-mark" />
-        <span className="lp-icon" data-active="" />
-        <span className="lp-icon" />
-        <span className="lp-icon mt-auto" />
-      </div>
-      <div className="lp-rail">
-        <span className="lp-line w-10" />
-        <span className="lp-item" data-active="" />
-        <span className="lp-item" />
-        <span className="lp-item" />
-        <span className="lp-line mt-1 w-6" />
-        <span className="lp-item" />
-        <span className="lp-item" />
-      </div>
-      <div className="lp-sheet">
-        <span className="lp-line w-16" />
-        <div className="lp-cards">
-          <span />
-          <span />
-          <span />
+    <div className="appearance-row">
+      <div className="flex items-start gap-3">
+        <span aria-hidden="true" className="mt-0.5 shrink-0 text-muted">
+          {icon}
+        </span>
+        <div>
+          <h2 className="font-medium">{title}</h2>
+          <p className="mt-1 text-xs text-muted">{hint}</p>
         </div>
-        <span className="lp-block" />
       </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** PUI's RadioGroup accepts text labels only. These visual choices keep native radio navigation. */
+function Navigation({ value, onChange }: { value: NavPosition; onChange: (next: NavPosition) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Navigation" className="grid grid-cols-2 gap-3">
+      {OPTIONS.map((option) => (
+        <label key={option.value} className="layout-option">
+          <input
+            type="radio"
+            name="nav_position"
+            value={option.value}
+            checked={value === option.value}
+            onChange={() => onChange(option.value)}
+            className="sr-only"
+          />
+          <span className="layout-preview" data-layout={option.value} aria-hidden="true">
+            <span className="lp-nav">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="lp-content">
+              <i />
+              <i />
+              <i />
+            </span>
+          </span>
+          <span className="flex items-center justify-between gap-1 px-1 py-0.5 text-xs font-medium">
+            {option.title}
+            <span className="layout-radio" aria-hidden="true">
+              {value === option.value && <Check className="size-3" />}
+            </span>
+          </span>
+        </label>
+      ))}
     </div>
   );
 }
@@ -108,7 +103,8 @@ const SCALES: Scale[] = [90, 95, 100, 105, 110];
 function zoneOptions(): ComboboxOption[] {
   const zones = Intl.supportedValuesOf("timeZone");
   const named = (locale: string, timeZoneName: "shortOffset" | "short", timeZone: string) =>
-    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? "";
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ??
+    "";
   return (zones.includes("UTC") ? zones : ["UTC", ...zones]).map((zone) => {
     const offset = named("en-US", "shortOffset", zone);
     return { value: zone, label: `${zone.replaceAll("_", " ")} (${offset})`, keywords: [zone, offset, named("id-ID", "short", zone)] };
@@ -123,129 +119,95 @@ export function AppearancePage() {
   const current = settings.data;
   const zones = useMemo(() => zoneOptions(), []);
 
+  const selected = current?.accent ?? LOOK_DEFAULTS.accent;
+
   return (
-    <>
-      <PageHeader title="Appearance" description="How the dashboard looks. It applies to everyone who signs in to this workspace." />
-      <SectionHeader title="Navigation" meta="Below 768px the sidebar folds into the header" />
+    <div className="appearance">
+      <PageHeader title="Appearance" description="Changes save automatically for everyone in this workspace." />
       {current === undefined ? (
-        <div className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
-          <Skeleton height="calc(var(--spacing) * 64)" radius="var(--panel-r)" />
-          <Skeleton height="calc(var(--spacing) * 64)" radius="var(--panel-r)" />
-        </div>
+        settings.isError ? (
+          <Empty
+            title="Couldn’t load appearance settings"
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void settings.refetch()}>
+                Retry
+              </Button>
+            }
+          />
+        ) : (
+          <PanelSkeleton rows={6} />
+        )
       ) : (
-        <div role="radiogroup" aria-label="Navigation" className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
-          {OPTIONS.map((option) => (
-            <LayoutOption
-              key={option.value}
-              option={option}
-              checked={option.value === current.nav_position}
-              onSelect={() => save.mutate({ nav_position: option.value })}
-            />
-          ))}
-        </div>
-      )}
-      <div className="mt-8">
-        <SectionHeader title="Theme" meta="pui's options, on every page, menu and dialog" />
-      </div>
-      {current === undefined ? (
-        <div className="max-w-3xl">
-          <PanelSkeleton rows={4} />
-        </div>
-      ) : (
-        <div className="grid max-w-3xl grid-cols-1 items-start gap-x-3 gap-y-5">
-          <Field label="Accent" hint="Buttons, the current page, checks and focus rings. Project is the accent the project was made with.">
-            <div role="radiogroup" aria-label="Accent" className="accent-options">
+        <Panel bodyClassName="divide-y divide-line">
+          <Setting icon={<LayoutSideContentLeft />} title="Navigation" hint="On small screens, navigation always moves to the top.">
+            <Navigation value={current.nav_position ?? "side"} onChange={(nav_position) => save.mutate({ nav_position })} />
+          </Setting>
+          <Setting icon={<Palette />} title="Accent color" hint="Used for buttons, selections and focus indicators.">
+            <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap items-center gap-2">
               {ACCENTS.map((accent) => (
-                <label key={accent.value} className="accent-option" data-selected={accent.value === (current.accent ?? LOOK_DEFAULTS.accent) ? "" : undefined}>
-                  <input
-                    type="radio"
-                    name="accent"
-                    value={accent.value}
-                    checked={accent.value === (current.accent ?? LOOK_DEFAULTS.accent)}
-                    onChange={() => save.mutate({ accent: accent.value })}
-                    className="sr-only"
-                  />
-                  <span className="accent-swatch" data-accent-swatch={accent.value} aria-hidden="true" />
-                  {accent.label}
+                <label key={accent.value} className="accent-option">
+                  <Tooltip content={accent.label}>
+                    <input
+                      type="radio"
+                      name="accent"
+                      aria-label={accent.label}
+                      value={accent.value}
+                      checked={accent.value === selected}
+                      onChange={() => save.mutate({ accent: accent.value })}
+                      className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    />
+                  </Tooltip>
+                  <span className="accent-swatch" data-accent-swatch={accent.value} aria-hidden="true">
+                    {accent.value === selected && <Check className="size-4" />}
+                  </span>
                 </label>
               ))}
+              <span className="ml-1 text-xs text-muted">{ACCENTS.find((accent) => accent.value === selected)?.label}</span>
             </div>
-          </Field>
-          <Field label="Density" hint="How tall every control and row is.">
+          </Setting>
+          <Setting icon={<DensityIcon />} title="Density" hint="Adjust the height of controls and rows.">
             <SegmentedControl
+              label="Density"
               size="sm"
+              fullWidth
               value={current.density ?? LOOK_DEFAULTS.density}
               onValueChange={(density) => save.mutate({ density })}
               options={DENSITIES}
             />
-          </Field>
-          <Field label="Corners" hint="How round controls, menus, panels and dialogs are.">
+          </Setting>
+          <Setting icon={<Corners />} title="Corners" hint="Set how rounded controls, panels and dialogs look.">
             <SegmentedControl
+              label="Corners"
               size="sm"
+              fullWidth
               value={current.radius ?? LOOK_DEFAULTS.radius}
               onValueChange={(radius) => save.mutate({ radius })}
               options={RADII}
             />
-          </Field>
-          <Field label="Scale" hint="The size of text, spacing and controls.">
+          </Setting>
+          <Setting icon={<TextSize />} title="Scale" hint="Resize text, spacing and controls together.">
             <SegmentedControl
+              label="Scale"
               size="sm"
+              fullWidth
               value={String(current.scale ?? LOOK_DEFAULTS.scale)}
               onValueChange={(scale) => save.mutate({ scale: Number(scale) as Scale })}
               options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
             />
-          </Field>
-        </div>
+          </Setting>
+          <Setting icon={<Clock />} title="Time zone" hint="Sets local time and when each day starts in Usage and Overview.">
+            <Combobox
+              size="sm"
+              label="Time zone"
+              hideLabel
+              options={zones}
+              value={current.timezone ?? DEFAULT_TIME_ZONE}
+              onValueChange={(timezone) => timezone && save.mutate({ timezone })}
+              placeholder="Find a zone or a city"
+            />
+          </Setting>
+        </Panel>
       )}
-      <div className="mt-8">
-        <SectionHeader title="Time" meta="Times are stored in UTC; this is how they show" />
-      </div>
-      {current === undefined ? (
-        <div className="max-w-sm">
-          <Skeleton height="calc(var(--spacing) * 9)" />
-        </div>
-      ) : (
-        <div className="max-w-sm">
-          <Combobox
-            size="sm"
-            label="Time zone"
-            description="Dates and times show in this zone, and Usage and Overview count each day from its midnight."
-            options={zones}
-            value={current.timezone ?? DEFAULT_TIME_ZONE}
-            onValueChange={(timezone) => timezone && save.mutate({ timezone })}
-            placeholder="Find a zone or a city"
-          />
-        </div>
-      )}
-    </>
-  );
-}
-
-/** A layout's card around a native radio (pui's RadioGroup draws text rows only). Arrow keys
- *  move and choose; layout.css draws the card from the data attributes set here. */
-function LayoutOption({ option, checked, onSelect }: { option: Option; checked: boolean; onSelect: () => void }) {
-  return (
-    <label className="layout-option" data-selected={checked ? "" : undefined}>
-      <input
-        type="radio"
-        name="nav_position"
-        value={option.value}
-        checked={checked}
-        onChange={onSelect}
-        className="sr-only"
-      />
-      <div className="layout-option-body">
-        <Preview value={option.value} />
-      </div>
-      <div className="layout-option-foot">
-        <span className="layout-radio" aria-hidden="true">
-          {checked && <Check width={10} height={10} />}
-        </span>
-        <span className="min-w-0 text-left">
-          <span className="block text-sm font-medium text-ink">{option.title}</span>
-          <span className="mt-0.5 block text-xs text-muted">{option.description}</span>
-        </span>
-      </div>
-    </label>
+    </div>
   );
 }
