@@ -355,6 +355,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   agents, and the prompts list and a prompt's detail carry `agents`, their names. A table
   row that can't be ticked now shows no box (`styles/pui.css`). `useDeletePrompt(key)` is
   now `useDeletePrompts()`, whose mutation takes the keys.
+- **A delete button is red, and says what it deletes.** The Delete in an agent's, a
+  session's, a prompt's and a recording's header is pui's `danger` variant, not `ghost`, as
+  row deletes are `ghost-danger`, and reads Delete agent, Delete session, Delete prompt or
+  Delete recording; `ui/deleteButtons.test.ts` fails on a button that deletes in any other
+  variant.
 - **An agent's sessions can be ticked and deleted together**, as agents and prompts can:
   a row's checkbox shows on hover and ticked sessions bring up the SelectionToolbar.
   `DeleteSessionDialog` takes `sessionIds`, and `useDeleteAgentSession(agentId)` is now

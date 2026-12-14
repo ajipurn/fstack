@@ -53,8 +53,8 @@ export function RecordingDrawer({
               <a href={`${r.url}?download=true`} download className={buttonClass({ size: "sm", variant: "ghost" })}>
                 <ArrowDownToLine /> Download
               </a>
-              <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-                <TrashBin /> Delete
+              <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+                <TrashBin /> Delete recording
               </Button>
             </>
           )

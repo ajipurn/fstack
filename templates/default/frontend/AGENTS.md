@@ -107,8 +107,10 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`--panel-r`); never a size of their own. Every button names its size, never pui's md
   default (`ui/buttonSizes.test.ts` checks): sm, the sidebar's row height, for page-header
   actions, panel and section heads, toolbars, dialogs, empty states and forms; xs for panel
-  feet and inline row actions. Selects, inputs and SegmentedControls take the same `size` as
-  the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
+  feet and inline row actions. A button that deletes is pui's danger variant: `danger` with
+  its label, `ghost-danger` as an icon-only row action (`ui/deleteButtons.test.ts` checks);
+  its ConfirmDialog is `tone="danger"`. Selects, inputs and SegmentedControls take the same
+  `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
 - Workspace-wide preferences are `services/settings.py` keys with a default, read with

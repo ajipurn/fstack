@@ -50,8 +50,8 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
           {p.structured && <Chip tone="info">JSON output</Chip>}
           {/* An agent's instructions go with the agent (the API refuses them while it runs on them). */}
           {!p.agents.length && (
-            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-              <TrashBin /> Delete
+            <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+              <TrashBin /> Delete prompt
             </Button>
           )}
           <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
