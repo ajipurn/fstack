@@ -190,7 +190,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   it, as every list already did; `ui/tablePanels.test.ts` fails on a `<Panel title>` or
   `<Panel actions>` around a table. A page of your own that titles a table's panel moves
   the title out.
-- **Times are WIB, or the workspace's time zone.** A new `timezone` setting (any IANA zone,
+- **Times are Jakarta's (UTC+7), or the workspace's time zone.** A new `timezone` setting (any IANA zone,
   `Asia/Jakarta` by default; Configure → Appearance → Time) decides how dates and times
   show, and where days start: Usage's and Overview's days, the range presets and their
   today, and the calls `since` and `until` keep are whole days there. The agents'

@@ -53,7 +53,7 @@ export function ago(iso: string | null | undefined): string {
   return rtf.format(Math.round(seconds / size), unit);
 }
 
-/** The workspace's time zone until the settings say otherwise: WIB, as the server's default. */
+/** The workspace's time zone until the settings say otherwise: Asia/Jakarta, as the server's default. */
 export const DEFAULT_TIME_ZONE = "Asia/Jakarta";
 let zone = DEFAULT_TIME_ZONE;
 

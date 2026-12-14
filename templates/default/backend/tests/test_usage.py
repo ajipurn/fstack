@@ -345,14 +345,14 @@ def test_calls_page_with_an_offset_and_say_how_many(client: TestClient, database
 
 
 def test_calls_keep_to_whole_days_in_the_workspace_zone(client: TestClient, database: str) -> None:
-    # WIB is UTC+7: 2 January starts at 17:00 UTC on the 1st.
+    # Asia/Jakarta is UTC+7: 2 January starts at 17:00 UTC on the 1st.
     with transaction(database) as db:
-        record_at(db, "2026-01-01T16:59:59.999+00:00")  # 1 January, 23:59 WIB
+        record_at(db, "2026-01-01T16:59:59.999+00:00")  # 1 January, 23:59 in Jakarta
         kept = [
-            record_at(db, "2026-01-01T17:00:00.000+00:00"),  # 2 January, 00:00 WIB
-            record_at(db, "2026-01-05T16:59:59.999+00:00"),  # 5 January, 23:59 WIB
+            record_at(db, "2026-01-01T17:00:00.000+00:00"),  # 2 January, 00:00 in Jakarta
+            record_at(db, "2026-01-05T16:59:59.999+00:00"),  # 5 January, 23:59 in Jakarta
         ]
-        record_at(db, "2026-01-05T17:00:00.000+00:00")  # 6 January, 00:00 WIB
+        record_at(db, "2026-01-05T17:00:00.000+00:00")  # 6 January, 00:00 in Jakarta
     page = client.get("/api/usage/calls?since=2026-01-02&until=2026-01-05")
     assert [c["id"] for c in page.json()] == [*reversed(kept)]
     assert page.headers["X-Total-Count"] == "2"
@@ -363,20 +363,20 @@ def test_calls_keep_to_whole_days_in_the_workspace_zone(client: TestClient, data
 
 def test_usage_days_are_the_workspace_zones(any_database: str) -> None:
     with transaction(any_database) as db:
-        record_at(db, "2025-03-01T16:59:59.999+00:00")  # 1 March in WIB: before the range
-        record_at(db, "2025-03-01T17:00:00.000+00:00", cost=0.001)  # 2 March, 00:00 WIB
-        record_at(db, "2025-03-02T16:30:00.000+00:00", cost=0.002)  # 2 March, 23:30 WIB
-        record_at(db, "2025-03-02T17:10:00.000+00:00")  # 3 March, 00:10 WIB
-        record_at(db, "2025-03-03T17:00:00.000+00:00")  # 4 March in WIB: after the range
-        wib = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 3)))
+        record_at(db, "2025-03-01T16:59:59.999+00:00")  # 1 March in Jakarta: before the range
+        record_at(db, "2025-03-01T17:00:00.000+00:00", cost=0.001)  # 2 March, 00:00 in Jakarta
+        record_at(db, "2025-03-02T16:30:00.000+00:00", cost=0.002)  # 2 March, 23:30 in Jakarta
+        record_at(db, "2025-03-02T17:10:00.000+00:00")  # 3 March, 00:10 in Jakarta
+        record_at(db, "2025-03-03T17:00:00.000+00:00")  # 4 March in Jakarta: after the range
+        jakarta = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 3)))
         in_zone(db, "Asia/Kolkata")  # UTC+5:30, a zone whose days start on the half hour
         india = calls.summary(db, (date(2025, 3, 2), date(2025, 3, 3)))
-    assert wib["since"] == "2025-03-01T17:00:00.000+00:00"
-    assert [(d["day"], d["calls"], d["cost_usd"]) for d in wib["by_day"]] == [
+    assert jakarta["since"] == "2025-03-01T17:00:00.000+00:00"
+    assert [(d["day"], d["calls"], d["cost_usd"]) for d in jakarta["by_day"]] == [
         ("2025-03-02", 2, 0.003),
         ("2025-03-03", 1, 0.002),
     ]
-    assert wib["totals"]["calls"] == 3
+    assert jakarta["totals"]["calls"] == 3
     # In India, 2 March starts at 18:30 UTC on the 1st: the call at 17:00 is the day before.
     assert india["since"] == "2025-03-01T18:30:00.000+00:00"
     assert [(d["day"], d["calls"]) for d in india["by_day"]] == [

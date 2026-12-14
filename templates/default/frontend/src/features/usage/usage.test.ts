@@ -16,7 +16,7 @@ describe("ranges", () => {
   });
 
   it("ends on the workspace zone's today, whatever day it is where the browser is", () => {
-    // 17:30 UTC on 10 December is already the 11th in WIB (UTC+7), and still the 10th in UTC.
+    // 17:30 UTC on 10 December is already the 11th in Jakarta (UTC+7), and still the 10th in UTC.
     vi.useFakeTimers({ now: new Date("2026-12-10T17:30:00Z") });
     expect(toDayRange(lastDays(1)).end).toBe("2026-12-11");
     setTimeZone("UTC");

@@ -59,7 +59,7 @@ describe("usageOf", () => {
 describe("the workspace's time zone", () => {
   afterEach(() => setTimeZone(undefined));
 
-  it("shows moments in WIB until the settings say otherwise", () => {
+  it("shows moments in Jakarta time until the settings say otherwise", () => {
     expect(timeZone()).toBe("Asia/Jakarta");
     expect(dateTime("2026-12-13T01:15:00Z")).toBe("Dec 13, 2026, 8:15 AM");
     setTimeZone("UTC");
@@ -69,7 +69,7 @@ describe("the workspace's time zone", () => {
   });
 
   it("says which day a moment falls on there", () => {
-    // 17:30 UTC on the 12th is already the 13th in WIB.
+    // 17:30 UTC on the 12th is already the 13th in Jakarta.
     expect(dayIn(new Date("2026-12-12T17:30:00Z"))).toBe("2026-12-13");
     expect(dayIn(new Date("2026-12-12T17:30:00Z"), "UTC")).toBe("2026-12-12");
   });

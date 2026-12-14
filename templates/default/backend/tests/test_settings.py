@@ -65,10 +65,10 @@ def test_the_time_zone_is_any_iana_zone(client: TestClient) -> None:
     saved = client.put("/api/settings", json={"timezone": "Europe/Amsterdam"})
     assert saved.status_code == 200, saved.text
     assert client.get("/api/settings").json()["timezone"] == "Europe/Amsterdam"
-    for bad in ("WIB", "Mars/Olympus", "+07:00", ""):
+    for bad in ("Jakarta", "Mars/Olympus", "+07:00", ""):
         refused = client.put("/api/settings", json={"timezone": bad})
         assert refused.status_code == 422, bad
-    assert "IANA" in str(client.put("/api/settings", json={"timezone": "WIB"}).json())
+    assert "IANA" in str(client.put("/api/settings", json={"timezone": "Jakarta"}).json())
 
 
 def test_settings_need_a_session(client: TestClient) -> None:

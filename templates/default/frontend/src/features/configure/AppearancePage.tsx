@@ -103,7 +103,7 @@ const RADII: { value: Radius; label: string }[] = [
 const SCALES: Scale[] = [90, 95, 100, 105, 110];
 
 /** Every IANA zone the browser knows, with its offset now ("GMT+7"), findable by city and by
- *  its Indonesian name too (WIB, WITA, WIT). */
+ *  its Indonesian abbreviation too. */
 function zoneOptions(): ComboboxOption[] {
   const zones = Intl.supportedValuesOf("timeZone");
   const named = (locale: string, timeZoneName: "shortOffset" | "short", timeZone: string) =>

@@ -119,7 +119,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   first paint), and `styles/tokens.css` turns those into tokens. Anything accent-coloured
   reads `--accent` (or `--accent-main`), never `--accent-base`, which is only the project's
   own colour.
-- Times are the workspace's time zone (`timezone`, WIB by default), never the browser's:
+- Times are the workspace's time zone (`timezone`, Asia/Jakarta by default), never the browser's:
   `dateTime` and `dayIn` in `lib/format.ts` show in it (`useLook` sets it while the shell
   renders), and a range of days ends on its today (`zoneToday` in `features/usage/usage.ts`).
   The server counts Usage's and Overview's days from its midnights.

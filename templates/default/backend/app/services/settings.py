@@ -20,7 +20,7 @@ DEFAULTS: dict[str, Any] = {
     "radius": "medium",  # corners: none, small, medium (pui's own), large, full
     "scale": 95,  # type, spacing and controls, in percent
     # The IANA zone the dashboard shows times in, and whose midnights start Usage's days.
-    "timezone": "Asia/Jakarta",  # WIB
+    "timezone": "Asia/Jakarta",  # UTC+7
 }
 
 
