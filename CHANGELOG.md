@@ -236,6 +236,22 @@ or template changes a project has to act on (a migration, a new dependency, a
   `reasoning_effort`, `runs.run_prompt` takes `reasoning_effort=`, and a provider's models
   say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
   run `uv run tasks.py migrate` (or `make migrate`).
+- **Model calls go through the providers' own SDKs; llmfy is gone.** `app/llm/providers/`
+  has one adapter per wire API (OpenAI Chat Completions and Responses, Anthropic Messages,
+  Bedrock Converse, Gemini) on `openai`, `anthropic`, `boto3` and `google-genai`, each a
+  `backends.Provider` that sends a conversation whole or streamed and reads its text, tool
+  calls, usage, finish reason and reasoning. SDK errors become `errors.ProviderFailure`s
+  (`Unauthorized`, `RateLimited`, `TimedOut`…), which replace llmfy's exceptions: code of your
+  own that caught `llmfy.*Exception` catches these. Run `uv sync` in `backend/` (the
+  dependencies changed). What behaves differently: Claude gets no temperature (the anthropic
+  SDK speaks API version 2026-10-21, which refuses it on every model); an assistant's text
+  beside its tool calls is kept, in the answer and when it is sent back; Gemini's thinking
+  tokens are billed as output; with a reasoning effort, OpenAI's Responses API is asked for a
+  reasoning summary (sent once more without it, and remembered, where the organization can't
+  have one) and Claude for its summarized thinking; Bedrock keys AWS doesn't know read as
+  rejected credentials. Listing a Gemini provider's models, and Gemini transcription and
+  speech, failed on every call (a `genai.Client` closes its HTTP client once it is let go):
+  they hold the client now.
 - **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
   drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
   beside it.

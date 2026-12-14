@@ -93,7 +93,7 @@ Next to the files, `fstack-template.toml` says what the template is. It is never
 into projects:
 
 ```toml
-description = "FastAPI + llmfy + MySQL API and a React dashboard"   # shown by `fstack doctor`
+description = "FastAPI + MySQL API on the providers' own SDKs, and a React dashboard"   # shown by `fstack doctor`
 answers = ["api_port", "web_port", "accent", "pm"]   # what `fstack new` asks; the rest stay as they are
 install = [{ dir = "backend", run = "uv sync --compile-bytecode" }, { dir = "frontend", run = "{pm} install" }]
 next = [["uv run tasks.py dev", "api :{api_port} + web :{web_port}"]]   # printed after `fstack new`

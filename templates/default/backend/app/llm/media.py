@@ -1,4 +1,4 @@
-"""Transcription and speech: what llmfy doesn't do, through the providers' own SDKs.
+"""Transcription and speech, through the providers' own SDKs.
 
 The one module besides backends.py that knows SDK specifics. `supports` says which
 provider can do which; anything else is refused before a request goes out. Clients are
@@ -206,7 +206,9 @@ def _google_transcribe(
     from google.genai import types
 
     ask = _TRANSCRIBE + (f" The speech is in {language}." if language else "")
-    response = _google(spec).models.generate_content(
+    # Held while it answers: a genai.Client closes its HTTP client once it is let go.
+    client = _google(spec)
+    response = client.models.generate_content(
         model=spec.model,
         contents=[types.Part.from_bytes(data=path.read_bytes(), mime_type=mime), ask],
     )
@@ -229,9 +231,8 @@ def _google_speak(
         ),
     )
     prompt = f"{instructions}: {text}" if instructions else text
-    response = _google(spec).models.generate_content(
-        model=spec.model, contents=prompt, config=config
-    )
+    client = _google(spec)  # held while it answers, as above
+    response = client.models.generate_content(model=spec.model, contents=prompt, config=config)
     content = response.candidates[0].content if response.candidates else None
     blobs = [p.inline_data for p in (content.parts if content else None) or [] if p.inline_data]
     pcm = b"".join(blob.data or b"" for blob in blobs)
@@ -268,7 +269,7 @@ def _gemini_usage(meta: Any) -> Usage:
 
 
 def _failed(exc: Exception, spec: ModelSpec, started: float) -> CallFailed:
-    known = _as_llmfy(exc, spec.kind)
+    known = _known(exc, spec.kind)
     return CallFailed(
         public_message(known, secret_values(spec.secret)),
         Usage(),
@@ -280,20 +281,12 @@ def _failed(exc: Exception, spec: ModelSpec, started: float) -> CallFailed:
     )
 
 
-def _as_llmfy(exc: Exception, kind: str) -> BaseException:
-    """An SDK error as the llmfy error llmfy raises for it in a text call, which is what
-    app/llm/errors.py reads; anything else as it is."""
-    from llmfy.exception.exception_handler import handle_google_error, handle_openai_error
+def _known(exc: Exception, kind: str) -> BaseException:
+    """An SDK error as the ProviderFailure a text call raises for it (what
+    app/llm/errors.py reads), the SDK's error its cause; anything else as it is."""
+    from app.llm.providers import google, openai_chat
 
-    if kind == "google":
-        from google.genai import errors
-
-        known = handle_google_error(exc) if isinstance(exc, errors.APIError) else None
-    else:
-        import openai
-
-        known = handle_openai_error(exc) if isinstance(exc, openai.APIError) else None
-    if known is None:
-        return exc
-    known.__cause__ = exc
+    known = (google.failure if kind == "google" else openai_chat.failure)(exc)
+    if known is not exc:
+        known.__cause__ = exc
     return known

@@ -1,4 +1,4 @@
-"""fstack — scaffold new projects from templates (FastAPI + llmfy + MySQL, React/Vite, …).
+"""fstack — scaffold new projects from templates (FastAPI + MySQL, React/Vite, …).
 
 Usage:
     fstack new <name> [--template <name>] [options]

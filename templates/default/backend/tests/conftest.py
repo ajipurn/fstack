@@ -158,6 +158,8 @@ class FakeOpenAI:
         content = self.replies.pop(0) if self.replies else "OK"
         if request.url.path.endswith("/responses"):
             return self.responses_answer(body, str(content))
+        if body.get("stream"):
+            return self.streamed(body, content)
         # A reply that is a list asks for those tool calls: [(name, {arguments}), ...].
         calls = content if isinstance(content, list) else []
         finish = self.finishes.pop(0) if self.finishes else ("tool_calls" if calls else "stop")
@@ -181,6 +183,51 @@ class FakeOpenAI:
                 "choices": [{"index": 0, "finish_reason": finish, "message": message}],
                 "usage": self.usage,
             },
+        )
+
+    def streamed(self, body: dict, content: str | list[tuple[str, dict]]) -> httpx.Response:
+        """A Chat Completions stream: the text in pieces of a few characters (or the tool
+        calls), then the finish reason, then the usage, as server-sent events."""
+        calls = content if isinstance(content, list) else []
+        finish = self.finishes.pop(0) if self.finishes else ("tool_calls" if calls else "stop")
+
+        def chunk(delta: dict, reason: str | None = None, **extra) -> str:
+            choice = {"index": 0, "delta": delta, "finish_reason": reason}
+            payload = {
+                "id": "chatcmpl-test",
+                "object": "chat.completion.chunk",
+                "created": 0,
+                "model": body["model"],
+                "choices": [choice] if delta is not None else [],
+                **extra,
+            }
+            return f"data: {json.dumps(payload)}\n\n"
+
+        events = [chunk({"role": "assistant", "content": ""})]
+        if calls:
+            events += [
+                chunk(
+                    {
+                        "tool_calls": [
+                            {
+                                "index": i,
+                                "id": f"call_{i}",
+                                "type": "function",
+                                "function": {"name": name, "arguments": json.dumps(arguments)},
+                            }
+                        ]
+                    }
+                )
+                for i, (name, arguments) in enumerate(calls)
+            ]
+        else:
+            text = str(content)
+            events += [chunk({"content": text[i : i + 4]}) for i in range(0, len(text), 4)]
+        events.append(chunk({}, finish))
+        events.append(chunk(None, usage=self.usage))
+        events.append("data: [DONE]\n\n")
+        return httpx.Response(
+            200, headers={"content-type": "text/event-stream"}, content="".join(events).encode()
         )
 
     def responses_answer(self, body: dict, content: str) -> httpx.Response:
@@ -215,11 +262,10 @@ def fake_openai(monkeypatch: pytest.MonkeyPatch) -> FakeOpenAI:
     original = backends._openai
 
     def patched(spec: backends.ModelSpec):
-        model = original(spec)
-        model.client = model.client.with_options(
+        client = original(spec)
+        return client.with_options(
             http_client=httpx.Client(transport=httpx.MockTransport(fake.handler))
         )
-        return model
 
     monkeypatch.setattr(backends, "_openai", patched)
     return fake

@@ -203,14 +203,12 @@ def test_failures_the_provider_may_have_processed_are_not_retried(
 
 
 def test_timeouts_are_never_retryable() -> None:
-    import llmfy
+    from app.llm import errors
 
-    from app.llm.errors import retryable
-
-    assert retryable(llmfy.RateLimitException("slow down"))
-    assert retryable(llmfy.ServiceUnavailableException("overloaded"))
-    assert not retryable(llmfy.TimeoutException("took too long"))
-    assert not retryable(llmfy.QuotaExceededException("out of credit"))
+    assert errors.retryable(errors.RateLimited("slow down"))
+    assert errors.retryable(errors.Unavailable("overloaded"))
+    assert not errors.retryable(errors.TimedOut("took too long"))
+    assert not errors.retryable(errors.QuotaExceeded("out of credit"))
 
 
 def test_stop_ends_a_run_before_its_next_attempt(

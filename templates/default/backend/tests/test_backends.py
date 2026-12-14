@@ -6,10 +6,9 @@ from collections.abc import Callable
 
 import httpx
 import httpx2
-import llmfy
 import pytest
 
-from app.llm import backends
+from app.llm import backends, errors
 from app.llm.client import CallFailed, Completion, complete
 from app.llm.errors import (
     needs_responses,
@@ -47,10 +46,8 @@ def openai_through(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> None:
     original = backends._openai
 
     def patched(model_spec: backends.ModelSpec):
-        model = original(model_spec)
         transport = httpx.MockTransport(handler)
-        model.client = model.client.with_options(http_client=httpx.Client(transport=transport))
-        return model
+        return original(model_spec).with_options(http_client=httpx.Client(transport=transport))
 
     monkeypatch.setattr(backends, "_openai", patched)
 
@@ -59,10 +56,8 @@ def anthropic_through(monkeypatch: pytest.MonkeyPatch, handler: Callable) -> Non
     original = backends._anthropic
 
     def patched(model_spec: backends.ModelSpec):
-        model = original(model_spec)
         transport = httpx2.MockTransport(handler)
-        model.client = model.client.with_options(http_client=httpx2.Client(transport=transport))
-        return model
+        return original(model_spec).with_options(http_client=httpx2.Client(transport=transport))
 
     monkeypatch.setattr(backends, "_anthropic", patched)
 
@@ -71,15 +66,11 @@ def google_through(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> None:
     from google import genai
     from google.genai import types
 
-    original = backends._google
-
     def patched(model_spec: backends.ModelSpec):
-        model = original(model_spec)
         http = httpx.Client(transport=httpx.MockTransport(handler))
-        model.client = genai.Client(
+        return genai.Client(
             api_key="key-test-0123456789", http_options=types.HttpOptions(httpx_client=http)
         )
-        return model
 
     monkeypatch.setattr(backends, "_google", patched)
 
@@ -90,11 +81,11 @@ def bedrock_answering(monkeypatch: pytest.MonkeyPatch, answer: dict) -> None:
     original = backends._bedrock
 
     def patched(model_spec: backends.ModelSpec):
-        model = original(model_spec)
-        stub = Stubber(model.client)
+        client = original(model_spec)
+        stub = Stubber(client)
         stub.add_response("converse", answer)
         stub.activate()
-        return model
+        return client
 
     monkeypatch.setattr(backends, "_bedrock", patched)
 
@@ -105,13 +96,13 @@ def bedrock_refusing(monkeypatch: pytest.MonkeyPatch, code: str, status: int, me
     original = backends._bedrock
 
     def patched(model_spec: backends.ModelSpec):
-        model = original(model_spec)
-        stub = Stubber(model.client)
+        client = original(model_spec)
+        stub = Stubber(client)
         stub.add_client_error(
             "converse", service_error_code=code, service_message=message, http_status_code=status
         )
         stub.activate()
-        return model
+        return client
 
     monkeypatch.setattr(backends, "_bedrock", patched)
 
@@ -258,40 +249,6 @@ def test_bedrock_answers_with_reasoning_come_through(
     assert completion.finish_reason == "stop"
 
 
-def test_only_unreadable_reasoning_is_dropped() -> None:
-    text = {"text": "answer"}
-    readable_reasoning = {"reasoningContent": {"reasoningText": {"text": "why"}}}
-    response = {
-        "output": {
-            "message": {
-                "content": [
-                    {"reasoningContent": {"redactedContent": b"x"}},
-                    {"reasoningContent": {"reasoningText": {"signature": "only"}}},
-                    readable_reasoning,
-                    text,
-                ]
-            }
-        },
-        "stopReason": "end_turn",
-    }
-    kept = backends.readable(response)["output"]["message"]["content"]
-    assert kept == [readable_reasoning, text]
-    assert response["output"]["message"]["content"][0] == {
-        "reasoningContent": {"redactedContent": b"x"}
-    }  # the caller's response is left as it was
-    plain = {"output": {"message": {"content": [text]}}}
-    assert backends.readable(plain) is plain
-
-
-def test_a_model_without_a_client_leaves_the_reason_unknown() -> None:
-    class Fake:  # a project test's stand-in for an llmfy model
-        pass
-
-    with backends.watch(Fake(), spec("openai")) as reply:  # type: ignore[arg-type]
-        pass
-    assert reply.finish_reason is None
-
-
 def shared_bedrock(monkeypatch: pytest.MonkeyPatch, *reasons: str) -> object:
     """One Bedrock model (and SDK client) for every call, as a project caching it would."""
     from botocore.stub import Stubber
@@ -303,59 +260,6 @@ def shared_bedrock(monkeypatch: pytest.MonkeyPatch, *reasons: str) -> object:
     stub.activate()
     monkeypatch.setattr(backends, "_bedrock", lambda model_spec: model)
     return model
-
-
-def test_a_shared_client_is_watched_once_and_each_call_keeps_its_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    model = shared_bedrock(monkeypatch, "max_tokens", "end_turn", "end_turn")
-    first = complete(spec("bedrock"), "", "hi")
-    wrapped = model.client.converse  # type: ignore[attr-defined]
-    second = complete(spec("bedrock"), "", "hi")
-    third = complete(spec("bedrock"), "", "hi")
-    assert [first.finish_reason, second.finish_reason, third.finish_reason] == [
-        "length",
-        "stop",
-        "stop",
-    ]
-    assert model.client.converse is wrapped  # type: ignore[attr-defined]  # not stacked
-
-
-# warnings.catch_warnings (how complete() hides llmfy's price-list warnings) isn't
-# thread-safe, so concurrent calls can let one through.
-@pytest.mark.filterwarnings("ignore::UserWarning")
-def test_threads_sharing_a_client_each_get_their_own_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import json
-    import threading
-
-    first_sent, second_done = threading.Event(), threading.Event()
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if json.loads(request.content)["messages"][-1]["content"] == "first":
-            first_sent.set()
-            second_done.wait(5)  # answered only after the second call has finished
-            return chat_answer("length")(request)
-        return chat_answer("stop")(request)
-
-    model = backends._openai(spec("openai"))
-    http = httpx.Client(transport=httpx.MockTransport(handler))
-    model.client = model.client.with_options(http_client=http)
-    monkeypatch.setattr(backends, "_openai", lambda model_spec: model)
-    results: dict[str, Completion] = {}
-
-    def call(user: str) -> None:
-        results[user] = complete(spec("openai"), "", user)
-
-    thread = threading.Thread(target=call, args=("first",))
-    thread.start()
-    assert first_sent.wait(5)
-    call("second")
-    second_done.set()
-    thread.join(5)
-    assert results["first"].finish_reason == "length"
-    assert results["second"].finish_reason == "stop"
 
 
 def test_an_answer_without_a_reason_is_not_called_truncated() -> None:
@@ -393,19 +297,21 @@ def test_an_endpoint_that_cannot_be_reached_is_retryable(monkeypatch: pytest.Mon
 def test_bedrock_never_connecting_is_retryable() -> None:
     from botocore.exceptions import ConnectTimeoutError, EndpointConnectionError
 
-    def as_llmfy_passes_it_on(error: Exception) -> Exception:
+    from app.llm.providers import bedrock
+
+    def as_the_adapter_raises_it(error: Exception) -> Exception:
         try:
             try:
                 raise error
             except Exception as inner:
-                raise llmfy.LLMfyException(str(inner), raw_error=inner) from inner
+                raise bedrock.failure(inner) from inner
         except Exception as wrapped:  # noqa: BLE001
             return wrapped
 
-    never = as_llmfy_passes_it_on(EndpointConnectionError(endpoint_url="https://bedrock.test"))
+    never = as_the_adapter_raises_it(EndpointConnectionError(endpoint_url="https://bedrock.test"))
     assert unreachable(never) and retryable(never)
     assert "could not be reached" in public_message(never)
-    slow = as_llmfy_passes_it_on(ConnectTimeoutError(endpoint_url="https://bedrock.test"))
+    slow = as_the_adapter_raises_it(ConnectTimeoutError(endpoint_url="https://bedrock.test"))
     assert not unreachable(slow) and not retryable(slow)
 
 
@@ -491,7 +397,7 @@ def test_no_credit_is_not_a_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_a_refused_temperature_is_recognised(message: str) -> None:
-    assert rejects_temperature(llmfy.InvalidRequestException(message, status_code=400))
+    assert rejects_temperature(errors.InvalidRequest(message, status_code=400))
 
 
 @pytest.mark.parametrize(
@@ -503,8 +409,8 @@ def test_a_refused_temperature_is_recognised(message: str) -> None:
     ],
 )
 def test_other_refusals_are_not_about_temperature(message: str) -> None:
-    assert not rejects_temperature(llmfy.InvalidRequestException(message, status_code=400))
-    assert not rejects_temperature(llmfy.ServiceUnavailableException("temperature unsupported"))
+    assert not rejects_temperature(errors.InvalidRequest(message, status_code=400))
+    assert not rejects_temperature(errors.Unavailable("temperature unsupported"))
 
 
 def test_a_refused_temperature_is_flagged_only_when_one_was_sent(
@@ -521,27 +427,6 @@ def test_a_refused_temperature_is_flagged_only_when_one_was_sent(
     assert sent.rejects_temperature and not sent.retryable
     unset = failure(lambda: complete(spec("openai"), "", "hi"))
     assert not unset.rejects_temperature
-
-
-@pytest.mark.parametrize(
-    ("kind", "model", "sent"),
-    [
-        ("anthropic", "claude-test", {"thinking": {"type": "adaptive"}, "effort": "high"}),
-        ("bedrock", "us.anthropic.claude-test", {"type": "adaptive", "effort": "high"}),
-        ("bedrock", "amazon.nova-2-lite-v1:0", {"reasoning_effort": "high"}),
-        ("bedrock", "meta.llama-test", {}),
-        ("google", "gemini-3-test", {"level": "HIGH"}),
-    ],
-)
-def test_each_provider_takes_the_effort_its_own_way(kind: str, model: str, sent: dict) -> None:
-    thinking = backends.build_model(spec(kind, model=model, effort="high")).config.thinking
-    if kind == "anthropic":
-        assert thinking.enabled and thinking.type == "adaptive" and thinking.effort == "high"
-    elif not sent:
-        assert not thinking.enabled
-    else:
-        assert thinking.enabled and all(getattr(thinking, k) == v for k, v in sent.items())
-    assert not backends.build_model(spec(kind, model=model)).config.thinking.enabled
 
 
 @pytest.mark.parametrize("protocol", ["chat", "responses"])
@@ -571,10 +456,10 @@ RESPONSES_ONLY = (
 
 
 def test_a_refusal_for_the_responses_api_is_recognised() -> None:
-    assert needs_responses(llmfy.InvalidRequestException(RESPONSES_ONLY, status_code=400))
-    refused = llmfy.InvalidRequestException("max_tokens is too large", status_code=400)
+    assert needs_responses(errors.InvalidRequest(RESPONSES_ONLY, status_code=400))
+    refused = errors.InvalidRequest("max_tokens is too large", status_code=400)
     assert not needs_responses(refused)
-    assert not needs_responses(llmfy.ServiceUnavailableException(RESPONSES_ONLY))
+    assert not needs_responses(errors.Unavailable(RESPONSES_ONLY))
 
 
 def test_only_a_chat_completions_request_goes_on_to_the_responses_api(
@@ -597,7 +482,11 @@ def test_retry_after_reads_dates_and_ignores_garbage() -> None:
 
     def limited(headers: dict[str, str]) -> Exception:
         response = httpx.Response(429, headers=headers, request=httpx.Request("POST", "https://x"))
-        return llmfy.RateLimitException("slow", raw_error={"response": response})
+        sdk = Exception("slow")  # an SDK error carries the answer it got
+        sdk.response = response  # type: ignore[attr-defined]
+        limited = errors.RateLimited("slow", 429)
+        limited.__cause__ = sdk
+        return limited
 
     later = email.utils.formatdate(time.time() + 30, usegmt=True)
     assert 25 < (retry_after(limited({"retry-after": later})) or 0) <= 30

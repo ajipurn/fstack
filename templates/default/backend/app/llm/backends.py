@@ -1,19 +1,19 @@
-"""Provider kind → llmfy model. The only module that knows SDK specifics.
+"""Provider kind → its official SDK's client, and the types every provider adapter
+(`app/llm/providers/`) speaks. Only this module, `providers/` and `media.py` know SDK
+specifics.
 
 Retries are owned by the application (an ambiguous failure may already be
-billed), so every SDK client is rebuilt with retries off and our timeout.
+billed), so every SDK client is built with retries off and our timeout.
 """
 
 import re
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import astuple, dataclass, replace
-from typing import Any, Literal, get_args
+from typing import Any, Literal, Protocol, get_args
 
 import httpx
-import llmfy
-from llmfy.llmfy_core.llms.base_ai_model import BaseAIModel
+
+from app.llm import errors
 
 KINDS = ("openai", "anthropic", "bedrock", "google")
 
@@ -136,15 +136,73 @@ class Usage:
         return {name: value for name in names if (value := getattr(self, name))}
 
 
-def build_model(spec: ModelSpec) -> BaseAIModel:
+@dataclass(frozen=True)
+class Answer:
+    """One provider answer, whole: its text, the tool calls it asks for (unrun), what it
+    was billed (`Usage`), why it stopped (the shared vocabulary below) and any reasoning
+    text the provider returned (a summary or the model's thinking)."""
+
+    text: str
+    calls: tuple["CalledTool", ...]
+    usage: "Usage"
+    finish_reason: str | None
+    reasoning: str = ""
+
+
+@dataclass(frozen=True)
+class Delta:
+    """A piece of an answer while it streams: text, or reasoning text."""
+
+    kind: Literal["text", "reasoning"]
+    text: str
+
+
+class Provider(Protocol):
+    """One wire API (`app/llm/providers/`): a conversation in its format, sent whole or
+    streamed. Failures raise `errors.ProviderFailure` (the SDK's error as its cause)."""
+
+    spec: "ModelSpec"
+
+    def messages(self, system: str, turns: Sequence["Turn"]) -> Any:
+        """The conversation in the API's wire format."""
+        ...
+
+    def tools(self, tools: Sequence["ToolDefinition"]) -> list[dict[str, Any]]:
+        """`tools` in the shape the API takes them."""
+        ...
+
+    def send(
+        self, system: str, turns: Sequence["Turn"], tools: Sequence["ToolDefinition"] = ()
+    ) -> Answer: ...
+
+    def stream(
+        self, system: str, turns: Sequence["Turn"], tools: Sequence["ToolDefinition"] = ()
+    ) -> Iterator[Delta | Answer]:
+        """The answer as it arrives: `Delta`s, then the whole `Answer` last."""
+        ...
+
+
+def provider(spec: ModelSpec) -> Provider:
+    if spec.kind == "openai" and spec.protocol == "responses":
+        from app.llm.providers.openai_responses import Responses
+
+        return Responses(spec)
     if spec.kind == "openai":
-        return _openai(spec)
+        from app.llm.providers.openai_chat import Chat
+
+        return Chat(spec)
     if spec.kind == "anthropic":
-        return _anthropic(spec)
+        from app.llm.providers.anthropic import Messages
+
+        return Messages(spec)
     if spec.kind == "bedrock":
-        return _bedrock(spec)
+        from app.llm.providers.bedrock import Converse
+
+        return Converse(spec)
     if spec.kind == "google":
-        return _google(spec)
+        from app.llm.providers.google import Gemini
+
+        return Gemini(spec)
     raise ValueError(f"Unsupported provider kind: {spec.kind}")
 
 
@@ -187,128 +245,42 @@ def finish_reason(raw: object) -> str | None:
     return _FINISH.get(name.lower(), name.lower())
 
 
-def _chat_finish(response: Any) -> object:
-    choices = getattr(response, "choices", None) or []
-    return getattr(choices[0], "finish_reason", None) if choices else None
+# SDK clients, one per request: retries off (the application owns them) and our timeout.
+# Adapters reach them through this module, so a test can swap the transport.
 
 
-def _responses_finish(response: Any) -> object:
-    status = getattr(response, "status", None)
-    if status == "incomplete":
-        return getattr(getattr(response, "incomplete_details", None), "reason", None) or status
-    return STOP if status == "completed" else status
+def _openai(spec: ModelSpec) -> Any:
+    import openai
 
-
-def _anthropic_finish(response: Any) -> object:
-    return getattr(response, "stop_reason", None)
-
-
-def _bedrock_finish(response: Any) -> object:
-    return response.get("stopReason") if isinstance(response, dict) else None
-
-
-def _google_finish(response: Any) -> object:
-    candidates = getattr(response, "candidates", None) or []
-    if candidates:
-        return getattr(candidates[0], "finish_reason", None)
-    blocked = getattr(getattr(response, "prompt_feedback", None), "block_reason", None)
-    return FILTERED if blocked else None
-
-
-@dataclass
-class Reply:
-    """What llmfy reads past in the provider's answer, noted as the answer arrives."""
-
-    finish_reason: str | None = None
-
-
-# The Reply of the call this thread (or asyncio task) is making: a wrapped SDK method
-# reports to it, so a client shared between calls or threads can't mix their answers up.
-_reply: ContextVar[Reply | None] = ContextVar("reply", default=None)
-_WATCHED = "_fstack_watched"
-
-
-@contextmanager
-def watch(model: BaseAIModel, spec: ModelSpec) -> Iterator[Reply]:
-    """Note why the model stopped while `model` answers inside this block. llmfy keeps only
-    the text of an answer, so the SDK method it sends through is wrapped, once per client.
-    A model without a client we know (a test's fake) leaves the reason unknown."""
-    reply = Reply()
-    _wrap(getattr(model, "client", None), spec)
-    token = _reply.set(reply)
-    try:
-        yield reply
-    finally:
-        _reply.reset(token)
-
-
-def _wrap(client: Any, spec: ModelSpec) -> None:
-    try:
-        if spec.kind == "openai" and spec.protocol == "responses":
-            owner, name, read = client.responses, "create", _responses_finish
-        elif spec.kind == "openai":
-            owner, name, read = client.chat.completions, "create", _chat_finish
-        elif spec.kind == "anthropic":
-            owner, name, read = client.messages, "create", _anthropic_finish
-        elif spec.kind == "bedrock":
-            owner, name, read = client, "converse", _bedrock_finish
-        elif spec.kind == "google":
-            owner, name, read = client.models, "generate_content", _google_finish
-        else:
-            return
-        send = getattr(owner, name)
-    except AttributeError:
-        return
-    if getattr(send, _WATCHED, False):
-        return
-
-    def sent(*args: Any, **kwargs: Any) -> Any:
-        response = send(*args, **kwargs)
-        if (reply := _reply.get()) is not None:
-            try:
-                reply.finish_reason = finish_reason(read(response))
-            except Exception:  # noqa: BLE001 — an unfamiliar shape must not fail a billed answer
-                reply.finish_reason = None
-        return response
-
-    setattr(sent, _WATCHED, True)
-    setattr(owner, name, sent)
-
-
-def _openai(spec: ModelSpec) -> BaseAIModel:
     key = spec.secret.get("api_key") or "not-needed"  # local servers (Ollama, vLLM) accept any key
-    base_url = spec.base_url or None
-    model: Any
-    if spec.protocol == "responses":
-        model = llmfy.OpenAIResponsesModel(
-            model=spec.model,
-            config=llmfy.OpenAIResponsesConfig(
-                temperature=spec.temperature,
-                top_p=None,
-                max_output_tokens=spec.max_tokens,
-                reasoning=llmfy.OpenAIResponsesReasoningConfig(
-                    enabled=spec.effort is not None, effort=spec.effort
-                ),
-            ),
-            api_key=key,
-            base_url=base_url,
-        )
-    else:
-        model = llmfy.OpenAIChatModel(
-            model=spec.model,
-            config=llmfy.OpenAIChatConfig(
-                temperature=spec.temperature,
-                top_p=None,
-                max_tokens=spec.max_tokens,
-                thinking=llmfy.OpenAIChatThinkingConfig(
-                    enabled=spec.effort is not None, effort=spec.effort
-                ),
-            ),
-            api_key=key,
-            base_url=base_url,
-        )
-    model.client = model.client.with_options(timeout=spec.timeout, max_retries=0)
-    return model
+    return openai.OpenAI(
+        api_key=key, base_url=spec.base_url or None, timeout=spec.timeout, max_retries=0
+    )
+
+
+def _anthropic(spec: ModelSpec) -> Any:
+    import anthropic
+
+    return anthropic.Anthropic(
+        api_key=_required_key(spec),
+        base_url=spec.base_url or None,
+        timeout=spec.timeout,
+        max_retries=0,
+    )
+
+
+def _bedrock(spec: ModelSpec) -> Any:
+    return _aws_client(spec, "bedrock-runtime")
+
+
+def _google(spec: ModelSpec) -> Any:
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(
+        api_key=_required_key(spec),
+        http_options=types.HttpOptions(timeout=int(spec.timeout * 1000)),
+    )
 
 
 def _required_key(spec: ModelSpec) -> str:
@@ -317,44 +289,6 @@ def _required_key(spec: ModelSpec) -> str:
     if not key:
         raise ValueError("Enter an API key for this provider.")
     return key
-
-
-def _claude_thinking(spec: ModelSpec) -> Any:
-    """Claude's adaptive thinking at `spec.effort` (sent as `output_config.effort`)."""
-    if spec.effort is None:
-        return llmfy.AnthropicMessagesThinkingConfig()
-    return llmfy.AnthropicMessagesThinkingConfig(enabled=True, type="adaptive", effort=spec.effort)
-
-
-def _bedrock_thinking(spec: ModelSpec) -> Any:
-    """Effort on Bedrock: Nova's reasoning effort, or Claude's adaptive thinking. Other
-    models there take none (the dashboard offers effort on Nova and Claude only)."""
-    if spec.effort is None:
-        return llmfy.BedrockConverseThinkingConfig()
-    if "nova" in spec.model:
-        return llmfy.BedrockConverseThinkingConfig(enabled=True, reasoning_effort=spec.effort)
-    if "claude" in spec.model:
-        return llmfy.BedrockConverseThinkingConfig(
-            enabled=True, type="adaptive", effort=spec.effort
-        )
-    return llmfy.BedrockConverseThinkingConfig()
-
-
-def _anthropic(spec: ModelSpec) -> BaseAIModel:
-    key = _required_key(spec)
-    model: Any = llmfy.AnthropicMessagesModel(
-        model=spec.model,
-        # The Messages API requires max_tokens; runs fill in the model's output limit.
-        config=llmfy.AnthropicMessagesConfig(
-            temperature=spec.temperature,
-            max_tokens=spec.max_tokens or 4096,
-            thinking=_claude_thinking(spec),
-        ),
-        api_key=key,
-        base_url=spec.base_url or None,
-    )
-    model.client = model.client.with_options(timeout=spec.timeout, max_retries=0)
-    return model
 
 
 def _aws_client(spec: ModelSpec, service: str) -> Any:
@@ -373,83 +307,6 @@ def _aws_client(spec: ModelSpec, service: str) -> Any:
             retries={"total_max_attempts": 1},
         ),
     )
-
-
-class _BedrockModel(llmfy.BedrockConverseModel):
-    """llmfy 0.11 reads every `reasoningContent` block as `reasoningText`, but Converse also
-    sends reasoning as `redactedContent` (OpenAI's models on Bedrock, e.g. gpt-oss and
-    gpt-6-luna, encrypt it): llmfy then raised `KeyError: 'reasoningText'` on an answer
-    the provider had already billed. Reasoning is never used here, so blocks without
-    readable reasoning text are dropped before llmfy parses the reply."""
-
-    def _BedrockConverseModel__parse_response(self, response: dict[str, Any]) -> Any:
-        return super()._BedrockConverseModel__parse_response(readable(response))  # type: ignore[misc]
-
-
-def readable(response: dict[str, Any]) -> dict[str, Any]:
-    """A Converse response without the reasoning blocks llmfy can't read."""
-    message = (response.get("output") or {}).get("message") or {}
-    content = message.get("content")
-    if not isinstance(content, list):
-        return response
-    kept = [block for block in content if not _unreadable_reasoning(block)]
-    if len(kept) == len(content):
-        return response
-    output = {**response["output"], "message": {**message, "content": kept}}
-    return {**response, "output": output}
-
-
-def _unreadable_reasoning(block: object) -> bool:
-    reasoning = block.get("reasoningContent") if isinstance(block, dict) else None
-    if reasoning is None:
-        return False
-    text = reasoning.get("reasoningText") if isinstance(reasoning, dict) else None
-    return not (isinstance(text, dict) and "text" in text)
-
-
-def _bedrock(spec: ModelSpec) -> BaseAIModel:
-    access = spec.secret.get("aws_access_key_id") or None
-    secret = spec.secret.get("aws_secret_access_key") or None
-    region = spec.region or "us-east-1"
-    model: Any = _BedrockModel(
-        model=spec.model,
-        # Newer Claude models reject temperature + top_p together.
-        config=llmfy.BedrockConverseConfig(
-            temperature=spec.temperature,
-            top_p=None,
-            max_tokens=spec.max_tokens,
-            thinking=_bedrock_thinking(spec),
-        ),
-        aws_access_key_id=access,
-        aws_secret_access_key=secret,
-        aws_bedrock_region=region,
-    )
-    model.client.close()
-    model.client = _aws_client(spec, "bedrock-runtime")
-    return model
-
-
-def _google(spec: ModelSpec) -> BaseAIModel:
-    from google import genai
-    from google.genai import types
-
-    key = _required_key(spec)
-    config = llmfy.GoogleAIGenerateConfig(
-        max_tokens=spec.max_tokens,
-        # Gemini 3 names its thinking levels (the dashboard offers effort on those only).
-        thinking=llmfy.GoogleAIGenerateThinkingConfig(
-            enabled=spec.effort is not None, level=spec.effort.upper() if spec.effort else None
-        ),
-    )
-    # llmfy types temperature as float (default 0.7); None reaches the SDK as
-    # "unset", which leaves the model's own default in place.
-    config.temperature = spec.temperature  # type: ignore[assignment]
-    model: Any = llmfy.GoogleAIGenerateModel(model=spec.model, config=config, api_key=key)
-    model.client = genai.Client(
-        api_key=key,
-        http_options=types.HttpOptions(timeout=int(spec.timeout * 1000)),
-    )
-    return model
 
 
 TRANSCRIBE, SPEECH = "transcribe", "speech"
@@ -490,13 +347,15 @@ def model_listing(spec: ModelSpec, deployments: Sequence[str] = ()) -> Listing:
     elif spec.kind == "openai" and (workers_ai := WORKERS_AI_URL.match(spec.base_url)):
         ids = _workers_ai_model_ids(spec, workers_ai.group(1))
     elif spec.kind == "openai":
-        listed = [m.id for m in _openai(listing).client.models.list()]  # type: ignore[attr-defined]
+        listed = [m.id for m in _openai(listing).models.list()]
         ids = [i for i in listed if not _NOT_TEXT.search(i)]
         media = {cap: _named(listed, cap) for cap in MEDIA}
     elif spec.kind == "anthropic":
-        ids = [m.id for m in _anthropic(listing).client.models.list(limit=1000)]  # type: ignore[attr-defined]
+        ids = [m.id for m in _anthropic(listing).models.list(limit=1000)]
     elif spec.kind == "google":
-        ids, media = _google_listing(_google(listing).client.models.list())  # type: ignore[attr-defined]
+        # Held while it lists: a genai.Client closes its HTTP client once it is let go.
+        gemini = _google(listing)
+        ids, media = _google_listing(gemini.models.list())
     elif spec.kind == "bedrock":
         ids = _bedrock_model_ids(spec)
     else:
@@ -618,41 +477,16 @@ def _check_foundry_key(spec: ModelSpec, root: str) -> None:
 
 
 def _http_error(service: str, status: int, detail: str) -> Exception:
-    """The llmfy exception a generation failure would raise, so errors.py words it alike."""
-    message = f"{service} answered {status}: {detail}"
-    # A bad token is a 400 "Authentication failed" as well as a 401.
-    if status in (401, 403) or "authentic" in detail.lower():
-        return llmfy.AuthenticationException(message, status_code=status)
-    if status == 429:
-        return llmfy.RateLimitException(message, status_code=status)
-    if status >= 500:
-        return llmfy.ServiceUnavailableException(message, status_code=status)
-    return llmfy.InvalidRequestException(message, status_code=status)
-
-
-def usage_from(details: list[dict[str, Any]], kind: str) -> Usage:
-    """Sum llmfy's per-request usage details into one normalised Usage.
-
-    OpenAI/Google report input tokens *including* cache hits; Anthropic and
-    Bedrock Converse report them separately — fold those back in.
-    """
-    totals = {"input": 0, "output": 0, "read": 0, "write": 0}
-    for detail in details:
-        totals["input"] += int(detail.get("input_tokens") or 0)
-        totals["output"] += int(detail.get("output_tokens") or 0)
-        totals["read"] += int(detail.get("cache_read_tokens") or 0)
-        totals["write"] += int(detail.get("cache_write_tokens") or 0)
-    input_tokens = totals["input"]
-    if kind in ("anthropic", "bedrock"):
-        input_tokens += totals["read"] + totals["write"]
-    return Usage(input_tokens, totals["output"], totals["read"], totals["write"])
+    """The failure a generation request answered alike would raise, so errors.py words it
+    alike (a bad token is a 400 "Authentication failed" as well as a 401)."""
+    return errors.by_status(f"{service} answered {status}: {detail}", status)
 
 
 def secret_values(secret: dict[str, str]) -> tuple[str, ...]:
     return tuple(value for value in secret.values() if value)
 
 
-# llmfy's image formats (Bedrock and Anthropic name them; the rest read a data URI).
+# The image types every provider takes, with the format name Bedrock and Anthropic use.
 IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp"}
 
 
@@ -691,41 +525,7 @@ class Turn:
     result: str = ""
 
 
-def tool_definitions(model: BaseAIModel, tools: Sequence[ToolDefinition]) -> list[dict[str, Any]]:
-    """`tools` in the shape `model`'s llmfy backend sends them (llmfy's own @Tool output)."""
-    from llmfy.llmfy_core.model_backend import ModelBackend
-
-    backend = model.backend
-    defined = []
-    for tool in tools:
-        schema = _plain_schema(tool.schema)
-        if backend in (ModelBackend.OPENAI_CHAT, ModelBackend.OPENAI_RESPONSES):
-            parameters = {**schema, "additionalProperties": False}
-            defined.append(
-                {"name": tool.name, "description": tool.description, "parameters": parameters}
-            )
-        elif backend == ModelBackend.ANTHROPIC_MESSAGES:
-            defined.append(
-                {"name": tool.name, "description": tool.description, "input_schema": schema}
-            )
-        elif backend == ModelBackend.BEDROCK_CONVERSE:
-            defined.append(
-                {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "inputSchema": {"json": schema},
-                }
-            )
-        elif backend == ModelBackend.GOOGLE_GENERATE:
-            defined.append(
-                {"name": tool.name, "description": tool.description, "parameters": schema}
-            )
-        else:
-            raise ValueError(f"Tools aren't supported for {backend}")
-    return defined
-
-
-def _plain_schema(schema: dict[str, Any]) -> dict[str, Any]:
+def plain_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """A JSON schema object every provider takes: properties of plain types, no titles,
     no $defs or additionalProperties (Gemini refuses them)."""
     properties = {}
@@ -743,64 +543,21 @@ def _plain_schema(schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def image_content(model: BaseAIModel, data: bytes, mime: str) -> Any:
-    """One image as llmfy content for `model`: bytes and a format for Bedrock and Anthropic,
-    a data URI for the rest (Gemini reads its type from it; given bytes it says JPEG)."""
+def data_uri(data: bytes, mime: str) -> str:
+    """An image as a data URI (OpenAI's APIs take images this way)."""
     import base64
-
-    from llmfy import Content, ContentType
-    from llmfy.llmfy_core.model_backend import ModelBackend
 
     if mime not in IMAGE_FORMATS:
         raise ValueError(f"Unsupported image type: {mime}")
-    if model.backend in (ModelBackend.BEDROCK_CONVERSE, ModelBackend.ANTHROPIC_MESSAGES):
-        return Content(type=ContentType.IMAGE, value=data, format=IMAGE_FORMATS[mime])
-    encoded = base64.b64encode(data).decode("ascii")
-    return Content(type=ContentType.IMAGE, value=f"data:{mime};base64,{encoded}")
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
-def chat_messages(model: BaseAIModel, system: str, turns: Sequence[Turn]) -> list[dict[str, Any]]:
-    """The conversation in `model`'s wire format, through llmfy's message builder: tool
-    results answer the assistant message just before them (llmfy groups them per backend)."""
-    from uuid import uuid4
+def arguments(raw: str | None) -> dict[str, Any]:
+    """A tool call's arguments sent as JSON text; text that isn't a JSON object gives none."""
+    import json
 
-    from llmfy import Content, ContentType
-    from llmfy.llmfy_core.messages.message_buffer_builder import MessageBufferBuilder
-    from llmfy.llmfy_core.messages.tool_call import ToolCall
-
-    builder = MessageBufferBuilder()
-    if system:
-        builder.add_system_message(system)
-    last_assistant_id = ""
-    for turn in turns:
-        if turn.role == "user":
-            content: Any = turn.text
-            if turn.images:
-                content = [image_content(model, data, mime) for data, mime in turn.images]
-                if turn.text:
-                    content.insert(0, Content(type=ContentType.TEXT, value=turn.text))
-            builder.add_user_message(str(uuid4()), content)
-        elif turn.role == "assistant":
-            last_assistant_id = str(uuid4())
-            calls = [
-                ToolCall(
-                    tool_call_id=c.id,
-                    request_call_id=last_assistant_id,
-                    name=c.name,
-                    arguments=c.arguments,
-                )
-                for c in turn.calls
-            ]
-            builder.add_assistant_message(last_assistant_id, turn.text or None, calls or None)
-        elif turn.role == "tool":
-            builder.add_tool_message(
-                id=str(uuid4()),
-                tool_call_id=turn.call_id,
-                name=turn.name,
-                result=turn.result,
-                backend=model.backend,
-                request_call_id=last_assistant_id,
-            )
-        else:
-            raise ValueError(f"Unknown role: {turn.role}")
-    return builder.get_messages(backend=model.backend)
+    try:
+        value = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}

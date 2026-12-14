@@ -243,11 +243,9 @@ def captured(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
     original = backends._openai
 
     def patched(spec: backends.ModelSpec):
-        model = original(spec)
-        model.client = model.client.with_options(
+        return original(spec).with_options(
             http_client=httpx.Client(transport=httpx.MockTransport(handler))
         )
-        return model
 
     monkeypatch.setattr(backends, "_openai", patched)
     return seen
@@ -366,14 +364,14 @@ def test_keyless_google_is_refused_before_any_client_exists(
         built.append(kwargs)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(genai, "Client", recording)  # llmfy and backends both build through it
+    monkeypatch.setattr(genai, "Client", recording)
     with pytest.raises(ValueError, match="Enter an API key"):
-        backends.build_model(keyless("google"))
+        backends._google(keyless("google"))
     with pytest.raises(ValueError, match="Enter an API key"):
         backends.model_ids(keyless("google"))
     assert built == []
 
-    backends.build_model(keyless("google", secret={"api_key": "AIza-typed-0123456789"}))
+    backends._google(keyless("google", secret={"api_key": "AIza-typed-0123456789"}))
     assert built and all(kwargs["api_key"] == "AIza-typed-0123456789" for kwargs in built)
 
 

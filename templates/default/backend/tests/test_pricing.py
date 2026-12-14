@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.session import transaction
-from app.llm.backends import Usage, usage_from
+from app.llm.backends import Usage
 from app.services import pricing
 from tests.conftest import MODELS_DEV, add_provider
 
@@ -176,14 +176,6 @@ def test_a_huge_rate_never_makes_the_cost_infinite(database: str) -> None:
     bound = pricing.Rates("c", "m", input=pricing.MAX_RATE, output=pricing.MAX_RATE)
     assert pricing.cost_usd(bound, Usage(input_tokens=1_000_000, output_tokens=1)) == 100_000.1
     assert pricing.cost_usd(bound, Usage(input_tokens=10**305)) is None
-
-
-def test_usage_normalisation_per_backend() -> None:
-    details = [{"input_tokens": 100, "output_tokens": 10, "cache_read_tokens": 50}]
-    # OpenAI/Google already include cached tokens in input_tokens
-    assert usage_from(details, "openai").input_tokens == 100
-    # Anthropic/Bedrock report them separately
-    assert usage_from(details, "anthropic").input_tokens == 150
 
 
 # ── audio, image input and other units ───────────────────────────────────────

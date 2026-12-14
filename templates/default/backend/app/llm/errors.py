@@ -5,33 +5,104 @@ import re
 import time
 from typing import Any
 
-import llmfy
-
 _BEARER = re.compile(r"(?i)(bearer\s+)\S+")
 _ASSIGNED = re.compile(
     r"(?i)\b((?:api[_-]?key|access[_-]?key|secret|password|token|x-api-key)\s*[:=]\s*)\S+"
 )
 _KEY_LIKE = re.compile(r"\b(?:sk-|sk_|xai-|gsk_|AKIA|ABSK|AIza)[A-Za-z0-9+/=_-]{8,}")
 
+
+class ProviderFailure(Exception):
+    """A provider request that failed, in fstack's own words (`app/llm/providers/` raise
+    these from the SDK's errors, which stay their `__cause__`). `status_code` is the HTTP
+    status when the provider answered one."""
+
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class Unauthorized(ProviderFailure):
+    pass
+
+
+class Forbidden(ProviderFailure):
+    pass
+
+
+class ModelNotFound(ProviderFailure):
+    pass
+
+
+class QuotaExceeded(ProviderFailure):
+    pass
+
+
+class RateLimited(ProviderFailure):
+    pass
+
+
+class TimedOut(ProviderFailure):
+    pass
+
+
+class Unavailable(ProviderFailure):
+    """Overloaded, a 5xx, or no connection at all."""
+
+
+class ContentBlocked(ProviderFailure):
+    pass
+
+
+class InvalidRequest(ProviderFailure):
+    pass
+
+
+class ModelFailed(ProviderFailure):
+    pass
+
+
+def by_status(message: str, status: int | None, code: str = "") -> ProviderFailure:
+    """The failure an HTTP answer of `status` means (`code`: the provider's error code)."""
+    lowered = f"{code} {message}".lower()
+    if status in (401,) or (status == 400 and "authentic" in lowered):
+        return Unauthorized(message, status)
+    if status == 403:
+        return Forbidden(message, status)
+    if status == 404:
+        return ModelNotFound(message, status)
+    if status == 429:
+        if _NO_CREDIT in lowered:
+            return QuotaExceeded(message, status)
+        return RateLimited(message, status)
+    if status == 408:
+        return TimedOut(message, status)
+    if status is not None and status >= 500:
+        return Unavailable(message, status)
+    if "content_filter" in lowered or "content filter" in lowered:
+        return ContentBlocked(message, status)
+    return InvalidRequest(message, status)
+
+
 _MESSAGES: tuple[tuple[type[Exception], str], ...] = (
-    (llmfy.AuthenticationException, "The provider rejected the credentials."),
-    (llmfy.PermissionDeniedException, "The provider denied access to this model."),
-    (llmfy.ModelNotFoundException, "The model was not found at this provider."),
-    (llmfy.QuotaExceededException, "The provider quota was exceeded."),
-    (llmfy.RateLimitException, "The provider rate-limited the request."),
-    (llmfy.TimeoutException, "The provider request timed out."),
-    (llmfy.ServiceUnavailableException, "The provider is temporarily unavailable."),
-    (llmfy.ContentFilterException, "The provider blocked the request as unsafe."),
-    (llmfy.InvalidRequestException, "The provider rejected the request."),
-    (llmfy.ModelErrorException, "The model failed while generating."),
+    (Unauthorized, "The provider rejected the credentials."),
+    (Forbidden, "The provider denied access to this model."),
+    (ModelNotFound, "The model was not found at this provider."),
+    (QuotaExceeded, "The provider quota was exceeded."),
+    (RateLimited, "The provider rate-limited the request."),
+    (TimedOut, "The provider request timed out."),
+    (Unavailable, "The provider is temporarily unavailable."),
+    (ContentBlocked, "The provider blocked the request as unsafe."),
+    (InvalidRequest, "The provider rejected the request."),
+    (ModelFailed, "The model failed while generating."),
 )
 
 
 # Failures the provider never processed, so trying again can't double-bill: rate
-# limits, overload / unavailable (llmfy maps connection errors and 5xx here), and an
-# endpoint that was never reached (below). Not timeouts — the request may have run — and
-# not quota, which won't recover.
-_RETRYABLE = (llmfy.RateLimitException, llmfy.ServiceUnavailableException)
+# limits, overload / unavailable (connection errors and 5xx land here), and an endpoint
+# that was never reached (below). Not timeouts — the request may have run — and not
+# quota, which won't recover.
+_RETRYABLE = (RateLimited, Unavailable)
 _RETRYABLE_NAMES = {
     "RateLimitError",
     "InternalServerError",
@@ -41,7 +112,7 @@ _RETRYABLE_NAMES = {
 _RETRYABLE_STATUS = {429, 500, 502, 503, 529}
 # No connection was ever made (DNS failure, connection refused, no route), so nothing
 # reached the provider: httpx's ConnectError (OpenAI, Anthropic, Gemini), botocore's
-# EndpointConnectionError (Bedrock; llmfy passes it on as a bare LLMfyException), urllib3's
+# EndpointConnectionError (Bedrock), urllib3's
 # NewConnectionError, the socket's own errors. By name: each SDK has its own class. A
 # connect *timeout* is not one of them, since timeouts are never retried.
 _UNREACHABLE = {
@@ -68,22 +139,18 @@ _RESPONSES_ONLY = re.compile(r"\buse\s+(?:the\s+)?/v1/responses\b", re.IGNORECAS
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
-    """The error and what it wraps: llmfy's `raw_error`, then `__cause__` / `__context__`."""
+    """The error and what it wraps (`__cause__` / `__context__`): a ProviderFailure's SDK
+    error, and the transport error under that."""
     seen: list[BaseException] = []
     current: BaseException | None = exc
     while current is not None and len(seen) < 8 and all(current is not e for e in seen):
         seen.append(current)
-        raw = getattr(current, "raw_error", None)
-        current = (
-            raw if isinstance(raw, BaseException) else current.__cause__ or current.__context__
-        )
+        current = current.__cause__ or current.__context__
     return seen
 
 
 def _timed_out(chain: list[BaseException]) -> bool:
-    return any(
-        isinstance(e, llmfy.TimeoutException) or "Timeout" in type(e).__name__ for e in chain
-    )
+    return any(isinstance(e, TimedOut) or "Timeout" in type(e).__name__ for e in chain)
 
 
 def _no_credit(chain: list[BaseException]) -> bool:
@@ -98,7 +165,7 @@ def unreachable(exc: BaseException) -> bool:
 
 def rate_limited(exc: BaseException) -> bool:
     """A 429: the provider wants fewer requests (the throttle halves) and a longer wait."""
-    limited = isinstance(exc, llmfy.RateLimitException) or type(exc).__name__ == "RateLimitError"
+    limited = isinstance(exc, RateLimited) or type(exc).__name__ == "RateLimitError"
     return limited and not _no_credit(_chain(exc))
 
 
@@ -115,7 +182,7 @@ def retryable(exc: BaseException) -> bool:
 
 def rejects_temperature(exc: BaseException) -> bool:
     """The provider refused the request only because the model takes no `temperature`."""
-    refused = isinstance(exc, llmfy.InvalidRequestException)
+    refused = isinstance(exc, InvalidRequest)
     return (refused or getattr(exc, "status_code", None) == 400) and bool(
         _TEMPERATURE.search(str(exc))
     )
@@ -124,7 +191,7 @@ def rejects_temperature(exc: BaseException) -> bool:
 def needs_responses(exc: BaseException) -> bool:
     """The provider refused a Chat Completions request only because the model takes it
     through the Responses API (an OpenAI model offered tools while it reasons)."""
-    refused = isinstance(exc, llmfy.InvalidRequestException)
+    refused = isinstance(exc, InvalidRequest)
     return (refused or getattr(exc, "status_code", None) == 400) and bool(
         _RESPONSES_ONLY.search(str(exc))
     )
@@ -135,16 +202,11 @@ def retry_after(exc: BaseException) -> float | None:
     the `retry-after-ms` / `Retry-After` headers (OpenAI, Anthropic, OpenAI-compatible
     servers) or Gemini's RetryInfo."""
     for err in _chain(exc):
-        raw = getattr(err, "raw_error", None)
-        raw = raw if isinstance(raw, dict) else {}
-        for response in (getattr(err, "response", None), raw.get("response")):
-            seconds = _header_seconds(getattr(response, "headers", None))
-            if seconds is not None:
-                return seconds
-        for details in (getattr(err, "details", None), raw.get("details")):
-            seconds = _retry_delay(details)
-            if seconds is not None:
-                return seconds
+        seconds = _header_seconds(getattr(getattr(err, "response", None), "headers", None))
+        if seconds is None:
+            seconds = _retry_delay(getattr(err, "details", None))
+        if seconds is not None:
+            return seconds
     return None
 
 

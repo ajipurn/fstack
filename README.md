@@ -204,9 +204,9 @@ production FastAPI + React dashboards.
 
 - One generated access key: dashboard sessions (hashed cookie, CSRF) and
   `Authorization: Bearer` for API clients, with per-IP sign-in throttling
-- LLM providers via [llmfy](https://pypi.org/project/llmfy/): OpenAI and any
-  OpenAI-compatible URL, Anthropic, Bedrock, Gemini and Cloudflare Workers AI. Keys are
-  AES-256-GCM encrypted
+- LLM providers through their official SDKs: OpenAI (Chat Completions or Responses) and any
+  OpenAI-compatible URL, Anthropic, Bedrock, Gemini and Cloudflare Workers AI, whole or
+  streamed. Keys are AES-256-GCM encrypted
 - `run_prompt("key", vars, provider=…, model=…)`, with structured output from a pydantic
   schema and one correction round-trip
 - Prompt versioning: autosaved drafts, immutable published versions (SHA-256), an active

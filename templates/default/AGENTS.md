@@ -1,6 +1,6 @@
 # Fstack Starter — conventions
 
-Scaffolded with **fstack**. FastAPI + llmfy + MySQL backend, React 19 + Vite dashboard.
+Scaffolded with **fstack**. FastAPI + MySQL backend on the providers' own SDKs, React 19 + Vite dashboard.
 
 ## Layout
 
@@ -96,9 +96,16 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (`runs.py`): overload 1/2/4 s…, rate limits 5/10/20/40 s… or the provider's Retry-After
   (≤ 120 s), an endpoint that couldn't be reached 5/10/20 s…; a run's waits add up to
   `MAX_WAIT_SECONDS` (180 s) at most. Tests that skip the waits zero all three schedules.
-- Only `app/llm/backends.py` (and `media.py`) knows SDK specifics (llmfy models, timeouts,
-  retries off). `backends.watch` reads each answer's finish reason from the SDK call llmfy makes, so
-  it works with a client built per call (as shipped) or shared between calls.
+- Only `app/llm/` knows SDK specifics, through the providers' official SDKs (openai,
+  anthropic, boto3, google-genai): `backends.py` builds each request's client (our timeout,
+  retries off) and holds the types every adapter speaks; `providers/` has one module per wire
+  API (OpenAI Chat Completions and Responses, Anthropic Messages, Bedrock Converse, Gemini),
+  each a `backends.Provider` that sends a conversation whole (`send`) or streamed (`stream`:
+  `Delta`s, then the `Answer`) and reads its text, tool calls, usage, finish reason and any
+  reasoning; SDK errors become `errors.ProviderFailure`s. `client.chat_stream` streams a
+  conversation; a failure after a piece was shown is never retried (`CallFailed.streamed`).
+  A `genai.Client` closes its HTTP client once it is let go: hold it in a variable while it
+  answers, never `_google(spec).models…` in one expression.
 - Prompts are versioned: draft → published (immutable, SHA-256 digest) → active pointer.
   `prompts/*.md` seeds new prompts; a changed file becomes a *draft* to review in the UI.
 - Every provider request is a row in `trans_llm_calls` (tokens incl. cache, cost_usd, rate
@@ -125,8 +132,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (`INSERT … SELECT … FROM trans_jobs WHERE … lease_token=?`), and a run replays its
   journal before it asks the model anything. Keep a tool that writes idempotent per
   `(run, step)`: `ToolContext.step` names the step.
-- Transcription and speech aren't llmfy's: `app/llm/media.py` calls the providers' SDKs
-  for them (the one other module that may), and `media.supports(kind, base_url,
+- Transcription and speech are `app/llm/media.py`'s, and `media.supports(kind, base_url,
   capability)` says which providers can. A probe lists each capability's models
   (`master_providers.media_models`) beside the text ones. Audio is decoded only by
   `core/audio.py` (PyAV), and only after `services/files.sniff` names an audio or video

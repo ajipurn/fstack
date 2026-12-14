@@ -1,4 +1,4 @@
-"""Prompt templates use {{variable}} placeholders (same syntax llmfy validates)."""
+"""Prompt templates use {{variable}} placeholders."""
 
 import json
 import re
@@ -27,7 +27,7 @@ def check_template(template: str) -> None:
 
 
 def normalize(template: str) -> str:
-    """`{{ name }}` → `{{name}}` so llmfy's exact-match replacement finds it."""
+    """`{{ name }}` → `{{name}}`: one spelling of each placeholder."""
     return PLACEHOLDER.sub(lambda m: "{{" + m.group(1) + "}}", template)
 
 

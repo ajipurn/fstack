@@ -13,7 +13,11 @@ dependencies = [
     "pymysql[rsa]>=1.2,<2",
     "cryptography>=50",
     "httpx>=0.28,<1",
-    "llmfy[openai,anthropic,boto3,google-genai]>=0.11,<0.12",
+    # The providers' own SDKs (app/llm/providers/): one adapter per wire API.
+    "anthropic>=2.6,<3",
+    "boto3>=1.43,<2",
+    "google-genai>=3,<4",
+    "openai>=3.46,<4",
     "av>=19,<20",
     "numpy>=2.5,<3",
     "tzdata>=2025.2",  # zone data for zoneinfo where the system has none (slim images)

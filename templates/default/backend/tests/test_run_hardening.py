@@ -489,9 +489,6 @@ def test_a_request_cut_short_gives_its_slot_back(
     assert slots.in_flight == 0 and slots.allowed == 32.0
 
 
-# warnings.catch_warnings (how complete() hides llmfy's price-list warnings) isn't
-# thread-safe, so concurrent calls can let one through.
-@pytest.mark.filterwarnings("ignore::UserWarning")
 def test_concurrent_runs_share_the_models_allowance(
     client: TestClient, fake_openai: FakeOpenAI
 ) -> None:
