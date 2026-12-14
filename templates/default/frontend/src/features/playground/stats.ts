@@ -1,8 +1,12 @@
 import type { GenerationProvider, GenerationStatsProps } from "pui/generation-stats";
 import type { PlaygroundReply } from "./types";
 
-/** `rates` is missing from stats saved before replies carried them. */
-export type ReplyStats = Pick<PlaygroundReply, "latency_ms" | "usage" | "cost_usd" | "model"> & { rates?: PlaygroundReply["rates"] };
+/** `rates` and `first_token_ms` are missing from stats saved before replies carried them. */
+export type ReplyStats = Pick<PlaygroundReply, "latency_ms" | "usage" | "cost_usd" | "model"> & {
+  rates?: PlaygroundReply["rates"];
+  /** When the first piece of the answer arrived, after the turn was sent (a streamed turn). */
+  first_token_ms?: number;
+};
 
 const FAMILIES: [RegExp, GenerationProvider][] = [
   [/claude|anthropic/i, "anthropic"],
@@ -28,7 +32,10 @@ export function statsModel(model: string): GenerationStatsProps["model"] {
 
 /** A reply as pui's GenerationStats shows it. The Playground doesn't stream, so the first token
  * arrives with the whole answer. Always a `status`: without one, GenerationStats plays its demo. */
-export function replyStats({ latency_ms, usage, cost_usd, model, rates }: ReplyStats): GenerationStatsProps {
+export function replyStats({ latency_ms, usage, cost_usd, model, rates, first_token_ms }: ReplyStats): GenerationStatsProps {
+  // A streamed reply knows its first token; one answered whole arrived all at once.
+  const ttft = first_token_ms ?? latency_ms;
+  const writing = latency_ms - ttft;
   return {
     status: "done",
     model: statsModel(model),
@@ -41,9 +48,10 @@ export function replyStats({ latency_ms, usage, cost_usd, model, rates }: ReplyS
       inputTokens: usage.input_tokens,
       cachedTokens: usage.cache_read_tokens || undefined,
       outputTokens: usage.output_tokens,
-      ttftMs: latency_ms,
+      ttftMs: ttft,
       durationMs: latency_ms,
-      tokensPerSecond: latency_ms > 0 ? usage.output_tokens / (latency_ms / 1000) : undefined,
+      tokensPerSecond:
+        writing > 0 ? usage.output_tokens / (writing / 1000) : latency_ms > 0 ? usage.output_tokens / (latency_ms / 1000) : undefined,
       costUsd: cost_usd ?? undefined,
     },
   };

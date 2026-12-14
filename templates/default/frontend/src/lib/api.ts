@@ -93,6 +93,52 @@ async function request<T>(path: string, init: Init): Promise<{ payload: T; heade
 }
 
 /**
+ * `POST /api{path}` whose answer streams one JSON object a line (NDJSON): each object as
+ * it arrives. A failure before the stream starts rejects like `api`'s; aborting `signal`
+ * closes the stream.
+ */
+export async function* postLines<T>(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: "POST",
+      credentials: "same-origin",
+      signal,
+      headers: { Accept: "application/x-ndjson", "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(0, detailOf(null, 0));
+  }
+  if (!response.ok || !response.body) {
+    const text = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      // not JSON: the status says enough
+    }
+    throw failure(path, response.status, payload);
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let held = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      held += value;
+      const lines = held.split("\n");
+      held = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) yield JSON.parse(line) as T;
+    }
+    if (held.trim()) yield JSON.parse(held) as T;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
  * A file from the API (an export, `GET /api{path}` with the session cookie): its body and
  * headers. Errors arrive as JSON and reject like `api`'s. An HTML page without a
  * `Content-Disposition` is the SPA's index.html (the path isn't proxied), not a file.

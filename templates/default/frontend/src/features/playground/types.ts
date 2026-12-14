@@ -24,6 +24,8 @@ export type ToolRun = { name: string; arguments: Record<string, unknown>; output
 
 export type PlaygroundReply = {
   message: { role: "assistant"; content: string };
+  /** What the provider returned of the model's reasoning, if anything. */
+  reasoning: string | null;
   tool_calls: ToolRun[];
   finish_reason: string | null;
   usage: RunResult["usage"];
@@ -36,3 +38,20 @@ export type PlaygroundReply = {
   prompt: { key: string; version: number } | null;
   call_ids: string[];
 };
+
+/** A tool call of a streamed turn, as it starts and as it ends. */
+export type StreamedTool = {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  status: "running" | "done" | "error";
+  output?: string;
+};
+
+/** One line of `POST /playground/chat/stream`. */
+export type PlaygroundEvent =
+  | { type: "reasoning"; delta: string }
+  | { type: "text"; delta: string }
+  | { type: "tool"; tool: StreamedTool }
+  | { type: "done"; reply: PlaygroundReply }
+  | { type: "error"; message: string; status: number };

@@ -252,6 +252,16 @@ or template changes a project has to act on (a migration, a new dependency, a
   rejected credentials. Listing a Gemini provider's models, and Gemini transcription and
   speech, failed on every call (a `genai.Client` closes its HTTP client once it is let go):
   they hold the client now.
+- **A Playground turn streams.** `POST /api/playground/chat/stream` answers one JSON object a
+  line: the model's reasoning and text as it writes them, each tool call as it runs and
+  ends, then `done` with the reply `/chat` returns (now with the model's `reasoning`), or
+  `error`. A failure after a piece was shown is never retried (`CallFailed.streamed`), and
+  Stop ends the stream. The Playground reads it: the reply's head wears the model's mark, says
+  "Thinking" (shimmering) while the model reasons and "Thought for Ns", which opens onto its
+  reasoning, once it answers, and the answer appears as it is written. Its stats measure the
+  first token and the speed of the writing.
+- **A Playground reply says who it waits for**: until its first piece arrives, its status
+  line reads "Waiting for <model>", and that it may call its tools when some are on.
 - **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
   drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
   beside it.

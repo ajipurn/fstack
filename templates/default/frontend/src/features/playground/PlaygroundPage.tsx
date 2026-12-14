@@ -1,6 +1,6 @@
 import { ChevronDown, FileText, FloppyDisk, Wrench } from "@gravity-ui/icons";
 import { Disclosure } from "pui/accordion";
-import { AiChat, type AiChatMessage, type ChatRespond, type ChatSuggestion, type ChatTool } from "pui/ai-chat";
+import { AiChat, type AiChatMessage, type ChatModel, type ChatRespond, type ChatSuggestion, type ChatTool } from "pui/ai-chat";
 import { Button, ButtonLink } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
@@ -13,11 +13,12 @@ import { createElement, isValidElement, useCallback, useEffect, useMemo, useRef,
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { tokens, usd } from "../../lib/format";
-import { useChatAttach, useCreatePrompt, usePrompt, usePrompts, useProviders } from "../../lib/hooks";
+import { useChatAttach, useCreatePrompt, usePrompt, usePrompts, useProviders, useProvidersModels } from "../../lib/hooks";
 import { CatalogModelPicker, Chip, Empty, Field, Morph, PageHeader, PageSkeleton, Panel, ScrollArea } from "../../ui";
-import { playgroundTurn, usePlaygroundTools } from "./hooks";
+import { catalogModels, modelRefOf, providerMark } from "../../ui/catalogModels";
+import { playgroundStream, usePlaygroundTools } from "./hooks";
 import { replyStats, type ReplyStats } from "./stats";
-import type { PlaygroundChat, ToolRun } from "./types";
+import type { PlaygroundChat, StreamedTool } from "./types";
 
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
@@ -94,14 +95,15 @@ function variablesIn(...texts: string[]): string[] {
 }
 
 /** A tool the model called during a turn, as AiChat's chip: its arguments and its answer. */
-function toolChip(run: ToolRun, index: number): ChatTool {
+/** A tool the model called during a turn, as AiChat's chip: running, then its answer. */
+function toolChip(tool: StreamedTool): ChatTool {
   return {
-    id: `${index}-${run.name}`,
-    label: `Running ${run.name}`,
-    doneLabel: run.ok ? `Ran ${run.name}` : `${run.name} failed`,
-    status: run.ok ? "done" : "error",
-    input: JSON.stringify(run.arguments, null, 2),
-    output: run.output,
+    id: tool.id || tool.name,
+    label: `Running ${tool.name}`,
+    doneLabel: tool.status === "error" ? `${tool.name} failed` : `Ran ${tool.name}`,
+    status: tool.status,
+    input: JSON.stringify(tool.arguments, null, 2),
+    output: tool.output,
   };
 }
 
@@ -124,6 +126,18 @@ export function PlaygroundPage() {
   const provider = enabled.find((p) => p.id === saved.provider) ?? enabled[0];
   const model = provider && provider.id === saved.provider ? saved.model : "";
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
+  // Each reply's head wears the mark of the model that wrote it (AiChat's `models`).
+  const facts = useProvidersModels(enabled.map((p) => p.id));
+  const chatModels = useMemo<ChatModel[]>(() => {
+    const seen = new Set<string>();
+    return catalogModels(enabled, facts, { provider: provider?.id ?? "", model }).flatMap((m) => {
+      const id = modelRefOf(m.id).model;
+      const owner = enabled.find((p) => p.id === m.provider);
+      if (seen.has(id) || !owner) return [];
+      seen.add(id);
+      return [{ id, name: m.name, note: owner.name, mark: createElement(m.mark ?? providerMark(owner)) }];
+    });
+  }, [enabled, facts, provider, model]);
   const readOnly = (tools.data ?? []).filter((t) => t.read_only);
   const variables = useMemo(
     () => variablesIn(saved.system, saved.template, ...saved.messages.filter((m) => m.role === "user").map((m) => m.content)),
@@ -195,18 +209,47 @@ export function PlaygroundPage() {
       yield { type: "error", message: "Choose a model first." };
       return;
     }
-    let reply;
+    // Until the first piece arrives, the reply says who it waits for.
+    yield { type: "status", text: `Waiting for ${sent.model}${sent.tools.length ? ", which may call its tools" : ""}` };
+    const started = performance.now();
+    let firstToken: number | undefined;
+    let thinking = false;
     try {
-      reply = await playgroundTurn(sent, signal);
+      for await (const event of playgroundStream(sent, signal)) {
+        if (event.type === "reasoning") {
+          if (!thinking) yield { type: "status", text: null };
+          thinking = true;
+          yield { type: "reasoning", delta: event.delta };
+        } else if (event.type === "text") {
+          if (firstToken === undefined) {
+            firstToken = performance.now() - started;
+            // The model has stopped thinking: its line now says for how long.
+            if (thinking) yield { type: "reasoning-end" };
+            yield { type: "status", text: null };
+          }
+          yield { type: "text", delta: event.delta };
+        } else if (event.type === "tool") {
+          yield { type: "tool", tool: toolChip(event.tool) };
+        } else if (event.type === "done") {
+          const { reply } = event;
+          const stats: ReplyStats = {
+            latency_ms: reply.latency_ms,
+            usage: reply.usage,
+            cost_usd: reply.cost_usd,
+            model: reply.model,
+            rates: reply.rates,
+            first_token_ms: firstToken === undefined ? undefined : Math.round(firstToken),
+          };
+          setSaved((s) => ({ ...s, stats: { ...s.stats, [replyId]: stats } }));
+        } else {
+          yield { type: "error", message: event.message };
+          return;
+        }
+      }
     } catch (error) {
       if (signal.aborted) throw error;
       yield { type: "error", message: errorMessage(error) };
-      return;
     }
-    for (const [index, run] of reply.tool_calls.entries()) yield { type: "tool", tool: toolChip(run, index) };
-    const stats: ReplyStats = { latency_ms: reply.latency_ms, usage: reply.usage, cost_usd: reply.cost_usd, model: reply.model, rates: reply.rates };
-    setSaved((s) => ({ ...s, stats: { ...s.stats, [replyId]: stats } }));
-    yield { type: "text", delta: reply.message.content };
   }, []);
 
   // Stats go with the replies that are still in the chat.
@@ -286,6 +329,7 @@ export function PlaygroundPage() {
           fill
           initialMessages={saved.messages}
           respond={respond}
+          models={chatModels}
           model={model || undefined}
           modelPicker={
             <CatalogModelPicker

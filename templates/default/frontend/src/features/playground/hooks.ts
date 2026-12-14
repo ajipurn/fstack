@@ -1,8 +1,8 @@
 /** The Playground's queries and requests. One place for its keys, endpoints and cache updates. */
 import { useQuery } from "@tanstack/react-query";
-import { get, post } from "../../lib/api";
+import { get, postLines } from "../../lib/api";
 import { queryClient } from "../../lib/query";
-import type { PlaygroundChat, PlaygroundReply, PlaygroundTool } from "./types";
+import type { PlaygroundChat, PlaygroundEvent, PlaygroundTool } from "./types";
 
 const playgroundKeys = {
   playgroundTools: ["playground-tools"] as const,
@@ -15,11 +15,12 @@ export const usePlaygroundTools = () =>
 
 // ── writes ──────────────────────────────────────────────────────────────────
 
-/** One Playground turn: the whole conversation goes each time. Aborting `signal` stops the
- * turn on the server; a request already sent still lands in Usage, so Usage reloads either way. */
-export async function playgroundTurn(body: PlaygroundChat, signal: AbortSignal): Promise<PlaygroundReply> {
+/** One Playground turn, streamed: the whole conversation goes each time, and its answer
+ * comes back as it is written (`PlaygroundEvent`s, `done` last). Aborting `signal` stops the
+ * turn on the server; Usage reloads either way, since what was sent is recorded. */
+export async function* playgroundStream(body: PlaygroundChat, signal: AbortSignal): AsyncGenerator<PlaygroundEvent> {
   try {
-    return await post<PlaygroundReply>("/playground/chat", body, signal);
+    yield* postLines<PlaygroundEvent>("/playground/chat/stream", body, signal);
   } finally {
     void queryClient.invalidateQueries({ queryKey: ["usage"] });
     void queryClient.invalidateQueries({ queryKey: ["calls"] });

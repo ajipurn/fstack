@@ -146,6 +146,47 @@ def test_a_reasoning_effort_reaches_the_model_only_when_chosen(
     assert "reasoning_effort" not in fake_openai.requests[1]
 
 
+def stream(client: TestClient, provider: dict, *messages: dict, **extra) -> list[dict]:
+    body = {"provider_id": provider["id"], "model": "gpt-test-mini", "messages": list(messages)}
+    response = client.post("/api/playground/chat/stream", json={**body, **extra})
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in response.text.splitlines() if line]
+
+
+def test_a_turn_streams_its_answer_then_its_reply(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.replies = ["Hello there, Ana."]
+    events = stream(client, provider, user("Hi"))
+    pieces = [e["delta"] for e in events if e["type"] == "text"]
+    assert len(pieces) > 1 and "".join(pieces) == "Hello there, Ana."
+    done = events[-1]
+    assert done["type"] == "done" and done["reply"]["message"]["content"] == "Hello there, Ana."
+    assert done["reply"]["usage"]["total_tokens"] == 1500  # the stream's last chunk
+    assert fake_openai.requests[0]["stream"] is True
+    assert [c["status"] for c in recorded(database)] == ["ok"]
+
+
+def test_a_streamed_turn_reports_its_tool_calls_as_they_run(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI
+) -> None:
+    fake_openai.replies = [[("current_time", {})], "It's noon."]
+    events = stream(client, provider, user("What time is it?"), tools=["current_time"])
+    tools_seen = [(e["tool"]["name"], e["tool"]["status"]) for e in events if e["type"] == "tool"]
+    assert tools_seen == [("current_time", "running"), ("current_time", "done")]
+    assert "".join(e["delta"] for e in events if e["type"] == "text") == "It's noon."
+    assert events[-1]["type"] == "done" and len(events[-1]["reply"]["tool_calls"]) == 1
+
+
+def test_a_streamed_turn_that_fails_says_why(
+    client: TestClient, provider: dict, fake_openai: FakeOpenAI
+) -> None:
+    fake_openai.failures = [401]
+    events = stream(client, provider, user("Hi"), retries=0)
+    assert events[-1]["type"] == "error" and "credentials" in events[-1]["message"]
+
+
 def test_a_tools_bad_arguments_go_back_to_the_model(
     client: TestClient, provider: dict, fake_openai: FakeOpenAI
 ) -> None:
