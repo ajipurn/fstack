@@ -119,6 +119,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   `app.core.audio`, `TranscriptionCreate` or `SpeechCreate` imports them from
   `app.features.audio` (`service`, `decode`, `schemas`) instead. One of the old files you
   changed stays (`! kept`): move your change into the feature and delete it.
+- **Usage's day test passes at every hour.** `test_days_still_counts_back_from_now` took
+  today's date in UTC while Usage counts days in the workspace's time zone, so with
+  Asia/Jakarta (UTC+7) it failed every night from midnight to 07:00. It takes the date in
+  the workspace's zone now.
 
 ## 0.12.0 — 2026-12-14
 

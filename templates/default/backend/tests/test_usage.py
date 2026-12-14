@@ -317,12 +317,13 @@ def test_days_still_counts_back_from_now(client: TestClient, database: str) -> N
         record(db)
         record_at(db, stamp(timedelta(days=-6, hours=-23)))
         record_at(db, stamp(timedelta(days=-7, minutes=-1)))
+        zone = settings.zone(db)
     before = datetime.now(UTC)
     week = client.get("/api/usage/summary?days=7").json()
     since = datetime.fromisoformat(week["since"])
     assert before - timedelta(days=7, seconds=5) < since <= datetime.now(UTC) - timedelta(days=7)
     assert week["days"] == 7 and week["totals"]["calls"] == 2
-    today = datetime.now(UTC).date()
+    today = datetime.now(zone).date()
     assert [d["day"] for d in week["by_day"]] == [
         (today - timedelta(days=n)).isoformat() for n in range(6, -1, -1)
     ]
