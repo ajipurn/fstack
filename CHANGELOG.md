@@ -14,6 +14,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   new version, so a project gets the newest template without a separate upgrade. A failed
   upgrade (offline, no `uv`) warns and updates with the installed fstack. `--no-upgrade`
   skips it.
+- **The checkout's `make try` tasks are gone.** Run the default template where it is
+  (`uv run templates/default/tasks.py dev`; the README says how to set it up), and
+  `uv run fstack new` from the checkout to see what a project gets. `make` keeps `help`,
+  `templates` and `test`.
 
 ### Template (default)
 

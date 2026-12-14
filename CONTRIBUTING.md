@@ -85,9 +85,8 @@ uv run templates/default/tasks.py dev
 
 `.claude/launch.json` has `template-api` and `template-web` for Claude Code previews.
 
-To try the template the way a project gets it, rendered from this checkout with uncommitted
-changes included, use `make try` (see
-[Try the default template before it's released](README.md#try-the-default-template-before-its-released)).
+To see a project the way `fstack new` makes it from this checkout, uncommitted changes
+included, run `uv run fstack new my-app --dir /tmp/my-app`.
 
 Next to the files, `fstack-template.toml` says what the template is. It is never copied
 into projects:

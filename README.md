@@ -259,25 +259,21 @@ production FastAPI + React dashboards.
 </td></tr>
 </table>
 
-## Try the default template before it's released
+## Run the default template from a checkout
 
-The installed `fstack` renders the default template of its release. To try the one in an
-fstack checkout, uncommitted changes included, run make in the checkout:
+The installed `fstack` renders the default template of its release. To run the one in an
+fstack checkout, uncommitted changes included, run it where it is: once, copy
+`templates/default/backend/.env.example` to `backend/.env` and fill it in, then
 
 ```bash
-make try                     # a project in ~/fstack-try/try-default, its database seeded
-make try-dev                 # its API and dashboard
-make try-update P=~/code/my-app   # what `fstack update` would change there (APPLY=1 writes it, then sets up new dependencies)
-make retry                   # delete the trial project and its database, make them again
+uv run templates/default/tasks.py setup
+uv run templates/default/tasks.py db-up
+uv run templates/default/tasks.py seed
+uv run templates/default/tasks.py dev
 ```
 
-`make try` sets the trial project up once. `ACCENT=#hex` and `PM=pnpm` pass on to
-`fstack new`. To change them, run `make retry` with the new values, for example
-`make retry ACCENT=#ffbe25`. `TRY` is the folder trial projects go in (`~/fstack-try`) and
-`NAME` the project's name (`try-default`, with the database `try_default`).
-`make try` and `make try-dev` print the dashboard's address and the access key to sign in
-with (`make try-key` prints it again and copies it). `make try-clean` deletes a trial
-project's folder and `make try-drop` its database. `make help` lists every task.
+To see a project the way `fstack new` makes it from the checkout, run
+`uv run fstack new my-app --dir /tmp/my-app` there.
 
 ## Upgrading fstack
 
