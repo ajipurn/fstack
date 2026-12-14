@@ -59,7 +59,9 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   of model ids: the audio pages and a prompt's test run), TablePager (pui's Pagination at a
   table's foot, with `usePager` and `useLocalTable`), SelectionBar (pui's SelectionToolbar,
   `inverted`, floating at the window's foot while rows are ticked), SaveBar.
-- Lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
+- Providers uses a compact connection list with a shared Panel, PUI menus and a TablePager
+  when there are multiple pages. Keep each connection keyboard accessible.
+- Other lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
   `header`, `cell`) and `rows`: `sortValue` sorts in the browser, `sortable` leaves it to
   the server; `loading` draws skeleton rows, `empty` an `<Empty>` (shown alone when there
   are no rows), `onRowAction` opens a row. Ticks are `selectedKeys` + `onSelectionChange`, a
@@ -80,7 +82,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   recordings, runs, jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
   (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
-  1. A short list the browser holds whole (agents, prompts, providers) is
+  1. A short table the browser holds whole (agents, prompts) is
   `useLocalTable(rows, COLUMNS, scope)`: spread its `table` on the DataTable, so the
   headers sort the whole list, not one page. Rows per page are kept per `scope`
   (`usePageSize`), and a page past the end moves to the last one. A form with unsaved edits
