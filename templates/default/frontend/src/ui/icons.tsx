@@ -13,7 +13,6 @@ import {
   IconEdit,
   IconExternalLink,
   IconFileText,
-  IconHeadphones,
   IconHome,
   IconLayoutSidebar,
   IconMessages,
@@ -66,7 +65,6 @@ export const Ellipsis = glyph(IconDots);
 export const FileText = glyph(IconFileText);
 export const FloppyDisk = glyph(IconDeviceFloppy);
 export const Gear = glyph(IconSettings);
-export const Headphones = glyph(IconHeadphones);
 export const House = glyph(IconHome);
 export const LayoutSideContentLeft = glyph(IconLayoutSidebar);
 export const Microphone = glyph(IconMicrophone);
