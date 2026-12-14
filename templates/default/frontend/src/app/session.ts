@@ -29,15 +29,18 @@ export function useSession() {
   return useQuery({ queryKey: keys.session, queryFn: fetchSession, staleTime: Infinity, retry: false });
 }
 
+/** Signs in. The shell opens once `enter` is called with the answer, so the sign-in page
+ *  can finish what it shows first. */
 export function useSignIn() {
   return useMutation({
     meta: { silent: true },
     mutationFn: (body: { key: string }) => post<Session>("/auth/login", body),
-    onSuccess: ({ csrf_token }) => {
-      setCsrf(csrf_token);
-      queryClient.setQueryData<Session>(keys.session, { via: "dashboard", csrf_token });
-    },
+    onSuccess: ({ csrf_token }) => setCsrf(csrf_token),
   });
+}
+
+export function enter({ csrf_token }: Session) {
+  queryClient.setQueryData<Session>(keys.session, { via: "dashboard", csrf_token });
 }
 
 export function useSignOut() {

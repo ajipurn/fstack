@@ -15,6 +15,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   them. Code of your own that imports `@gravity-ui/icons` imports from `ui/icons` instead,
   or wraps a Tabler icon with `glyph(IconName)`. Run `bun install` in `frontend/` after
   `fstack update`.
+- **The sign-in page has pui's AiMascot in place of the logo, and it follows the sign-in**:
+  ready, listening while a key is typed, thinking while it is checked, an error when it is
+  refused, and done for 700ms before the dashboard opens. The key is a `PasswordField`
+  (Show key), and editing a refused key clears its error. The page no longer says where
+  the key is kept (`APP_ACCESS_KEY` in `backend/.env`). `useSignIn` no longer opens the
+  shell by itself: call `enter(session)` from `app/session.ts` with its answer.
+  `BrandMark`'s `lg` size, which only the sign-in page used, is gone.
 
 ## 0.11.0 — 2026-12-14
 

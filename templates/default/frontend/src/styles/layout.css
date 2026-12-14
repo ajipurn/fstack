@@ -99,15 +99,6 @@ html:has(.app-shell[data-nav="side"]) {
 .brand-mark[data-size="md"][data-letters="2"] {
   font-size: 0.6875rem;
 }
-.brand-mark[data-size="lg"] {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.625rem;
-  font-size: 1.0625rem;
-}
-.brand-mark[data-size="lg"][data-letters="2"] {
-  font-size: 0.875rem;
-}
 .brand-link {
   min-width: 0;
 }
