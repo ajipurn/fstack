@@ -3,6 +3,7 @@
 
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -275,10 +276,13 @@ def test_a_job_cancelled_while_it_runs_runs_again_only_once_that_run_returns(
     any_database: str, steps, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Its old run may be inside a provider call: the job keeps that run's lease, renewed
-    by its worker, until the run returns, so two runs of one job never overlap."""
+    by its worker, until the run returns, so two runs of one job never overlap. The test
+    moves the leases' clock itself, so a worker thread the machine starves for a moment
+    can't let the lease run out."""
     url = any_database
+    clock = [time.time()]
+    monkeypatch.setattr(jobs, "time", SimpleNamespace(time=lambda: clock[0]))
     monkeypatch.setattr(jobs, "HEARTBEAT_SECONDS", 0.05)
-    monkeypatch.setattr(jobs, "LEASE_SECONDS", 0.5)
     started, answer = threading.Event(), threading.Event()
     live: list[str] = []
     most = 0
@@ -298,8 +302,13 @@ def test_a_job_cancelled_while_it_runs_runs_again_only_once_that_run_returns(
     first.start()
     assert started.wait(5)
     with transaction(url) as db:
-        assert jobs.cancel(db, job_id)["stopping"]
-    time.sleep(1)  # twice the lease: only the old worker's beats keep it
+        held = jobs.cancel(db, job_id)["lease_until"]
+    clock[0] += jobs.LEASE_SECONDS / 2  # halfway through that lease, the old worker beats on
+    deadline = time.monotonic() + 5
+    while job(url, job_id)["lease_until"] <= held:
+        assert time.monotonic() < deadline, "the old worker never renewed the lease"
+        time.sleep(0.01)
+    clock[0] = held + 1  # past the lease it held when cancelled: only those beats keep it
     with transaction(url) as db:
         assert jobs.get(db, job_id)["stopping"]
         with pytest.raises(Conflict, match="still stopping"):

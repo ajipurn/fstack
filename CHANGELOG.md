@@ -243,6 +243,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   when an effort is picked (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses
   API for a summary, Gemini for its thoughts. A reply from any other model has no head, so
   no mark stands alone above its answer.
+- **`test_jobs.py` no longer fails on a busy machine.** Its test of a job cancelled while it
+  runs gave the lease half a second of real time, so one heartbeat that a loaded machine
+  held back longer than that let the lease run out. The test now sets the leases' clock
+  itself.
 - **Model calls go through the providers' own SDKs; llmfy is gone.** `app/llm/providers/`
   has one adapter per wire API (OpenAI Chat Completions and Responses, Anthropic Messages,
   Bedrock Converse, Gemini) on `openai`, `anthropic`, `boto3` and `google-genai`, each a
