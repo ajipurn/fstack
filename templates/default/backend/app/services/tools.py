@@ -98,11 +98,14 @@ def _save_note(ctx: ToolContext, args: NoteArgs) -> str:
         ).fetchone()
         if row is None:
             note_id = uid()
-            db.execute(
+            # Only while the run is there: a session deleted meanwhile takes no note.
+            saved = db.execute(
                 "INSERT INTO trans_agent_notes (id, run_id, step, body, created_at)"
-                " VALUES (?,?,?,?,?)",
-                (note_id, ctx.run_id, ctx.step, args.text, stamp()),
-            )
+                " SELECT ?,?,?,?,? FROM trans_agent_runs WHERE id=?",
+                (note_id, ctx.run_id, ctx.step, args.text, stamp(), ctx.run_id),
+            ).rowcount
+            if not saved:
+                return "The run is gone, so the note wasn't saved."
         else:
             note_id = row["id"]
     return f"Saved note {note_id[:8]}."

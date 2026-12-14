@@ -292,19 +292,6 @@ def test_an_agent_sees_the_images_sent_with_its_input(
     assert client.get(url).headers["X-Total-Count"] == "2"
 
 
-def test_an_agents_runs_page_with_an_offset_and_say_how_many(
-    client: TestClient, database: str, agent: dict
-) -> None:
-    runs = [start(client, agent, f"Task {n}") for n in range(3)]
-    with transaction(database) as db:
-        for n, run in enumerate(runs):
-            stamp_at = f"2026-01-0{n + 1}T10:00:00.000+00:00"
-            db.execute("UPDATE trans_agent_runs SET created_at=? WHERE id=?", (stamp_at, run["id"]))
-    page = client.get(f"/api/agents/{agent['id']}/runs?limit=1&offset=1")
-    assert [r["id"] for r in page.json()] == [runs[1]["id"]]
-    assert page.headers["X-Total-Count"] == "3"
-
-
 def test_a_prompt_an_agent_runs_on_stays_until_the_agent_goes(
     client: TestClient, agent: dict
 ) -> None:
@@ -351,6 +338,18 @@ def test_a_session_remembers_its_earlier_turns(
 
     done = session_of(client, session["id"])
     assert done["status"] == "idle" and done["provider"] == "OpenAI"
+    # Each turn's journal, and the request each model step made.
+    first = done["runs"][0]
+    assert [s["name"] for s in first["steps"]] == [
+        "model turn 1",
+        "tool 1.1 current_time",
+        "model turn 2",
+    ]
+    assert len(done["calls"]) == 3 and {c["status"] for c in done["calls"]} == {"ok"}
+    made = [
+        s["output"]["call_id"] for r in done["runs"] for s in r["steps"] if s["kind"] == "model"
+    ]
+    assert made == [c["id"] for c in done["calls"]]
     assert [(r["seq"], r["answer"]) for r in done["runs"]] == [
         (1, "It's noon."),
         (2, "You asked for the time."),
@@ -441,3 +440,62 @@ def test_two_inputs_for_the_same_turn_conflict(
         row = agents._session_row(db, session["id"])
         agents._queue_turn(db, {"id": "dashboard"}, row, 1, AgentRunCreate(input="Again"))
     assert len(session_of(client, session["id"])["runs"]) == 1
+
+
+def test_a_deleted_session_goes_with_its_runs_and_cancels_its_turn(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.replies = [[("save_note", {"text": "x"})], "Saved."]
+    done = open_session(client, agent)
+    assert worker.process_one(database)  # it waits for an approval
+    run = done["runs"][0]
+    assert client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"})
+    assert worker.process_one(database)
+    assert detail(client, run)["notes"]
+    going = open_session(client, agent, "Still queued")
+
+    for session in (done, going):
+        assert client.delete(f"/api/agent-sessions/{session['id']}").status_code == 204
+        assert client.get(f"/api/agent-sessions/{session['id']}").status_code == 404
+    assert client.get(f"/api/agent-runs/{run['id']}").status_code == 404
+    assert client.get(f"/api/agents/{agent['id']}/sessions").json() == []
+    assert not worker.process_one(database)  # the queued turn's job was cancelled
+    with transaction(database) as db:
+        left = {
+            table: db.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]
+            for table in ("trans_agent_steps", "trans_agent_notes", "trans_llm_calls")
+        }
+    assert left == {"trans_agent_steps": 0, "trans_agent_notes": 0, "trans_llm_calls": 2}
+    assert client.delete(f"/api/agent-sessions/{done['id']}").status_code == 404
+
+
+def test_a_note_for_a_run_that_is_gone_is_not_saved(database: str) -> None:
+    from app.services import tools
+
+    context = tools.ToolContext(database, "gone", "tool 1.1 save_note")
+    output, _ = tools.run(tools.TOOLS["save_note"], {"text": "x"}, context)
+    assert output == "The run is gone, so the note wasn't saved."
+    with transaction(database) as db:
+        assert db.execute("SELECT COUNT(*) AS n FROM trans_agent_notes").fetchone()["n"] == 0
+
+
+def test_a_tool_step_says_whether_the_call_ran(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    fake_openai.replies = [[("save_note", {"text": "x"}), ("nope", {})], "Done."]
+    run = start(client, agent)
+    worker.process_one(database)
+    url = f"/api/agent-runs/{run['id']}/decision"
+    assert client.post(url, json={"decision": "rejected"}).status_code == 200
+    worker.process_one(database)
+    tools_ran = {
+        s["output"]["name"]: s["output"]["ran"]
+        for s in detail(client, run)["steps"]
+        if s["kind"] == "tool"
+    }
+    assert tools_ran == {"save_note": False, "nope": False}
+    fake_openai.replies = [[("current_time", {})], "Noon."]
+    later = start(client, agent)
+    worker.process_one(database)
+    [ran] = [s["output"]["ran"] for s in detail(client, later)["steps"] if s["kind"] == "tool"]
+    assert ran is True

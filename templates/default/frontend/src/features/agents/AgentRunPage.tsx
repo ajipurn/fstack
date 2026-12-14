@@ -59,13 +59,21 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
     if (again.isPending) return;
     again.mutate(
       { input: r.input, attachments: r.attachments.map((file) => file.id) },
-      { onSuccess: (session) => navigate(`/agents/${agentId}/runs/${session.runs[0].id}`) },
+      { onSuccess: (session) => navigate(`/agents/${agentId}/sessions/${session.id}`) },
     );
   }
 
   return (
     <>
-      <Breadcrumb className="mb-3" items={[{ label: "Agents", href: "/agents" }, { label: r.agent_name, href: back }, { label: "Run" }]} />
+      <Breadcrumb
+        className="mb-3"
+        items={[
+          { label: "Agents", href: "/agents" },
+          { label: r.agent_name, href: back },
+          { label: "Session", href: `${back}/sessions/${r.session_id}` },
+          { label: `Turn ${r.seq}` },
+        ]}
+      />
       <PageHeader
         title="Run"
         eyebrow={`Started ${dateTime(r.created_at)}`}

@@ -87,7 +87,41 @@ export type AgentSession = {
   created_at: string;
   status: AgentSessionStatus;
   last_activity_at: string;
-  runs: (AgentRunSummary & { answer: string | null })[];
+  runs: AgentSessionRun[];
+  /** Its model requests, one per attempt; a model step names its own (`output.call_id`). */
+  calls: AgentSessionCall[];
+  usage: AgentUsage;
+};
+
+/** A turn of a session, with its answer, images and journal. */
+export type AgentSessionRun = AgentRunSummary & { answer: string | null; attachments: StoredFile[]; steps: AgentStep[] };
+
+/** A model request a session's run made. `cost_usd` null: unpriced. */
+export type AgentSessionCall = {
+  id: string;
+  run_id: string;
+  status: "ok" | "error";
+  error: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number | null;
+  latency_ms: number;
+  created_at: string;
+};
+
+/** A row of an agent's sessions (GET /agents/{id}/sessions): `input` is its first, cut to 300
+ * characters, `runs` how many turns it has. */
+export type AgentSessionSummary = {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  provider_id: string;
+  model: string;
+  created_at: string;
+  input: string;
+  runs: number;
+  status: AgentSessionStatus;
+  last_activity_at: string;
   usage: AgentUsage;
 };
 
@@ -96,8 +130,11 @@ export type AgentToolCall = { id: string; name: string; arguments: Record<string
 type StepTimes = { name: string; started_at: string; finished_at: string };
 
 export type AgentStep =
-  | (StepTimes & { kind: "model"; output: { text: string; calls: AgentToolCall[] } })
-  | (StepTimes & { kind: "tool"; output: { name: string; arguments: Record<string, unknown>; output: string } })
+  /** `call_id`: the request that made it (steps from before it was kept have none). */
+  | (StepTimes & { kind: "model"; output: { text: string; calls: AgentToolCall[]; call_id?: string } })
+  /** `ran`: false for an unknown tool, a rejected call or bad arguments (steps from before it
+   * was kept have none). */
+  | (StepTimes & { kind: "tool"; output: { name: string; arguments: Record<string, unknown>; output: string; ran?: boolean } })
   /** `reason` is the note a rejection sends the agent; `awaiting` the sentence the person
    * decided on. Approvals recorded before either was kept have neither. */
   | (StepTimes & { kind: "approval"; output: { decision: "approved" | "rejected"; by: string; reason?: string; awaiting?: string } });

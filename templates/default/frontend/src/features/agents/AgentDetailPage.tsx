@@ -1,57 +1,88 @@
-import { ArrowLeft, PencilToSquare, Persons, TrashBin } from "@gravity-ui/icons";
-import { AiChat, type AiChatMessage, type ChatRespond } from "pui/ai-chat";
-import { Button, ButtonLink } from "pui/button";
+import { ArrowLeft, PencilToSquare, Persons, Play, TrashBin } from "@gravity-ui/icons";
+import { Button, ButtonLink, IconButton } from "pui/button";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Tooltip } from "pui/tooltip";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { ago, tokens, usd } from "../../lib/format";
-import { useChatAttach, useHealth, useProviders } from "../../lib/hooks";
-import { notify } from "../../lib/notify";
-import { Chip, CodeBlock, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, TablePager, useColumnWidths, usePager } from "../../ui";
+import { useProviders } from "../../lib/hooks";
+import { Chip, CodeBlock, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, SelectionBar, TablePager, useColumnWidths, usePager } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
+import { DeleteSessionDialog } from "./DeleteSessionDialog";
 import { formOf, formProblems, sameForm, settingsOf, type AgentForm } from "./form";
-import { changes, continues, pause, runReply, type ChatSession, type RunReply } from "./chat";
-import { cancelRun, decideRun, readRun, sendToSession, startSession, useAgent, useAgentRuns, useAgentTools, useSaveAgent } from "./hooks";
-import { canCancel } from "./runs";
-import { RunStatusChip } from "./RunStatusChip";
-import type { Agent, AgentRunDetail, AgentRunStatus, AgentRunSummary } from "./types";
+import { useAgent, useAgentSessions, useAgentTools, useSaveAgent } from "./hooks";
+import { SessionStatusChip } from "./RunStatusChip";
+import { NEW_SESSION } from "./session";
+import type { Agent, AgentSessionSummary } from "./types";
 
-const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
-
-type Tab = "runs" | "settings";
+type Tab = "sessions" | "settings";
 /** Unsaved settings, and the revision they started from (a save sends it: 409 if it moved on). */
 type Edit = { revision: number; form: AgentForm };
 
-const RUN_COLUMNS: DataTableColumn<AgentRunSummary>[] = [
-  { key: "status", header: "Status", className: "w-0 whitespace-nowrap", cell: (run) => <RunStatusChip status={run.status} /> },
-  {
-    key: "input",
-    header: "Input",
-    rowHeader: true,
-    className: "max-w-[36rem]",
-    cell: (run) => (
-      <div className="min-w-0">
-        <div className="truncate">{run.input.trim() || <span className="text-muted">Images only</span>}</div>
-        {run.status === "waiting" && run.awaiting ? (
-          <div className="truncate text-xs text-warn-ink">{run.awaiting}</div>
-        ) : run.error ? (
-          <div className="truncate text-xs text-danger-ink">{run.error}</div>
-        ) : null}
-      </div>
-    ),
-  },
-  { key: "turns", header: "Turns", numeric: true, cell: (run) => <Morph>{run.turns}</Morph> },
-  {
-    key: "age",
-    header: "Started",
-    numeric: true,
-    className: "whitespace-nowrap",
-    cell: (run) => <span className="text-muted">{ago(run.created_at)}</span>,
-  },
-];
+/** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`). */
+function sessionColumns(onDelete: (session: AgentSessionSummary) => void): DataTableColumn<AgentSessionSummary>[] {
+  return [
+    {
+      key: "input",
+      header: "Session",
+      rowHeader: true,
+      className: "max-w-[32rem]",
+      cell: (session) => (
+        <div className="min-w-0">
+          <div className="truncate">{session.input.trim() || <span className="text-muted">Images only</span>}</div>
+          <div className="mono truncate text-2xs text-faint">{session.id}</div>
+        </div>
+      ),
+    },
+    { key: "status", header: "Status", className: "w-0 whitespace-nowrap", cell: (session) => <SessionStatusChip status={session.status} /> },
+    { key: "runs", header: "Turns", numeric: true, cell: (session) => <Morph>{session.runs}</Morph> },
+    {
+      key: "tokens",
+      header: "Tokens",
+      numeric: true,
+      cell: (session) => <Morph>{tokens(session.usage.input_tokens + session.usage.output_tokens)}</Morph>,
+    },
+    {
+      key: "cost",
+      header: "Cost",
+      numeric: true,
+      cell: (session) => (session.usage.cost_usd === null ? <span className="text-muted">unpriced</span> : usd(session.usage.cost_usd, { precise: true })),
+    },
+    {
+      key: "started",
+      header: "Started",
+      numeric: true,
+      className: "whitespace-nowrap",
+      cell: (session) => <span className="text-muted">{ago(session.created_at)}</span>,
+    },
+    {
+      key: "last",
+      header: "Last activity",
+      numeric: true,
+      className: "whitespace-nowrap",
+      cell: (session) => <span className="text-muted">{ago(session.last_activity_at)}</span>,
+    },
+    {
+      key: "action",
+      header: <span className="sr-only">Actions</span>,
+      className: "col-action",
+      // Its button's width, never resized: a fixed-layout table would otherwise share space out to it.
+      width: 44,
+      minWidth: 44,
+      resizable: false,
+      cell: (session) => (
+        <Tooltip content="Delete">
+          <IconButton size="xs" variant="ghost-danger" className="row-reveal" aria-label="Delete session" onClick={() => onDelete(session)}>
+            <TrashBin />
+          </IconButton>
+        </Tooltip>
+      ),
+    },
+  ];
+}
 
 export function AgentDetailPage() {
   const { agentId = "" } = useParams();
@@ -64,9 +95,9 @@ function AgentView({ agentId }: { agentId: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [deleting, setDeleting] = useState(false);
-  // Here rather than in the Settings tab, so unsaved settings survive a look at the runs.
+  // Here rather than in the Settings tab, so unsaved settings survive a look at the sessions.
   const [edit, setEdit] = useState<Edit | null>(null);
-  const tab: Tab = params.get("tab") === "settings" ? "settings" : "runs";
+  const tab: Tab = params.get("tab") === "settings" ? "settings" : "sessions";
 
   if (agent.isPending) return <PageSkeleton />;
   if (!agent.data) {
@@ -80,7 +111,7 @@ function AgentView({ agentId }: { agentId: string }) {
           </ButtonLink>
         }
       >
-        It may have been deleted. Its runs are kept.
+        It may have been deleted. Its sessions are kept.
       </Empty>
     );
   }
@@ -104,8 +135,8 @@ function AgentView({ agentId }: { agentId: string }) {
         }
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-              <TrashBin /> Delete
+            <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+              <TrashBin /> Delete agent
             </Button>
             <ButtonLink size="sm" href={`/prompts/${encodeURIComponent(a.prompt_key)}`} variant="secondary">
               <PencilToSquare /> Edit instructions
@@ -114,16 +145,16 @@ function AgentView({ agentId }: { agentId: string }) {
         }
       />
       <DeleteAgentsDialog agents={[a]} open={deleting} onOpenChange={setDeleting} onDeleted={() => navigate("/agents")} />
-      <Tabs value={tab} onValueChange={(next) => setParams(next === "runs" ? {} : { tab: next }, { replace: true })}>
+      <Tabs value={tab} onValueChange={(next) => setParams(next === "sessions" ? {} : { tab: next }, { replace: true })}>
         <TabsList aria-label="Agent">
-          <TabsTrigger value="runs">Runs</TabsTrigger>
+          <TabsTrigger value="sessions">Sessions</TabsTrigger>
           <TabsTrigger value="settings">
             Settings
             {dirty && <Dot tone="warn" />}
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="runs">
-          <RunsTab agent={a} />
+        <TabsContent value="sessions">
+          <SessionsTab agent={a} />
         </TabsContent>
         <TabsContent value="settings">
           <SettingsTab agent={a} edit={edit} onEdit={setEdit} />
@@ -133,165 +164,64 @@ function AgentView({ agentId }: { agentId: string }) {
   );
 }
 
-function RunsTab({ agent }: { agent: Agent }) {
-  const pager = usePager("runs", agent.id);
-  const widths = useColumnWidths("runs");
-  const runs = useAgentRuns(agent.id, { limit: pager.pageSize, offset: pager.offset });
+/** The agent's sessions, newest first: a row opens its session, Start session a new one. */
+function SessionsTab({ agent }: { agent: Agent }) {
+  const pager = usePager("sessions", agent.id);
+  const widths = useColumnWidths("sessions");
+  const sessions = useAgentSessions(agent.id, { limit: pager.pageSize, offset: pager.offset });
   const navigate = useNavigate();
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // The sessions the delete dialog asks about; kept while it closes, so its text doesn't change.
+  const [doomed, setDoomed] = useState<{ open: boolean; ids: readonly string[] }>({ open: false, ids: [] });
+  const columns = useMemo(() => sessionColumns((session) => setDoomed({ open: true, ids: [session.id] })), []);
+  const start = `/agents/${agent.id}/sessions/${NEW_SESSION}`;
   return (
-    <>
-      <RunChat agent={agent} />
-      <section className="mt-6">
-        <SectionHeader title="Runs" />
-        <Panel footer={<TablePager label="Runs pages" pager={pager} total={runs.data?.total} />}>
-          <DataTable
-            {...widths}
-            aria-label="Runs"
-            columns={RUN_COLUMNS}
-            rows={runs.data?.items}
-            loading={runs.isPending}
-            rowLabel={(run) => run.input.slice(0, 80) || "Images only"}
-            onRowAction={(run) => navigate(`/agents/${agent.id}/runs/${run.id}`)}
-            empty={<Empty title="No runs yet">Write a message above, with images if it needs them: each one is a run.</Empty>}
-          />
-        </Panel>
-      </section>
-    </>
-  );
-}
-
-/** The chat is a session: its first message starts one, and each message after it is the
- * session's next run, which reads the completed turns before it. A reply follows its run: tool
- * calls and approvals as chips, a status line while it waits for the worker, then its answer,
- * with a link to the run's page. */
-function RunChat({ agent }: { agent: Agent }) {
-  const providers = useProviders();
-  const worker = useHealth().data?.worker;
-  const upload = useChatAttach();
-  // The run each reply follows, by reply id.
-  const [runs, setRuns] = useState<Record<string, AgentRunDetail>>({});
-  // The session the messages go on in; New chat starts the next message in a new one.
-  const talk = useRef<ChatSession | null>(null);
-
-  const provider = providers.data?.find((p) => p.id === agent.provider_id);
-  const blocked = !agent.prompt
-    ? "Its instructions have no active version: publish one in Prompts."
-    : providers.isSuccess && !provider
-      ? "Its provider was removed: pick another in Settings."
-      : provider && !provider.enabled
-        ? `${provider.name} is disabled: turn it on in Configure → Providers, or pick another provider in Settings.`
-        : null;
-  // AiChat keeps the `respond` it was given: it reads these as they are when it sends.
-  const now = useRef({ blocked, online: worker?.online });
-  useEffect(() => {
-    now.current = { blocked, online: worker?.online };
-  });
-
-  const respond = useCallback<ChatRespond>(
-    async function* (messages, { signal, replyId }) {
-      const asked = messages.at(-1);
-      if (asked?.role !== "user") return;
-      if (now.current.blocked) {
-        yield { type: "error", message: now.current.blocked };
-        return;
-      }
-      const body = { input: asked.content, attachments: (asked.attachments ?? []).flatMap((a) => (a.id ? [a.id] : [])) };
-      const before = messages.slice(0, -1).flatMap((m) => (m.role === "assistant" ? [m.id] : []));
-      // The turn this reply follows: the request that makes it, then the run as last read. Stop
-      // cancels it within the abort itself, so the next message, which AiChat starts right
-      // after, finds the cancel to wait for. The requests that make a run aren't aborted with
-      // the reply: a run they made goes on, so Stop cancels it once they answer.
-      let live: { session: ChatSession | null; run: Promise<{ id: string; status: AgentRunStatus }> } | null = null;
-      const stop = () => {
-        if (!live) return;
-        const cancelled = live.run.then((run) => (canCancel(run.status) ? cancelRun(run.id) : undefined)).catch(() => undefined);
-        if (live.session) live.session.settling = cancelled;
-      };
-      signal.addEventListener("abort", stop, { once: true });
-      try {
-        let session: ChatSession;
-        let run: AgentRunDetail;
-        try {
-          if (continues(talk.current, before)) {
-            session = talk.current;
-            await session.settling;
-            signal.throwIfAborted();
-            const posted = sendToSession(session.id, body);
-            live = { session, run: posted };
-            run = await posted;
-          } else {
-            const posted = startSession(agent.id, body);
-            live = { session: null, run: posted.then((started) => ({ id: started.runs[0].id, status: "queued" as const })) };
-            const started = await posted;
-            signal.throwIfAborted();
-            session = { id: started.id, completed: [] };
-            talk.current = session;
-            live = { session, run: live.run };
-            run = await readRun(started.runs[0].id, signal);
+    <section>
+      <SectionHeader
+        title="Sessions"
+        actions={
+          <ButtonLink size="sm" href={start}>
+            <Play /> Start session
+          </ButtonLink>
+        }
+      />
+      <Panel footer={<TablePager label="Sessions pages" pager={pager} total={sessions.data?.total} />}>
+        <DataTable
+          {...widths}
+          aria-label="Sessions"
+          columns={columns}
+          rows={sessions.data?.items}
+          loading={sessions.isPending}
+          rowLabel={(session) => session.input.slice(0, 80) || "Images only"}
+          onRowAction={(session) => navigate(`/agents/${agent.id}/sessions/${session.id}`)}
+          selectedKeys={selected}
+          onSelectionChange={setSelected}
+          empty={
+            <Empty
+              title="No sessions yet"
+              action={
+                <ButtonLink size="sm" href={start}>
+                  <Play /> Start session
+                </ButtonLink>
+              }
+            >
+              A session is a conversation with the agent: each message is a turn that reads the ones before it.
+            </Empty>
           }
-          signal.throwIfAborted();
-        } catch (error) {
-          if (signal.aborted) throw error;
-          yield { type: "error", message: errorMessage(error) };
-          return;
-        }
-        let shown: RunReply | null = null;
-        for (;;) {
-          const current = run;
-          live = { session, run: Promise.resolve(run) };
-          setRuns((all) => ({ ...all, [replyId]: current }));
-          const reply = runReply(run, now.current.online);
-          // Before the reply's last events: AiChat stops reading a reply at its error.
-          if (run.status === "completed") session.completed.push(replyId);
-          // A run that stopped part-way would hold the session; its reply ends, so it does.
-          else if (reply.end && run.resumable) session.settling = cancelRun(run.id).catch(() => undefined);
-          yield* changes(shown, reply);
-          shown = reply;
-          if (reply.end) return;
-          await pause(1500, signal);
-          run = await readRun(run.id, signal);
-        }
-      } catch (error) {
-        if (signal.aborted) throw error;
-        yield { type: "error", message: errorMessage(error) };
-      } finally {
-        signal.removeEventListener("abort", stop);
-      }
-    },
-    [agent.id],
-  );
-
-  function decide(message: AiChatMessage, body: { decision: "approved" } | { decision: "rejected"; reason: string }) {
-    const run = runs[message.id];
-    if (!run) return;
-    decideRun(run.id, body).catch((error) => notify.error(errorMessage(error)));
-  }
-
-  return (
-    <section className="agent-chat">
-      {blocked && <p className="mb-2 text-xs text-warn-ink">{blocked}</p>}
-      <AiChat
-        respond={respond}
-        greeting="What should the agent work on?"
-        placeholder="Messages go on in one session. Drop or paste images to attach them."
-        onNewChat={() => (talk.current = null)}
-        onAttach={upload}
-        accept={ACCEPT}
-        renderMeta={(message) => {
-          const run = runs[message.id];
-          if (!run) return null;
-          const used = run.usage.input_tokens + run.usage.output_tokens;
-          return (
-            <span className="flex items-center gap-2">
-              <span className="tabular-nums">{`${tokens(used)} tok · ${run.usage.cost_usd === null ? "unpriced" : usd(run.usage.cost_usd, { precise: true })}`}</span>
-              <Link to={`/agents/${agent.id}/runs/${run.id}`} className="underline">
-                Open run
-              </Link>
-            </span>
-          );
-        }}
-        onApprove={(_, message) => decide(message, { decision: "approved" })}
-        onDeny={(_, message) => decide(message, { decision: "rejected", reason: "Denied in the chat." })}
+        />
+      </Panel>
+      <SelectionBar
+        count={selected.size}
+        noun="session"
+        onClear={() => setSelected(new Set())}
+        actions={[{ label: "Delete", icon: <TrashBin />, destructive: true, onClick: () => setDoomed({ open: true, ids: [...selected] }) }]}
+      />
+      <DeleteSessionDialog
+        agentId={agent.id}
+        sessionIds={doomed.ids}
+        open={doomed.open}
+        onOpenChange={(open) => setDoomed((d) => ({ ...d, open }))}
+        onDeleted={(ids) => setSelected((ticked) => new Set([...ticked].filter((id) => !ids.includes(id))))}
       />
     </section>
   );

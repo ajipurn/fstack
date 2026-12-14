@@ -803,3 +803,33 @@ th.num {
   text-align: right;
   white-space: nowrap;
 }
+
+/* A row of a session's trace (features/agents/SessionTrace.tsx): a span to pick; the picked
+   one wears the accent's wash. Its indent is set inline, by depth. */
+.trace-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  width: 100%;
+  padding-block: calc(var(--spacing) * 1.5);
+  padding-right: calc(var(--spacing) * 3);
+  text-align: left;
+  color: var(--ink);
+  transition: background-color 120ms var(--ease-out);
+}
+.trace-row:hover {
+  background: var(--surface-2);
+}
+.trace-row[aria-current="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+}
+.trace-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-row {
+    transition: none;
+  }
+}

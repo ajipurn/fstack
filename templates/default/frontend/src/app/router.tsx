@@ -18,6 +18,7 @@ export const router = createBrowserRouter([
       { path: "playground", lazy: async () => ({ Component: (await import("../features/playground/PlaygroundPage")).PlaygroundPage }) },
       { path: "agents", lazy: async () => ({ Component: (await import("../features/agents/AgentsPage")).AgentsPage }) },
       { path: "agents/:agentId", lazy: async () => ({ Component: (await import("../features/agents/AgentDetailPage")).AgentDetailPage }) },
+      { path: "agents/:agentId/sessions/:sessionId", lazy: async () => ({ Component: (await import("../features/agents/SessionPage")).SessionPage }) },
       { path: "agents/:agentId/runs/:runId", lazy: async () => ({ Component: (await import("../features/agents/AgentRunPage")).AgentRunPage }) },
       { path: "audio", lazy: async () => ({ Component: (await import("../features/audio/AudioPage")).AudioPage }) },
       // The Run page became the Playground: old links (and ?prompt=) land there.

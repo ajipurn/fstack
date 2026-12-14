@@ -19,6 +19,7 @@ itself (its model turn may already be billed): Resume requeues it.
 """
 
 import re
+from contextlib import suppress
 from dataclasses import asdict
 from typing import Any
 
@@ -349,17 +350,43 @@ def list_sessions(
 
 def session_detail(db: Connection, session_id: str) -> dict[str, Any]:
     """The session, its status and last activity (its last turn's), its turns in order
-    (`runs`, with their answers) and its usage."""
+    (`runs`, each with its answer, images and journal), its model requests (`calls`, one
+    per attempt; a model step names its own in `output.call_id`) and its usage."""
     item = _session_row(db, session_id)
     rows = db.execute(
-        f"SELECT {RUN_SUMMARY}, r.answer FROM trans_agent_runs r"
+        f"SELECT {RUN_SUMMARY}, r.answer, r.attachments FROM trans_agent_runs r"
         " LEFT JOIN trans_jobs j ON j.id = r.job_id WHERE r.session_id=? ORDER BY r.seq",
         (session_id,),
     ).fetchall()
+    steps: dict[str, list[dict[str, Any]]] = {row["id"]: [] for row in rows}
+    for step in db.execute(
+        "SELECT s.run_id, s.name, s.kind, s.output, s.started_at, s.finished_at"
+        " FROM trans_agent_steps s JOIN trans_agent_runs r ON r.id = s.run_id"
+        " WHERE r.session_id=? ORDER BY s.started_at, s.finished_at",
+        (session_id,),
+    ).fetchall():
+        journaled = dict(step)
+        steps[journaled.pop("run_id")].append({**journaled, "output": loads(step["output"])})
     last = dict(rows[-1])
     item["status"] = _session_status(last, last["job_status"])
     item["last_activity_at"] = last["updated_at"]
-    item["runs"] = [_public_run(run, run.pop("job_status")) for run in map(dict, rows)]
+    item["runs"] = []
+    for run in map(dict, rows):
+        attachments = _stored(db, loads(run.pop("attachments"), []))
+        public = _public_run(run, run.pop("job_status"))
+        public["attachments"] = [files.public(row) for row in attachments]
+        public["steps"] = steps[run["id"]]
+        item["runs"].append(public)
+    item["calls"] = [
+        dict(row)
+        for row in db.execute(
+            "SELECT c.id, c.run_id, c.status, c.error, c.input_tokens, c.output_tokens,"
+            " c.cost_usd, c.latency_ms, c.created_at FROM trans_llm_calls c"
+            " JOIN trans_agent_runs r ON r.id = c.run_id WHERE r.session_id=?"
+            " ORDER BY c.created_at",
+            (session_id,),
+        ).fetchall()
+    ]
     provider = db.execute(
         "SELECT name FROM master_providers WHERE id=?", (item["provider_id"],)
     ).fetchone()
@@ -372,27 +399,23 @@ def session_detail(db: Connection, session_id: str) -> dict[str, Any]:
     return item
 
 
-def count_runs(db: Connection, agent_id: str) -> int:
-    sql = "SELECT COUNT(*) AS n FROM trans_agent_runs WHERE agent_id=?"
-    return db.execute(sql, (agent_id,)).fetchone()["n"]
-
-
-def list_runs(
-    db: Connection, agent_id: str, limit: int = 50, offset: int = 0
-) -> list[dict[str, Any]]:
-    """Newest first, `limit` from `offset`."""
-    rows = db.execute(
-        f"SELECT {RUN_SUMMARY} FROM trans_agent_runs r"
-        " LEFT JOIN trans_jobs j ON j.id = r.job_id"
-        " WHERE r.agent_id=? ORDER BY r.created_at DESC LIMIT ? OFFSET ?",
-        (agent_id, max(1, min(limit, 200)), max(0, offset)),
-    ).fetchall()
-    out = []
-    for row in rows:
-        item = dict(row)
-        item["input"] = item["input"][:300]
-        out.append(_public_run(item, item.pop("job_status")))
-    return out
+def delete_session(db: Connection, actor: dict[str, Any], session_id: str) -> None:
+    """The session goes with its runs, their journals and notes; their model requests stay
+    in Usage. A turn still queued or running is cancelled first."""
+    _session_row(db, session_id)
+    for job in db.execute(
+        "SELECT j.id FROM trans_agent_runs r JOIN trans_jobs j ON j.id = r.job_id"
+        " WHERE r.session_id=? AND j.status IN ('queued','running')",
+        (session_id,),
+    ).fetchall():
+        with suppress(Conflict):  # it finished meanwhile: nothing to stop
+            jobs.cancel(db, job["id"])
+    runs_of = "SELECT id FROM trans_agent_runs WHERE session_id=?"
+    db.execute(f"DELETE FROM trans_agent_notes WHERE run_id IN ({runs_of})", (session_id,))
+    db.execute(f"DELETE FROM trans_agent_steps WHERE run_id IN ({runs_of})", (session_id,))
+    db.execute("DELETE FROM trans_agent_runs WHERE session_id=?", (session_id,))
+    db.execute("DELETE FROM trans_agent_sessions WHERE id=?", (session_id,))
+    audit.record(db, actor, f"agent-session:{session_id}", "agent.session_deleted")
 
 
 def _stored(db: Connection, file_ids: list[str]) -> list[dict[str, Any]]:
@@ -725,7 +748,11 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
                 record(reply.usage, reply.latency_ms, "error", problem, request, answer)
                 return _close(ctx, run_id, "failed", n - 1, error=problem)
             record(reply.usage, reply.latency_ms, "ok", None, request, answer)
-            said = {"text": reply.text, "calls": [asdict(c) for c in reply.calls]}
+            said = {
+                "text": reply.text,
+                "calls": [asdict(c) for c in reply.calls],
+                "call_id": record.call_ids[-1],
+            }
             _step(ctx, run_id, name, "model", said, started)
         called = _calls(said)
         if not called:
@@ -739,28 +766,30 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
             else:
                 started = stamp()
                 tool = offered.get(call.name)
+                decided = journal.get(f"approval {label}")
+                ran = False  # an unknown tool, a rejected call, bad arguments: it didn't run
                 if tool is None:
                     output = f"There's no tool named {call.name} for this agent."
-                elif not tool.read_only:
-                    decided = journal.get(f"approval {label}")
-                    if decided is None:
-                        awaiting = tools.describe(tool, call.arguments)
-                        return _close(
-                            ctx, run_id, "waiting", n, approval_label=label, awaiting=awaiting
-                        )
-                    if decided["decision"] == APPROVED:
-                        context = tools.ToolContext(ctx.database_url, run_id, step)
-                        output, _ = tools.run(tool, call.arguments, context)
-                    else:
-                        output = "The person rejected this action."
-                        if decided.get("reason"):
-                            output += f" Their note: {decided['reason']}"
-                else:
+                elif not tool.read_only and decided is None:
+                    awaiting = tools.describe(tool, call.arguments)
+                    return _close(
+                        ctx, run_id, "waiting", n, approval_label=label, awaiting=awaiting
+                    )
+                elif tool.read_only or decided["decision"] == APPROVED:
                     if ctx.lost():
                         raise Cancelled("Run stopped.")
                     context = tools.ToolContext(ctx.database_url, run_id, step)
-                    output, _ = tools.run(tool, call.arguments, context)
-                result = {"name": call.name, "arguments": call.arguments, "output": output}
+                    output, ran = tools.run(tool, call.arguments, context)
+                else:
+                    output = "The person rejected this action."
+                    if decided.get("reason"):
+                        output += f" Their note: {decided['reason']}"
+                result = {
+                    "name": call.name,
+                    "arguments": call.arguments,
+                    "output": output,
+                    "ran": ran,
+                }
                 _step(ctx, run_id, step, "tool", result, started)
             turns.append(Turn("tool", call_id=call.id, name=call.name, result=output))
         ctx.progress(n, max_turns, f"turn {n} of {max_turns}")

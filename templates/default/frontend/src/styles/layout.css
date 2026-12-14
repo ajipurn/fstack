@@ -446,6 +446,23 @@ a.crumb:hover {
     height: auto;
   }
 }
+/* A session's page: its conversation, its trace and a span's details side by side, under
+   its facts and timeline; stacked, the trace and the details take their own height. */
+.workbench[data-panes="3"] > :not(:first-child) {
+  max-height: 32rem;
+}
+@container content (min-width: 56rem) {
+  .workbench[data-panes="3"] {
+    min-height: 26rem;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .workbench[data-panes="3"] > :not(:first-child) {
+    max-height: none;
+  }
+}
+.session-timeline {
+  margin-bottom: calc(var(--spacing) * 3);
+}
 .page-head {
   display: flex;
   flex-wrap: wrap;

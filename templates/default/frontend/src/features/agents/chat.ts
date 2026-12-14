@@ -24,7 +24,10 @@ function toolChip(step: Extract<AgentStep, { kind: "tool" }>): ChatTool {
   };
 }
 
-export function runReply(run: AgentRunDetail, workerOnline: boolean | undefined): RunReply {
+/** What a reply reads of its run. */
+export type RunShown = Pick<AgentRunDetail, "steps" | "status" | "awaiting" | "approval_label" | "answer" | "error">;
+
+export function runReply(run: RunShown, workerOnline: boolean | undefined): RunReply {
   const tools: ChatTool[] = [];
   let approvals = 0;
   for (const step of run.steps) {

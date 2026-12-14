@@ -8,8 +8,9 @@ import type {
   AgentCreate,
   AgentRunDetail,
   AgentRunStatus,
-  AgentRunSummary,
   AgentSession,
+  AgentSessionStatus,
+  AgentSessionSummary,
   AgentSettings,
   AgentSummary,
   AgentTool,
@@ -18,32 +19,42 @@ import type {
 const agentKeys = {
   agents: ["agents"] as const,
   agent: (id: string) => ["agents", id] as const,
-  agentRuns: (id: string) => ["agents", id, "runs"] as const,
+  agentSessions: (id: string) => ["agents", id, "sessions"] as const,
+  agentSession: (id: string) => ["agent-session", id] as const,
   agentTools: ["agent-tools"] as const,
   agentRun: (id: string) => ["agent-run", id] as const,
 };
 
 // ── reads ───────────────────────────────────────────────────────────────────
 
-// The worker moves a queued or running run on; nothing else changes it.
-const moving = (status: AgentRunStatus | undefined) => status === "queued" || status === "running";
+// The worker moves a queued or running run (and its session) on; nothing else changes it.
+const moving = (status: AgentRunStatus | AgentSessionStatus | undefined) => status === "queued" || status === "running";
 
 export const useAgents = () => useQuery({ queryKey: agentKeys.agents, queryFn: () => get<AgentSummary[]>("/agents") });
 export const useAgentTools = () =>
   useQuery({ queryKey: agentKeys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
 export const useAgent = (id: string) =>
   useQuery({ queryKey: agentKeys.agent(id), queryFn: () => get<Agent>(`/agents/${encodeURIComponent(id)}`), enabled: !!id });
-/** A page of an agent's runs, newest first, and how many it has. Polled while one moves. */
-export const useAgentRuns = (agentId: string, page: { limit: number; offset: number } = { limit: 50, offset: 0 }) =>
+/** A page of an agent's sessions, newest first, and how many it has. Polled while one moves. */
+export const useAgentSessions = (agentId: string, page: { limit: number; offset: number } = { limit: 50, offset: 0 }) =>
   useQuery({
-    queryKey: [...agentKeys.agentRuns(agentId), page],
+    queryKey: [...agentKeys.agentSessions(agentId), page],
     queryFn: () =>
-      getPage<AgentRunSummary>(
-        `/agents/${encodeURIComponent(agentId)}/runs?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset) })}`,
+      getPage<AgentSessionSummary>(
+        `/agents/${encodeURIComponent(agentId)}/sessions?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset) })}`,
       ),
     enabled: !!agentId,
     placeholderData: (previous) => previous,
-    refetchInterval: (query) => (query.state.data?.items.some((run) => moving(run.status)) ? 1500 : false),
+    refetchInterval: (query) => (query.state.data?.items.some((session) => moving(session.status)) ? 1500 : false),
+  });
+/** Polled while its last turn is queued or running. */
+export const useAgentSession = (sessionId: string | null) =>
+  useQuery({
+    queryKey: agentKeys.agentSession(sessionId ?? ""),
+    queryFn: () => get<AgentSession>(`/agent-sessions/${encodeURIComponent(sessionId ?? "")}`),
+    enabled: !!sessionId,
+    retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 2,
+    refetchInterval: (query) => (!query.state.error && moving(query.state.data?.status) ? 1500 : false),
   });
 /** Polled while queued or running. A waiting run stays as it is until a person decides. */
 export const useAgentRun = (runId: string) =>
@@ -104,17 +115,22 @@ export function useDeleteAgents() {
   });
 }
 
-/** A new run was queued: the agent's runs, its run count and the jobs reload. */
-const queued = (agentId: string) => {
-  void queryClient.invalidateQueries({ queryKey: agentKeys.agentRuns(agentId) });
-  void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
+/** A run of `sessionId` moved: its session, the agent's sessions and the jobs reload. */
+const moved = (agentId: string, sessionId: string) => {
+  void queryClient.invalidateQueries({ queryKey: agentKeys.agentSession(sessionId) });
+  void queryClient.invalidateQueries({ queryKey: agentKeys.agentSessions(agentId) });
   void queryClient.invalidateQueries({ queryKey: keys.jobs });
+};
+
+/** A new run was queued: what `moved` reloads, and the agents' run counts. */
+const queued = (agentId: string, sessionId: string) => {
+  moved(agentId, sessionId);
+  void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
 };
 
 const setRun = (run: AgentRunDetail) => {
   queryClient.setQueryData(agentKeys.agentRun(run.id), run);
-  void queryClient.invalidateQueries({ queryKey: agentKeys.agentRuns(run.agent_id) });
-  void queryClient.invalidateQueries({ queryKey: keys.jobs });
+  moved(run.agent_id, run.session_id);
 };
 
 type Input = { input: string; attachments: string[] };
@@ -124,7 +140,24 @@ type Input = { input: string; attachments: string[] };
 export function useStartAgentSession(agentId: string) {
   return useMutation({
     mutationFn: (body: Input) => post<AgentSession>(`/agents/${encodeURIComponent(agentId)}/sessions`, body),
-    onSuccess: () => queued(agentId),
+    onSuccess: (session) => queued(agentId, session.id),
+  });
+}
+
+/** Delete sessions with their runs; their calls stay in Usage. A turn still going is
+ *  cancelled. The list reloads either way, so one that failed part-way shows what is left. */
+export function useDeleteAgentSessions(agentId: string) {
+  return useMutation({
+    mutationFn: (sessionIds: readonly string[]) => Promise.all(sessionIds.map((id) => del(`/agent-sessions/${encodeURIComponent(id)}`))),
+    onSuccess: (_, sessionIds) => {
+      for (const id of sessionIds) queryClient.removeQueries({ queryKey: agentKeys.agentSession(id) });
+      notify.success(sessionIds.length === 1 ? "Session deleted" : `Deleted ${sessionIds.length} sessions`);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: agentKeys.agentSessions(agentId) });
+      void queryClient.invalidateQueries({ queryKey: agentKeys.agents, exact: true });
+      void queryClient.invalidateQueries({ queryKey: keys.jobs });
+    },
   });
 }
 
@@ -134,7 +167,8 @@ export function useStartAgentSession(agentId: string) {
  * reply: the chat cancels the run it makes instead. */
 export async function startSession(agentId: string, body: Input) {
   const session = await post<AgentSession>(`/agents/${encodeURIComponent(agentId)}/sessions`, body);
-  queued(agentId);
+  queryClient.setQueryData(agentKeys.agentSession(session.id), session);
+  queued(agentId, session.id);
   return session;
 }
 
@@ -142,11 +176,11 @@ export async function startSession(agentId: string, body: Input) {
 export async function sendToSession(sessionId: string, body: Input) {
   const run = await post<AgentRunDetail>(`/agent-sessions/${encodeURIComponent(sessionId)}/runs`, body);
   queryClient.setQueryData(agentKeys.agentRun(run.id), run);
-  queued(run.agent_id);
+  queued(run.agent_id, run.session_id);
   return run;
 }
 
-/** A run as it stands now (the runs list polls on its own while a run moves). */
+/** A run as it stands now (its session polls on its own while a run moves). */
 export async function readRun(runId: string, signal: AbortSignal) {
   const run = await get<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}`, signal);
   queryClient.setQueryData(agentKeys.agentRun(run.id), run);

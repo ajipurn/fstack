@@ -307,6 +307,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   agents, and the prompts list and a prompt's detail carry `agents`, their names. A table
   row that can't be ticked now shows no box (`styles/pui.css`). `useDeletePrompt(key)` is
   now `useDeletePrompts()`, whose mutation takes the keys.
+- **An agent's sessions can be ticked and deleted together**, as agents and prompts can:
+  a row's checkbox shows on hover and ticked sessions bring up the SelectionToolbar.
+  `DeleteSessionDialog` takes `sessionIds`, and `useDeleteAgentSession(agentId)` is now
+  `useDeleteAgentSessions(agentId)`, whose mutation takes the ids.
 - **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
   foot while rows are ticked, centred over the content area beside the sidebar
   (`src/ui/SelectionBar.tsx`). A page of your own that used
@@ -385,16 +389,34 @@ or template changes a project has to act on (a migration, a new dependency, a
   sees the session's completed turns before it (their inputs, model turns, tool results and
   answers; a turn that failed or was cancelled is left out). A session takes its next input
   only once its last turn finished; while that turn's job stopped part-way the session is
-  `stopped` (resume or cancel the turn). The agent page's chat is a session: messages go on
-  in it until New chat, and a retry or an edit of one of its replies starts a new session
-  from that message, without the turns before it. A reply whose turn stopped part-way
-  cancels that turn, so the next message goes on. The API gains
-  `GET`/`POST /api/agents/{id}/sessions`, `GET /api/agent-sessions/{id}` and
-  `POST /api/agent-sessions/{id}/runs` (409 while the last turn hasn't finished);
-  **`POST /api/agents/{id}/runs` is gone**: code that started runs with it starts a session
-  instead, and finds the run in its `runs`. A run carries `session_id` and `seq`. This adds
-  a migration: revision 0012 adds `trans_agent_sessions` and makes each existing run a
-  session of its own, under the run's id (`uv run tasks.py migrate`).
+  `stopped` (resume or cancel the turn). The API gains
+  `GET`/`POST /api/agents/{id}/sessions`, `GET`/`DELETE /api/agent-sessions/{id}` and
+  `POST /api/agent-sessions/{id}/runs` (409 while the last turn hasn't finished).
+  **`POST /api/agents/{id}/runs` and `GET /api/agents/{id}/runs` are gone**: code that
+  started runs with the first starts a session instead and finds the run in its `runs`, and
+  code that listed an agent's runs lists its sessions. A run carries `session_id` and `seq`,
+  and a model step the request it made (`output.call_id`). This adds a migration: revision
+  0012 adds `trans_agent_sessions` and makes each existing run a session of its own, under
+  the run's id (`uv run tasks.py migrate`).
+- **An agent's page lists its sessions, and a session has a page of its own**, as OpenAI's
+  Agents platform shows them. The agent's Sessions tab (in place of its chat and runs) is a
+  table of its sessions: the first input, status, turns, tokens, cost, when it started and
+  its last activity, with a row's own Delete; **Start session** opens a new one. A session's
+  page (`/agents/{id}/sessions/{session}`, `features/agents/SessionPage.tsx`) shows its
+  facts, a timeline of its model turns, tool calls and waits for an approval (pui's
+  AgentTimeline), and three panes: the conversation (pui's AiChat, `SessionChat.tsx`), whose
+  messages are the session's next turns and which follows a turn still going when it opens;
+  the trace, each turn with its model turns and each call under them; and the picked span's
+  details, with a model turn's request and response when `APP_LOG_LLM_PAYLOADS` keeps them
+  (`features/agents/session.ts` maps a session onto all three). A retry or an edit of a
+  reply that completed starts a new session from that message, without the turns before it;
+  retrying one that failed goes on in the session. Stop cancels a turn going, and so does
+  another message, a retry or an edit; leaving the page or New chat leaves it going. A turn
+  that stopped part-way shows Resume and Cancel turn, and the session takes no input until
+  one of them. The timeline cuts the quiet between turns to two seconds. A tool step says
+  whether its call ran (`output.ran`), and a session deleted while an approved call runs
+  keeps no note from it.
+  A run's page names its session and turn, and Run again starts a new session.
 
 ## 0.9.0 — 2026-12-06
 

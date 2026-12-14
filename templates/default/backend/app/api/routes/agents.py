@@ -61,23 +61,15 @@ def start_session(agent_id: str, body: AgentRunCreate, db: DB, actor: Actor):
     return agents.start_session(db, actor, agent_id, body)
 
 
-@router.get("/{agent_id}/runs")
-def list_runs(
-    agent_id: str,
-    db: DB,
-    _: Actor,
-    response: Response,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-):
-    """Newest first, across its sessions; `offset` pages, X-Total-Count says how many."""
-    response.headers["X-Total-Count"] = str(agents.count_runs(db, agent_id))
-    return agents.list_runs(db, agent_id, limit, offset)
-
-
 @sessions_router.get("/{session_id}")
 def get_session(session_id: str, db: DB, _: Actor):
     return agents.session_detail(db, session_id)
+
+
+@sessions_router.delete("/{session_id}", status_code=204)
+def delete_session(session_id: str, db: DB, actor: Actor):
+    """With its runs; their calls stay in Usage. A turn still going is cancelled."""
+    agents.delete_session(db, actor, session_id)
 
 
 @sessions_router.post("/{session_id}/runs", status_code=201)

@@ -32,10 +32,14 @@ it("sends the old Run page, and the prompt it was asked for, to the Playground",
   expect(response.headers.get("Location")).toBe("/playground?prompt=summarize");
 });
 
-it("opens Agents, an agent and one of its runs", () => {
+it("opens Agents, an agent, one of its sessions and one of its runs", () => {
   const match = (url: string) => matchRoutes(router.routes, url)?.at(-1);
   expect(match("/agents")?.route.path).toBe("agents");
   expect(match("/agents/a1")).toMatchObject({ route: { path: "agents/:agentId" }, params: { agentId: "a1" } });
+  expect(match("/agents/a1/sessions/s1")).toMatchObject({
+    route: { path: "agents/:agentId/sessions/:sessionId" },
+    params: { agentId: "a1", sessionId: "s1" },
+  });
   expect(match("/agents/a1/runs/r1")).toMatchObject({
     route: { path: "agents/:agentId/runs/:runId" },
     params: { agentId: "a1", runId: "r1" },
