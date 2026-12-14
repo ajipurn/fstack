@@ -110,15 +110,40 @@ tokens and cost, which is null once any call is unpriced.
 
 ## Access
 
-One key, `APP_ACCESS_KEY`, opens everything. The dashboard trades it for an HttpOnly
-session cookie; scripts and other services send it on every request:
+Two kinds of key open the dashboard and the API. The owner's key, `APP_ACCESS_KEY` in
+`backend/.env`, can do everything. A role's key can do what its role allows. The dashboard
+trades either for an HttpOnly session cookie; scripts and other services send it on every
+request:
 
 ```bash
 curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/summary
 ```
 
-Rotate it with `uv run tasks.py key` → paste into `backend/.env` → restart the API. Every browser
-session ends; update the scripts that use it.
+Rotate the owner's key with `uv run tasks.py key` → paste into `backend/.env` → restart the
+API. Every session the owner's key opened ends, role keys keep working; update the scripts
+that use it.
+
+**Configure → Roles** creates roles, ticks what each may do, and issues each role one key,
+shown once: copy it then. A new key, a revoked one or a deleted role signs out everyone who
+used the old key; a permission change applies on the role's next request. `uv run tasks.py
+seed` starts a workspace with Admin, Editor and Viewer, without keys. A role that can manage
+roles can change every role, its own too: treat its key as the owner's.
+
+Permissions are code. `backend/app/core/permissions.py` lists them: a `Permission` member
+each, and its `REGISTRY` entry with the area and title the checklist shows. Every route that
+takes the key names what it needs on its decorator:
+
+```python
+@router.post("", dependencies=[allowed(Permission.WIDGETS_EDIT)])
+def create_widget(body: WidgetWrite, db: DB, actor: Actor): ...
+```
+
+`allowed(A, B)` lets a key that holds either one through, `allowed()` every signed-in key,
+and any other gets 403. `tests/test_permissions.py` fails on a route that takes the key
+without one. A new permission is a `Permission` member and a `REGISTRY` entry; the checklist
+shows it at once. In the dashboard, `useCan("widgets.edit")` (`app/session.ts`) hides what
+a role can't do, and `app/access.ts` (or a module's `access`) lists what each page needs, so
+its tab hides and its route says the role can't open it. The API decides either way.
 
 ## Prompt versioning
 

@@ -41,8 +41,18 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - After `fstack update` adds revisions to a project with its own, join the two heads with
   `uv run python -m app.cli.merge_heads` (in `backend/`): a new database then runs the
   project's revisions first, as existing ones did.
-- Auth is one access key (`APP_ACCESS_KEY`): no users, no roles. Protected routes take
-  `actor: Actor` — `{"id": "dashboard"}` (cookie session) or `{"id": "api"}` (bearer key).
+- Auth is access keys, not users. The owner's key (`APP_ACCESS_KEY`) may do everything; a
+  role (`sys_roles`, Configure → Roles) has at most one key, which may do what the role's
+  permissions allow. Permissions are code: `app/core/permissions.py` (`Permission`, and its
+  `REGISTRY` entry with the area and title the dashboard shows). Protected routes take
+  `actor: Actor` — `{"id": "dashboard"}` (cookie session) or `{"id": "api"}` (bearer key),
+  with its `role` (None for the owner) and `permissions`, read on every request — and
+  declare what they need on the decorator: `dependencies=[allowed(Permission.X)]` (any one
+  of several), `allowed()` for every signed-in key. `tests/test_permissions.py` fails on a
+  route that takes the key without one. A role that holds `roles.manage` can change every
+  role, its own too: it is as good as the owner's key. The dashboard hides what a role
+  can't do with `useCan(...)` (`app/session.ts`) and the pages it can't open with
+  `app/access.ts`; the API decides either way.
 - New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider
   never processed (rate limit, overload, an endpoint never reached; `app/llm/errors.py`),
@@ -152,9 +162,10 @@ A feature can plug in by adding files next to a registry instead of editing it
 project has none; every hook is then a no-op. `<m>` is the module's name:
 
 - `backend/app/api/routes/<m>.py` with a `router` (prefix `/api/<m>`, every route takes
-  `Actor`): `create_app()` mounts it after the routes `app/api/router.py` registers, in
-  name order (`app/api/modules.py`). A router served already (registered there, or included
-  by one that is) or included by another module's router isn't mounted again; helpers
+  `Actor` and declares `allowed(...)`): `create_app()` mounts it after the routes
+  `app/api/router.py` registers, in name order (`app/api/modules.py`). A router served
+  already (registered there, or included by one that is) or included by another module's
+  router isn't mounted again; helpers
   that are no router of their own go in a `_name.py` module, never picked up. Bodies are
   capped at 1 MiB: a module that takes larger files sets `MAX_BODY_BYTES`, which applies
   under its prefix, and reads such a body in the endpoint, after `Actor` (`await
@@ -177,19 +188,19 @@ project has none; every hook is then a no-op. `<m>` is the module's name:
   `JobContext` and any service).
 - `backend/app/llm/outputs_<m>.py`: an `OUTPUTS` dict, read with `outputs.OUTPUTS` through
   `app.llm.output.registered()` (runs and the prompts service).
-- `frontend/src/features/<m>/module.ts`: `export default { routes, tabs, configure }
+- `frontend/src/features/<m>/module.ts`: `export default { routes, tabs, configure, access }
   satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs before
-  Settings, pages under Configure, each on a path no other page uses (`router.test.ts`). It
-  loads with the shell: pages behind `lazy`, icons with `createElement`, types imported as
-  types.
+  Settings, pages under Configure, each on a path no other page uses (`router.test.ts`), and
+  what each page needs (`app/access.ts`). It loads with the shell: pages behind `lazy`,
+  icons with `createElement`, types imported as types.
 - Revisions: fstack's are four digits, default's 0001–0999 and an overlay template's its
   own thousand (1001–1999 for the first); a project's own, its modules' too, are Alembic's hex.
 
 The API and the worker load every module as they start, so a job kind or output key
 defined twice, a module without its `HANDLERS` or `OUTPUTS`, or one that reads its registry
 while it is imported (an import cycle) stops them there. `tests/test_discover.py` imports
-each module first in a fresh interpreter, and `test_security` holds every route, a
-module's too, to the access key.
+each module first in a fresh interpreter, `test_security` holds every route, a module's
+too, to the access key, and `test_permissions` to a permission.
 
 ## Commands
 
