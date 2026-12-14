@@ -428,7 +428,7 @@ a.crumb:hover {
   }
 }
 
-/* A workbench (the Playground: AiChat beside its settings) splits into its panes once the
+/* A workbench (an agent session: its chat beside its panes) splits into its panes once the
    page has room for both (the content area's width, sidebar or not): then it is as tall as
    the window and the panes scroll inside, so the composer stays in view. Narrower, the
    panes stack, the conversation scrolls in its own height, and the page scrolls. */
@@ -463,6 +463,91 @@ a.crumb:hover {
     height: auto;
   }
 }
+/* The Playground's studio: its panel (the model, its settings and the prompt) beside its
+   chat, once the page has room (then as tall as the window, both scrolling inside);
+   stacked, the chat keeps a height of its own. Comparing, the chat is two lanes over one
+   composer. */
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--spacing) * 3);
+}
+/* A panel row: its name, then its control, every control's right edge on one line. */
+.studio-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--spacing) * 44);
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  color: var(--ink-2);
+}
+.studio-control {
+  --number-field-width: 100%;
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.studio-control > * {
+  min-width: 0;
+}
+/* A field fills the column (the model, the numbers); a switch keeps its own size. */
+.studio-control[data-fill] > * {
+  width: 100%;
+}
+.studio-chat {
+  height: 36rem;
+}
+.studio-compare {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+}
+.studio-lanes {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(var(--spacing) * 2);
+}
+.studio-lane-name {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-h-xs);
+  height: var(--control-h-xs);
+  border-radius: var(--control-r-sm);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: 550;
+}
+.studio-example {
+  display: grid;
+  gap: calc(var(--spacing) * 1.5);
+}
+@container content (min-width: 56rem) {
+  .page:has(> .studio) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--shell-top));
+    padding-bottom: 1.25rem;
+  }
+  .app-shell[data-nav="side"] .page:has(> .studio) {
+    height: 100%;
+  }
+  .studio {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 20rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .studio > * {
+    min-height: 0;
+  }
+  .studio-chat {
+    height: auto;
+  }
+}
+
 /* A session's page: its conversation, its trace and a span's details side by side, under
    its facts and timeline; stacked, the trace and the details take their own height. */
 .workbench[data-panes="3"] > :not(:first-child) {

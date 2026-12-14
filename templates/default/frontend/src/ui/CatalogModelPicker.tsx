@@ -21,6 +21,8 @@ export function CatalogModelPicker({
   label = "Model",
   size = "md",
   pill = false,
+  bare = false,
+  id: rowId,
   effort,
   onEffortChange,
 }: {
@@ -33,12 +35,18 @@ export function CatalogModelPicker({
   /** The pill alone, for a header or a toolbar (ModelPicker's inline layout): `label` names it
    *  but doesn't show, and the facts under it (context, prices) stay out. */
   pill?: boolean;
+  /** The field alone, as wide as its row, for a row whose own label names it (`id` is for
+   *  that label's `htmlFor`): no label of its own, and no facts under it. */
+  bare?: boolean;
+  id?: string;
   /** The reasoning effort; null = the model's own (not sent). A reasoning model shows an Effort
    *  row while `onEffortChange` is given, and a pick of a model without one clears it. */
   effort?: Effort | null;
   onEffortChange?: (effort: Effort | null) => void;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = rowId ?? ownId;
+  const quiet = pill || bare;
   const facts = useProvidersModels(providers.map((p) => p.id));
   const { provider: chosen, model } = value;
   const models = useMemo(() => catalogModels(providers, facts, { provider: chosen, model }), [providers, facts, chosen, model]);
@@ -52,11 +60,11 @@ export function CatalogModelPicker({
 
   if (!models.length) {
     return (
-      <div className={pill ? "flex items-center gap-2" : "space-y-4"}>
+      <div className={pill ? "flex items-center gap-2" : bare ? "flex w-full items-center gap-2" : "space-y-4"}>
         {providers.length > 1 && (
           <Select
             label="Provider"
-            hideLabel={pill}
+            hideLabel={quiet}
             rootClassName={pill ? "w-36" : undefined}
             size={size}
             value={value.provider}
@@ -66,10 +74,10 @@ export function CatalogModelPicker({
         )}
         <Input
           label={label}
-          hideLabel={pill}
-          rootClassName={pill ? "w-48" : undefined}
+          hideLabel={quiet}
+          rootClassName={pill ? "w-48" : bare ? "min-w-0 flex-1" : undefined}
           size={size}
-          description={providers.length && !pill ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
+          description={providers.length && !quiet ? "No models loaded: type an id, or load them in Configure → Providers." : undefined}
           className="mono"
           value={value.model}
           disabled={!value.provider}
@@ -80,8 +88,8 @@ export function CatalogModelPicker({
     );
   }
   return (
-    <div>
-      {!pill && (
+    <div className={bare ? "w-full" : undefined}>
+      {!quiet && (
         <label className="label" htmlFor={id}>
           {label}
         </label>
@@ -89,7 +97,7 @@ export function CatalogModelPicker({
       <ModelPicker
         id={pill ? undefined : id}
         label={label}
-        showSummary={!pill}
+        showSummary={!quiet}
         layout={pill ? "inline" : "field"}
         size={size}
         models={onEffortChange ? models : plainModels}

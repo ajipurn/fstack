@@ -1,6 +1,15 @@
-import { ChevronDown, FileText, FloppyDisk, Wrench } from "../../ui/icons";
-import { PlaygroundSettings, type ChatSettings } from "./PlaygroundSettings";
-import { AiChat, type AiChatMessage, type ChatModel, type ChatRespond, type ChatSuggestion, type ChatTool } from "pui/ai-chat";
+import { IconLayoutColumns } from "@tabler/icons-react";
+import { ChevronDown, FileText, FloppyDisk, glyph, Wrench } from "../../ui/icons";
+import {
+  AiChat,
+  ChatComposer,
+  type AiChatHandle,
+  type AiChatMessage,
+  type ChatModel,
+  type ChatRespond,
+  type ChatSuggestion,
+  type ChatTool,
+} from "pui/ai-chat";
 import { Button, ButtonLink } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
@@ -12,12 +21,16 @@ import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
 import { tokens, usd } from "../../lib/format";
 import { useChatAttach, useCreatePrompt, usePrompt, usePrompts, useProviders, useProvidersModels } from "../../lib/hooks";
-import { CatalogModelPicker, Empty, Morph, PageHeader, PageSkeleton } from "../../ui";
+import { CatalogModelPicker, Empty, Morph, PageHeader, PageSkeleton, Panel, ScrollArea } from "../../ui";
 import { catalogModels, modelRefOf, providerMark } from "../../ui/catalogModels";
 import { playgroundStream, usePlaygroundTools } from "./hooks";
+import { PromptEditor } from "./PromptEditor";
+import type { ChatSettings } from "./settings";
+import { ModelSettings } from "./ModelSettings";
 import { replyStats, type ReplyStats } from "./stats";
 import type { PlaygroundChat, StreamedTool } from "./types";
 
+const Columns = glyph(IconLayoutColumns);
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const NO_PROMPT = "__none";
@@ -33,11 +46,25 @@ const STARTERS: { text: string; tool?: string }[] = [
   { text: "Explain what a system message does, in two sentences." },
 ];
 
+/** A lane's model and its conversation: the chat, or lane B of a comparison. */
+type Lane = {
+  provider: string;
+  model: string;
+  /** The model's reasoning effort; null = its own (not sent). */
+  effort: Effort | null;
+  /** The chat as AiChat last settled it, without React nodes. */
+  messages: AiChatMessage[];
+  /** Each reply's measured stats, by its id (`respond`'s `replyId`). */
+  stats: Record<string, ReplyStats>;
+};
+
 type Saved = ChatSettings & {
   provider: string;
   model: string;
   /** The model's reasoning effort; null = its own (not sent). */
   effort: Effort | null;
+  /** Lane B while comparing: another model answers the same messages beside the chat. */
+  compare: Lane | null;
   /** The loaded prompt's user message, offered to send while the chat is empty. */
   template: string;
   /** The chat as AiChat last settled it, without React nodes. */
@@ -53,13 +80,16 @@ const EMPTY: Saved = {
   system: "",
   version: null,
   template: "",
+  examples: [],
   tools: [],
   variables: {},
+  declared: [],
   temperature: "",
   maxTokens: "",
   retries: "",
   messages: [],
   stats: {},
+  compare: null,
 };
 
 function readSaved(): Saved {
@@ -110,11 +140,20 @@ export function PlaygroundPage() {
   const upload = useChatAttach();
   const [saved, setSaved] = useState<Saved>(readSaved);
   const [saving, setSaving] = useState(false);
+  const laneA = useRef<AiChatHandle>(null);
+  const laneB = useRef<AiChatHandle>(null);
+  const [busy, setBusy] = useState({ a: false, b: false });
 
   const update = (patch: Partial<Saved>) => setSaved((s) => ({ ...s, ...patch }));
+  const updateB = (patch: Partial<Lane>) => setSaved((s) => (s.compare ? { ...s, compare: { ...s.compare, ...patch } } : s));
   const enabled = useMemo(() => (providers.data ?? []).filter((p) => p.enabled), [providers.data]);
-  const provider = enabled.find((p) => p.id === saved.provider) ?? enabled[0];
-  const model = provider && provider.id === saved.provider ? saved.model : "";
+  // A lane's provider (the one it names, else the first) and model (only the provider's own).
+  const pick = (lane: { provider: string; model: string }) => {
+    const provider = enabled.find((p) => p.id === lane.provider) ?? enabled[0];
+    return { provider, model: provider && provider.id === lane.provider ? lane.model : "" };
+  };
+  const a = pick(saved);
+  const b = saved.compare ? pick(saved.compare) : null;
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
   // The models their catalog says reason. A reasoning model's reply says "Thinking" beside
   // its mark (AiChat's `models`), then "Thought for Ns" when its provider sent the reasoning
@@ -124,20 +163,30 @@ export function PlaygroundPage() {
   const reasoning = useMemo(() => new Set(facts.flatMap((list) => (list ?? []).filter((m) => m.reasoning).map((m) => m.id))), [facts]);
   const chatModels = useMemo<ChatModel[]>(() => {
     const seen = new Set<string>();
-    return catalogModels(enabled, facts, { provider: provider?.id ?? "", model }).flatMap((m) => {
+    return catalogModels(enabled, facts, { provider: a.provider?.id ?? "", model: a.model }).flatMap((m) => {
       const id = modelRefOf(m.id).model;
       const owner = enabled.find((p) => p.id === m.provider);
       if (seen.has(id) || !owner || !reasoning.has(id)) return [];
       seen.add(id);
       return [{ id, name: m.name, note: owner.name, mark: createElement(m.mark ?? providerMark(owner)) }];
     });
-  }, [enabled, facts, reasoning, provider, model]);
+  }, [enabled, facts, reasoning, a.provider, a.model]);
   const readOnly = (tools.data ?? []).filter((t) => t.read_only);
+  // The {{names}} the backend fills: in the system message and in what the user says, the
+  // prompt's example turns included.
   const variables = useMemo(
-    () => variablesIn(saved.system, saved.template, ...saved.messages.filter((m) => m.role === "user").map((m) => m.content)),
-    [saved.system, saved.template, saved.messages],
+    () =>
+      variablesIn(
+        saved.system,
+        saved.template,
+        ...[...saved.examples, ...saved.messages].filter((m) => m.role === "user").map((m) => m.content),
+      ),
+    [saved.system, saved.template, saved.examples, saved.messages],
   );
-  const replies = saved.messages.flatMap((m) => (saved.stats[m.id] ? [saved.stats[m.id]] : []));
+  const sentVariables = [...variables, ...saved.declared.filter((name) => !variables.includes(name))];
+  const replies = [saved, ...(saved.compare ? [saved.compare] : [])].flatMap((lane) =>
+    lane.messages.flatMap((m) => (lane.stats[m.id] ? [lane.stats[m.id]] : [])),
+  );
   const used = replies.reduce((sum, r) => sum + r.usage.total_tokens, 0);
   const spent = replies.reduce<number | null>((sum, r) => (sum === null || r.cost_usd === null ? null : sum + r.cost_usd), 0);
   const offer = (name: string, on: boolean) =>
@@ -168,25 +217,32 @@ export function PlaygroundPage() {
     }
   }, [saved]);
 
-  function body(messages: AiChatMessage[]): PlaygroundChat | null {
+  /** One lane's request: its model and effort, and everything else the prompt and the toolbar say. */
+  function body(lane: "a" | "b", messages: AiChatMessage[]): PlaygroundChat | null {
+    const { provider, model } = lane === "a" ? a : (b ?? { provider: undefined, model: "" });
+    const effort = lane === "a" ? saved.effort : saved.compare?.effort;
     if (!provider || !model) return null;
     return {
       provider_id: provider.id,
       model,
       system: saved.system,
-      // A reply that failed has nothing to send back; the rest go as they were said.
-      messages: messages
-        .filter((m) => m.role === "user" || (m.status !== "error" && m.content))
-        .map(({ role, content, attachments }) => {
-          const ids = (attachments ?? []).flatMap((a) => (a.id ? [a.id] : []));
-          return { role, content, ...(ids.length ? { attachments: ids } : {}) };
-        }),
-      variables: Object.fromEntries(variables.map((v) => [v, saved.variables[v] ?? ""])),
+      // The prompt's example turns first; then the conversation, where a reply that failed
+      // has nothing to send back and the rest go as they were said.
+      messages: [
+        ...saved.examples.filter((m) => m.content.trim()).map(({ role, content }) => ({ role, content })),
+        ...messages
+          .filter((m) => m.role === "user" || (m.status !== "error" && m.content))
+          .map(({ role, content, attachments }) => {
+            const ids = (attachments ?? []).flatMap((att) => (att.id ? [att.id] : []));
+            return { role, content, ...(ids.length ? { attachments: ids } : {}) };
+          }),
+      ],
+      variables: Object.fromEntries(sentVariables.map((v) => [v, saved.variables[v] ?? ""])),
       ...(saved.version ? { prompt_version_id: saved.version.id } : {}),
       tools: saved.tools.filter((name) => readOnly.some((t) => t.name === name)),
       ...(saved.temperature !== "" ? { temperature: Number(saved.temperature) } : {}),
       ...(saved.maxTokens !== "" ? { max_tokens: Number(saved.maxTokens) } : {}),
-      ...(saved.effort ? { reasoning_effort: saved.effort } : {}),
+      ...(effort ? { reasoning_effort: effort } : {}),
       ...(saved.retries !== "" ? { retries: Number(saved.retries) } : {}),
     };
   }
@@ -196,69 +252,103 @@ export function PlaygroundPage() {
     request.current = body;
   });
 
-  const respond = useCallback<ChatRespond>(async function* (messages, { signal, replyId }) {
-    const sent = request.current(messages);
-    if (!sent) {
-      yield { type: "error", message: "Choose a model first." };
-      return;
-    }
-    // Until the first piece arrives, the reply says who it waits for.
-    yield { type: "status", text: `Waiting for ${sent.model}${sent.tools.length ? ", which may call its tools" : ""}` };
-    const started = performance.now();
-    let firstToken: number | undefined;
-    let thinking = false;
-    try {
-      for await (const event of playgroundStream(sent, signal)) {
-        if (event.type === "reasoning") {
-          if (!thinking) yield { type: "status", text: null };
-          thinking = true;
-          yield { type: "reasoning", delta: event.delta };
-        } else if (event.type === "text") {
-          // AiChat ends the reasoning it was sent here: its line says how long it took.
-          if (firstToken === undefined) {
-            firstToken = performance.now() - started;
-            yield { type: "status", text: null };
-          }
-          yield { type: "text", delta: event.delta };
-        } else if (event.type === "tool") {
-          yield { type: "tool", tool: toolChip(event.tool) };
-        } else if (event.type === "done") {
-          const { reply } = event;
-          const stats: ReplyStats = {
-            latency_ms: reply.latency_ms,
-            usage: reply.usage,
-            cost_usd: reply.cost_usd,
-            model: reply.model,
-            rates: reply.rates,
-            first_token_ms: firstToken === undefined ? undefined : Math.round(firstToken),
-          };
-          setSaved((s) => ({ ...s, stats: { ...s.stats, [replyId]: stats } }));
-        } else {
-          yield { type: "error", message: event.message };
+  // Each lane answers through its own `respond`, and keeps its replies' stats.
+  const responders = useMemo(() => {
+    const keep = (lane: "a" | "b", replyId: string, stats: ReplyStats) =>
+      setSaved((s) =>
+        lane === "a"
+          ? { ...s, stats: { ...s.stats, [replyId]: stats } }
+          : s.compare
+            ? { ...s, compare: { ...s.compare, stats: { ...s.compare.stats, [replyId]: stats } } }
+            : s,
+      );
+    const respondIn = (lane: "a" | "b"): ChatRespond =>
+      async function* (messages, { signal, replyId }) {
+        const sent = request.current(lane, messages);
+        if (!sent) {
+          yield { type: "error", message: "Choose a model first." };
           return;
         }
-      }
-    } catch (error) {
-      if (signal.aborted) throw error;
-      yield { type: "error", message: errorMessage(error) };
-    }
+        // Until the first piece arrives, the reply says who it waits for.
+        yield { type: "status", text: `Waiting for ${sent.model}${sent.tools.length ? ", which may call its tools" : ""}` };
+        const started = performance.now();
+        let firstToken: number | undefined;
+        let thinking = false;
+        try {
+          for await (const event of playgroundStream(sent, signal)) {
+            if (event.type === "reasoning") {
+              if (!thinking) yield { type: "status", text: null };
+              thinking = true;
+              yield { type: "reasoning", delta: event.delta };
+            } else if (event.type === "text") {
+              // AiChat ends the reasoning it was sent here: its line says how long it took.
+              if (firstToken === undefined) {
+                firstToken = performance.now() - started;
+                yield { type: "status", text: null };
+              }
+              yield { type: "text", delta: event.delta };
+            } else if (event.type === "tool") {
+              yield { type: "tool", tool: toolChip(event.tool) };
+            } else if (event.type === "done") {
+              const { reply } = event;
+              keep(lane, replyId, {
+                latency_ms: reply.latency_ms,
+                usage: reply.usage,
+                cost_usd: reply.cost_usd,
+                model: reply.model,
+                rates: reply.rates,
+                first_token_ms: firstToken === undefined ? undefined : Math.round(firstToken),
+              });
+            } else {
+              yield { type: "error", message: event.message };
+              return;
+            }
+          }
+        } catch (error) {
+          if (signal.aborted) throw error;
+          yield { type: "error", message: errorMessage(error) };
+        }
+      };
+    return { a: respondIn("a"), b: respondIn("b") };
   }, []);
 
   // Stats go with the replies that are still in the chat.
-  const settle = useCallback((messages: AiChatMessage[]) => {
+  const settleA = useCallback((messages: AiChatMessage[]) => {
     setSaved((s) => ({
       ...s,
       messages: plain(messages),
       stats: Object.fromEntries(messages.flatMap((m) => (s.stats[m.id] ? [[m.id, s.stats[m.id]]] : []))),
     }));
   }, []);
+  const settleB = useCallback((messages: AiChatMessage[]) => {
+    setSaved((s) =>
+      s.compare
+        ? {
+            ...s,
+            compare: {
+              ...s.compare,
+              messages: plain(messages),
+              stats: Object.fromEntries(messages.flatMap((m) => (s.compare?.stats[m.id] ? [[m.id, s.compare.stats[m.id]]] : []))),
+            },
+          }
+        : s,
+    );
+  }, []);
 
-  const starters: ChatSuggestion[] = STARTERS.filter((s) => !s.tool || readOnly.some((t) => t.name === s.tool)).map(({ text, tool }) => ({
+  // Comparing starts lane B on lane A's model and conversation, so both answer the same thing.
+  const compare = (on: boolean) =>
+    setSaved((s) =>
+      on
+        ? { ...s, compare: { provider: a.provider?.id ?? "", model: a.model, effort: s.effort, messages: plain(s.messages), stats: {} } }
+        : { ...s, compare: null },
+    );
+
+  const starters: ChatSuggestion[] = STARTERS.filter((st) => !st.tool || readOnly.some((t) => t.name === st.tool)).map(({ text, tool }) => ({
     label: text,
     icon: tool ? createElement(Wrench) : undefined,
     onSelect: tool ? () => offer(tool, true) : undefined,
   }));
-  // A loaded prompt's user message comes first: its {{variables}} are in Settings.
+  // A loaded prompt's user message comes first: its {{variables}} are in the prompt editor.
   const suggestions: ChatSuggestion[] = saved.template.trim()
     ? [{ label: "Send the prompt's user message", prompt: saved.template, icon: createElement(FileText) }, ...starters.slice(0, 2)]
     : starters;
@@ -279,16 +369,32 @@ export function PlaygroundPage() {
     );
   }
 
+  // In the panel, as wide as the fields under it; above a lane, a pill.
+  const pickerA = (rowed: boolean) => (
+    <CatalogModelPicker
+      pill={!rowed}
+      bare={rowed}
+      id={rowed ? "playground-model" : undefined}
+      size="sm"
+      providers={enabled}
+      value={{ provider: a.provider?.id ?? "", model: a.model }}
+      onValueChange={(next) => update(next)}
+      effort={saved.effort}
+      onEffortChange={(effort) => update({ effort })}
+    />
+  );
+  const meta = (stats: Record<string, ReplyStats>) => (message: AiChatMessage) =>
+    stats[message.id] && <GenerationStats variant="inline" {...replyStats(stats[message.id])} />;
+
   return (
     <>
       <PageHeader
         title="Playground"
-        description="Try a system message, a model and its settings in a conversation, with images and read-only tools. Every request lands in Usage."
         actions={
           <>
             {replies.length > 0 && (
               <span className="hidden text-xs text-muted tabular-nums sm:inline">
-                <Morph>{`${replies.length} ${replies.length === 1 ? "turn" : "turns"} · ${tokens(used)} tok · ${spent === null ? "unpriced" : usd(spent, { precise: true })}`}</Morph>
+                <Morph>{`${replies.length} ${replies.length === 1 ? "reply" : "replies"} · ${tokens(used)} tok · ${spent === null ? "unpriced" : usd(spent, { precise: true })}`}</Morph>
               </span>
             )}
             <DropdownMenu
@@ -313,37 +419,104 @@ export function PlaygroundPage() {
             <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!saved.system && !saved.messages.length && !saved.template}>
               <FloppyDisk /> Save as prompt
             </Button>
+            <Button size="sm" variant={saved.compare ? "primary" : "secondary"} aria-pressed={!!saved.compare} onClick={() => compare(!saved.compare)}>
+              <Columns /> Compare
+            </Button>
           </>
         }
       />
-      <div className="workbench">
-        <AiChat
-          fill
-          initialMessages={saved.messages}
-          respond={respond}
-          models={chatModels}
-          model={model || undefined}
-          modelPicker={
-            <CatalogModelPicker
-              pill
-              size="sm"
-              providers={enabled}
-              value={{ provider: provider?.id ?? "", model }}
-              onValueChange={(next) => update(next)}
-              effort={saved.effort}
-              onEffortChange={(effort) => update({ effort })}
+      <div className="studio">
+        <Panel className="studio-panel" bodyClassName="flex min-h-0 flex-col">
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="space-y-5 p-4">
+              <ModelSettings saved={saved} update={update} tools={readOnly} offer={offer} model={saved.compare ? undefined : pickerA(true)} />
+              <PromptEditor saved={saved} update={update} variables={variables} />
+            </div>
+          </ScrollArea>
+        </Panel>
+          {saved.compare && b ? (
+            <div className="studio-chat studio-compare">
+              <div className="studio-lanes">
+                <AiChat
+                  ref={laneA}
+                  label="Chat A"
+                  composer={false}
+                  fill
+                  initialMessages={saved.messages}
+                  respond={responders.a}
+                  models={chatModels}
+                  model={a.model || undefined}
+                  modelPicker={<LaneHead name="A">{pickerA(false)}</LaneHead>}
+                  greeting="Model A"
+                  onMessagesChange={settleA}
+                  onBusyChange={(on) => setBusy((was) => ({ ...was, a: on }))}
+                  renderMeta={meta(saved.stats)}
+                />
+                <AiChat
+                  ref={laneB}
+                  label="Chat B"
+                  composer={false}
+                  fill
+                  initialMessages={saved.compare.messages}
+                  respond={responders.b}
+                  models={chatModels}
+                  model={b.model || undefined}
+                  modelPicker={
+                    <LaneHead name="B">
+                      <CatalogModelPicker
+                        pill
+                        size="sm"
+                        providers={enabled}
+                        value={{ provider: b.provider?.id ?? "", model: b.model }}
+                        onValueChange={(next) => updateB(next)}
+                        effort={saved.compare.effort}
+                        onEffortChange={(effort) => updateB({ effort })}
+                      />
+                    </LaneHead>
+                  }
+                  greeting="Model B"
+                  onMessagesChange={settleB}
+                  onBusyChange={(on) => setBusy((was) => ({ ...was, b: on }))}
+                  renderMeta={meta(saved.compare.stats)}
+                />
+              </div>
+              <ChatComposer
+                busy={busy.a || busy.b}
+                placeholder="Write a message to both… drop or paste images to attach them."
+                onAttach={upload}
+                accept={ACCEPT}
+                onSend={(text, attachments) => {
+                  laneA.current?.send(text, attachments);
+                  laneB.current?.send(text, attachments);
+                }}
+                onStop={() => {
+                  laneA.current?.stop();
+                  laneB.current?.stop();
+                }}
+              />
+            </div>
+          ) : (
+            <AiChat
+              fill
+              className="studio-chat"
+              label="Chat"
+              initialMessages={saved.messages}
+              respond={responders.a}
+              models={chatModels}
+              model={a.model || undefined}
+              // The model is picked in the panel; the chat's head only says which one answers.
+              modelPicker={
+                <span className="truncate text-xs text-muted">{a.model ? `${a.provider?.name} · ${a.model}` : "Pick a model in the panel"}</span>
+              }
+              greeting="What should we try?"
+              placeholder="Write a message… drop or paste images to attach them."
+              suggestions={suggestions}
+              onAttach={upload}
+              accept={ACCEPT}
+              onMessagesChange={settleA}
+              renderMeta={meta(saved.stats)}
             />
-          }
-          greeting="What should we try?"
-          placeholder="Write a message… drop or paste images to attach them."
-          suggestions={suggestions}
-          onAttach={upload}
-          accept={ACCEPT}
-          onMessagesChange={settle}
-          renderMeta={(message) => saved.stats[message.id] && <GenerationStats variant="inline" {...replyStats(saved.stats[message.id])} />}
-        />
-
-        <PlaygroundSettings saved={saved} update={update} variables={variables} tools={readOnly} offer={offer} />
+          )}
       </div>
       <SaveAsPrompt
         open={saving}
@@ -352,6 +525,18 @@ export function PlaygroundPage() {
         userTemplate={saved.messages.find((m) => m.role === "user" && m.content.trim())?.content ?? saved.template}
       />
     </>
+  );
+}
+
+/** A lane's head in a comparison: its letter, then its model's picker. */
+function LaneHead({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="studio-lane-name" aria-hidden="true">
+        {name}
+      </span>
+      {children}
+    </span>
   );
 }
 

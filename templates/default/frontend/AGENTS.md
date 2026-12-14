@@ -18,7 +18,8 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
 - Controls and overlays come from pui (`pui/<component>`; prop tables in
   `node_modules/pui/docs/components/`): Button, IconButton, ButtonLink and buttonClass
   (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
-  RadioGroup, SegmentedControl, PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
+  RadioGroup, SegmentedControl, NumberField (`allowEmpty` for a number that may be unset),
+  ElasticSlider and RulerSlider (`hideLabel` in a row that names them), PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
   DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
   (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
@@ -100,9 +101,13 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   pagination: range at one end, pager at the other) around an inset card of 60px rows. It
   has no head: the table's title and controls go in a `SectionHeader` above it
   (`ui/tablePanels.test.ts` checks).
-  A `workbench` (the Playground's AiChat and its settings) fills the window once the content area is wide
-  enough for its two panes (`styles/layout.css`, a container query on `.app-content`), and
-  its panes scroll inside. Audio's recordings are their list beside the open one
+  An agent session's `workbench` (its conversation, trace and details) fills the window once
+  the content area is wide enough for its panes (`styles/layout.css`, a container query on
+  `.app-content`), and its panes scroll inside. The Playground is a `studio` the same way: a
+  20rem panel (`ModelSettings`: the model, parameters and tools; `PromptEditor`: system
+  message, example turns, variables) beside its AiChat, with Compare in the header. Comparing,
+  it is two AiChats (`composer={false}`, each with its own model) over one `ChatComposer`
+  that sends to both (`AiChatHandle.send`). Audio's recordings are their list beside the open one
   (`.recordings`, the same container query; stacked when narrower): `?recording=` opens one,
   else the page's first, and its row is lit.
 - Icons are Tabler's, as pui's are, from `ui/icons.tsx`: the theme's icon stroke

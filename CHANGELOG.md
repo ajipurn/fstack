@@ -22,7 +22,6 @@ or template changes a project has to act on (a migration, a new dependency, a
 ### Template (default)
 
 - **pui v0.5.4.** Run `bun install` in `frontend/` after `fstack update`.
-- **pui v0.5.4.** Run `bun install` in `frontend/` after `fstack update`.
 - **Members, each with their own key and role.** `APP_ACCESS_KEY` is the owner's key and
   still does everything. Configure → Members (pui's `TeamMembers`) invites people by
   address with a role and shows each one's key once; nothing is emailed. A key signs in to
@@ -37,6 +36,16 @@ or template changes a project has to act on (a migration, a new dependency, a
   (with the three roles), `sys_members`, `sys_sessions.member_id` and
   `sys_audit_events.member_id`: run `uv run tasks.py migrate`. pui is v0.5.3. A member with
   `roles.manage` can change any role and member, so treat it as the owner's key.
+- **The Playground is a studio, and compares two models.** A 20rem panel beside the chat
+  holds the model (`ModelSettings`: the model, then Temperature, Max tokens and Retries as
+  pui's NumberField, the first two "Default" until set, every control one width; and the
+  tools) and the prompt (`PromptEditor`: the system message,
+  example turns sent before the conversation every time, and the variables, the
+  `{{names}}` the messages use and names of your own). Compare, in the page's header, splits
+  the chat into lanes A and B, each with its own model and effort, under one composer that
+  sends to both (pui's `ChatComposer` and `AiChatHandle`); lane B starts from lane A's
+  conversation. `CatalogModelPicker` takes `bare`: the field alone, as wide as a row that
+  names it. `PlaygroundSettings` is gone.
 - **Appearance's Corners is an elastic slider and its Scale a ruler** (pui's ElasticSlider,
   one detent per rounding, and RulerSlider, 90% to 110% in steps of 5), in place of their
   SegmentedControls, without their own label or readout (`hideLabel`, `showValue={false}`), so
