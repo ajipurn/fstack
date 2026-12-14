@@ -128,8 +128,8 @@ export function PlaygroundPage() {
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
   // The models their catalog says reason. A reasoning model's reply says "Thinking" beside
   // its mark (AiChat's `models`), then "Thought for Ns" when its provider sent the reasoning
-  // to open. A reply with nothing to open has no head (`styles/pui.css`), so no mark stands
-  // alone above its answer.
+  // to open. A reply with nothing to open has no head (AiChat hides a head with no label),
+  // so no mark stands alone above its answer.
   const facts = useProvidersModels(enabled.map((p) => p.id));
   const reasoning = useMemo(() => new Set(facts.flatMap((list) => (list ?? []).filter((m) => m.reasoning).map((m) => m.id))), [facts]);
   const chatModels = useMemo<ChatModel[]>(() => {

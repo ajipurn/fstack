@@ -71,7 +71,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius. `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.5.0, and a new sidebar: a rail beside pui's NavSidebar**
+- **pui v0.5.1, and a new sidebar: a rail beside pui's NavSidebar**
   (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
   the rail, a 44px header, muted icons, the list fading out at its foot). The rail holds the brand, a
   Workspace and a Configure space, and the status and the account at its foot; beside it
@@ -238,13 +238,13 @@ or template changes a project has to act on (a migration, a new dependency, a
   run `uv run tasks.py migrate` (or `make migrate`).
 - **A reasoning model's reply says how long it thought, and what.** In the Playground, a
   reply from a model its catalog says reasons wears the model's mark with "Thinking", then,
-  once the answer starts, "Thought for Ns", which opens onto its reasoning. Such a model is
-  asked for its reasoning at its default effort too, not only when an effort is picked
+  once the answer starts, "Thought for Ns", which opens onto its reasoning, drawn as
+  markdown (OpenAI's summaries title each part in bold). Such a model is asked for its
+  reasoning at its default effort too, not only when an effort is picked
   (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses API for a summary,
   Gemini for its thoughts. A reply with no reasoning to open (OpenAI sends no summary when
   the model barely reasoned) and a reply from any other model have no head, so no mark
-  stands alone above the answer (`styles/pui.css` hides a head with no label until pui
-  does).
+  stands alone above the answer (pui v0.5.1's AiChat).
 - **`test_jobs.py` no longer fails on a busy machine.** Its test of a job cancelled while it
   runs gave the lease half a second of real time, so one heartbeat that a loaded machine
   held back longer than that let the lease run out. The test now sets the leases' clock

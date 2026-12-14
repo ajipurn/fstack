@@ -118,14 +118,6 @@ div.prompt-studio > section {
   max-width: none;
 }
 
-/* pui's AiChat heads a reply with its model's mark even when the head has no label (no
-   "Thinking", "Thought for" or reasoning to open), so the Playground's mark stood alone
-   above a reply whose provider sent no reasoning. Such a head is hidden, as pui hides one
-   with no mark. Drop this once pui's head does (asked). */
-.workbench [class*="_replyHead_"]:not(:has(> [class*="_thought"])) {
-  display: none;
-}
-
 /* An agent's chat (pui's AiChat, above its runs): a height of its own, not the window's. */
 section.agent-chat {
   --chat-height: 34rem;
