@@ -21,6 +21,7 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
+- **pui v0.5.4.** Run `bun install` in `frontend/` after `fstack update`.
 - **Members, each with their own key and role.** `APP_ACCESS_KEY` is the owner's key and
   still does everything. Configure → Members (pui's `TeamMembers`) invites people by
   address with a role and shows each one's key once; nothing is emailed. A key signs in to
