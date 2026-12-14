@@ -167,7 +167,7 @@ export function SessionChat({
       initialMessages={initial}
       respond={respond}
       greeting="What should the agent work on?"
-      placeholder="Messages go on in this session. Drop or paste images to attach them."
+      placeholder="Message the agent…"
       onAttach={upload}
       accept={ACCEPT}
       onNewChat={() => {
