@@ -6,9 +6,10 @@ import { SegmentedControl } from "pui/segmented-control";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Tooltip } from "pui/tooltip";
 import { useSearchParams } from "react-router";
+import { useCan } from "../../app/session";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
-import { Empty, Morph, PageHeader, Panel, SelectionBar, Spinner, TablePager, usePager } from "../../ui";
+import { Empty, Morph, PageHeader, Panel, SelectionBar, Spinner, TablePager, usePager, type Ticks } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
 import { DeleteRecordingsDialog } from "./DeleteRecordingsDialog";
 import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
@@ -86,7 +87,10 @@ function deleteColumn(onDelete: (recording: Recording) => void): DataTableColumn
 
 export function AudioPage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "speech" ? "speech" : "recordings";
+  // Uploading, recording, speaking and deleting need audio.edit: without it, the recordings
+  // are to play and read.
+  const canEdit = useCan("audio.edit");
+  const tab: Tab = params.get("tab") === "speech" && canEdit ? "speech" : "recordings";
   const open = params.get("recording") ?? "";
   const upload = useUploadRecording();
   const speak = useSpeak();
@@ -121,25 +125,27 @@ export function AudioPage() {
       />
       <div className="flex flex-col gap-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <SegmentedControl
-            label="Audio"
-            size="sm"
-            options={TABS}
-            value={tab}
-            onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
-          />
+          {canEdit && (
+            <SegmentedControl
+              label="Audio"
+              size="sm"
+              options={TABS}
+              value={tab}
+              onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {uploading > 0 && (
               <span className="flex items-center gap-1.5 text-xs text-muted">
                 <Spinner /> Uploading <Morph>{uploading}</Morph>
               </span>
             )}
-            {tab === "recordings" && mic.state === "idle" && (
+            {canEdit && tab === "recordings" && mic.state === "idle" && (
               <Button size="sm" variant="secondary" onClick={() => void mic.start()}>
                 <Microphone /> Record
               </Button>
             )}
-            {tab === "recordings" && (
+            {canEdit && tab === "recordings" && (
               <FileButton accept={AUDIO_TYPES.join(",")} multiple onFiles={addFiles} size="sm" variant="primary">
                 <ArrowUpFromLine /> Upload
               </FileButton>
@@ -149,6 +155,7 @@ export function AudioPage() {
         <div className="min-w-0">
           {tab === "recordings" ? (
             <RecordingsTab
+              canEdit={canEdit}
               open={open}
               onOpen={(id) => setParams(id ? { recording: id } : {}, { replace: true })}
               mic={mic}
@@ -167,6 +174,7 @@ export function AudioPage() {
 
 /** The recordings, a page at a time, beside the open one (`?recording=`, else the page's first). */
 function RecordingsTab({
+  canEdit,
   open,
   onOpen,
   mic,
@@ -174,6 +182,7 @@ function RecordingsTab({
   form,
   onForm,
 }: {
+  canEdit: boolean;
   open: string;
   onOpen: (id: string) => void;
   mic: MicrophoneState;
@@ -188,47 +197,56 @@ function RecordingsTab({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The recordings the delete dialog asks about; kept while it closes, so its text doesn't change.
   const [doomed, setDoomed] = useState<{ open: boolean; recordings: readonly Pick<Recording, "id" | "name">[] }>({ open: false, recordings: [] });
-  const columns = useMemo(() => [recordingColumn(shown), deleteColumn((r) => setDoomed({ open: true, recordings: [r] }))], [shown]);
+  const columns = useMemo(
+    () => (canEdit ? [recordingColumn(shown), deleteColumn((r) => setDoomed({ open: true, recordings: [r] }))] : [recordingColumn(shown)]),
+    [shown, canEdit],
+  );
+  const ticks: Ticks<Recording> = canEdit ? { selectedKeys: selected, onSelectionChange: setSelected } : {};
   // Ticks outlive paging: one on another page has no name here, and the dialog says "this recording".
   const ticked = () => [...selected].map((id) => rows?.find((r) => r.id === id) ?? { id, name: "" });
+  const list = (
+    <div className="space-y-3">
+      {mic.state === "idle" && mic.problem && (
+        <p role="alert" className="text-sm text-danger-ink">
+          {mic.problem}
+        </p>
+      )}
+      <div className="recordings">
+        <Panel footer={<TablePager label="Recordings pages" pager={pager} total={recordings.data?.total} />}>
+          <DataTable
+            aria-label="Recordings"
+            columns={columns}
+            rows={rows}
+            loading={recordings.isPending}
+            rowLabel={(r) => r.name}
+            onRowAction={(r) => onOpen(r.id)}
+            {...ticks}
+            empty={
+              <Empty icon={<Microphone />} title="No recordings yet">
+                {canEdit
+                  ? "Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too."
+                  : "Recordings uploaded, recorded or spoken here show up in this list."}
+              </Empty>
+            }
+          />
+        </Panel>
+        {mic.state !== "idle" && (
+          <RecorderPane
+            mic={mic}
+            onSaved={(id) => {
+              pager.setPage(1);
+              onOpen(id);
+            }}
+          />
+        )}
+        {shown && <RecordingPane key={shown} id={shown} form={form} onForm={onForm} onDeleted={() => onOpen("")} />}
+      </div>
+    </div>
+  );
+  if (!canEdit) return list;
   return (
     <FileDropzone accept={AUDIO_TYPES.join(",")} onFiles={onFiles} label="Drop audio or video to upload">
-      <div className="space-y-3">
-        {mic.state === "idle" && mic.problem && (
-          <p role="alert" className="text-sm text-danger-ink">
-            {mic.problem}
-          </p>
-        )}
-        <div className="recordings">
-          <Panel footer={<TablePager label="Recordings pages" pager={pager} total={recordings.data?.total} />}>
-            <DataTable
-              aria-label="Recordings"
-              columns={columns}
-              rows={rows}
-              loading={recordings.isPending}
-              rowLabel={(r) => r.name}
-              onRowAction={(r) => onOpen(r.id)}
-              selectedKeys={selected}
-              onSelectionChange={setSelected}
-              empty={
-                <Empty icon={<Microphone />} title="No recordings yet">
-                  Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too.
-                </Empty>
-              }
-            />
-          </Panel>
-          {mic.state !== "idle" && (
-            <RecorderPane
-              mic={mic}
-              onSaved={(id) => {
-                pager.setPage(1);
-                onOpen(id);
-              }}
-            />
-          )}
-          {shown && <RecordingPane key={shown} id={shown} form={form} onForm={onForm} onDeleted={() => onOpen("")} />}
-        </div>
-      </div>
+      {list}
       <SelectionBar
         count={selected.size}
         noun="recording"

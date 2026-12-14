@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { RouteObject } from "react-router";
+import type { Permission } from "../lib/types";
 import type { Tab } from "./NavTabs";
 
 /** A page under Configure: its item in Configure's list and its route, from one entry. */
@@ -17,6 +18,9 @@ export type Module = {
   tabs?: Tab[];
   /** Pages under Configure (`to` is relative: "widgets" is /configure/widgets), on paths of their own. */
   configure?: ConfigurePage[];
+  /** What its pages need, by path (`{ "/widgets": ["widgets.view"] }`, see app/access.ts): a
+   *  role without one of them doesn't see the page. The API's own routes decide regardless. */
+  access?: Record<string, Permission[]>;
 };
 
 const found = import.meta.glob<Module>("../features/*/module.ts", { eager: true, import: "default" });
@@ -29,6 +33,7 @@ export const MODULES: Module[] = Object.keys(found)
 export const MODULE_ROUTES = MODULES.flatMap((module) => module.routes ?? []);
 export const MODULE_TABS = MODULES.flatMap((module) => module.tabs ?? []);
 export const MODULE_CONFIGURE = MODULES.flatMap((module) => module.configure ?? []);
+export const MODULE_ACCESS: Record<string, Permission[]> = Object.assign({}, ...MODULES.map((module) => module.access ?? {}));
 
 /** `tabs` with `extra` (the modules' tabs) just before the first Settings tab, or at the end
  *  without one: the rest keep their order, and so their sidebar groups. */

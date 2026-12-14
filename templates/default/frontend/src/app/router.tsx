@@ -31,10 +31,11 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("../features/configure/ConfigureLayout")).ConfigureLayout }),
         children: [
           ...MODULE_CONFIGURE.map(({ to, lazy }) => ({ path: to, lazy })),
-          { index: true, element: <Navigate to="providers" replace /> },
+          { index: true, lazy: async () => ({ Component: (await import("../features/configure/ConfigureLayout")).ConfigureIndex }) },
           { path: "providers", lazy: async () => ({ Component: (await import("../features/configure/ProvidersPage")).ProvidersPage }) },
           { path: "models", lazy: async () => ({ Component: (await import("../features/configure/ModelsPage")).ModelsPage }) },
           { path: "appearance", lazy: async () => ({ Component: (await import("../features/configure/AppearancePage")).AppearancePage }) },
+          { path: "roles", lazy: async () => ({ Component: (await import("../features/configure/RolesPage")).RolesPage }) },
           // The page was Layout before it held the theme too.
           { path: "layout", element: <Navigate to="../appearance" replace /> },
         ],

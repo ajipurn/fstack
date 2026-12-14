@@ -7,11 +7,12 @@ import { Textarea } from "pui/textarea";
 import { Tooltip } from "pui/tooltip";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { useCan } from "../../app/session";
 import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useCreatePrompt, usePrompts } from "../../lib/hooks";
 import type { PromptSummary } from "../../lib/types";
-import { Chip, Empty, PageHeader, Panel, SelectionBar, TablePager, useLocalTable } from "../../ui";
+import { Chip, Empty, PageHeader, Panel, SelectionBar, TablePager, useLocalTable, type Ticks } from "../../ui";
 import { DeletePromptsDialog } from "./DeletePromptsDialog";
 
 const COLUMNS: DataTableColumn<PromptSummary>[] = [
@@ -75,8 +76,14 @@ export function PromptsPage() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The prompts the delete dialog asks about; kept while it closes, so its text doesn't change.
   const [doomed, setDoomed] = useState<{ open: boolean; prompts: readonly PromptSummary[] }>({ open: false, prompts: [] });
-  const columns = useMemo(() => [...COLUMNS, deleteColumn((p) => setDoomed({ open: true, prompts: [p] }))], []);
+  // A role without prompts.edit sees the list without its new, delete and ticks.
+  const canEdit = useCan("prompts.edit");
+  const columns = useMemo(
+    () => (canEdit ? [...COLUMNS, deleteColumn((p) => setDoomed({ open: true, prompts: [p] }))] : COLUMNS),
+    [canEdit],
+  );
   const list = useLocalTable(prompts.data, columns, "prompts");
+  const ticks: Ticks<PromptSummary> = canEdit ? { selectedKeys: selected, onSelectionChange: setSelected, canSelect: deletable } : {};
   const navigate = useNavigate();
   const [creating, setCreating] = useCreating();
   return (
@@ -85,9 +92,11 @@ export function PromptsPage() {
         title="Prompts"
         description="Versioned instructions. Drafts autosave, published versions are immutable and fingerprinted, and every call records the exact version it used."
         actions={
-          <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
-            <Plus /> New prompt
-          </Button>
+          canEdit && (
+            <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+              <Plus /> New prompt
+            </Button>
+          )
         }
       />
       <Panel footer={<TablePager label="Prompts pages" pager={list.pager} total={list.total} />}>
@@ -98,14 +107,14 @@ export function PromptsPage() {
           loading={prompts.isPending}
           rowLabel={(p) => p.name}
           onRowAction={(p) => navigate(`/prompts/${p.key}`)}
-          selectedKeys={selected}
-          onSelectionChange={setSelected}
-          canSelect={deletable}
+          {...ticks}
           empty={
             <Empty icon={<FileText />} title="No prompts yet" action={
-                <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
-                  Create prompt
-                </Button>
+                canEdit && (
+                  <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
+                    Create prompt
+                  </Button>
+                )
               }>
               Add one here, or drop a Markdown file in backend/prompts and seed it: uv run tasks.py seed.
             </Empty>
@@ -131,7 +140,7 @@ export function PromptsPage() {
         onOpenChange={(open) => setDoomed((was) => ({ ...was, open }))}
         onDeleted={(deleted) => setSelected((ticked) => new Set([...ticked].filter((key) => !deleted.includes(key))))}
       />
-      <CreatePromptDialog open={creating} onOpenChange={setCreating} />
+      <CreatePromptDialog open={creating && canEdit} onOpenChange={setCreating} />
     </>
   );
 }

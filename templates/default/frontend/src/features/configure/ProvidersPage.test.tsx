@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
+import { signIn } from "../../test/session";
 import { ProvidersPage } from "./ProvidersPage";
 
 vi.mock("../../lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
@@ -38,6 +39,7 @@ async function click(label: string) {
 }
 
 beforeEach(async () => {
+  signIn();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   requests = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -95,4 +97,13 @@ it("requires a custom endpoint and lets the user switch back to the preset picke
   expect(document.body.textContent).toContain("Deployments");
   expect(button("Test key")).toBeTruthy();
   expect(requests).toEqual([]);
+});
+
+it("shows a role without providers.manage its connections, with nothing to add, open, test or delete", async () => {
+  await act(async () => signIn(["providers.view"], { id: "r1", name: "Viewers" }));
+  await settle();
+  expect(document.body.textContent).toContain("Production");
+  expect(button("Add provider")).toBeUndefined();
+  expect(button("Production")).toBeUndefined();
+  expect(document.querySelector('[aria-label="Production actions"]')).toBeNull();
 });

@@ -4,6 +4,7 @@ import { Breadcrumb } from "pui/breadcrumb";
 import { Button, ButtonLink } from "pui/button";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { useCan } from "../../app/session";
 import { ApiError } from "../../lib/api";
 import { ago, dateTime, tokens, usd } from "../../lib/format";
 import { Card, CopyButton, Empty, Morph, PageHeader, PageSkeleton, Skeleton } from "../../ui";
@@ -208,6 +209,7 @@ function SessionFacts({ session: s, toolCalls }: { session: AgentSession; toolCa
 function StoppedCard({ run }: { run: AgentSessionRun }) {
   const resume = useResumeAgentRun(run.id);
   const cancel = useCancelAgentRun(run.id);
+  const canRun = useCan("agents.run");
   return (
     <Card className="mb-3 flex flex-wrap items-start gap-3 p-4">
       <div className="min-w-0 flex-1 space-y-1">
@@ -217,12 +219,16 @@ function StoppedCard({ run }: { run: AgentSessionRun }) {
           saved step (a model turn in flight is asked again, and may be billed again), or cancel it.
         </p>
       </div>
-      <Button size="sm" variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate()}>
-        <Xmark /> Cancel turn
-      </Button>
-      <Button size="sm" loading={resume.isPending} onClick={() => resume.mutate()}>
-        <ArrowRotateRight /> Resume
-      </Button>
+      {canRun && (
+        <>
+          <Button size="sm" variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate()}>
+            <Xmark /> Cancel turn
+          </Button>
+          <Button size="sm" loading={resume.isPending} onClick={() => resume.mutate()}>
+            <ArrowRotateRight /> Resume
+          </Button>
+        </>
+      )}
     </Card>
   );
 }

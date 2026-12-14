@@ -1,6 +1,7 @@
 import { ArrowRotateLeft, Xmark } from "../../ui/icons";
 import { Button } from "pui/button";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { useCan } from "../../app/session";
 import { ago, count } from "../../lib/format";
 import { useCancelJob, useJobs, useRequeueJob } from "../../lib/hooks";
 import type { Job } from "../../lib/types";
@@ -66,7 +67,9 @@ export function JobsSection() {
 function JobActions({ job }: { job: Job }) {
   const cancel = useCancelJob();
   const requeue = useRequeueJob();
+  const canManage = useCan("jobs.manage");
   const active = job.status === "queued" || job.status === "running";
+  if (!canManage) return null;
   if (active) {
     return (
       <Button size="xs" variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(job.id)}>

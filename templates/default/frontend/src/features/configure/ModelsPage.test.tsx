@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
+import { signIn } from "../../test/session";
 import type { CatalogModel } from "../../lib/types";
 import { ModelsPage } from "./ModelsPage";
 
@@ -36,6 +37,7 @@ let root: Root;
 let posted: { url: string; body: unknown }[];
 
 beforeEach(() => {
+  signIn();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   posted = [];
   vi.stubGlobal(

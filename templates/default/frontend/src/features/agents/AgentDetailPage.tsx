@@ -5,10 +5,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
 import { Tooltip } from "pui/tooltip";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useCan } from "../../app/session";
 import { errorMessage } from "../../lib/api";
 import { ago, tokens, usd } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
-import { Chip, CodeBlock, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, SelectionBar, TablePager, useColumnWidths, usePager } from "../../ui";
+import { Chip, CodeBlock, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SaveBar, SectionHeader, SelectionBar, TablePager, useColumnWidths, usePager, type Ticks } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { DeleteSessionDialog } from "./DeleteSessionDialog";
@@ -23,8 +24,9 @@ type Tab = "sessions" | "settings";
 type Edit = { revision: number; form: AgentForm };
 
 /** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`). */
-function sessionColumns(onDelete: (session: AgentSessionSummary) => void): DataTableColumn<AgentSessionSummary>[] {
-  return [
+/** With `onDelete`, each row's own Delete too. */
+function sessionColumns(onDelete?: (session: AgentSessionSummary) => void): DataTableColumn<AgentSessionSummary>[] {
+  const columns: DataTableColumn<AgentSessionSummary>[] = [
     {
       key: "input",
       header: "Session",
@@ -65,6 +67,10 @@ function sessionColumns(onDelete: (session: AgentSessionSummary) => void): DataT
       className: "whitespace-nowrap",
       cell: (session) => <span className="text-muted">{ago(session.last_activity_at)}</span>,
     },
+  ];
+  if (!onDelete) return columns;
+  return [
+    ...columns,
     {
       key: "action",
       header: <span className="sr-only">Actions</span>,
@@ -97,7 +103,10 @@ function AgentView({ agentId }: { agentId: string }) {
   const [deleting, setDeleting] = useState(false);
   // Here rather than in the Settings tab, so unsaved settings survive a look at the sessions.
   const [edit, setEdit] = useState<Edit | null>(null);
-  const tab: Tab = params.get("tab") === "settings" ? "settings" : "sessions";
+  // Its settings are a form: a role without agents.edit sees the sessions alone.
+  const canEdit = useCan("agents.edit");
+  const canEditPrompts = useCan("prompts.edit");
+  const tab: Tab = params.get("tab") === "settings" && canEdit ? "settings" : "sessions";
 
   if (agent.isPending) return <PageSkeleton />;
   if (!agent.data) {
@@ -135,12 +144,16 @@ function AgentView({ agentId }: { agentId: string }) {
         }
         actions={
           <>
-            <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
-              <TrashBin /> Delete agent
-            </Button>
-            <ButtonLink size="sm" href={`/prompts/${encodeURIComponent(a.prompt_key)}`} variant="secondary">
-              <PencilToSquare /> Edit instructions
-            </ButtonLink>
+            {canEdit && (
+              <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+                <TrashBin /> Delete agent
+              </Button>
+            )}
+            {canEditPrompts && (
+              <ButtonLink size="sm" href={`/prompts/${encodeURIComponent(a.prompt_key)}`} variant="secondary">
+                <PencilToSquare /> Edit instructions
+              </ButtonLink>
+            )}
           </>
         }
       />
@@ -148,17 +161,21 @@ function AgentView({ agentId }: { agentId: string }) {
       <Tabs value={tab} onValueChange={(next) => setParams(next === "sessions" ? {} : { tab: next }, { replace: true })}>
         <TabsList aria-label="Agent">
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
-          <TabsTrigger value="settings">
-            Settings
-            {dirty && <Dot tone="warn" />}
-          </TabsTrigger>
+          {canEdit && (
+            <TabsTrigger value="settings">
+              Settings
+              {dirty && <Dot tone="warn" />}
+            </TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="sessions">
           <SessionsTab agent={a} />
         </TabsContent>
-        <TabsContent value="settings">
-          <SettingsTab agent={a} edit={edit} onEdit={setEdit} />
-        </TabsContent>
+        {canEdit && (
+          <TabsContent value="settings">
+            <SettingsTab agent={a} edit={edit} onEdit={setEdit} />
+          </TabsContent>
+        )}
       </Tabs>
     </>
   );
@@ -173,16 +190,21 @@ function SessionsTab({ agent }: { agent: Agent }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The sessions the delete dialog asks about; kept while it closes, so its text doesn't change.
   const [doomed, setDoomed] = useState<{ open: boolean; ids: readonly string[] }>({ open: false, ids: [] });
-  const columns = useMemo(() => sessionColumns((session) => setDoomed({ open: true, ids: [session.id] })), []);
+  // Starting and deleting sessions is running the agent (agents.run).
+  const canRun = useCan("agents.run");
+  const columns = useMemo(() => sessionColumns(canRun ? (session) => setDoomed({ open: true, ids: [session.id] }) : undefined), [canRun]);
+  const ticks: Ticks<AgentSessionSummary> = canRun ? { selectedKeys: selected, onSelectionChange: setSelected } : {};
   const start = `/agents/${agent.id}/sessions/${NEW_SESSION}`;
   return (
     <section>
       <SectionHeader
         title="Sessions"
         actions={
-          <ButtonLink size="sm" href={start}>
-            <Play /> Start session
-          </ButtonLink>
+          canRun && (
+            <ButtonLink size="sm" href={start}>
+              <Play /> Start session
+            </ButtonLink>
+          )
         }
       />
       <Panel footer={<TablePager label="Sessions pages" pager={pager} total={sessions.data?.total} />}>
@@ -194,15 +216,16 @@ function SessionsTab({ agent }: { agent: Agent }) {
           loading={sessions.isPending}
           rowLabel={(session) => session.input.slice(0, 80) || "Images only"}
           onRowAction={(session) => navigate(`/agents/${agent.id}/sessions/${session.id}`)}
-          selectedKeys={selected}
-          onSelectionChange={setSelected}
+          {...ticks}
           empty={
             <Empty
               title="No sessions yet"
               action={
-                <ButtonLink size="sm" href={start}>
-                  <Play /> Start session
-                </ButtonLink>
+                canRun && (
+                  <ButtonLink size="sm" href={start}>
+                    <Play /> Start session
+                  </ButtonLink>
+                )
               }
             >
               A session is a conversation with the agent: each message is a turn that reads the ones before it.

@@ -6,6 +6,7 @@ import { Combobox, type ComboboxOption } from "pui/combobox";
 import { SegmentedControl } from "pui/segmented-control";
 import { useMemo, type ReactNode } from "react";
 import { LOOK_DEFAULTS } from "../../app/look";
+import { useCan } from "../../app/session";
 import { DEFAULT_TIME_ZONE } from "../../lib/format";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
 import type { Accent, Density, NavPosition, Radius, Scale } from "../../lib/types";
@@ -78,6 +79,8 @@ function zoneOptions(): ComboboxOption[] {
 export function AppearancePage() {
   const settings = useSettings();
   const save = useSaveSettings();
+  // Every role sees the settings; changing them needs settings.edit.
+  const canEdit = useCan("settings.edit");
   const current = settings.data;
   const zones = useMemo(() => zoneOptions(), []);
 
@@ -85,7 +88,10 @@ export function AppearancePage() {
 
   return (
     <div className="appearance">
-      <PageHeader title="Appearance" description="Changes save automatically for everyone in this workspace." />
+      <PageHeader
+        title="Appearance"
+        description={canEdit ? "Changes save automatically for everyone in this workspace." : "How the workspace looks for everyone. Your role can’t change it."}
+      />
       {current === undefined ? (
         settings.isError ? (
           <Empty
@@ -101,80 +107,82 @@ export function AppearancePage() {
         )
       ) : (
         <Panel>
-          <Setting icon={<LayoutSideContentLeft />} title="Navigation" hint="On small screens, navigation always moves to the top.">
-            <SegmentedControl
-              label="Navigation"
-              size="sm"
-              fullWidth
-              value={current.nav_position ?? "side"}
-              onValueChange={(nav_position) => save.mutate({ nav_position })}
-              options={NAVIGATIONS}
-            />
-          </Setting>
-          <Setting icon={<Palette />} title="Accent color" hint="Used for buttons, selections and focus indicators.">
-            <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap items-center gap-2">
-              {ACCENTS.map((accent) => (
-                <label key={accent.value} className="accent-option">
-                  <Tooltip content={accent.label}>
-                    <input
-                      type="radio"
-                      name="accent"
-                      aria-label={accent.label}
-                      value={accent.value}
-                      checked={accent.value === selected}
-                      onChange={() => save.mutate({ accent: accent.value })}
-                      className="absolute inset-0 size-full cursor-pointer opacity-0"
-                    />
-                  </Tooltip>
-                  <span className="accent-swatch" data-accent-swatch={accent.value} aria-hidden="true">
-                    {accent.value === selected && <Check className="size-4" />}
-                  </span>
-                </label>
-              ))}
-              <span className="ml-1 text-xs text-muted">{ACCENTS.find((accent) => accent.value === selected)?.label}</span>
-            </div>
-          </Setting>
-          <Setting icon={<DensityIcon />} title="Density" hint="Adjust the height of controls and rows.">
-            <SegmentedControl
-              label="Density"
-              size="sm"
-              fullWidth
-              value={current.density ?? LOOK_DEFAULTS.density}
-              onValueChange={(density) => save.mutate({ density })}
-              options={DENSITIES}
-            />
-          </Setting>
-          <Setting icon={<Corners />} title="Corners" hint="Set how rounded controls, panels and dialogs look.">
-            <SegmentedControl
-              label="Corners"
-              size="sm"
-              fullWidth
-              value={current.radius ?? LOOK_DEFAULTS.radius}
-              onValueChange={(radius) => save.mutate({ radius })}
-              options={RADII}
-            />
-          </Setting>
-          <Setting icon={<TextSize />} title="Scale" hint="Resize text, spacing and controls together.">
-            <SegmentedControl
-              label="Scale"
-              size="sm"
-              fullWidth
-              value={String(current.scale ?? LOOK_DEFAULTS.scale)}
-              onValueChange={(scale) => save.mutate({ scale: Number(scale) as Scale })}
-              options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
-            />
-          </Setting>
-          <Setting icon={<Clock />} title="Time zone" hint="Sets local time and when each day starts in Usage and Overview.">
-            <Combobox
-              size="sm"
-              label="Time zone"
-              hideLabel
-              options={zones}
-              value={current.timezone ?? DEFAULT_TIME_ZONE}
-              onValueChange={(timezone) => timezone && save.mutate({ timezone })}
-              placeholder="Find a zone or a city"
-            />
-          </Setting>
+          <fieldset disabled={!canEdit} className="contents">
+            <Setting icon={<LayoutSideContentLeft />} title="Navigation" hint="On small screens, navigation always moves to the top.">
+              <SegmentedControl
+                label="Navigation"
+                size="sm"
+                fullWidth
+                value={current.nav_position ?? "side"}
+                onValueChange={(nav_position) => save.mutate({ nav_position })}
+                options={NAVIGATIONS}
+              />
+            </Setting>
+            <Setting icon={<Palette />} title="Accent color" hint="Used for buttons, selections and focus indicators.">
+              <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap items-center gap-2">
+                {ACCENTS.map((accent) => (
+                  <label key={accent.value} className="accent-option">
+                    <Tooltip content={accent.label}>
+                      <input
+                        type="radio"
+                        name="accent"
+                        aria-label={accent.label}
+                        value={accent.value}
+                        checked={accent.value === selected}
+                        onChange={() => save.mutate({ accent: accent.value })}
+                        className="absolute inset-0 size-full cursor-pointer opacity-0"
+                      />
+                    </Tooltip>
+                    <span className="accent-swatch" data-accent-swatch={accent.value} aria-hidden="true">
+                      {accent.value === selected && <Check className="size-4" />}
+                    </span>
+                  </label>
+                ))}
+                <span className="ml-1 text-xs text-muted">{ACCENTS.find((accent) => accent.value === selected)?.label}</span>
+              </div>
+            </Setting>
+            <Setting icon={<DensityIcon />} title="Density" hint="Adjust the height of controls and rows.">
+              <SegmentedControl
+                label="Density"
+                size="sm"
+                fullWidth
+                value={current.density ?? LOOK_DEFAULTS.density}
+                onValueChange={(density) => save.mutate({ density })}
+                options={DENSITIES}
+              />
+            </Setting>
+            <Setting icon={<Corners />} title="Corners" hint="Set how rounded controls, panels and dialogs look.">
+              <SegmentedControl
+                label="Corners"
+                size="sm"
+                fullWidth
+                value={current.radius ?? LOOK_DEFAULTS.radius}
+                onValueChange={(radius) => save.mutate({ radius })}
+                options={RADII}
+              />
+            </Setting>
+            <Setting icon={<TextSize />} title="Scale" hint="Resize text, spacing and controls together.">
+              <SegmentedControl
+                label="Scale"
+                size="sm"
+                fullWidth
+                value={String(current.scale ?? LOOK_DEFAULTS.scale)}
+                onValueChange={(scale) => save.mutate({ scale: Number(scale) as Scale })}
+                options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
+              />
+            </Setting>
+            <Setting icon={<Clock />} title="Time zone" hint="Sets local time and when each day starts in Usage and Overview.">
+              <Combobox
+                size="sm"
+                label="Time zone"
+                hideLabel
+                options={zones}
+                value={current.timezone ?? DEFAULT_TIME_ZONE}
+                onValueChange={(timezone) => timezone && save.mutate({ timezone })}
+                placeholder="Find a zone or a city"
+              />
+            </Setting>
+          </fieldset>
         </Panel>
       )}
     </div>

@@ -15,6 +15,7 @@ import {
   useRun,
   useStartDraft,
 } from "../../lib/hooks";
+import { useCan } from "../../app/session";
 import { keys, queryClient } from "../../lib/query";
 import type { PromptDetail, PromptVersion } from "../../lib/types";
 import { CatalogModelPicker, Chip, Empty, PageSkeleton } from "../../ui";
@@ -36,6 +37,8 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
   const open = openVersion(p, picked);
+  const canEdit = useCan("prompts.edit");
+  const canPlay = useCan("playground.use");
 
   return (
     <>
@@ -49,14 +52,16 @@ function Prompt({ prompt: p }: { prompt: PromptDetail }) {
         <div className="flex items-center gap-2">
           {p.structured && <Chip tone="info">JSON output</Chip>}
           {/* An agent's instructions go with the agent (the API refuses them while it runs on them). */}
-          {!p.agents.length && (
+          {!p.agents.length && canEdit && (
             <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
               <TrashBin /> Delete prompt
             </Button>
           )}
-          <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
-            <Comments /> Open in Playground
-          </ButtonLink>
+          {canPlay && (
+            <ButtonLink size="sm" href={`/playground?prompt=${encodeURIComponent(p.key)}`} variant="secondary">
+              <Comments /> Open in Playground
+            </ButtonLink>
+          )}
         </div>
       </div>
       {open ? (
@@ -82,6 +87,10 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
   const discard = useDiscardDraft(p.key);
   const activate = useActivate(p.key);
   const run = useRun();
+  // Without prompts.edit the studio reads (no drafts, publishing or promoting); without
+  // prompts.run it can't test. pui's studio always draws Run: it answers why not.
+  const canEdit = useCan("prompts.edit");
+  const canRun = useCan("prompts.run");
   const draft = p.versions.find((v) => v.status === "draft");
   const autosave = useDraft(p.key, draft);
   const versions = useMemo(() => studioVersions(p.versions), [p.versions]);
@@ -101,6 +110,7 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
   };
 
   const onRun: PromptRunHandler = async (request, signal) => {
+    if (!canRun) throw new Error("Your role can’t run prompts.");
     if (!provider) throw new Error("Add a provider in Configure → Providers to run this prompt.");
     if (!model) throw new Error(`Pick a model from ${provider.name} to run with.`);
     // A draft runs as saved, so what was just typed is saved first.
@@ -128,7 +138,7 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
         saveState={autosave.state}
         idleOutput="hidden"
         modelPicker={
-          providers.data && !enabled.length ? (
+          !canRun ? undefined : providers.data && !enabled.length ? (
             <ButtonLink size="sm" variant="secondary" href="/configure/providers">
               Add a provider to run
             </ButtonLink>
@@ -145,18 +155,19 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
           )
         }
         onRun={onRun}
-        onTemplateChange={autosave.change}
-        onStartDraft={(fromVersionId) => startDraft.mutate(fromVersionId)}
+        onTemplateChange={canEdit ? autosave.change : undefined}
+        onStartDraft={canEdit ? (fromVersionId) => startDraft.mutate(fromVersionId) : undefined}
         onPublish={
-          draft &&
-          (async (_draft, { message, activate: activateNow }) => {
-            const revision = (await autosave.flush()) ?? draft.revision;
-            await publish.mutateAsync({ revision, note: message, activate: activateNow });
-          })
+          canEdit && draft
+            ? async (_draft, { message, activate: activateNow }) => {
+                const revision = (await autosave.flush()) ?? draft.revision;
+                await publish.mutateAsync({ revision, note: message, activate: activateNow });
+              }
+            : undefined
         }
         // A draft that is the prompt's only version stays: the prompt would have nothing left. Delete it instead.
-        onDiscardDraft={p.versions.length > 1 ? () => new Promise<void>((resolve) => setDiscarding(() => resolve)) : undefined}
-        onPromote={(versionId) => activate.mutate(versionId)}
+        onDiscardDraft={canEdit && p.versions.length > 1 ? () => new Promise<void>((resolve) => setDiscarding(() => resolve)) : undefined}
+        onPromote={canEdit ? (versionId) => activate.mutate(versionId) : undefined}
       />
       {/* A draft that didn't save says why ("Not saved" shows in the studio's header). */}
       <p role="status" className="mt-2 text-xs text-danger-ink">

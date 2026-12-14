@@ -5,6 +5,7 @@ import { Progress } from "pui/progress";
 import { Select } from "pui/select";
 import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
+import { useCan } from "../../app/session";
 import { ago, bytes, clock, dateTime, usd } from "../../lib/format";
 import { useHealth, useProviders } from "../../lib/hooks";
 import { AudioPlayer, Card, Chip, CopyButton, DetailSkeleton, Dot, Empty, ModelPicker, Panel, SectionHeader, Skeleton, useCue, type PlayerHandle } from "../../ui";
@@ -37,6 +38,8 @@ export function RecordingPane({
   const waveform = useWaveform(id);
   const [deleting, setDeleting] = useState(false);
   const player = useRef<PlayerHandle>(null);
+  // Deleting and transcribing need audio.edit; without it the recording is to play and read.
+  const canEdit = useCan("audio.edit");
   const r = recording.data;
 
   if (!r) {
@@ -59,14 +62,16 @@ export function RecordingPane({
           <a href={`${r.url}?download=true`} download className={buttonClass({ size: "sm", variant: "ghost" })}>
             <ArrowDownToLine /> Download
           </a>
-          <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
-            <TrashBin /> Delete recording
-          </Button>
+          {canEdit && (
+            <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+              <TrashBin /> Delete recording
+            </Button>
+          )}
         </div>
       </header>
       <AudioPlayer key={r.id} ref={player} src={r.url} duration={r.duration_s} peaks={waveform.data?.peaks ?? null} label={r.name} />
       <Transcripts recording={r} player={player} />
-      <TranscribeSection key={`form-${r.id}`} recording={r} form={form} onForm={onForm} />
+      {canEdit && <TranscribeSection key={`form-${r.id}`} recording={r} form={form} onForm={onForm} />}
       <DeleteRecordingsDialog recordings={[r]} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
     </Panel>
   );
@@ -168,6 +173,7 @@ function TranscriptCard({ summary, src, player }: { summary: TranscriptSummary; 
   const completed = summary.status === "completed";
   const detail = useTranscript(completed ? summary.id : "");
   const resume = useResumeTranscript(summary.id);
+  const canEdit = useCan("audio.edit");
   const { label, tone } = transcriptStatus(summary.status, summary.job_status);
   const progress = summary.progress;
   // A detail cached while it was queued is shown only once it has caught up.
@@ -198,7 +204,7 @@ function TranscriptCard({ summary, src, player }: { summary: TranscriptSummary; 
       {summary.status === "failed" && (
         <div className="flex items-start gap-3">
           <p className="min-w-0 flex-1 text-xs text-danger-ink">{summary.error ?? "It stopped before it finished."}</p>
-          {summary.resumable && (
+          {summary.resumable && canEdit && (
             <Button size="xs" variant="secondary" loading={resume.isPending} onClick={() => resume.mutate()}>
               <ArrowRotateRight /> Resume
             </Button>

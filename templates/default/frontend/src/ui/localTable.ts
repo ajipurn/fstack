@@ -58,3 +58,9 @@ export function useLocalTable<T>(rows: readonly T[] | undefined, columns: readon
     },
   };
 }
+
+/** A DataTable's ticks, or none (`{}`): spread on it. A role that can't act on the rows
+ *  gets none, so no checkbox column shows. */
+export type Ticks<T> =
+  | { selectedKeys: ReadonlySet<string>; onSelectionChange: (keys: Set<string>) => void; canSelect?: (row: T) => boolean }
+  | { selectedKeys?: undefined; onSelectionChange?: undefined; canSelect?: undefined };

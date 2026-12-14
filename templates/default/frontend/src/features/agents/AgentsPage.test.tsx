@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
+import { signIn } from "../../test/session";
 import { AgentsPage } from "./AgentsPage";
 import type { AgentSummary } from "./types";
 
@@ -35,6 +36,7 @@ let agents: AgentSummary[];
 let deleted: string[];
 
 beforeEach(() => {
+  signIn();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   agents = [agent("a1", "Ops Helper"), agent("a2", "Receipt Reader"), agent("a3", "Triage")];
   deleted = [];

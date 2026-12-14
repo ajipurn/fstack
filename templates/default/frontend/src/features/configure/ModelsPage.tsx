@@ -7,10 +7,11 @@ import { Select } from "pui/select";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Tooltip } from "pui/tooltip";
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
+import { useCan } from "../../app/session";
 import { ago, perMillion, tokens } from "../../lib/format";
 import { useDeletePrices, useModels, useSyncPrices } from "../../lib/hooks";
 import type { CatalogModel, PriceKey, UnitRates } from "../../lib/types";
-import { Chip, Empty, PageHeader, Panel, SectionHeader, SelectionBar, TablePager, useLocalTable } from "../../ui";
+import { Chip, Empty, PageHeader, Panel, SectionHeader, SelectionBar, TablePager, useLocalTable, type Ticks } from "../../ui";
 
 /** A row's key: catalog ids hold no "/", model ids may ("@cf/openai/gpt-oss-120b"). */
 const keyOf = (m: PriceKey) => `${m.catalog_id}/${m.model_id}`;
@@ -85,8 +86,11 @@ export function ModelsPage() {
     (keys: string[]) => (deleted ? restoreRows(keys.map(priceKey), { onSuccess: () => unticked(keys) }) : setDeleting(keys)),
     [deleted, restoreRows],
   );
-  const columns = useMemo(() => [...COLUMNS, rowAction(deleted, act)], [deleted, act]);
+  // Syncing, deleting and restoring need models.manage; without it the catalog is to read.
+  const canManage = useCan("models.manage");
+  const columns = useMemo(() => (canManage ? [...COLUMNS, rowAction(deleted, act)] : COLUMNS), [deleted, act, canManage]);
   const list = useLocalTable(models.data?.models, columns, "models", `${catalog}|${deferred}|${view}`);
+  const ticks: Ticks<CatalogModel> = canManage ? { selectedKeys: selected, onSelectionChange: setSelected } : {};
   const sync = useSyncPrices();
   const summary = models.data?.summary;
   const switchView = (next: "catalog" | "deleted") => {
@@ -105,9 +109,11 @@ export function ModelsPage() {
           </>
         }
         actions={
-          <Button size="sm" variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()}>
-            <ArrowsRotateRight /> Sync from models.dev
-          </Button>
+          canManage && (
+            <Button size="sm" variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()}>
+              <ArrowsRotateRight /> Sync from models.dev
+            </Button>
+          )
         }
       />
       <SectionHeader
@@ -160,9 +166,11 @@ export function ModelsPage() {
               icon={<ArrowsRotateRight />}
               title="No prices yet"
               action={
-                <Button size="sm" loading={sync.isPending} onClick={() => sync.mutate()}>
-                  Sync now
-                </Button>
+                canManage && (
+                  <Button size="sm" loading={sync.isPending} onClick={() => sync.mutate()}>
+                    Sync now
+                  </Button>
+                )
               }
             >
               Pull the public price list once; calls on unknown models are recorded as “unpriced”.
@@ -174,8 +182,7 @@ export function ModelsPage() {
               rowKey={keyOf}
               rowLabel={(m) => m.name}
               loading={models.isPending || models.isPlaceholderData}
-              selectedKeys={selected}
-              onSelectionChange={setSelected}
+              {...ticks}
               empty={
                 deleted ? (
                   <Empty title="No deleted models">A model deleted from the catalog waits here to be restored.</Empty>

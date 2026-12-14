@@ -12,16 +12,20 @@ import {
   Volume,
   VolumeXmark,
 } from "../ui/icons";
+import { IconLock } from "@tabler/icons-react";
+import { ButtonLink } from "pui/button";
 import { UserMenu } from "pui/user-menu";
 import { Tooltip } from "pui/tooltip";
 import { useState } from "react";
-import { Outlet, useLocation, type Location } from "react-router";
+import { Navigate, Outlet, useLocation, type Location } from "react-router";
 import { useAgents } from "../features/agents/hooks";
 import { CONFIGURE_PAGES } from "../features/configure/pages";
 import { useHealth, usePrompts } from "../lib/hooks";
 import { useSoundEnabled } from "../lib/sound";
 import { useTheme } from "../lib/theme";
-import { useScrollbars } from "../ui";
+import { Empty, useScrollbars } from "../ui";
+import { glyph } from "../ui/icons";
+import { canOpen } from "./access";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
 import { withModuleTabs } from "./modules";
@@ -31,7 +35,7 @@ import { useNavLayout } from "./navLayout";
 import { RailSidebar } from "./RailSidebar";
 import { currentTab, sidebarItems, sidebarPages, sidebarSpaces, spaceOf, type Branch } from "./sidebar";
 import { appStatus, type AppStatus } from "./status";
-import { useSignOut } from "./session";
+import { useCan, usePermissions, useSignedInAs, useSignOut } from "./session";
 
 const TABS: Tab[] = [
   { to: "/", label: "Overview", icon: <House />, end: true, group: "Workspace" },
@@ -45,23 +49,33 @@ const TABS: Tab[] = [
 
 // Modules' tabs (./modules.ts) go just before Settings; TABS keep their order.
 const NAV = withModuleTabs(TABS);
-const SPACES = sidebarSpaces(NAV, CONFIGURE_PAGES, { workspace: <House />, configure: <Gear /> });
+const Lock = glyph(IconLock);
+
+/** The tabs and Configure pages the signed-in role can open (app/access.ts). */
+function useOpenPages() {
+  const held = usePermissions();
+  return {
+    tabs: NAV.filter((tab) => canOpen(tab.to, held)),
+    configure: CONFIGURE_PAGES.filter((page) => canOpen(`/configure/${page.to}`, held)),
+  };
+}
 
 /**
  * The account's menu (pui's UserMenu) behind its avatar: in the header, or at the foot of the
- * sidebar's rail, opening toward the page. One access key signs everyone in, so the identity
- * is the key's, shared by every browser; then sounds, the API reference outside
- * production, the light/dark/system switch, and sign out.
+ * sidebar's rail, opening toward the page. A key signs in, not a person, so the identity is
+ * the key's role ("Owner" for APP_ACCESS_KEY), shared by every browser; then sounds, the API
+ * reference outside production, the light/dark/system switch, and sign out.
  */
 function AccountMenu({ placement }: { placement: "header" | "rail" }) {
   const signOut = useSignOut();
+  const who = useSignedInAs();
   const [theme, setTheme] = useTheme();
   const [sound, toggleSound] = useSoundEnabled();
   // The API only serves /api/docs outside production.
   const docs = useHealth().data?.environment !== "production";
   return (
     <UserMenu
-      user={{ name: "Access key", email: "One key signs everyone in." }}
+      user={{ name: who.name, email: who.owner ? "The owner’s key: every permission" : "Signed in with this role’s key" }}
       align={placement === "rail" ? "start" : "end"}
       showTheme
       theme={theme}
@@ -102,6 +116,7 @@ function StatusIndicator({ placement }: { placement: "header" | "rail" }) {
 
 /** Brand, actions and a row of tabs, stuck to the top. */
 function Header() {
+  const { tabs } = useOpenPages();
   return (
     <header className="app-header">
       <div className="app-header-inner">
@@ -114,7 +129,7 @@ function Header() {
           <StatusIndicator placement="header" />
           <AccountMenu placement="header" />
         </div>
-        <NavTabs tabs={NAV} />
+        <NavTabs tabs={tabs} />
       </div>
     </header>
   );
@@ -130,24 +145,28 @@ function Sidebar() {
   const location = useLocation();
   const { pathname } = location;
   const running = useHealth().data?.worker?.running;
-  const agents = useAgents().data;
-  const prompts = usePrompts().data;
+  const agents = useAgents(useCan("agents.view")).data;
+  const prompts = usePrompts(useCan("prompts.view")).data;
+  const newAgent = useCan("agents.edit");
+  const newPrompt = useCan("prompts.edit");
+  const open = useOpenPages();
+  const spaces = sidebarSpaces(open.tabs, open.configure, { workspace: <House />, configure: <Gear /> });
   // The rail shows a space without leaving the page; any navigation (Back too: each one is a
   // new location) shows the page's own space again.
   const [picked, setPicked] = useState<{ id: string; at: Location }>();
   const id = picked?.at === location ? picked.id : spaceOf(pathname);
-  const space = SPACES.find((s) => s.id === id) ?? SPACES[0];
+  const space = spaces.find((s) => s.id === id) ?? spaces[0];
 
   const branches: Record<string, Branch> =
     space.id === "workspace"
       ? {
           "/agents": {
             items: (agents ?? []).map((a) => ({ href: `/agents/${a.id}`, label: a.name, badge: a.runs || undefined })),
-            add: { href: "/agents?new", label: "New agent", icon: <Plus /> },
+            add: newAgent ? { href: "/agents?new", label: "New agent", icon: <Plus /> } : undefined,
           },
           "/prompts": {
             items: (prompts ?? []).map((p) => ({ href: `/prompts/${p.key}`, label: p.name, badge: p.published_count || undefined })),
-            add: { href: "/prompts?new", label: "New prompt", icon: <Plus /> },
+            add: newPrompt ? { href: "/prompts?new", label: "New prompt", icon: <Plus /> } : undefined,
           },
         }
       : {};
@@ -156,7 +175,7 @@ function Sidebar() {
   return (
     <div className="app-sidebar">
       <RailSidebar
-        spaces={SPACES}
+        spaces={spaces}
         space={space.id}
         onSpaceChange={(next) => setPicked({ id: next, at: location })}
         brand={
@@ -177,6 +196,33 @@ function Sidebar() {
   );
 }
 
+/** In a page's place when the signed-in role can't open it. */
+function NoAccess() {
+  return (
+    <Empty
+      icon={<Lock />}
+      title="Your role can’t open this page"
+      action={
+        <ButtonLink size="sm" variant="secondary" href="/">
+          Go to the start
+        </ButtonLink>
+      }
+    >
+      Ask whoever holds the owner’s key for a role that can.
+    </Empty>
+  );
+}
+
+/** The page, if the signed-in role can open it: the start ("/") goes on to the first page
+ *  that it can, any other shows NoAccess. */
+function Page({ pathname }: { pathname: string }) {
+  const held = usePermissions();
+  const { tabs } = useOpenPages();
+  if (canOpen(pathname, held)) return <Outlet />;
+  if (pathname === "/") return <Navigate to={tabs[0]?.to ?? "/configure"} replace />;
+  return <NoAccess />;
+}
+
 export function AppShell() {
   const { pathname } = useLocation();
   // Configure → Layout picks it for the workspace; below `md` a sidebar folds into the header.
@@ -194,7 +240,7 @@ export function AppShell() {
       <div ref={host} className="app-content">
         <div ref={viewport} className="app-viewport">
           <main key={section} className="page route-enter">
-            <Outlet />
+            <Page pathname={pathname} />
           </main>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { ButtonLink } from "pui/button";
 import { MetricExplorer } from "pui/metric-explorer";
 import { useMemo } from "react";
 import { Link } from "react-router";
+import { useCan } from "../../app/session";
 import { useCalls, useUsage } from "../../lib/hooks";
 import { ChartSkeleton, PageHeader, Panel, SectionHeader } from "../../ui";
 import { JobsSection } from "../jobs/JobsSection";
@@ -15,6 +16,7 @@ export function OverviewPage() {
   const calls = useCalls({ limit: 6 });
   const days = usage.data?.by_day;
   const metrics = useMemo(() => (days?.length ? overviewMetrics(days) : undefined), [days]);
+  const canSeeJobs = useCan("jobs.view");
   return (
     <>
       <PageHeader
@@ -53,7 +55,7 @@ export function OverviewPage() {
         </Panel>
       </section>
 
-      <JobsSection />
+      {canSeeJobs && <JobsSection />}
     </>
   );
 }

@@ -13,6 +13,7 @@ import { SegmentedControl } from "pui/segmented-control";
 import { Select } from "pui/select";
 import { Switch } from "pui/switch";
 import { createElement, useCallback, useEffect, useRef, useState } from "react";
+import { useCan } from "../../app/session";
 import { ago } from "../../lib/format";
 import { foundryMatch, isFoundry, isMantle, isWorkersAi, MANTLE_HOST, WORKERS_AI_URL } from "../../lib/platforms";
 import { useDeleteProvider, useProbe, useProviders, useSaveProvider, type ProviderInput } from "../../lib/hooks";
@@ -237,6 +238,8 @@ export function ProvidersPage() {
   const [deleting, setDeleting] = useState<Provider | null>(null);
   const remove = useDeleteProvider();
   const probe = useProbe();
+  // Adding, editing, testing and deleting need providers.manage; without it the list is to read.
+  const canManage = useCan("providers.manage");
   // Several rows can test at once; one mutation runs them all.
   const [testing, setTesting] = useState<ReadonlySet<string>>(new Set());
   const { mutateAsync } = probe;
@@ -253,12 +256,13 @@ export function ProvidersPage() {
   // itself once: that also loads its model list.
   const autoTested = useRef(new Set<string>());
   useEffect(() => {
+    if (!canManage) return;
     for (const p of providers.data ?? []) {
       if (!p.enabled || p.last_test_ok !== null || autoTested.current.has(p.id)) continue;
       autoTested.current.add(p.id);
       test(p);
     }
-  }, [providers.data, test]);
+  }, [providers.data, test, canManage]);
 
   const pager = usePager("providers");
   const total = providers.data?.length ?? 0;
@@ -270,9 +274,11 @@ export function ProvidersPage() {
         title="Providers"
         description="Manage connections to your AI model providers."
         actions={
-          <Button size="sm" onClick={() => setEditing("new")}>
-            <Plus /> Add provider
-          </Button>
+          canManage && (
+            <Button size="sm" onClick={() => setEditing("new")}>
+              <Plus /> Add provider
+            </Button>
+          )
         }
       />
       {providers.isPending ? (
@@ -293,16 +299,20 @@ export function ProvidersPage() {
             />
           ) : total ? (
             <ul aria-label="Providers" className="divide-y divide-line">
-              {rows?.map((p) => <ProviderRow key={p.id} p={p} testing={testing.has(p.id)} test={test} edit={setEditing} remove={setDeleting} />)}
+              {rows?.map((p) => (
+                <ProviderRow key={p.id} p={p} manage={canManage} testing={testing.has(p.id)} test={test} edit={setEditing} remove={setDeleting} />
+              ))}
             </ul>
           ) : (
             <Empty
               icon={<PlugConnection />}
               title="No providers yet"
               action={
-                <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
-                  Add provider
-                </Button>
+                canManage && (
+                  <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+                    Add provider
+                  </Button>
+                )
               }
             >
               Connect a provider to start using its models.
@@ -338,12 +348,15 @@ function mediaSummary(p: Provider): string {
 
 function ProviderRow({
   p,
+  manage,
   testing,
   test,
   edit,
   remove,
 }: {
   p: Provider;
+  /** Whether the signed-in role may edit, test and delete it. */
+  manage: boolean;
   testing: boolean;
   test: (p: Provider) => void;
   edit: (p: Provider) => void;
@@ -372,27 +385,31 @@ function ProviderRow({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <button
-              type="button"
-              onClick={(event) => {
-                pointerReturn.current = event.detail > 0 && document.activeElement === event.currentTarget;
-                edit(p);
-              }}
-              onFocus={() => {
-                setQuietFocus(pointerReturn.current);
-                pointerReturn.current = false;
-              }}
-              onBlur={() => setQuietFocus(false)}
-              onKeyDown={() => setQuietFocus(false)}
-              className={cn(
-                "min-w-0 cursor-pointer truncate rounded-(--control-r-sm) text-left text-sm font-semibold after:absolute after:inset-0",
-                quietFocus
-                  ? "outline-none"
-                  : "focus-visible:outline-(length:--pui-focus-outline-width) focus-visible:outline-(--pui-focus-outline) focus-visible:outline-offset-(--pui-focus-outline-offset)",
-              )}
-            >
-              {p.name}
-            </button>
+            {manage ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  pointerReturn.current = event.detail > 0 && document.activeElement === event.currentTarget;
+                  edit(p);
+                }}
+                onFocus={() => {
+                  setQuietFocus(pointerReturn.current);
+                  pointerReturn.current = false;
+                }}
+                onBlur={() => setQuietFocus(false)}
+                onKeyDown={() => setQuietFocus(false)}
+                className={cn(
+                  "min-w-0 cursor-pointer truncate rounded-(--control-r-sm) text-left text-sm font-semibold after:absolute after:inset-0",
+                  quietFocus
+                    ? "outline-none"
+                    : "focus-visible:outline-(length:--pui-focus-outline-width) focus-visible:outline-(--pui-focus-outline) focus-visible:outline-offset-(--pui-focus-outline-offset)",
+                )}
+              >
+                {p.name}
+              </button>
+            ) : (
+              <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
+            )}
             <Tooltip content={p.last_tested_at ? `Last checked ${ago(p.last_tested_at)}` : "No previous check"}>
               <span className="relative flex items-center gap-2 text-xs text-muted" tabIndex={0}>
                 <Chip tone={tone}>
@@ -417,27 +434,31 @@ function ProviderRow({
           {failed && p.enabled && (
             <div className="mt-2 flex items-center gap-2 text-xs text-danger-ink">
               <span className="line-clamp-2 break-all">{p.last_test_message || "Connection failed"}</span>
-              <Button size="xs" className="relative" variant="secondary" onClick={() => test(p)}>
-                Retry
-              </Button>
+              {manage && (
+                <Button size="xs" className="relative" variant="secondary" onClick={() => test(p)}>
+                  Retry
+                </Button>
+              )}
             </div>
           )}
         </div>
       </div>
-      <div className="relative">
-        <DropdownMenu
-          trigger={
-            <IconButton size="xs" variant="ghost" aria-label={`${p.name} actions`}>
-              <Ellipsis />
-            </IconButton>
-          }
-          items={[
-            { label: "Edit connection", onSelect: () => edit(p) },
-            { label: isFoundry(p) ? "Test key" : "Refresh models", disabled: testing, onSelect: () => test(p) },
-            { label: "Delete", destructive: true, separatorBefore: true, onSelect: () => remove(p) },
-          ]}
-        />
-      </div>
+      {manage && (
+        <div className="relative">
+          <DropdownMenu
+            trigger={
+              <IconButton size="xs" variant="ghost" aria-label={`${p.name} actions`}>
+                <Ellipsis />
+              </IconButton>
+            }
+            items={[
+              { label: "Edit connection", onSelect: () => edit(p) },
+              { label: isFoundry(p) ? "Test key" : "Refresh models", disabled: testing, onSelect: () => test(p) },
+              { label: "Delete", destructive: true, separatorBefore: true, onSelect: () => remove(p) },
+            ]}
+          />
+        </div>
+      )}
     </li>
   );
 }

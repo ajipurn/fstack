@@ -9,7 +9,7 @@ export { letterMark, providerMark, type ModelRef } from "./catalogModels";
 export { ModelPicker } from "./ModelPicker";
 export { Morph } from "./Morph";
 export { useColumnWidths } from "./columnWidths";
-export { useLocalTable } from "./localTable";
+export { useLocalTable, type Ticks } from "./localTable";
 export { pageRows, usePager, type Pager } from "./pager";
 export { TablePager } from "./TablePager";
 export { SaveBar } from "./SaveBar";

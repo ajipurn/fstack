@@ -5,6 +5,7 @@ import { Button, ButtonLink } from "pui/button";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ago, count, dateTime, tokens, usd } from "../../lib/format";
+import { useCan } from "../../app/session";
 import { useHealth } from "../../lib/hooks";
 import { Card, CopyButton, Empty, Morph, PageHeader, PageSkeleton, Panel } from "../../ui";
 import { useAgentRun, useCancelAgentRun, useDecideAgentRun, useResumeAgentRun, useStartAgentSession } from "./hooks";
@@ -32,6 +33,9 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
   const cancel = useCancelAgentRun(runId);
   const decide = useDecideAgentRun(runId);
   const again = useStartAgentSession(agentId);
+  // Cancelling, resuming and running again need agents.run. pui's AgentRun draws its
+  // approve and reject anyway: for a role without it, the API's 403 says why.
+  const canRun = useCan("agents.run");
   const navigate = useNavigate();
   const worker = useHealth().data?.worker;
   const now = useNow(run.data?.status === "running");
@@ -80,7 +84,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
         actions={
           <>
             {r.status === "completed" && r.answer && <CopyButton size="sm" label="Copy answer" text={r.answer} />}
-            {canCancel(r.status) && (
+            {canRun && canCancel(r.status) && (
               <Button size="sm" variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate()}>
                 <Xmark /> Cancel run
               </Button>
@@ -90,7 +94,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
       />
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-3">
-          {r.resumable && <ResumeCard run={r} />}
+          {r.resumable && canRun && <ResumeCard run={r} />}
           <AgentRun
             className="agent-run"
             task={task}
@@ -98,7 +102,7 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
             run={card}
             onApprove={() => !decide.isPending && decide.mutate({ decision: "approved" })}
             onReject={(_, reason) => !decide.isPending && decide.mutate({ decision: "rejected", reason })}
-            onRestart={finished ? runAgain : undefined}
+            onRestart={finished && canRun ? runAgain : undefined}
           />
           {r.status === "queued" && worker && !worker.online && (
             <p className="text-xs text-muted">

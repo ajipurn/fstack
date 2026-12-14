@@ -43,7 +43,8 @@ const dataOf = <T,>(results: { data?: T }[]) => results.map((r) => r.data);
  *  is undefined. */
 export const useProvidersModels = (ids: string[]) =>
   useQueries({ queries: ids.map(providerModels), combine: dataOf<ProviderModel[]> });
-export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => get<PromptSummary[]>("/prompts") });
+export const usePrompts = (enabled = true) =>
+  useQuery({ queryKey: keys.prompts, queryFn: () => get<PromptSummary[]>("/prompts"), enabled });
 export const usePrompt = (key: string) =>
   useQuery({
     queryKey: keys.prompt(key),

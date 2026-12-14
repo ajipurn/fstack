@@ -6,6 +6,7 @@ import { DropdownMenu } from "pui/dropdown-menu";
 import { SegmentedControl } from "pui/segmented-control";
 import { Select } from "pui/select";
 import { useState } from "react";
+import { useCan } from "../../app/session";
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";
 import { notify } from "../../lib/notify";
 import type { Capability } from "../../lib/types";
@@ -23,6 +24,7 @@ export function UsagePage() {
   const [range, setRange] = useState(() => lastDays(30));
   const [clearing, setClearing] = useState(false);
   const clear = useClearUsage();
+  const canClear = useCan("usage.manage");
   // The whole page narrows to one provider; "" = all of them.
   const [provider, setProvider] = useState("");
   // …and to what the requests did (text, transcription, speech); "" = everything.
@@ -46,14 +48,16 @@ export function UsagePage() {
         title="Usage"
         description="Every model request with what it was billed for, its cost and latency. Prices come from models.dev and are frozen on each call."
         actions={
-          <DropdownMenu
-            trigger={
-              <IconButton size="sm" variant="ghost" aria-label="More actions">
-                <Ellipsis />
-              </IconButton>
-            }
-            items={[{ label: "Clear usage…", icon: <TrashBin />, destructive: true, onSelect: () => setClearing(true) }]}
-          />
+          canClear && (
+            <DropdownMenu
+              trigger={
+                <IconButton size="sm" variant="ghost" aria-label="More actions">
+                  <Ellipsis />
+                </IconButton>
+              }
+              items={[{ label: "Clear usage…", icon: <TrashBin />, destructive: true, onSelect: () => setClearing(true) }]}
+            />
+          )
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2" role="toolbar" aria-label="Filters">

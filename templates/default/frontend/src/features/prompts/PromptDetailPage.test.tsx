@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
+import { signIn } from "../../test/session";
 import type { PromptDetail, PromptVersion, Provider, RunResult } from "../../lib/types";
 import { PromptDetailPage } from "./PromptDetailPage";
 
@@ -93,6 +94,7 @@ beforeEach(() => {
   localStorage.setItem("fstack-starter:prompt-test", JSON.stringify({ provider: "p1", model: "gpt-test" }));
   Object.assign(api, { calls: [], prompt, providers: [provider], result });
   queryClient.clear();
+  signIn();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });

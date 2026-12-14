@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
+import { signIn } from "../../test/session";
 import type { PromptSummary } from "../../lib/types";
 import { PromptsPage } from "./PromptsPage";
 
@@ -30,6 +31,7 @@ let prompts: PromptSummary[];
 let deleted: string[];
 
 beforeEach(() => {
+  signIn();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   prompts = [prompt("summarize", "Summarize"), prompt("agent-ops-helper", "Agent: Ops Helper", ["Ops Helper"]), prompt("rewrite", "Rewrite")];
   deleted = [];
@@ -112,4 +114,13 @@ it("keeps an agent's instructions out of reach: no tick, no Delete", async () =>
   expect(agents.querySelector('[aria-label="Select"]')?.hasAttribute("disabled") ?? true).toBe(true);
   expect(agents.querySelector('button[aria-label^="Delete"]')).toBeNull();
   expect(row("Summarize")!.querySelector('button[aria-label="Delete Summarize"]')).not.toBeNull();
+});
+
+it("shows a role without prompts.edit the list, with no new, tick or delete", async () => {
+  signIn(["prompts.view"], { id: "r1", name: "Readers" });
+  await render();
+  expect(row("Summarize")).toBeTruthy();
+  expect(button(host, "New prompt")).toBeUndefined();
+  expect(row("Summarize")!.querySelector('[aria-label="Select"]')).toBeNull();
+  expect(row("Summarize")!.querySelector('[aria-label^="Delete"]')).toBeNull();
 });

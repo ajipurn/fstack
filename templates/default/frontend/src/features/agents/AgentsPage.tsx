@@ -6,10 +6,11 @@ import { Textarea } from "pui/textarea";
 import { Tooltip } from "pui/tooltip";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { useCan } from "../../app/session";
 import { useCreating } from "../../lib/creating";
 import { ago } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";
-import { Empty, PageHeader, Panel, SelectionBar, TablePager, useLocalTable } from "../../ui";
+import { Empty, PageHeader, Panel, SelectionBar, TablePager, useLocalTable, type Ticks } from "../../ui";
 import { AgentFields } from "./AgentFields";
 import { DeleteAgentsDialog } from "./DeleteAgentsDialog";
 import { EMPTY_FORM, formProblems, settingsOf, type AgentForm } from "./form";
@@ -74,8 +75,14 @@ export function AgentsPage() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The agents the delete dialog asks about; kept while it closes, so its text doesn't change.
   const [doomed, setDoomed] = useState<{ open: boolean; agents: readonly AgentSummary[] }>({ open: false, agents: [] });
-  const columns = useMemo(() => [...COLUMNS, deleteColumn((agent) => setDoomed({ open: true, agents: [agent] }))], []);
+  // A role without agents.edit sees the list without its new, delete and ticks.
+  const canEdit = useCan("agents.edit");
+  const columns = useMemo(
+    () => (canEdit ? [...COLUMNS, deleteColumn((agent) => setDoomed({ open: true, agents: [agent] }))] : COLUMNS),
+    [canEdit],
+  );
   const list = useLocalTable(agents.data, columns, "agents");
+  const ticks: Ticks<AgentSummary> = canEdit ? { selectedKeys: selected, onSelectionChange: setSelected } : {};
   const providers = useProviders();
   const navigate = useNavigate();
   const [creating, setCreating] = useCreating();
@@ -87,9 +94,11 @@ export function AgentsPage() {
         title="Agents"
         description="A model with instructions and tools that works on an input, with images, until it answers. A tool that changes something waits for your approval; the background worker carries each run on."
         actions={
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus /> New agent
-          </Button>
+          canEdit && (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus /> New agent
+            </Button>
+          )
         }
       />
       <Panel footer={<TablePager label="Agents pages" pager={list.pager} total={list.total} />}>
@@ -99,8 +108,7 @@ export function AgentsPage() {
           loading={agents.isPending}
           rowLabel={(agent) => agent.name}
           onRowAction={(agent) => navigate(`/agents/${agent.id}`)}
-          selectedKeys={selected}
-          onSelectionChange={setSelected}
+          {...ticks}
           empty={
             noProvider ? (
               <Empty
@@ -116,9 +124,11 @@ export function AgentsPage() {
               </Empty>
             ) : (
               <Empty icon={<Persons />} title="No agents yet" action={
-                  <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
-                    New agent
-                  </Button>
+                  canEdit && (
+                    <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
+                      New agent
+                    </Button>
+                  )
                 }>
                 Give a model instructions and tools, then hand it inputs and images to work on.
               </Empty>
@@ -145,7 +155,7 @@ export function AgentsPage() {
         onOpenChange={(open) => setDoomed((was) => ({ ...was, open }))}
         onDeleted={(ids) => setSelected((ticked) => new Set([...ticked].filter((id) => !ids.includes(id))))}
       />
-      <CreateAgentDialog open={creating} onOpenChange={setCreating} />
+      <CreateAgentDialog open={creating && canEdit} onOpenChange={setCreating} />
     </>
   );
 }

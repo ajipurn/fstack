@@ -30,7 +30,8 @@ const agentKeys = {
 // The worker moves a queued or running run (and its session) on; nothing else changes it.
 const moving = (status: AgentRunStatus | AgentSessionStatus | undefined) => status === "queued" || status === "running";
 
-export const useAgents = () => useQuery({ queryKey: agentKeys.agents, queryFn: () => get<AgentSummary[]>("/agents") });
+export const useAgents = (enabled = true) =>
+  useQuery({ queryKey: agentKeys.agents, queryFn: () => get<AgentSummary[]>("/agents"), enabled });
 export const useAgentTools = () =>
   useQuery({ queryKey: agentKeys.agentTools, queryFn: () => get<AgentTool[]>("/agents/tools"), staleTime: Infinity });
 export const useAgent = (id: string) =>

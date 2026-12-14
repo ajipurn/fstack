@@ -1,7 +1,30 @@
 import type { Effort } from "pui/model-picker";
 
-/** `via` is "dashboard" for the cookie session, "api" for a bearer key. */
-export type Session = { via: "dashboard" | "api"; csrf_token: string };
+/** A permission's id, as the API's registry names it (backend app/core/permissions.py):
+ *  "prompts.view". GET /api/roles/permissions lists them with their titles. */
+export type Permission = string;
+
+/** `via` is "dashboard" for the cookie session, "api" for a bearer key. `role` is null for
+ *  the owner's key (APP_ACCESS_KEY), which holds every permission. */
+export type Session = {
+  via: "dashboard" | "api";
+  csrf_token: string;
+  role: { id: string; name: string } | null;
+  permissions: Permission[];
+};
+
+export type PermissionSpec = { permission: Permission; area: string; title: string };
+
+/** A role: what its key may do. The key itself is shown once, when it is issued. */
+export type Role = {
+  id: string;
+  name: string;
+  permissions: Permission[];
+  has_key: boolean;
+  key_created_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 export type ProviderKind = "openai" | "anthropic" | "bedrock" | "google";
 

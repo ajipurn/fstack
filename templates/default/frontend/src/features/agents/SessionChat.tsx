@@ -1,6 +1,7 @@
 import { AiChat, type AiChatMessage, type ChatRespond } from "pui/ai-chat";
 import { Button } from "pui/button";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCan } from "../../app/session";
 import { errorMessage } from "../../lib/api";
 import { tokens, usd } from "../../lib/format";
 import { useChatAttach, useHealth, useProviders } from "../../lib/hooks";
@@ -34,6 +35,8 @@ export function SessionChat({
   const providers = useProviders();
   const worker = useHealth().data?.worker;
   const upload = useChatAttach();
+  // Without agents.run the conversation is read-only: no composer.
+  const canRun = useCan("agents.run");
   const [initial] = useState(() => (session ? sessionMessages(session) : []));
   // The session the messages go on in, and the run of a turn that was going when the chat opened.
   const talk = useRef<ChatSession | null>(
@@ -168,6 +171,7 @@ export function SessionChat({
       respond={respond}
       greeting="What should the agent work on?"
       placeholder="Message the agent…"
+      composer={canRun}
       onAttach={upload}
       accept={ACCEPT}
       onNewChat={() => {

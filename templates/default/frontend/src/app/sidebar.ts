@@ -9,8 +9,8 @@ export type Page = { to: string; label: string; icon?: ReactNode; end?: boolean 
 export type Space = { id: "workspace" | "configure"; label: string; icon: ReactNode; pages: Page[] };
 
 /** A page whose row folds open, like the CRM's Companies: "All …" (the page, with its count)
- *  first, then `items` (each one's own page), then `add`. */
-export type Branch = { items: NavSidebarLink[]; add: NavSidebarLink };
+ *  first, then `items` (each one's own page), then `add` (none for a role that can't). */
+export type Branch = { items: NavSidebarLink[]; add?: NavSidebarLink };
 
 /** Workspace lists every tab but Settings' (modules' too, in order); Configure lists its own
  *  pages (`configure` paths are relative to /configure). */
@@ -51,7 +51,7 @@ export function sidebarItems(
     const branch = branches[to];
     if (!branch) return { href: to, label, icon, badge: counts[to] };
     const all = { href: to, label: `All ${label.toLowerCase()}`, badge: counts[to] };
-    return { label, icon, children: [all, ...branch.items, branch.add] };
+    return { label, icon, children: [all, ...branch.items, ...(branch.add ? [branch.add] : [])] };
   });
 }
 
