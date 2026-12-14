@@ -64,10 +64,10 @@ export function useCan(...permissions: Permission[]): boolean {
   return !!session && (!permissions.length || permissions.some((p) => session.permissions.includes(p)));
 }
 
-/** Who signed in: the role's name, or "Owner" for the owner's key (APP_ACCESS_KEY). */
-export function useSignedInAs(): { name: string; owner: boolean } {
-  const role = useSignedIn()?.role;
-  return role ? { name: role.name, owner: false } : { name: "Owner", owner: true };
+/** Who signed in: the member and their role, both null for the owner's key (APP_ACCESS_KEY). */
+export function useSignedInAs(): Pick<Session, "member" | "role"> {
+  const session = useSignedIn();
+  return { member: session?.member ?? null, role: session?.role ?? null };
 }
 
 export function useSignOut() {

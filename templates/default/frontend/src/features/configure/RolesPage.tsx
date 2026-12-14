@@ -1,22 +1,21 @@
-import { IconKey } from "@tabler/icons-react";
+import { IconUserShield } from "@tabler/icons-react";
 import { Button, IconButton } from "pui/button";
 import { Checkbox } from "pui/checkbox";
 import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";
 import { Input } from "pui/input";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { useCallback, useMemo, useState, type SyntheticEvent } from "react";
+import { useMemo, useState, type SyntheticEvent } from "react";
 import { ago } from "../../lib/format";
 import type { Permission, PermissionSpec, Role } from "../../lib/types";
-import { Chip, CopyButton, Empty, Field, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
+import { Empty, Field, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
 import { Ellipsis, glyph, Plus } from "../../ui/icons";
-import { useDeleteRole, useIssueRoleKey, usePermissionSpecs, useRevokeRoleKey, useRoles, useSaveRole } from "./hooks";
+import { useDeleteRole, usePermissionSpecs, useRoles, useSaveRole } from "./hooks";
 
-const Key = glyph(IconKey);
-// A role that holds it can change any role, its own too: as good as the owner's key.
+const UserShield = glyph(IconUserShield);
+// A member whose role holds it can change anyone's role and every role, their own too: as
+// good as the owner's key.
 const MANAGES_ROLES: Permission = "roles.manage";
-
-type Asking = { kind: "rotate" | "revoke" | "delete"; role: Role };
 
 const COLUMNS: DataTableColumn<Role>[] = [
   { key: "name", header: "Role", sortValue: (role) => role.name, cell: (role) => <span className="font-medium">{role.name}</span> },
@@ -27,13 +26,7 @@ const COLUMNS: DataTableColumn<Role>[] = [
     sortValue: (role) => role.permissions.length,
     cell: (role) => role.permissions.length,
   },
-  {
-    key: "key",
-    header: "Key",
-    sortValue: (role) => role.key_created_at ?? "",
-    cell: (role) =>
-      role.has_key ? <Chip tone="ok">Issued {ago(role.key_created_at)}</Chip> : <Chip tone="neutral">No key</Chip>,
-  },
+  { key: "members", header: "Members", numeric: true, sortValue: (role) => role.members, cell: (role) => role.members },
   {
     key: "updated",
     header: "Updated",
@@ -51,8 +44,8 @@ function keepFromRow(event: SyntheticEvent) {
   if (!event.currentTarget.contains(event.target as Node)) event.stopPropagation();
 }
 
-/** The row's menu: edit, the key, delete. Shown while the row is hovered or focused. */
-function actionColumn(act: (kind: Asking["kind"] | "edit" | "issue", role: Role) => void): DataTableColumn<Role> {
+/** The row's menu: edit, delete. Shown while the row is hovered or focused. */
+function actionColumn(act: (kind: "edit" | "delete", role: Role) => void): DataTableColumn<Role> {
   return {
     key: "action",
     header: <span className="sr-only">Actions</span>,
@@ -70,11 +63,15 @@ function actionColumn(act: (kind: Asking["kind"] | "edit" | "issue", role: Role)
           }
           items={[
             { label: "Edit role", onSelect: () => act("edit", role) },
-            role.has_key
-              ? { label: "Issue a new key", onSelect: () => act("rotate", role) }
-              : { label: "Issue key", onSelect: () => act("issue", role) },
-            ...(role.has_key ? [{ label: "Revoke key", onSelect: () => act("revoke", role) }] : []),
-            { label: "Delete", destructive: true, separatorBefore: true, onSelect: () => act("delete", role) },
+            {
+              label: "Delete",
+              destructive: true,
+              separatorBefore: true,
+              // The API refuses it too (409).
+              disabled: role.members > 0,
+              description: role.members > 0 ? "Move its members to another role first" : undefined,
+              onSelect: () => act("delete", role),
+            },
           ]}
         />
       </span>
@@ -85,33 +82,17 @@ function actionColumn(act: (kind: Asking["kind"] | "edit" | "issue", role: Role)
 export function RolesPage() {
   const roles = useRoles();
   const [editing, setEditing] = useState<Role | "new" | null>(null);
-  const [asking, setAsking] = useState<Asking | null>(null);
-  const [issued, setIssued] = useState<{ role: Role; key: string } | null>(null);
-  const issue = useIssueRoleKey();
-  const revoke = useRevokeRoleKey();
+  const [deleting, setDeleting] = useState<Role | null>(null);
   const remove = useDeleteRole();
 
-  const { mutateAsync: issueAsync } = issue;
-  const issueKey = useCallback((role: Role) => issueAsync(role).then(({ key }) => setIssued({ role, key })), [issueAsync]);
-  const columns = useMemo(
-    () => [
-      ...COLUMNS,
-      actionColumn((kind, role) => {
-        if (kind === "edit") setEditing(role);
-        else if (kind === "issue") void issueKey(role).catch(() => undefined);
-        else setAsking({ kind, role });
-      }),
-    ],
-    [issueKey],
-  );
+  const columns = useMemo(() => [...COLUMNS, actionColumn((kind, role) => (kind === "edit" ? setEditing : setDeleting)(role))], []);
   const list = useLocalTable(roles.data, columns, "roles");
-  const confirm = asking && CONFIRM[asking.kind](asking.role);
 
   return (
     <>
       <PageHeader
         title="Roles"
-        description="What each key may do. A role’s key signs in to the dashboard and works as the API’s Bearer key. The owner’s key (APP_ACCESS_KEY) can do everything and isn’t listed here."
+        description="What each member may do. Give people a role on the Members page. The owner’s key (APP_ACCESS_KEY) can do everything and has no role."
         actions={
           <Button size="sm" onClick={() => setEditing("new")}>
             <Plus /> New role
@@ -127,7 +108,7 @@ export function RolesPage() {
           onRowAction={(role) => setEditing(role)}
           empty={
             <Empty
-              icon={<Key />}
+              icon={<UserShield />}
               title="No roles yet"
               action={
                 <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
@@ -135,7 +116,7 @@ export function RolesPage() {
                 </Button>
               }
             >
-              Give a role the permissions it needs, then issue its key to whoever should sign in with it.
+              Give a role the permissions it needs, then give it to people on the Members page.
             </Empty>
           }
         />
@@ -143,63 +124,15 @@ export function RolesPage() {
       {editing && <RoleDialog role={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         size="sm"
-        open={!!asking}
-        onOpenChange={(open) => !open && setAsking(null)}
-        title={confirm?.title ?? ""}
-        description={confirm?.description}
-        confirmLabel={confirm?.label}
-        tone={asking?.kind === "rotate" ? "default" : "danger"}
-        onConfirm={() => {
-          if (!asking) return;
-          if (asking.kind === "rotate") return issueKey(asking.role);
-          return (asking.kind === "revoke" ? revoke : remove).mutateAsync(asking.role);
-        }}
+        open={!!deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete ${deleting?.name ?? "role"}?`}
+        description="Nobody holds it, so nobody is signed out. Its permissions go with it."
+        confirmLabel="Delete role"
+        tone="danger"
+        onConfirm={() => (deleting ? remove.mutateAsync(deleting) : undefined)}
       />
-      <KeyDialog issued={issued} onClose={() => setIssued(null)} />
     </>
-  );
-}
-
-const SIGNS_OUT = "Everyone signed in with its current key is signed out.";
-const CONFIRM: Record<Asking["kind"], (role: Role) => { title: string; description: string; label: string }> = {
-  rotate: (role) => ({
-    title: `Issue a new key for ${role.name}?`,
-    description: `Its current key stops working. ${SIGNS_OUT}`,
-    label: "Issue new key",
-  }),
-  revoke: (role) => ({
-    title: `Revoke ${role.name}’s key?`,
-    description: `Nobody can sign in as ${role.name} until you issue a new key. ${SIGNS_OUT}`,
-    label: "Revoke key",
-  }),
-  delete: (role) => ({
-    title: `Delete ${role.name}?`,
-    description: `Its key stops working. ${SIGNS_OUT}`,
-    label: "Delete role",
-  }),
-};
-
-/** A new key, shown this once. */
-function KeyDialog({ issued, onClose }: { issued: { role: Role; key: string } | null; onClose: () => void }) {
-  return (
-    <Dialog open={!!issued} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        title={`${issued?.role.name ?? "Role"}’s key`}
-        description="Copy it now: it won’t be shown again. Sign in with it, or send it as Authorization: Bearer <key>."
-        footer={
-          <Button size="sm" onClick={onClose}>
-            Done
-          </Button>
-        }
-      >
-        <div className="flex items-center gap-2 rounded-(--control-r) bg-surface-2 py-1 pl-3 pr-1">
-          <code className="mono min-w-0 flex-1 truncate text-xs" aria-label="Key">
-            {issued?.key}
-          </code>
-          <CopyButton text={issued?.key ?? ""} label="Copy" size="sm" />
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -233,7 +166,7 @@ function RoleDialog({ role, onClose }: { role: Role | null; onClose: () => void 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title={role ? `Edit ${role.name}` : "New role"}
-        description={role ? "Changes apply to its next request: nobody signs out." : "It gets no key yet: issue one from its menu."}
+        description={role ? "Changes apply to its members’ next request: nobody signs out." : "Then give it to people on the Members page."}
         width="34rem"
         footer={
           <>
@@ -256,7 +189,7 @@ function RoleDialog({ role, onClose }: { role: Role | null; onClose: () => void 
                     key={spec.permission}
                     size="sm"
                     label={spec.title}
-                    description={spec.permission === MANAGES_ROLES ? "It can change any role, its own too: as good as the owner’s key." : undefined}
+                    description={spec.permission === MANAGES_ROLES ? "It can change anyone’s role and every role, its own too: as good as the owner’s key." : undefined}
                     checked={held.has(spec.permission)}
                     onCheckedChange={(on) => toggle(spec.permission, on)}
                   />

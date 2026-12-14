@@ -62,8 +62,8 @@ function useOpenPages() {
 
 /**
  * The account's menu (pui's UserMenu) behind its avatar: in the header, or at the foot of the
- * sidebar's rail, opening toward the page. A key signs in, not a person, so the identity is
- * the key's role ("Owner" for APP_ACCESS_KEY), shared by every browser; then sounds, the API
+ * sidebar's rail, opening toward the page. The identity is the member whose key signed in,
+ * with their role under their name ("Owner" for APP_ACCESS_KEY); then sounds, the API
  * reference outside production, the light/dark/system switch, and sign out.
  */
 function AccountMenu({ placement }: { placement: "header" | "rail" }) {
@@ -75,7 +75,7 @@ function AccountMenu({ placement }: { placement: "header" | "rail" }) {
   const docs = useHealth().data?.environment !== "production";
   return (
     <UserMenu
-      user={{ name: who.name, email: who.owner ? "The owner’s key: every permission" : "Signed in with this role’s key" }}
+      user={who.member ? { name: who.member.name, email: who.role?.name ?? "" } : { name: "Owner", email: "The owner’s key: every permission" }}
       align={placement === "rail" ? "start" : "end"}
       showTheme
       theme={theme}

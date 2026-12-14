@@ -15,6 +15,7 @@ export const PAGE_ACCESS: Record<string, Permission[]> = {
   "/prompts": ["prompts.view"],
   "/usage": ["usage.view"],
   "/configure/providers": ["providers.view"],
+  "/configure/members": ["roles.manage"],
   "/configure/roles": ["roles.manage"],
   ...MODULE_ACCESS,
 };

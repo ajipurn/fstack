@@ -14,14 +14,13 @@ const SPECS: PermissionSpec[] = [
   { permission: "prompts.view", area: "Prompts", title: "View prompts" },
   { permission: "prompts.edit", area: "Prompts", title: "Edit, publish and delete prompts" },
   { permission: "usage.view", area: "Usage", title: "View usage" },
-  { permission: "roles.manage", area: "Roles", title: "Manage roles and their keys" },
+  { permission: "roles.manage", area: "Roles", title: "Manage members and roles" },
 ];
-const role = (id: string, name: string, permissions: string[], key: boolean): Role => ({
+const role = (id: string, name: string, permissions: string[], members: number): Role => ({
   id,
   name,
   permissions,
-  has_key: key,
-  key_created_at: key ? "2026-12-01T00:00:00Z" : null,
+  members,
   created_at: "2026-12-01T00:00:00Z",
   updated_at: "2026-12-01T00:00:00Z",
 });
@@ -42,7 +41,7 @@ async function menu(name: string, item: string) {
     trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
     trigger.click();
   });
-  const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.trim() === item)!;
+  const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.trim().startsWith(item))!;
   await act(async () => entry.click());
   await settle();
 }
@@ -55,13 +54,12 @@ beforeEach(async () => {
     const method = init.method ?? "GET";
     if (method === "GET") {
       if (url.endsWith("/roles/permissions")) return Response.json(SPECS);
-      if (url.endsWith("/roles")) return Response.json([role("r1", "Editors", ["prompts.view", "prompts.edit"], true), role("r2", "Readers", ["usage.view"], false)]);
+      if (url.endsWith("/roles")) return Response.json([role("r1", "Editors", ["prompts.view", "prompts.edit"], 3), role("r2", "Readers", ["usage.view"], 0)]);
       return Response.json(null);
     }
     requests.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : undefined });
     if (method === "DELETE") return new Response(null, { status: 204 });
-    if (url.endsWith("/key")) return Response.json({ key: "the-new-key-0123456789" }, { status: 201 });
-    return Response.json(role("r3", "Auditors", ["prompts.view"], false), { status: 201 });
+    return Response.json(role("r3", "Auditors", ["prompts.view"], 0), { status: 201 });
   });
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
@@ -81,10 +79,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("lists each role with how many permissions it has and whether it has a key", () => {
-  expect(row("Editors").textContent).toContain("2");
-  expect(row("Editors").textContent).toContain("Issued");
-  expect(row("Readers").textContent).toContain("No key");
+const cells = (name: string) => [...row(name).querySelectorAll("td")].map((td) => td.textContent?.trim());
+
+it("lists each role with how many permissions and how many members it has", () => {
+  expect(cells("Editors")).toEqual(expect.arrayContaining(["Editors", "2", "3"]));
+  expect(cells("Readers")).toEqual(expect.arrayContaining(["Readers", "1", "0"]));
+  const headers = [...document.querySelectorAll("thead th")].map((th) => th.textContent?.trim()).filter(Boolean);
+  expect(headers).toEqual(["Role", "Permissions", "Members", "Updated", "Actions"]);
 });
 
 it("creates a role from the API's checklist, grouped by area, in its order", async () => {
@@ -99,26 +100,21 @@ it("creates a role from the API's checklist, grouped by area, in its order", asy
     name.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const tick = (title: string) => [...dialog.querySelectorAll<HTMLElement>('[role="checkbox"]')].find((box) => box.closest("label, div")?.textContent?.includes(title))!;
-  await act(async () => tick("Manage roles").click());
+  await act(async () => tick("Manage members and roles").click());
   await act(async () => tick("View prompts").click());
   expect(dialog.textContent).toContain("as good as the owner’s key");
   await click("Create role");
   expect(requests).toEqual([{ method: "POST", url: "/api/roles", body: { name: "Auditors", permissions: ["prompts.view", "roles.manage"] } }]);
 });
 
-it("shows a new key once, and asks before it revokes one", async () => {
-  await menu("Readers", "Issue key");
-  expect(requests).toEqual([{ method: "POST", url: "/api/roles/r2/key", body: {} }]);
-  // Only the key: choosing from the row's menu doesn't also open the row.
-  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-  const shown = document.querySelector('[role="dialog"]')!;
-  expect(shown.querySelector('[aria-label="Key"]')?.textContent).toBe("the-new-key-0123456789");
-  expect(shown.textContent).toContain("won’t be shown again");
-  await click("Done");
-  expect(document.body.textContent).not.toContain("the-new-key-0123456789");
+it("deletes a role nobody holds after asking, and not one that has members", async () => {
+  await menu("Editors", "Delete");
+  expect(document.body.textContent).toContain("Move its members to another role first");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(requests).toEqual([]);
 
-  await menu("Editors", "Revoke key");
-  expect(requests).toHaveLength(1);
-  await click("Revoke key");
-  expect(requests.at(-1)).toEqual({ method: "DELETE", url: "/api/roles/r1/key", body: undefined });
+  await menu("Readers", "Delete");
+  expect(requests).toEqual([]);
+  await click("Delete role");
+  expect(requests).toEqual([{ method: "DELETE", url: "/api/roles/r2", body: undefined }]);
 });

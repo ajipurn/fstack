@@ -24,8 +24,9 @@ export const EVERY_PERMISSION: Permission[] = [
   "roles.manage",
 ];
 
-/** Signs the shared query client in, as the owner's key or as a role holding `permissions`:
- *  a page rendered alone, outside Root's gate, has no session, and `useCan` is false. */
-export function signIn(permissions: Permission[] = EVERY_PERMISSION, role: Session["role"] = null) {
-  queryClient.setQueryData<Session>(keys.session, { via: "dashboard", csrf_token: "", role, permissions });
+/** Signs the shared query client in, as the owner's key or as a member whose role holds
+ *  `permissions`: a page rendered alone, outside Root's gate, has no session, and `useCan`
+ *  is false. */
+export function signIn(permissions: Permission[] = EVERY_PERMISSION, role: Session["role"] = null, member: Session["member"] = null) {
+  queryClient.setQueryData<Session>(keys.session, { via: "dashboard", csrf_token: "", member, role, permissions });
 }

@@ -4,27 +4,45 @@ import type { Effort } from "pui/model-picker";
  *  "prompts.view". GET /api/roles/permissions lists them with their titles. */
 export type Permission = string;
 
-/** `via` is "dashboard" for the cookie session, "api" for a bearer key. `role` is null for
- *  the owner's key (APP_ACCESS_KEY), which holds every permission. */
+/** `via` is "dashboard" for the cookie session, "api" for a bearer key. `member` and `role`
+ *  are null for the owner's key (APP_ACCESS_KEY), which holds every permission. */
 export type Session = {
   via: "dashboard" | "api";
   csrf_token: string;
+  member: { id: string; name: string; email: string } | null;
   role: { id: string; name: string } | null;
   permissions: Permission[];
 };
 
 export type PermissionSpec = { permission: Permission; area: string; title: string };
 
-/** A role: what its key may do. The key itself is shown once, when it is issued. */
+/** A role: what its members may do. `members` counts them. */
 export type Role = {
   id: string;
   name: string;
   permissions: Permission[];
-  has_key: boolean;
-  key_created_at: string | null;
+  members: number;
   created_at: string;
   updated_at: string;
 };
+
+/** A person with a key of their own and one role. `last_seen_at` is null until the key is
+ *  first used: until then they are an invite. The key itself is shown once. */
+export type Member = {
+  id: string;
+  name: string;
+  email: string;
+  role_id: string;
+  last_seen_at: string | null;
+  key_created_at: string;
+  created_at: string;
+};
+
+/** GET /members: who has used their key, and who hasn't yet. */
+export type Members = { members: Member[]; invites: Member[] };
+
+/** A key as it is issued, shown this once. */
+export type IssuedKey = { id: string; email: string; key: string };
 
 export type ProviderKind = "openai" | "anthropic" | "bedrock" | "google";
 

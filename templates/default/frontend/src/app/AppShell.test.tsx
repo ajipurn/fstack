@@ -50,11 +50,11 @@ async function open(path: string) {
 
 const tabs = () => [...document.querySelectorAll('nav[aria-label="Main"] a')].map((a) => a.textContent?.trim());
 
-it("shows a role the pages it can open, and in place of one it can't, says so", async () => {
-  signIn(["prompts.view"], { id: "r1", name: "Readers" });
+it("shows a member the pages their role can open, and in place of one it can't, says so", async () => {
+  signIn(["prompts.view"], { id: "r1", name: "Readers" }, { id: "m1", name: "Jordan Blake", email: "jordan@example.com" });
   await open("/usage");
   expect(tabs()).toEqual(["Prompts", "Configure"]);
-  expect(document.querySelector('[aria-label^="Account menu, Readers"]')).toBeTruthy();
+  expect(document.querySelector('[aria-label^="Account menu, Jordan Blake"]')).toBeTruthy();
   expect(document.body.textContent).toContain("Your role can’t open this page");
   expect(document.body.textContent).not.toContain("Usage page");
 });
