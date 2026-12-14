@@ -2,6 +2,7 @@ import { Check } from "../../ui/icons";
 import { Combobox, type ComboboxOption } from "pui/combobox";
 import { SegmentedControl } from "pui/segmented-control";
 import { useMemo } from "react";
+import { LOOK_DEFAULTS } from "../../app/look";
 import { DEFAULT_TIME_ZONE } from "../../lib/format";
 import { useSaveSettings, useSettings } from "../../lib/hooks";
 import type { Accent, Density, NavPosition, Radius, Scale } from "../../lib/types";
@@ -155,12 +156,12 @@ export function AppearancePage() {
           <Field label="Accent" hint="Buttons, the current page, checks and focus rings. Project is the accent the project was made with.">
             <div role="radiogroup" aria-label="Accent" className="accent-options">
               {ACCENTS.map((accent) => (
-                <label key={accent.value} className="accent-option" data-selected={accent.value === (current.accent ?? "project") ? "" : undefined}>
+                <label key={accent.value} className="accent-option" data-selected={accent.value === (current.accent ?? LOOK_DEFAULTS.accent) ? "" : undefined}>
                   <input
                     type="radio"
                     name="accent"
                     value={accent.value}
-                    checked={accent.value === (current.accent ?? "project")}
+                    checked={accent.value === (current.accent ?? LOOK_DEFAULTS.accent)}
                     onChange={() => save.mutate({ accent: accent.value })}
                     className="sr-only"
                   />
@@ -173,7 +174,7 @@ export function AppearancePage() {
           <Field label="Density" hint="How tall every control and row is.">
             <SegmentedControl
               size="sm"
-              value={current.density ?? "compact"}
+              value={current.density ?? LOOK_DEFAULTS.density}
               onValueChange={(density) => save.mutate({ density })}
               options={DENSITIES}
             />
@@ -181,7 +182,7 @@ export function AppearancePage() {
           <Field label="Corners" hint="How round controls, menus, panels and dialogs are.">
             <SegmentedControl
               size="sm"
-              value={current.radius ?? "medium"}
+              value={current.radius ?? LOOK_DEFAULTS.radius}
               onValueChange={(radius) => save.mutate({ radius })}
               options={RADII}
             />
@@ -189,7 +190,7 @@ export function AppearancePage() {
           <Field label="Scale" hint="The size of text, spacing and controls.">
             <SegmentedControl
               size="sm"
-              value={String(current.scale ?? 95)}
+              value={String(current.scale ?? LOOK_DEFAULTS.scale)}
               onValueChange={(scale) => save.mutate({ scale: Number(scale) as Scale })}
               options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
             />

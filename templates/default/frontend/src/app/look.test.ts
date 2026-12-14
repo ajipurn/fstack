@@ -11,6 +11,6 @@ it("turns the look into <html> attributes, scale as a percent", () => {
 });
 
 it("gives what the settings leave out its default", () => {
-  expect(lookAttributes(undefined)).toEqual({ accent: "project", density: "compact", radius: "medium", scale: "95" });
+  expect(lookAttributes(undefined)).toEqual({ accent: "project", density: "default", radius: "large", scale: "100" });
   expect(lookAttributes({ accent: "rose" })).toEqual({ ...lookAttributes(LOOK_DEFAULTS), accent: "rose" });
 });

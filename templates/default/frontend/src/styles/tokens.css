@@ -178,16 +178,16 @@
 
 /* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
    :where(), so these win. Sizes and radii stay pui's, at the workspace's appearance
-   (Configure → Appearance, the attributes below): by default its compact density, a 95%
-   scale and its own rounding (controls xs 24 / sm 26.6 / md 34.2 / lg 41.8 px, 7.6px
-   control corners, 11.4px menus, 13.3px panels, 17.1px dialogs), the dense, tool-like
-   look. The app's scale above follows them. */
+   (Configure → Appearance, the attributes below): by default its default density, a 100%
+   scale and large corners, 1½ times its own rounding (controls xs 24 / sm 32 / md 40 /
+   lg 48 px, 12px control corners, 16px menus, 18px panels, 22px dialogs). The app's scale
+   above follows them. */
 :root {
   /* pui's PuiTheme options, set once for the page (portals too), at their defaults:
-     density="compact", scale={0.95}, radius="medium". */
-  --pui-row-adjust: -0.25rem;
-  --pui-scale: 0.95;
-  --pui-rounding: 1;
+     density="default", scale={1}, radius="large". */
+  --pui-row-adjust: 0rem;
+  --pui-scale: 1;
+  --pui-rounding: 1.5;
   --pui-font-body: var(--font-ui);
   --pui-font-display: var(--font-ui);
   --pui-background: var(--surface);
@@ -258,35 +258,35 @@
   --accent-ink: #121214;
 }
 
-/* Density moves every control's height: compact −4px (the default), default, comfortable +4px. */
-:root[data-density="default"] {
-  --pui-row-adjust: 0rem;
+/* Density moves every control's height: compact −4px, default (the default), comfortable +4px. */
+:root[data-density="compact"] {
+  --pui-row-adjust: -0.25rem;
 }
 :root[data-density="comfortable"] {
   --pui-row-adjust: 0.25rem;
 }
 
-/* Corners: pui's rounding times 0, ½, 1 (the default) or 1½; full makes controls pills. */
+/* Corners: pui's rounding times 0, ½, 1 or 1½ (the default); full makes controls pills. */
 :root[data-radius="none"] {
   --pui-rounding: 0;
 }
 :root[data-radius="small"] {
   --pui-rounding: 0.5;
 }
-:root[data-radius="large"] {
-  --pui-rounding: 1.5;
+:root[data-radius="medium"] {
+  --pui-rounding: 1;
 }
 :root[data-radius="full"] {
   --pui-rounding: 1.5;
   --pui-radius-control: var(--pui-radius-pill);
 }
 
-/* Scale: pui's type, spacing and controls, and the app's, which read --pui-scale (95% by default). */
+/* Scale: pui's type, spacing and controls, and the app's, which read --pui-scale (100% by default). */
 :root[data-scale="90"] {
   --pui-scale: 0.9;
 }
-:root[data-scale="100"] {
-  --pui-scale: 1;
+:root[data-scale="95"] {
+  --pui-scale: 0.95;
 }
 :root[data-scale="105"] {
   --pui-scale: 1.05;

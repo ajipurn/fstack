@@ -95,15 +95,15 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `glyph(IconName)` in the file that needs it, so `fstack update` never merges into the list.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
-- Everything is at the workspace's scale (`--pui-scale`, 95% unless Configure →
+- Everything is at the workspace's scale (`--pui-scale`, 100% unless Configure →
   Appearance says otherwise): pui's type, spacing and controls, and the app's text sizes and
   Tailwind spacing, which multiply by it.
   Text sizes before it: 13px body, 12px secondary, 20px page titles (`text-2xs` 11 …
   `text-xl` 20). Never a size that skips the scale.
 - Sizes are pui's at the workspace's density and rounding (`--pui-row-adjust` and
-  `--pui-rounding` in `styles/tokens.css`; by default compact and pui's own): xs 24 / sm
-  26.6 / md 34.2 / lg 41.8 px at the default 95% scale, each with pui's text, padding and
-  radius (7.6px control corners, 13.3px panels). The app's
+  `--pui-rounding` in `styles/tokens.css`; by default pui's default density and large
+  corners): xs 24 / sm 32 / md 40 / lg 48 px at the default 100% scale, each with pui's
+  text, padding and radius (12px control corners, 18px panels). The app's
   own control-like pieces (nav items, crumbs, the status icon, the account avatar) take the
   same scale from `styles/tokens.css` (`--control-h-*`,
   `--control-r-sm`, `--control-r`), and panels, cards and bars pui's panel radius

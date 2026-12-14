@@ -6,9 +6,9 @@ from app.services import audit
 DEFAULTS = {
     "nav_position": "side",
     "accent": "project",
-    "density": "compact",
-    "radius": "medium",
-    "scale": 95,
+    "density": "default",
+    "radius": "large",
+    "scale": 100,
     "timezone": "Asia/Jakarta",
 }
 

@@ -33,6 +33,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   the others leave, so its button (an agent's Delete, a provider's menu…) sits at the end
   of it however they are resized, and stays in view while a wide table scrolls sideways
   (`col-action` in `styles/pui.css`).
+- **The dashboard starts with default density, large corners and a 100% scale** (they
+  were compact, medium and 95%). A workspace that never saved its appearance takes the new
+  look after `fstack update`; Configure → Appearance sets Compact, Medium and 95% back. The
+  project's accent and Asia/Jakarta stay the defaults.
 
 ## 0.11.0 — 2026-12-14
 

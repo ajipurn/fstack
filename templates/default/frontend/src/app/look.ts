@@ -6,7 +6,7 @@ import type { WorkspaceSettings } from "../lib/types";
 /** The workspace's appearance: pui's theme options (Configure → Appearance). */
 export type Look = Pick<WorkspaceSettings, "accent" | "density" | "radius" | "scale">;
 
-export const LOOK_DEFAULTS: Look = { accent: "project", density: "compact", radius: "medium", scale: 95 };
+export const LOOK_DEFAULTS: Look = { accent: "project", density: "default", radius: "large", scale: 100 };
 
 /** The look as <html> data attributes, which styles/tokens.css turns into pui's and the app's
  *  tokens. A setting left out (settings remembered before it existed) takes its default. */
