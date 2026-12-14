@@ -1,21 +1,12 @@
-import logging
-
 from alembic import context
 from sqlalchemy import text
 
-from app.db.migrations import (
-    VERSION_TABLE,
-    adopt_legacy_version_table,
-    adopt_unprefixed,
-    ensure_database,
-    table_renames,
-)
+from app.db.migrations import VERSION_TABLE, ensure_database, refuse_merged
 from app.db.session import database_url, engine_for
 from app.db.tables import metadata
 
 config = context.config
 url = config.attributes.get("database_url") or database_url()
-log = logging.getLogger("alembic.env")
 
 
 def include_name(name: str | None, type_: str, parent_names: dict) -> bool:
@@ -52,15 +43,7 @@ else:
             if locked != 1:
                 raise RuntimeError("Another migration is running. Retry later.")
         try:
-            # Databases made by older versions: put their revision where Alembic looks
-            # for it, before any revision runs (0004 then renames their tables).
-            renames = table_renames(context.script)
-            if adopt_legacy_version_table(connection, renames):
-                log.warning("schema: moved the revision to %s", VERSION_TABLE)
-            revisions = {script.revision for script in context.script.walk_revisions()}
-            adopted = adopt_unprefixed(connection, revisions, renames)
-            if adopted:
-                log.warning("schema: adopted %d tables from before 0.4.0", len(adopted))
+            refuse_merged(connection)  # a revision merged into 0013: stop, nothing changed
             context.configure(connection=connection, compare_type=True, **options)
             with context.begin_transaction():
                 context.run_migrations()

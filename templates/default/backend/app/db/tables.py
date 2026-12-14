@@ -16,8 +16,7 @@ the typed reference services and tests use. Conventions:
   Another app's table with the same name as one of these would collide.
 - CHECK and foreign key names, which MySQL scopes to the whole database, carry the full
   table name (`ck_trans_jobs_valid_status`); index, unique and primary key names are per
-  table and drop the category prefix (`ix_jobs_status`). On SQLite, which only the tests
-  use, the CHECK and foreign keys revisions 0001–0003 made keep their fstack_ names.
+  table and drop the category prefix (`ix_jobs_status`).
 - tables a project added under the old rule (`fstack_widgets`) keep working: their index,
   unique and primary key names drop `fstack_` the same way, as their revisions made them.
 - a module's tables live in `app/db/tables_<m>.py` (app.core.discover), on this `metadata`
@@ -36,7 +35,7 @@ from sqlalchemy.dialects.mysql import LONGTEXT
 from app.core.discover import modules
 
 CATEGORIES = ("master_", "trans_", "sys_")
-# Before revision 0004 every table started with this, a project's own ones too.
+# The old naming rule: every table started with this. A project's own may still.
 LEGACY_PREFIX = "fstack_"
 
 
@@ -127,7 +126,7 @@ providers = sa.Table(
     sa.Column("catalog_id", sa.String(80), nullable=False, server_default=""),
     sa.Column("models", large_text(), nullable=False),  # JSON list[str]
     # JSON {"transcribe": [...], "speech": [...]}: the listed models each
-    # media capability can use. NULL = none listed (a provider saved before 0006).
+    # media capability can use. NULL = none listed.
     sa.Column("media_models", large_text(), nullable=True),
     sa.Column("encrypted_secret", large_text(), nullable=False),
     sa.Column("secret_hint", sa.String(40), nullable=False, server_default=""),

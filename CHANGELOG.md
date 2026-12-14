@@ -15,6 +15,18 @@ or template changes a project has to act on (a migration, a new dependency, a
   upgrade (offline, no `uv`) warns and updates with the installed fstack. `--no-upgrade`
   skips it.
 
+### Template (default)
+
+- **fstack's schema is one revision.** Its Alembic revisions 0001–0012 are merged into
+  0013 (`alembic/versions/20261214_0013_schema.py`), which makes every table, so a new
+  database runs one revision; fstack's next ones are 0014 and on. A database at 0013 has
+  nothing to run. One still at 0001–0012, or from before 0.7.0, is migrated with fstack
+  0.12.0's template first: `migrate` stops it, changing nothing, and says so. The code that
+  adopted databases from 0.3.0 to 0.6.0 is gone, and so are the tests of each merged
+  revision. A revision of your own whose `down_revision` names 0001–0012 (a merge
+  revision too) names `"0013"` instead. `fstack update` removes the merged files; one you
+  changed stays (`! kept`): delete it.
+
 ## 0.12.0 — 2026-12-14
 
 ### Template (default)

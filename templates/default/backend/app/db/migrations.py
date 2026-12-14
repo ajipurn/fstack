@@ -13,7 +13,6 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import BACKEND_ROOT
 from app.db.session import database_url, engine_for
-from app.db.tables import LEGACY_PREFIX
 
 # Alembic's bookkeeping is the framework's own machinery, so it's a sys_ table; having our
 # own keeps another app's Alembic in the same database on its `alembic_version`.
@@ -23,99 +22,32 @@ VERSION_TABLE = "sys_alembic_version"
 # thousand (1001–1999 for the first); a project's are Alembic's hex.
 FSTACK_REVISION = re.compile(r"\d{4}")
 
-# ── Databases made by older versions ─────────────────────────────────────────
-# 0.4.0–0.6.0 named every table fstack_* and kept the revision in fstack_alembic_version.
-# Revisions 0001–0003 still create those names; 0004 gives them master_/trans_/sys_ ones.
-LEGACY_VERSION_TABLE = f"{LEGACY_PREFIX}alembic_version"
-# Before 0.4.0 they had bare names and the revision was in `alembic_version`
-# (ai_tasks only exists before revision 0002).
-UNPREFIXED = (
-    "sessions",
-    "login_attempts",
-    "audit_events",
-    "providers",
-    "prompts",
-    "prompt_versions",
-    "model_prices",
-    "llm_calls",
-    "jobs",
-    "worker_heartbeats",
-    "ai_tasks",
-)
+# ── Databases from before the template's revisions were merged ────────────────
+# fstack's revisions 0001–0012 are merged into 0013. A database still at one of them (in
+# VERSION_TABLE, or, older still, in fstack_alembic_version or a bare alembic_version) is
+# migrated with fstack 0.12.0's template first: Alembic can't find those revisions here.
+MERGED = frozenset(f"{n:04d}" for n in range(1, 13))
+OLD_VERSION_TABLES = ("fstack_alembic_version", "alembic_version")
 
 
-def table_renames(script: ScriptDirectory) -> dict[str, str]:
-    """Revision 0004's map: a table's fstack_* name → its master_/trans_/sys_ one."""
-    return script.get_revision("0004").module.RENAMES
-
-
-def adopt_legacy_version_table(connection: sa.Connection, renames: dict[str, str]) -> bool:
-    """Move a 0.4.0–0.6.0 database's revision from LEGACY_VERSION_TABLE to VERSION_TABLE,
-    so Alembic finds it and runs what's left (revision 0004 renames the tables). Returns
-    whether it moved. Runs under the migration lock, before the revisions."""
+def refuse_merged(connection: sa.Connection) -> None:
+    """Stop before any revision runs on a database at a revision 0013 replaced. Another
+    app's history in `alembic_version` (Alembic's hex ids) isn't fstack's and doesn't count."""
     names = set(sa.inspect(connection).get_table_names())
-    if VERSION_TABLE in names or LEGACY_VERSION_TABLE not in names:
-        return False
-    _refuse_taken(names, {old: new for old, new in renames.items() if old in names})
-    _rename_tables(connection, [(LEGACY_VERSION_TABLE, VERSION_TABLE)])
-    connection.commit()
-    return True
-
-
-def adopt_unprefixed(
-    connection: sa.Connection, revisions: set[str], renames: dict[str, str]
-) -> list[str]:
-    """Give a database migrated before 0.4.0 the fstack_* names its next revisions expect.
-    Returns the tables renamed (none when there's nothing to adopt).
-
-    Such a database keeps its revision in `alembic_version` and fstack's tables under
-    their bare names. Only when that revision is one of ours, and those tables are
-    there, are they renamed and `alembic_version` becomes VERSION_TABLE; another
-    app's Alembic history is never touched. Revision 0004 then moves the tables to their
-    master_/trans_/sys_ names and renames their CHECK and foreign keys, which still have
-    the bare-name form (ck_jobs_…). Runs under the migration lock, before the revisions.
-    """
-    names = set(sa.inspect(connection).get_table_names())
-    if {VERSION_TABLE, LEGACY_VERSION_TABLE} & names or "alembic_version" not in names:
-        return []
-    if not {"prompts", "prompt_versions", "llm_calls"} <= names:
-        return []
-    stamped = {
-        row[0] for row in connection.execute(text("SELECT version_num FROM alembic_version"))
-    }
-    if not stamped or not stamped <= revisions:
-        return []
-    _refuse_taken(
-        names,
-        {old: new for old, new in renames.items() if old.removeprefix(LEGACY_PREFIX) in names},
-    )
-    renamed = [(name, LEGACY_PREFIX + name) for name in UNPREFIXED if name in names]
-    _rename_tables(connection, [*renamed, ("alembic_version", VERSION_TABLE)])
-    connection.commit()
-    return [new for _, new in renamed]
-
-
-def _refuse_taken(names: set[str], renames: dict[str, str]) -> None:
-    """Stop before anything changes when a name revision 0004 gives is already taken:
-    it would fail there, with the revision already moved where older code doesn't look."""
-    taken = sorted(new for new in renames.values() if new in names)
-    if taken:
-        raise RuntimeError(
-            "Revision 0004 renames fstack's tables, but this database already has"
-            f" {', '.join(taken)} (another app's, or another fstack project's)."
-            " Nothing was changed: give this project a database of its own."
-        )
-
-
-def _rename_tables(connection: sa.Connection, pairs: list[tuple[str, str]]) -> None:
     quote = connection.dialect.identifier_preparer.quote
-    if connection.dialect.name == "mysql":  # one atomic statement
-        connection.execute(
-            text("RENAME TABLE " + ", ".join(f"{quote(a)} TO {quote(b)}" for a, b in pairs))
+    stamped: set[str] = set()
+    for table in (VERSION_TABLE, *OLD_VERSION_TABLES):
+        if table in names:
+            stamped |= {
+                row[0]
+                for row in connection.execute(text(f"SELECT version_num FROM {quote(table)}"))
+            }
+    if old := sorted(stamped & MERGED):
+        raise RuntimeError(
+            f"This database is at fstack revision {old[-1]}, from before fstack merged its"
+            " revisions into 0013. Nothing was changed: migrate it with the project as it was"
+            " before this update (fstack 0.12.0's template), then migrate again."
         )
-    else:  # SQLite (tests)
-        for old, new in pairs:
-            connection.execute(text(f"ALTER TABLE {quote(old)} RENAME TO {quote(new)}"))
 
 
 def ensure_database(url: str | None = None) -> str | None:

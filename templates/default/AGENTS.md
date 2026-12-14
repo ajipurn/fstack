@@ -32,12 +32,15 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   table", so another app's table with the same name as one of ours would collide (two
   fstack projects can't share one). A table taken out of `tables.py` isn't dropped by
   autogenerate: write `op.drop_table` in the revision. CHECK and foreign key names carry
-  the full table name (MySQL; SQLite keeps what revisions 0001–0003 named them); index
-  names drop the category (`ix_jobs_status`). A project's own `fstack_*` tables from
-  before revision 0004 keep working; rename them in a revision of your own when you like.
+  the full table name; index names drop the category (`ix_jobs_status`). A project's own
+  `fstack_*` tables (the old naming rule) keep working; rename them in a revision of your
+  own when you like.
+- fstack's schema is one revision, 0013 (its 0001–0012 were merged into it): a new
+  database runs it, and fstack's next changes come as 0014 and on. A database still at
+  0001–0012 is migrated with fstack 0.12.0's template first; `migrate` stops it with that.
 - After `fstack update` adds revisions to a project with its own, join the two heads with
   `uv run python -m app.cli.merge_heads` (in `backend/`): a new database then runs the
-  project's revisions first, as existing ones did. Leave those revisions on the old names.
+  project's revisions first, as existing ones did.
 - Auth is one access key (`APP_ACCESS_KEY`): no users, no roles. Protected routes take
   `actor: Actor` — `{"id": "dashboard"}` (cookie session) or `{"id": "api"}` (bearer key).
 - New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
