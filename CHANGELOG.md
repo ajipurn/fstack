@@ -21,20 +21,20 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
-- **pui v0.5.4.** Run `bun install` in `frontend/` after `fstack update`.
-- **Members, each with their own key and role.** `APP_ACCESS_KEY` is the owner's key and
-  still does everything. Configure → Members (pui's `TeamMembers`) invites people by
-  address with a role and shows each one's key once; nothing is emailed. A key signs in to
-  the dashboard and works as a Bearer key, and an invite stays pending until its key is
-  first used. Admin, Editor and Viewer come with the database; Configure → Roles edits their
-  permissions (`app/core/permissions.py`) or adds roles. A new role or permission applies on
-  the member's next request; removing a member or giving them a new key ends their sessions.
+- **pui v0.5.5.** Run `bun install` in `frontend/` after `fstack update`.
+- **Members, each a name and a role with their own key.** `APP_ACCESS_KEY` is the owner's
+  key and still does everything. Configure → Members (pui's `TeamMembers` in `mode="add"`)
+  adds people by name with a role and shows each one's key once; New key replaces a lost
+  one. A key alone signs in to the dashboard, and it works as a Bearer key. Admin, Editor
+  and Viewer come with the database; Configure → Roles edits their permissions
+  (`app/core/permissions.py`) or adds roles. A new role or permission applies on the
+  member's next request; removing a member or giving them a new key ends their sessions.
   Every API route declares what it needs with `allowed(...)`, and
   `tests/test_permissions.py` fails on a route that declares nothing: give routes of your
   own `dependencies=[allowed(Permission.X)]`, or `allowed()` for every signed-in key. The
   dashboard hides the pages and controls a role can't use. Revision 0014 adds `sys_roles`
   (with the three roles), `sys_members`, `sys_sessions.member_id` and
-  `sys_audit_events.member_id`: run `uv run tasks.py migrate`. pui is v0.5.3. A member with
+  `sys_audit_events.member_id`: run `uv run tasks.py migrate`. A member with
   `roles.manage` can change any role and member, so treat it as the owner's key.
 - **The Playground is a studio, and compares two models.** A 20rem panel beside the chat
   holds the model (`ModelSettings`: the model, then Temperature, Max tokens and Retries as
