@@ -1,5 +1,5 @@
-"""Members and roles: sys_roles (what a role may do), sys_members (a person, their role and
-their key), and the member behind each session and audit event (`member_id`).
+"""Members and roles: sys_roles (what a role may do), sys_members (a person: their name, their
+role and their key), and the member behind each session and audit event (`member_id`).
 
 A session or event with no member is the owner's (APP_ACCESS_KEY), as every one before this
 was. Admin, Editor and Viewer are made here, so every database has them. Their permissions
@@ -107,7 +107,6 @@ def upgrade() -> None:
         "sys_members",
         sa.Column("id", sa.String(length=80), nullable=False),
         sa.Column("name", sa.String(length=160), nullable=False),
-        sa.Column("email", sa.String(length=320), nullable=False),
         sa.Column("role_id", sa.String(length=80), nullable=False),
         sa.Column("key_hash", sa.String(length=64), nullable=False),
         sa.Column("key_created_at", sa.String(length=40), nullable=False),
@@ -119,7 +118,7 @@ def upgrade() -> None:
             ["role_id"], ["sys_roles.id"], name=op.f("fk_sys_members_role_id_sys_roles")
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_members")),
-        sa.UniqueConstraint("email", name=op.f("uq_members_email")),
+        sa.UniqueConstraint("name", name=op.f("uq_members_name")),
         sa.UniqueConstraint("key_hash", name=op.f("uq_members_key_hash")),
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_bin",

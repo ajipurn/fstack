@@ -5,7 +5,7 @@ from fastapi import APIRouter
 
 from app.api.deps import DB, Actor, allowed
 from app.core.permissions import Permission
-from app.schemas.models import MemberInvite, MemberWrite
+from app.schemas.models import MemberWrite, NewMembers
 from app.services import members
 
 router = APIRouter(
@@ -15,15 +15,15 @@ router = APIRouter(
 
 @router.get("")
 def list_members(db: DB, _: Actor):
-    """`members` have used their key; `invites` haven't yet."""
+    """Every member; last_seen_at is null until their first sign-in."""
     return members.list_members(db)
 
 
-@router.post("/invite", status_code=201)
-def invite(body: MemberInvite, db: DB, actor: Actor):
-    """An invite per address, each with a key of its own, returned this once
-    ([{"id", "email", "key"}]). Nothing is emailed: hand each key over yourself."""
-    return members.invite(db, actor, body)
+@router.post("", status_code=201)
+def create_members(body: NewMembers, db: DB, actor: Actor):
+    """A member per name, each with a key of their own, returned this once
+    ([{"id", "name", "key"}]). Hand each key over yourself."""
+    return members.create(db, actor, body)
 
 
 @router.put("/{member_id}")
@@ -34,7 +34,7 @@ def update_member(member_id: str, body: MemberWrite, db: DB, actor: Actor):
 
 @router.delete("/{member_id}", status_code=204)
 def remove_member(member_id: str, db: DB, actor: Actor):
-    """A member or an invite: their key stops working and their sessions end."""
+    """Their key stops working and their sessions end."""
     members.remove(db, actor, member_id)
 
 

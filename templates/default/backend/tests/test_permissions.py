@@ -89,7 +89,7 @@ TABLE: dict[tuple[str, str], tuple[Permission, ...]] = {
     ("PUT", "/api/roles/{role_id}"): (P.ROLES_MANAGE,),
     ("DELETE", "/api/roles/{role_id}"): (P.ROLES_MANAGE,),
     ("GET", "/api/members"): (P.ROLES_MANAGE,),
-    ("POST", "/api/members/invite"): (P.ROLES_MANAGE,),
+    ("POST", "/api/members"): (P.ROLES_MANAGE,),
     ("PUT", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
     ("DELETE", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
     ("POST", "/api/members/{member_id}/key"): (P.ROLES_MANAGE,),
@@ -197,10 +197,10 @@ def member_key(api: TestClient, permissions: Iterable[Permission]) -> str:
         body = {"name": f"role {len(made)}", "permissions": sorted(wanted)}
         role = api.post("/api/roles", headers=owner, json=body)
         assert role.status_code == 201, role.text
-        invite = {"emails": [f"member{len(made)}@example.com"], "role_id": role.json()["id"]}
-        invited = api.post("/api/members/invite", headers=owner, json=invite)
-        assert invited.status_code == 201, invited.text
-        made[wanted] = invited.json()[0]["key"]
+        member = {"names": [f"Member {len(made)}"], "role_id": role.json()["id"]}
+        created = api.post("/api/members", headers=owner, json=member)
+        assert created.status_code == 201, created.text
+        made[wanted] = created.json()[0]["key"]
     return made[wanted]
 
 

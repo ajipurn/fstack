@@ -99,19 +99,19 @@ roles = sa.Table(
     **MYSQL,
 )
 
-# A person who may sign in, with one role and a key of their own (services/members.py).
+# A person who may sign in: a name, one role and a key of their own (services/members.py).
 # The owner's key (APP_ACCESS_KEY) is no row: it may do everything.
 members = sa.Table(
     "sys_members",
     metadata,
     sa.Column("id", sa.String(80), primary_key=True),
-    sa.Column("name", sa.String(160), nullable=False),
-    sa.Column("email", sa.String(320), nullable=False, unique=True),  # lower-case
+    # Unique; members.py also refuses a name that differs from a member's only in case.
+    sa.Column("name", sa.String(160), nullable=False, unique=True),
     sa.Column("role_id", sa.String(80), sa.ForeignKey("sys_roles.id"), nullable=False),
     # sha256 of their key (security.digest). The key itself is shown once and never stored.
     sa.Column("key_hash", sa.String(64), nullable=False, unique=True),
     ts("key_created_at"),
-    # The key's first use, then each sign-in. NULL = an invite: the key was never used.
+    # Their last sign-in in the dashboard; NULL = never. Bearer calls write nothing.
     ts("last_seen_at", nullable=True),
     sa.Column("created_by", sa.String(80), nullable=True),
     ts("created_at"),

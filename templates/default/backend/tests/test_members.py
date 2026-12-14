@@ -2,6 +2,7 @@
 browser and over Bearer, and may do what their role allows, read on every request. Removing
 a member or issuing them a new key ends what the old key opened."""
 
+import json
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -51,12 +52,12 @@ def bearer(key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"}
 
 
-def invite(owner: TestClient, email: str, role_id: str = "viewer") -> tuple[str, str]:
+def add(owner: TestClient, name: str, role_id: str = "viewer") -> tuple[str, str]:
     """The new member's id and key."""
-    response = owner.post("/api/members/invite", json={"emails": [email], "role_id": role_id})
+    response = owner.post("/api/members", json={"names": [name], "role_id": role_id})
     assert response.status_code == 201, response.text
     [made] = response.json()
-    assert made["email"] == email
+    assert set(made) == {"id", "name", "key"} and made["name"] == name
     return made["id"], made["key"]
 
 
@@ -66,10 +67,9 @@ def make_role(owner: TestClient, name: str, *permissions: str) -> str:
     return role.json()["id"]
 
 
-def listed(owner: TestClient) -> dict[str, list[str]]:
-    """The addresses of the members, and of the invites."""
-    body = owner.get("/api/members").json()
-    return {group: [row["email"] for row in rows] for group, rows in body.items()}
+def listed(owner: TestClient) -> dict[str, str | None]:
+    """Each member's name, and when they last signed in."""
+    return {row["name"]: row["last_seen_at"] for row in owner.get("/api/members").json()}
 
 
 # ── keys ─────────────────────────────────────────────────────────────────────
@@ -89,16 +89,12 @@ def test_the_owner_may_do_everything(owner: TestClient, browser: TestClient) -> 
 def test_a_members_key_signs_in_and_works_over_bearer(
     owner: TestClient, browser: TestClient
 ) -> None:
-    member_id, key = invite(owner, "jordan.blake@example.com")
+    member_id, key = add(owner, "Jordan Blake")
     signed_in = sign_in(browser, key)
     me = browser.get("/api/auth/me").json()
     assert me == signed_in
     assert me["via"] == "dashboard"
-    assert me["member"] == {
-        "id": member_id,
-        "name": "Jordan Blake",
-        "email": "jordan.blake@example.com",
-    }
+    assert me["member"] == {"id": member_id, "name": "Jordan Blake"}
     assert me["role"] == {"id": "viewer", "name": "Viewer"}
     assert browser.get("/api/prompts").status_code == 200
     assert browser.post("/api/prompts", json={}).status_code == 403
@@ -111,21 +107,21 @@ def test_a_members_key_signs_in_and_works_over_bearer(
     assert "worker" in health  # a member's key counts as signed in
 
 
-def test_an_invite_becomes_a_member_when_its_key_is_first_used(
+def test_a_member_is_listed_at_once_and_seen_when_they_sign_in(
     owner: TestClient, browser: TestClient
 ) -> None:
-    _, over_api = invite(owner, "ana@example.com")
-    _, in_browser = invite(owner, "ben@example.com")
-    assert listed(owner) == {"members": [], "invites": ["ana@example.com", "ben@example.com"]}
+    _, over_api = add(owner, "Ana")
+    _, in_browser = add(owner, "Ben")
+    assert listed(owner) == {"Ana": None, "Ben": None}
     assert browser.get("/api/prompts", headers=bearer(over_api)).status_code == 200
-    assert listed(owner) == {"members": ["ana@example.com"], "invites": ["ben@example.com"]}
+    assert listed(owner) == {"Ana": None, "Ben": None}  # a Bearer call is no sign-in
     sign_in(browser, in_browser)
-    assert listed(owner) == {"members": ["ana@example.com", "ben@example.com"], "invites": []}
-    assert all(m["last_seen_at"] for m in owner.get("/api/members").json()["members"])
+    seen = listed(owner)
+    assert seen["Ana"] is None and seen["Ben"]
 
 
 def test_a_role_change_applies_on_the_next_request(owner: TestClient, browser: TestClient) -> None:
-    member_id, key = invite(owner, "jo@example.com")
+    member_id, key = add(owner, "jo")
     sign_in(browser, key)
     assert browser.post("/api/prompts", json={}).status_code == 403
 
@@ -142,7 +138,7 @@ def test_a_role_change_applies_on_the_next_request(owner: TestClient, browser: T
 
 def test_permission_edits_apply_on_the_next_request(owner: TestClient, browser: TestClient) -> None:
     role_id = make_role(owner, "Readers", "prompts.view")
-    _, key = invite(owner, "reader@example.com", role_id)
+    _, key = add(owner, "Reader", role_id)
     sign_in(browser, key)
     assert browser.get("/api/prompts").status_code == 200
 
@@ -168,8 +164,8 @@ def remove(owner: TestClient, member_id: str) -> None:
 def test_a_new_key_or_removing_the_member_ends_what_the_old_key_opened(
     app: FastAPI, owner: TestClient, browser: TestClient, end: Callable[[TestClient, str], None]
 ) -> None:
-    member_id, key = invite(owner, "leaving@example.com")
-    _, other_key = invite(owner, "staying@example.com")
+    member_id, key = add(owner, "Leaving")
+    _, other_key = add(owner, "Staying")
     sign_in(browser, key)
     with TestClient(app) as other:
         sign_in(other, other_key)
@@ -183,7 +179,7 @@ def test_a_new_key_or_removing_the_member_ends_what_the_old_key_opened(
 
 
 def test_a_new_key_signs_in_in_place_of_the_old_one(owner: TestClient, browser: TestClient) -> None:
-    member_id, _ = invite(owner, "jo@example.com")
+    member_id, _ = add(owner, "Jo")
     issued = owner.post(f"/api/members/{member_id}/key")
     assert issued.status_code == 201
     assert sign_in(browser, issued.json()["key"])["member"]["id"] == member_id
@@ -194,7 +190,7 @@ def test_a_session_opened_with_a_key_since_replaced_is_refused(
     app: FastAPI, owner: TestClient, browser: TestClient
 ) -> None:
     """Even one a new key's clean-up missed (written while the new key committed)."""
-    member_id, key = invite(owner, "jo@example.com")
+    member_id, key = add(owner, "Jo")
     sign_in(browser, key)
     with transaction(app.state.database_url) as db:
         db.execute("UPDATE sys_members SET key_hash=? WHERE id=?", (digest("newer"), member_id))
@@ -204,7 +200,7 @@ def test_a_session_opened_with_a_key_since_replaced_is_refused(
 def test_the_owners_key_and_a_members_are_separate(
     owner: TestClient, browser: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, key = invite(owner, "jo@example.com")
+    _, key = add(owner, "Jo")
     sign_in(browser, key)
     sign_in(owner, ACCESS_KEY)  # signing in clears stale sessions: never a member's
     assert browser.get("/api/auth/me").status_code == 200
@@ -214,75 +210,84 @@ def test_the_owners_key_and_a_members_are_separate(
     assert browser.get("/api/auth/me").status_code == 200
 
 
-# ── invites ──────────────────────────────────────────────────────────────────
+# ── names ────────────────────────────────────────────────────────────────────
 
 
-def test_inviting_an_address_already_held_invites_nobody(owner: TestClient) -> None:
-    invite(owner, "ana@example.com")
-    taken = owner.post(
-        "/api/members/invite",
-        json={"emails": ["new@example.com", "ANA@example.com"], "role_id": "viewer"},
+def test_a_name_already_taken_whatever_its_case_adds_nobody(
+    owner: TestClient, browser: TestClient
+) -> None:
+    _, key = add(owner, "Jordan Blake")
+    sign_in(browser, key)
+    sam_id, _ = add(owner, "Sam Lee")  # never signed in
+    one = owner.post("/api/members", json={"names": ["jordan blake"], "role_id": "viewer"})
+    assert one.status_code == 409
+    assert one.json() == {"detail": "Jordan Blake is already a member."}
+    both = owner.post(
+        "/api/members",
+        json={"names": ["Ana", "SAM LEE", "Jordan Blake"], "role_id": "viewer"},
     )
+    assert both.status_code == 409
+    assert both.json() == {"detail": "Jordan Blake and Sam Lee are already members."}
+    add(owner, "Zoë Çelik")
+    accented = owner.post("/api/members", json={"names": ["ZOË ÇELIK"], "role_id": "viewer"})
+    assert accented.status_code == 409
+    assert list(listed(owner)) == ["Jordan Blake", "Sam Lee", "Zoë Çelik"]
+
+    taken = owner.put(f"/api/members/{sam_id}", json={"role_id": "viewer", "name": "JORDAN blake"})
     assert taken.status_code == 409
-    assert taken.json() == {"detail": "ana@example.com is already a member."}
-    assert listed(owner) == {"members": [], "invites": ["ana@example.com"]}
+    recased = owner.put(f"/api/members/{sam_id}", json={"role_id": "viewer", "name": "sam lee"})
+    assert recased.status_code == 200 and recased.json()["name"] == "sam lee"
 
 
-def test_invites_are_checked(owner: TestClient) -> None:
+def test_new_members_are_checked(owner: TestClient) -> None:
     twice = owner.post(
-        "/api/members/invite",
-        json={"emails": ["Jo@Example.com", "jo@example.com"], "role_id": "editor"},
+        "/api/members",
+        json={"names": ["  Jo  ", "Sam", "jo", "JO"], "role_id": "editor"},
     )
     assert twice.status_code == 201
-    assert [m["email"] for m in twice.json()] == ["jo@example.com"]
-    bad = owner.post("/api/members/invite", json={"emails": ["jo"], "role_id": "viewer"})
-    assert bad.status_code == 422
-    none = owner.post("/api/members/invite", json={"emails": [], "role_id": "viewer"})
-    assert none.status_code == 422
-    unknown = owner.post("/api/members/invite", json={"emails": ["x@y.io"], "role_id": "nope"})
+    assert [m["name"] for m in twice.json()] == ["Jo", "Sam"]
+    for names in ([], [""], ["   "], ["x" * 161], [f"Person {n}" for n in range(51)]):
+        refused = owner.post("/api/members", json={"names": names, "role_id": "viewer"})
+        assert refused.status_code == 422, names
+    longest = owner.post("/api/members", json={"names": ["x" * 160], "role_id": "viewer"})
+    assert longest.status_code == 201
+    unknown = owner.post("/api/members", json={"names": ["Kim"], "role_id": "nope"})
     assert unknown.status_code == 404
-    assert listed(owner) == {"members": [], "invites": ["jo@example.com"]}
+    assert list(listed(owner)) == ["Jo", "Sam", "x" * 160]
 
 
 def test_members_are_listed_without_their_keys_and_their_acts_name_them(
     app: FastAPI, owner: TestClient, browser: TestClient
 ) -> None:
-    admin_id, admin_key = invite(owner, "admin@example.com", "admin")
-    _, key = invite(owner, "jo@example.com")
+    admin_id, admin_key = add(owner, "Admin Person", "admin")
+    _, key = add(owner, "Jo")
     text = owner.get("/api/members").text
     assert admin_key not in text and key not in text and "key_hash" not in text
-    [row, _] = owner.get("/api/members").json()["invites"]
-    assert set(row) == {
-        "id",
-        "name",
-        "email",
-        "role_id",
-        "last_seen_at",
-        "key_created_at",
-        "created_at",
-    }
+    [row, _] = owner.get("/api/members").json()
+    assert set(row) == {"id", "name", "role_id", "last_seen_at", "key_created_at", "created_at"}
     made = browser.post(
-        "/api/members/invite",
+        "/api/members",
         headers=bearer(admin_key),
-        json={"emails": ["by-admin@example.com"], "role_id": "viewer"},
+        json={"names": ["By Admin"], "role_id": "viewer"},
     )
     assert made.status_code == 201
     with transaction(app.state.database_url) as db:
         by_owner = audit.recent(db, f"member:{admin_id}")
         by_admin = audit.recent(db, f"member:{made.json()[0]['id']}")
-    assert [(e["action"], e["member_id"]) for e in by_owner] == [("member.invited", None)]
-    assert [(e["action"], e["member_id"]) for e in by_admin] == [("member.invited", admin_id)]
+    assert [(e["action"], e["member_id"]) for e in by_owner] == [("member.created", None)]
+    assert [(e["action"], e["member_id"]) for e in by_admin] == [("member.created", admin_id)]
+    assert json.loads(by_admin[0]["detail"]) == {"name": "By Admin", "role_id": "viewer"}
 
 
 def test_members_and_roles_need_roles_manage(owner: TestClient, browser: TestClient) -> None:
     role_id = make_role(owner, "All but roles", *(p for p in ALL if p != P.ROLES_MANAGE))
-    _, key = invite(owner, "jo@example.com", role_id)
+    _, key = add(owner, "Jo", role_id)
     sign_in(browser, key)
     assert browser.get("/api/members").status_code == 403
-    body = {"emails": ["me@example.com"], "role_id": "admin"}
-    assert browser.post("/api/members/invite", json=body).status_code == 403
+    body = {"names": ["Me"], "role_id": "admin"}
+    assert browser.post("/api/members", json=body).status_code == 403
     assert browser.get("/api/roles").status_code == 403
-    _, admin = invite(owner, "admin@example.com", "admin")
+    _, admin = add(owner, "Admin Person", "admin")
     assert browser.get("/api/members", headers=bearer(admin)).status_code == 200
 
 
@@ -314,7 +319,7 @@ def test_admin_editor_and_viewer_are_there_from_the_start(owner: TestClient) -> 
 
 
 def test_a_role_with_members_cant_be_deleted(owner: TestClient) -> None:
-    member_id, _ = invite(owner, "jo@example.com", "editor")
+    member_id, _ = add(owner, "Jo", "editor")
     editor = next(r for r in owner.get("/api/roles").json() if r["id"] == "editor")
     assert editor["members"] == 1
     refused = owner.delete("/api/roles/editor")
@@ -352,7 +357,7 @@ def test_a_permission_the_code_no_longer_lists_is_dropped(
     app: FastAPI, owner: TestClient, browser: TestClient
 ) -> None:
     role_id = make_role(owner, "Old", "prompts.view")
-    _, key = invite(owner, "jo@example.com", role_id)
+    _, key = add(owner, "Jo", role_id)
     with transaction(app.state.database_url) as db:
         db.execute(
             "UPDATE sys_roles SET permissions=? WHERE id=?",

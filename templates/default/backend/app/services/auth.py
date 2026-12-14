@@ -28,7 +28,7 @@ WINDOW_SECONDS = 15 * 60
 
 DASHBOARD = {"id": "dashboard"}  # actor for browser sessions
 API = {"id": "api"}  # actor for bearer-key requests
-# Who a key is: the member ({"id", "name", "email"}), their role ({"id", "name"}) and what it
+# Who a key is: the member ({"id", "name"}), their role ({"id", "name"}) and what it
 # may do. The owner is no member and has no role.
 OWNER: dict[str, Any] = {"member": None, "role": None, "permissions": ALL}
 
@@ -63,7 +63,7 @@ def key_matches(candidate: str) -> bool:
 
 def _member_access(row: Any) -> dict[str, Any]:
     return {
-        "member": {"id": row["member_id"], "name": row["name"], "email": row["email"]},
+        "member": {"id": row["member_id"], "name": row["name"]},
         "role": {"id": row["role_id"], "name": row["role_name"]},
         "permissions": parse(loads(row["permissions"], [])),
     }
@@ -71,7 +71,7 @@ def _member_access(row: Any) -> dict[str, Any]:
 
 def _member_by_key(db: Connection, key: str) -> Any:
     return db.execute(
-        "SELECT m.id AS member_id, m.name, m.email, m.key_hash, m.last_seen_at,"
+        "SELECT m.id AS member_id, m.name, m.key_hash,"
         " r.id AS role_id, r.name AS role_name, r.permissions"
         " FROM sys_members m JOIN sys_roles r ON r.id = m.role_id WHERE m.key_hash=?",
         (digest(key),),
@@ -79,19 +79,12 @@ def _member_by_key(db: Connection, key: str) -> Any:
 
 
 def bearer(db: Connection, key: str) -> dict[str, Any] | None:
-    """Who an `Authorization: Bearer` key is: the owner, a member, or nobody (None). An
-    invite's first use of its key makes it a member (last_seen_at); later uses write nothing."""
+    """Who an `Authorization: Bearer` key is: the owner, a member, or nobody (None). It
+    writes nothing: a member's last_seen_at is their last sign-in."""
     if key_matches(key):
         return OWNER
     row = _member_by_key(db, key)
-    if row is None:
-        return None
-    if row["last_seen_at"] is None:
-        db.execute(
-            "UPDATE sys_members SET last_seen_at=? WHERE id=? AND last_seen_at IS NULL",
-            (stamp(), row["member_id"]),
-        )
-    return _member_access(row)
+    return _member_access(row) if row else None
 
 
 def login(db: Connection, key: str, ip: str = "") -> Session | Literal["locked", "invalid"]:
@@ -151,7 +144,7 @@ def session_for(db: Connection, token: str) -> dict[str, Any] | None:
     if not token:
         return None
     row = db.execute(
-        "SELECT s.csrf_token, s.key_id, s.member_id, m.name, m.email, m.key_hash,"
+        "SELECT s.csrf_token, s.key_id, s.member_id, m.name, m.key_hash,"
         " r.id AS role_id, r.name AS role_name, r.permissions"
         " FROM sys_sessions s LEFT JOIN sys_members m ON m.id = s.member_id"
         " LEFT JOIN sys_roles r ON r.id = m.role_id"

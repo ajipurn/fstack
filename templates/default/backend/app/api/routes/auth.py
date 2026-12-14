@@ -14,8 +14,8 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def whoami(via: str, csrf_token: str, access: dict[str, Any]) -> dict[str, Any]:
-    """Who signed in: how, the member ({"id", "name", "email"}) and their role ({"id",
-    "name"}), both null for the owner's key, and what they may do, in the registry's order.
+    """Who signed in: how, the member ({"id", "name"}) and their role ({"id", "name"}), both
+    null for the owner's key, and what they may do, in the registry's order.
     The dashboard shows and hides what it offers by this; the routes' gates decide."""
     return {
         "via": via,
