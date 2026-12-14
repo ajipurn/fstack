@@ -241,6 +241,7 @@ export function ProvidersPage() {
       </Panel>
       {editing && <ProviderDialog provider={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
+        size="sm"
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={`Delete ${deleting?.name ?? "provider"}?`}

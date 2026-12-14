@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { openingTag, SOURCES } from "./sourceScan";
 
-const BUTTONS = /<(Button|IconButton|ButtonLink|FileButton)\b/g;
+// ConfirmDialog draws its own Cancel and Confirm, at the size it is given.
+const BUTTONS = /<(Button|IconButton|ButtonLink|FileButton|ConfirmDialog)\b/g;
 
 /** pui's buttons default to md, a size the dashboard never uses: each one names its size,
  *  sm (page headers, toolbars, panel heads, dialogs, empty states, forms) or xs (panel feet

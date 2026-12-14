@@ -360,6 +360,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   row deletes are `ghost-danger`, and reads Delete agent, Delete session, Delete prompt or
   Delete recording; `ui/deleteButtons.test.ts` fails on a button that deletes in any other
   variant.
+- **A confirmation's buttons are sm, as every other dialog's.** Each ConfirmDialog takes
+  pui's `size="sm"` for its Cancel and Confirm (pui drew them md), and
+  `ui/buttonSizes.test.ts` now holds ConfirmDialog to a size too.
 - **An agent's sessions can be ticked and deleted together**, as agents and prompts can:
   a row's checkbox shows on hover and ticked sessions bring up the SelectionToolbar.
   `DeleteSessionDialog` takes `sessionIds`, and `useDeleteAgentSession(agentId)` is now

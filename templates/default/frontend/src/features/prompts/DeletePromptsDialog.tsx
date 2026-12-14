@@ -20,6 +20,7 @@ export function DeletePromptsDialog({
   const one = prompts.length === 1;
   return (
     <ConfirmDialog
+      size="sm"
       open={open}
       onOpenChange={onOpenChange}
       title={one ? `Delete ${only.name}?` : `Delete ${prompts.length} prompts?`}

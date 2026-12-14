@@ -80,6 +80,7 @@ export function UsagePage() {
         </div>
       </div>
       <ConfirmDialog
+        size="sm"
         open={clearing}
         onOpenChange={setClearing}
         title="Clear all usage?"

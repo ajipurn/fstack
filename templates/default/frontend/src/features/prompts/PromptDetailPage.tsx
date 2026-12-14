@@ -163,6 +163,7 @@ function Studio({ prompt: p, open, onOpen }: { prompt: PromptDetail; open: Promp
         {open.status === "draft" ? autosave.error : ""}
       </p>
       <ConfirmDialog
+        size="sm"
         open={!!discarding}
         onOpenChange={(next) => !next && setDiscarding(null)}
         title={draft ? `Discard draft v${draft.version}?` : "Discard this draft?"}

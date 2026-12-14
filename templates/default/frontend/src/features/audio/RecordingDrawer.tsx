@@ -76,6 +76,7 @@ export function RecordingDrawer({
         )}
         {r && (
           <ConfirmDialog
+            size="sm"
             open={deleting}
             onOpenChange={setDeleting}
             title={`Delete ${r.name}?`}

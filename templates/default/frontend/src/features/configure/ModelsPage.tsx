@@ -199,6 +199,7 @@ export function ModelsPage() {
         ]}
       />
       <ConfirmDialog
+        size="sm"
         open={deleting.length > 0}
         onOpenChange={(open) => !open && setDeleting([])}
         title={
