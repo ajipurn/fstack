@@ -71,7 +71,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius. `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.4.11, and a new sidebar: a rail beside pui's NavSidebar**
+- **pui v0.5.0, and a new sidebar: a rail beside pui's NavSidebar**
   (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
   the rail, a 44px header, muted icons, the list fading out at its foot). The rail holds the brand, a
   Workspace and a Configure space, and the status and the account at its foot; beside it
@@ -276,8 +276,11 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A Playground reply says who it waits for**: until its first piece arrives, its status
   line reads "Waiting for <model>", and that it may call its tools when some are on.
 - **The Playground's chat header holds one size.** AiChat's New chat button takes the sm
-  control's height and corners, as the model pill beside it does (`styles/pui.css`, until
-  pui's AiChat header does).
+  control's height and corners, as the model pill beside it does (pui v0.5.0's AiChat).
+- **pui's icons are Tabler's** (pui v0.5.0, `@tabler/icons-react`), and `lucide-react` no
+  longer comes with pui. pui's icons keep their names and draw with `--pui-icon-stroke`
+  (2 by default). CSS of your own that targets `svg.lucide` inside a pui component targets
+  `svg.tabler-icon`. Run `bun install` in `frontend/` after `fstack update`.
 - **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
   drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
   beside it.
