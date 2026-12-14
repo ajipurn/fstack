@@ -5,6 +5,117 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **pui v0.5.1** (0.10.0 shipped v0.4.9): run `bun install` in `frontend/` after
+  `fstack update`. The entries below say what each release brought.
+- **A reasoning model's reply says how long it thought, and what.** In the Playground, a
+  reply from a model its catalog says reasons wears the model's mark with "Thinking", then,
+  once the answer starts, "Thought for Ns", which opens onto its reasoning, drawn as
+  markdown (OpenAI's summaries title each part in bold). Such a model is asked for its
+  reasoning at its default effort too, not only when an effort is picked
+  (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses API for a summary,
+  Gemini for its thoughts. A reply with no reasoning to open (OpenAI sends no summary when
+  the model barely reasoned) and a reply from any other model have no head, so no mark
+  stands alone above the answer (pui v0.5.1's AiChat).
+- **`test_jobs.py` no longer fails on a busy machine.** Its test of a job cancelled while it
+  runs gave the lease half a second of real time, so one heartbeat that a loaded machine
+  held back longer than that let the lease run out. The test now sets the leases' clock
+  itself.
+- **Model calls go through the providers' own SDKs; llmfy is gone.** `app/llm/providers/`
+  has one adapter per wire API (OpenAI Chat Completions and Responses, Anthropic Messages,
+  Bedrock Converse, Gemini) on `openai`, `anthropic`, `boto3` and `google-genai`, each a
+  `backends.Provider` that sends a conversation whole or streamed and reads its text, tool
+  calls, usage, finish reason and reasoning. SDK errors become `errors.ProviderFailure`s
+  (`Unauthorized`, `RateLimited`, `TimedOut`…), which replace llmfy's exceptions: code of your
+  own that caught `llmfy.*Exception` catches these. Run `uv sync` in `backend/` (the
+  dependencies changed). What behaves differently: Claude gets no temperature (the anthropic
+  SDK speaks API version 2026-10-21, which refuses it on every model); an assistant's text
+  beside its tool calls is kept, in the answer and when it is sent back; Gemini's thinking
+  tokens are billed as output; with a reasoning effort, OpenAI's Responses API is asked for a
+  reasoning summary (sent once more without it, and remembered, where the organization can't
+  have one) and Claude for its summarized thinking; Bedrock keys AWS doesn't know read as
+  rejected credentials. Listing a Gemini provider's models, and Gemini transcription and
+  speech, failed on every call (a `genai.Client` closes its HTTP client once it is let go):
+  they hold the client now.
+- **A Playground turn streams.** `POST /api/playground/chat/stream` answers one JSON object a
+  line: the model's reasoning and text as it writes them, each tool call as it runs and
+  ends, then `done` with the reply `/chat` returns (now with the model's `reasoning`), or
+  `error`. A failure after a piece was shown is never retried (`CallFailed.streamed`), and
+  Stop ends the stream. The Playground reads it: the reply's head wears the model's mark, says
+  "Thinking" (shimmering) while the model reasons and "Thought for Ns", which opens onto its
+  reasoning, once it answers, and the answer appears as it is written. Its stats measure the
+  first token and the speed of the writing.
+- **A Playground reply says who it waits for**: until its first piece arrives, its status
+  line reads "Waiting for <model>", and that it may call its tools when some are on.
+- **The Playground's chat header holds one size.** AiChat's New chat button takes the sm
+  control's height and corners, as the model pill beside it does (pui v0.5.0's AiChat).
+- **pui's icons are Tabler's** (pui v0.5.0, `@tabler/icons-react`), and `lucide-react` no
+  longer comes with pui. pui's icons keep their names and draw with `--pui-icon-stroke`
+  (2 by default). CSS of your own that targets `svg.lucide` inside a pui component targets
+  `svg.tabler-icon`. Run `bun install` in `frontend/` after `fstack update`.
+- **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
+  drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
+  beside it.
+- **Audio's Recordings and Speech are a LiquidTabBar** (`pui/liquid-tab-bar`), as tall as
+  the sm Record and Upload buttons beside it (pui v0.5.0's `size`, which follows the
+  workspace's scale and density).
+- **A reply's Copy and Retry stay at the top when its stats open**, and its stats line sits
+  on their centre line, open or not (pui v0.4.11's AiChat; the overrides in
+  `styles/pui.css` are gone).
+- **A reply's cost under a hundredth of a cent shows two significant digits** ($0.000038),
+  not $0.0000 (pui v0.4.10's GenerationStats).
+- **A delete button is red, and says what it deletes.** The Delete in an agent's, a
+  session's, a prompt's and a recording's header is pui's `danger` variant, not `ghost`, as
+  row deletes are `ghost-danger`, and reads Delete agent, Delete session, Delete prompt or
+  Delete recording; `ui/deleteButtons.test.ts` fails on a button that deletes in any other
+  variant.
+- **A confirmation's buttons are sm, as every other dialog's.** Each ConfirmDialog takes
+  pui's `size="sm"` for its Cancel and Confirm (pui drew them md), and
+  `ui/buttonSizes.test.ts` now holds ConfirmDialog to a size too.
+- **An agent's sessions can be ticked and deleted together**, as agents and prompts can:
+  a row's checkbox shows on hover and ticked sessions bring up the SelectionToolbar.
+  `DeleteSessionDialog` takes `sessionIds`, and `useDeleteAgentSession(agentId)` is now
+  `useDeleteAgentSessions(agentId)`, whose mutation takes the ids.
+- **The selection toolbar stands out.** `SelectionBar` draws pui's SelectionToolbar
+  `inverted`: a dark bar on the light theme and a light one on the dark, so ticked rows
+  and what to do with them are hard to miss. A page can still pass `appearance="raised"`.
+- **An agent talks in sessions, and remembers them.** A session keeps the prompt version,
+  provider and model it started with, and each input to it is a run, its next turn, which
+  sees the session's completed turns before it (their inputs, model turns, tool results and
+  answers; a turn that failed or was cancelled is left out). A session takes its next input
+  only once its last turn finished; while that turn's job stopped part-way the session is
+  `stopped` (resume or cancel the turn). The API gains
+  `GET`/`POST /api/agents/{id}/sessions`, `GET`/`DELETE /api/agent-sessions/{id}` and
+  `POST /api/agent-sessions/{id}/runs` (409 while the last turn hasn't finished).
+  **`POST /api/agents/{id}/runs` and `GET /api/agents/{id}/runs` are gone**: code that
+  started runs with the first starts a session instead and finds the run in its `runs`, and
+  code that listed an agent's runs lists its sessions. A run carries `session_id` and `seq`,
+  and a model step the request it made (`output.call_id`). This adds a migration: revision
+  0012 adds `trans_agent_sessions` and makes each existing run a session of its own, under
+  the run's id (`uv run tasks.py migrate`).
+- **An agent's page lists its sessions, and a session has a page of its own**, as OpenAI's
+  Agents platform shows them. The agent's Sessions tab (in place of its chat and runs) is a
+  table of its sessions: the first input, status, turns, tokens, cost, when it started and
+  its last activity, with a row's own Delete; **Start session** opens a new one. A session's
+  page (`/agents/{id}/sessions/{session}`, `features/agents/SessionPage.tsx`) shows its
+  facts, a timeline of its model turns, tool calls and waits for an approval (pui's
+  AgentTimeline), and three panes: the conversation (pui's AiChat, `SessionChat.tsx`), whose
+  messages are the session's next turns and which follows a turn still going when it opens;
+  the trace, each turn with its model turns and each call under them; and the picked span's
+  details, with a model turn's request and response when `APP_LOG_LLM_PAYLOADS` keeps them
+  (`features/agents/session.ts` maps a session onto all three). A retry or an edit of a
+  reply that completed starts a new session from that message, without the turns before it;
+  retrying one that failed goes on in the session. Stop cancels a turn going, and so does
+  another message, a retry or an edit; leaving the page or New chat leaves it going. A turn
+  that stopped part-way shows Resume and Cancel turn, and the session takes no input until
+  one of them. The timeline cuts the quiet between turns to two seconds. A tool step says
+  whether its call ran (`output.ran`), and a session deleted while an approved call runs
+  keeps no note from it.
+  A run's page names its session and turn, and Run again starts a new session.
+
 ## 0.10.0 — 2026-12-14
 
 ### Template (default)
@@ -71,7 +182,7 @@ or template changes a project has to act on (a migration, a new dependency, a
   and `--panel-r` its radii. Panels, cards, tables and the floating bars take pui's panel
   radius. `--radius-lg` and `--radius-xl` are gone: CSS of your own that used them
   takes `--panel-r`.
-- **pui v0.5.1, and a new sidebar: a rail beside pui's NavSidebar**
+- **pui v0.4.9, and a new sidebar: a rail beside pui's NavSidebar**
   (`app/RailSidebar.tsx`, drawn to pui's ResourceSidebar: a 260px panel that opens out of
   the rail, a 44px header, muted icons, the list fading out at its foot). The rail holds the brand, a
   Workspace and a Configure space, and the status and the account at its foot; beside it
@@ -236,75 +347,24 @@ or template changes a project has to act on (a migration, a new dependency, a
   `reasoning_effort`, `runs.run_prompt` takes `reasoning_effort=`, and a provider's models
   say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
   run `uv run tasks.py migrate` (or `make migrate`).
-- **A reasoning model's reply says how long it thought, and what.** In the Playground, a
-  reply from a model its catalog says reasons wears the model's mark with "Thinking", then,
-  once the answer starts, "Thought for Ns", which opens onto its reasoning, drawn as
-  markdown (OpenAI's summaries title each part in bold). Such a model is asked for its
-  reasoning at its default effort too, not only when an effort is picked
-  (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses API for a summary,
-  Gemini for its thoughts. A reply with no reasoning to open (OpenAI sends no summary when
-  the model barely reasoned) and a reply from any other model have no head, so no mark
-  stands alone above the answer (pui v0.5.1's AiChat).
-- **`test_jobs.py` no longer fails on a busy machine.** Its test of a job cancelled while it
-  runs gave the lease half a second of real time, so one heartbeat that a loaded machine
-  held back longer than that let the lease run out. The test now sets the leases' clock
-  itself.
-- **Model calls go through the providers' own SDKs; llmfy is gone.** `app/llm/providers/`
-  has one adapter per wire API (OpenAI Chat Completions and Responses, Anthropic Messages,
-  Bedrock Converse, Gemini) on `openai`, `anthropic`, `boto3` and `google-genai`, each a
-  `backends.Provider` that sends a conversation whole or streamed and reads its text, tool
-  calls, usage, finish reason and reasoning. SDK errors become `errors.ProviderFailure`s
-  (`Unauthorized`, `RateLimited`, `TimedOut`…), which replace llmfy's exceptions: code of your
-  own that caught `llmfy.*Exception` catches these. Run `uv sync` in `backend/` (the
-  dependencies changed). What behaves differently: Claude gets no temperature (the anthropic
-  SDK speaks API version 2026-10-21, which refuses it on every model); an assistant's text
-  beside its tool calls is kept, in the answer and when it is sent back; Gemini's thinking
-  tokens are billed as output; with a reasoning effort, OpenAI's Responses API is asked for a
-  reasoning summary (sent once more without it, and remembered, where the organization can't
-  have one) and Claude for its summarized thinking; Bedrock keys AWS doesn't know read as
-  rejected credentials. Listing a Gemini provider's models, and Gemini transcription and
-  speech, failed on every call (a `genai.Client` closes its HTTP client once it is let go):
-  they hold the client now.
-- **A Playground turn streams.** `POST /api/playground/chat/stream` answers one JSON object a
-  line: the model's reasoning and text as it writes them, each tool call as it runs and
-  ends, then `done` with the reply `/chat` returns (now with the model's `reasoning`), or
-  `error`. A failure after a piece was shown is never retried (`CallFailed.streamed`), and
-  Stop ends the stream. The Playground reads it: the reply's head wears the model's mark, says
-  "Thinking" (shimmering) while the model reasons and "Thought for Ns", which opens onto its
-  reasoning, once it answers, and the answer appears as it is written. Its stats measure the
-  first token and the speed of the writing.
-- **A Playground reply says who it waits for**: until its first piece arrives, its status
-  line reads "Waiting for <model>", and that it may call its tools when some are on.
-- **The Playground's chat header holds one size.** AiChat's New chat button takes the sm
-  control's height and corners, as the model pill beside it does (pui v0.5.0's AiChat).
-- **pui's icons are Tabler's** (pui v0.5.0, `@tabler/icons-react`), and `lucide-react` no
-  longer comes with pui. pui's icons keep their names and draw with `--pui-icon-stroke`
-  (2 by default). CSS of your own that targets `svg.lucide` inside a pui component targets
-  `svg.tabler-icon`. Run `bun install` in `frontend/` after `fstack update`.
-- **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
-  drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
-  beside it.
-- **Audio's Recordings and Speech are a LiquidTabBar** (`pui/liquid-tab-bar`), as tall as
-  the sm Record and Upload buttons beside it (pui v0.5.0's `size`, which follows the
-  workspace's scale and density).
-- **A reply's Copy and Retry stay at the top when its stats open**, and its stats line sits
-  on their centre line, open or not (pui v0.4.11's AiChat; the overrides in
-  `styles/pui.css` are gone).
+- **A reply's Copy and Retry stay at the top when its stats open.** pui's AiChat centred
+  them on the meta beside them, so opening a Playground reply's GenerationStats details slid
+  them down to the middle; `styles/pui.css` keeps the row's items at its top until pui does.
 - **A Playground reply's stats show what each row cost.** A reply says the rates its answer
   was billed at (`rates` in `POST /api/playground/chat`: USD per 1M input, output and cached
   tokens, null when unpriced), and GenerationStats' breakdown shows each row's rate and cost
-  under the total the call was billed. A cost under a hundredth of a cent shows its two
-  significant digits ($0.000038), not $0.0000 (pui v0.4.10).
+  under the total the call was billed. A reply's stats line also sits on its Copy and Retry
+  buttons' centre line (`styles/pui.css`, until pui's actions row does it).
 - **The Playground and an agent's page talk through pui's AiChat.** The Playground's
   conversation is AiChat beside its settings: the model pill sits in its header, images
   upload as they are attached, dropped or pasted, each reply shows its tool calls as chips
   and its latency, tokens and cost under it, Edit and Retry keep versions of a turn, and the
   chat stays in this browser (`playground.v2`; the settings of `playground.v1` carry over,
   its conversation doesn't). A loaded prompt's user message is offered to send. On an
-  agent's page each message is a run, a turn of the chat's session: its reply follows the
-  run, with its tool calls, a call that waits for Approve or Deny, a status line while it
-  waits for the worker, then its answer, its tokens and cost and a link to the run's page.
-  Stop cancels the run. The New run form is gone.
+  agent's page each message starts a run of its own (the agent doesn't read the messages
+  before it): its reply follows the run, with its tool calls, a call that waits for Approve
+  or Deny, a status line while it waits for the worker, then its answer, its tokens and
+  cost and a link to the run's page. Stop cancels the run. The New run form is gone.
 - **An OpenAI model that takes tools only through the Responses API gets them there.**
   OpenAI's newest models refuse function tools on Chat Completions while they reason ("use
   /v1/responses"), so an agent or a Playground chat with tools on such a model failed with
@@ -355,21 +415,6 @@ or template changes a project has to act on (a migration, a new dependency, a
   agents, and the prompts list and a prompt's detail carry `agents`, their names. A table
   row that can't be ticked now shows no box (`styles/pui.css`). `useDeletePrompt(key)` is
   now `useDeletePrompts()`, whose mutation takes the keys.
-- **A delete button is red, and says what it deletes.** The Delete in an agent's, a
-  session's, a prompt's and a recording's header is pui's `danger` variant, not `ghost`, as
-  row deletes are `ghost-danger`, and reads Delete agent, Delete session, Delete prompt or
-  Delete recording; `ui/deleteButtons.test.ts` fails on a button that deletes in any other
-  variant.
-- **A confirmation's buttons are sm, as every other dialog's.** Each ConfirmDialog takes
-  pui's `size="sm"` for its Cancel and Confirm (pui drew them md), and
-  `ui/buttonSizes.test.ts` now holds ConfirmDialog to a size too.
-- **An agent's sessions can be ticked and deleted together**, as agents and prompts can:
-  a row's checkbox shows on hover and ticked sessions bring up the SelectionToolbar.
-  `DeleteSessionDialog` takes `sessionIds`, and `useDeleteAgentSession(agentId)` is now
-  `useDeleteAgentSessions(agentId)`, whose mutation takes the ids.
-- **The selection toolbar stands out.** `SelectionBar` draws pui's SelectionToolbar
-  `inverted`: a dark bar on the light theme and a light one on the dark, so ticked rows
-  and what to do with them are hard to miss. A page can still pass `appearance="raised"`.
 - **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
   foot while rows are ticked, centred over the content area beside the sidebar
   (`src/ui/SelectionBar.tsx`). A page of your own that used
@@ -443,39 +488,6 @@ or template changes a project has to act on (a migration, a new dependency, a
   from another catalog back to its kind's own and deletes the models.dev prices of other
   catalogs. Manual prices stay. After `fstack update`, run `uv run tasks.py seed` (or
   `prices`) to load the `azure` catalog.
-- **An agent talks in sessions, and remembers them.** A session keeps the prompt version,
-  provider and model it started with, and each input to it is a run, its next turn, which
-  sees the session's completed turns before it (their inputs, model turns, tool results and
-  answers; a turn that failed or was cancelled is left out). A session takes its next input
-  only once its last turn finished; while that turn's job stopped part-way the session is
-  `stopped` (resume or cancel the turn). The API gains
-  `GET`/`POST /api/agents/{id}/sessions`, `GET`/`DELETE /api/agent-sessions/{id}` and
-  `POST /api/agent-sessions/{id}/runs` (409 while the last turn hasn't finished).
-  **`POST /api/agents/{id}/runs` and `GET /api/agents/{id}/runs` are gone**: code that
-  started runs with the first starts a session instead and finds the run in its `runs`, and
-  code that listed an agent's runs lists its sessions. A run carries `session_id` and `seq`,
-  and a model step the request it made (`output.call_id`). This adds a migration: revision
-  0012 adds `trans_agent_sessions` and makes each existing run a session of its own, under
-  the run's id (`uv run tasks.py migrate`).
-- **An agent's page lists its sessions, and a session has a page of its own**, as OpenAI's
-  Agents platform shows them. The agent's Sessions tab (in place of its chat and runs) is a
-  table of its sessions: the first input, status, turns, tokens, cost, when it started and
-  its last activity, with a row's own Delete; **Start session** opens a new one. A session's
-  page (`/agents/{id}/sessions/{session}`, `features/agents/SessionPage.tsx`) shows its
-  facts, a timeline of its model turns, tool calls and waits for an approval (pui's
-  AgentTimeline), and three panes: the conversation (pui's AiChat, `SessionChat.tsx`), whose
-  messages are the session's next turns and which follows a turn still going when it opens;
-  the trace, each turn with its model turns and each call under them; and the picked span's
-  details, with a model turn's request and response when `APP_LOG_LLM_PAYLOADS` keeps them
-  (`features/agents/session.ts` maps a session onto all three). A retry or an edit of a
-  reply that completed starts a new session from that message, without the turns before it;
-  retrying one that failed goes on in the session. Stop cancels a turn going, and so does
-  another message, a retry or an edit; leaving the page or New chat leaves it going. A turn
-  that stopped part-way shows Resume and Cancel turn, and the session takes no input until
-  one of them. The timeline cuts the quiet between turns to two seconds. A tool step says
-  whether its call ran (`output.ran`), and a session deleted while an approved call runs
-  keeps no note from it.
-  A run's page names its session and turn, and Run again starts a new session.
 
 ## 0.9.0 — 2026-12-06
 
