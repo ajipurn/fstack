@@ -22,10 +22,9 @@ OUTPUTS (a key's own OUTPUTS entry wins, then its longest prefix):
 A run can also name the schema itself: `run_prompt("draft_b", ..., output="summarize")`
 parses a replacement prompt's reply with the schema of the stage it stands in for.
 
-A module lists its prompts in `app/llm/outputs_<m>.py`, an OUTPUTS dict of its own, and
-runs find them with these (`app.llm.output.registered()`, app.core.discover); a key listed
-twice stops the API and the worker as they start. (`output.py`, the validation helpers,
-isn't one.)
+A feature lists its prompts in `app/features/<f>/outputs.py`, an OUTPUTS dict of its own,
+and runs find them with these (`app.llm.output.registered()`, app.core.discover); a key
+listed twice stops the API and the worker as they start.
 """
 
 from pydantic import BaseModel

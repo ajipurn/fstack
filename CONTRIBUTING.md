@@ -101,8 +101,42 @@ update = [{ paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", co
 A new template is a new folder with that file, and the folder's name is the template's
 name.
 
-The default template's Alembic revisions have four-digit ids, 0001–0999, and one head:
-`alembic revision --rev-id 0015 -m …` takes the next id, and `uv run pytest` checks both.
+The default template's Alembic revisions have four-digit ids, 0001–0999, from one counter
+for the core and every feature. Core revisions sit in `backend/alembic/versions/` and form
+one chain. A feature's revisions sit in `backend/alembic/versions/<feature>/` and form one
+chain on a branch named after the feature, whose first revision follows a core revision.
+The template holds no merge revision, so Alembic can see several heads. `uv run pytest`
+checks all of this.
+
+To add a revision, migrate your database to every head (`uv run alembic upgrade heads`).
+Then run one of these commands in `templates/default/backend`, with the next id.
+`<core head>` is the newest revision directly in `versions/`.
+
+- A core revision:
+
+  ```bash
+  uv run alembic revision --autogenerate --rev-id 0017 --head <core head> --splice -m "…"
+  ```
+
+- A feature's revision. Alembic writes the file into `versions/`: move it into
+  `versions/audio/`.
+
+  ```bash
+  uv run alembic revision --autogenerate --rev-id 0017 --head audio@head -m "…"
+  ```
+
+- A feature's first revision, which starts its branch. Move the file into
+  `versions/audio/`, and start its `upgrade()` with `if adopt(TABLES): return`
+  (`app/db/migrations.py`).
+
+  ```bash
+  uv run alembic revision --autogenerate --rev-id 0017 --head <core head> --splice --branch-label audio -m "…"
+  ```
+
+Autogenerate writes every difference between the tables and your database: keep only the
+changes that belong to the revision. `--splice` lets a revision follow a core revision that
+a feature's branch already follows.
+
 Never edit a revision that has shipped. Databases have already run it, so changing its
 `down_revision` (or anything else) corrupts them. Add a new revision instead.
 

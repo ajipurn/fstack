@@ -1,5 +1,6 @@
 """templates/default/tasks.py: db-up leaves a MySQL that already listens alone, and creates
-one with root's password from DB_ROOT_PASSWORD or backend/.env, never a well-known one."""
+one with root's password from DB_ROOT_PASSWORD or backend/.env, never a well-known one.
+migrate runs every Alembic head, and revision joins them first."""
 
 import importlib.util
 import shutil
@@ -145,3 +146,41 @@ def test_container_db_up_stops_without_a_root_password(tasks, apple):
     with pytest.raises(SystemExit, match="export DB_ROOT_PASSWORD"):
         tasks._container_up()
     assert not [cmd for cmd, _ in apple if cmd[:2] in (("container", "run"), ("container", "volume"))]
+
+
+@pytest.fixture
+def alembic(tasks, monkeypatch):
+    """`alembic(*heads)`: the commands migrate and revision run, with `alembic heads`
+    answering those heads."""
+    ran = []
+    monkeypatch.setattr(tasks, "sh", lambda *cmd, **_: ran.append(cmd))
+
+    def heads(*names: str) -> list:
+        listed = "".join(f"{name} (head)\n" for name in names)
+        monkeypatch.setattr(tasks, "quiet", lambda *cmd, **_: tasks.subprocess.CompletedProcess(cmd, 0, listed, ""))
+        return ran
+
+    return heads
+
+
+def test_migrate_runs_every_head(tasks, alembic):
+    ran = alembic("0014", "0015 (audio)")
+    tasks.migrate([])
+    assert ran == [("uv", "run", "alembic", "upgrade", "heads")]
+
+
+def test_revision_joins_several_heads_and_migrates_to_the_join_first(tasks, alembic):
+    """Autogenerate compares a database at every head, and the join is a new one."""
+    ran = alembic("0014", "0015 (audio)")
+    tasks.revision(["add", "widgets"])
+    assert ran == [
+        ("uv", "run", "python", "-m", "app.cli.merge_heads"),
+        ("uv", "run", "alembic", "upgrade", "heads"),
+        ("uv", "run", "alembic", "revision", "--autogenerate", "-m", "add widgets"),
+    ]
+
+
+def test_revision_on_one_head_only_writes_it(tasks, alembic):
+    ran = alembic("0014")
+    tasks.revision(["add widgets"])
+    assert ran == [("uv", "run", "alembic", "revision", "--autogenerate", "-m", "add widgets")]

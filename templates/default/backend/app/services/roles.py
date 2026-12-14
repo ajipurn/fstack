@@ -9,7 +9,7 @@ its member's role. A role that still has members can't be deleted.
 from typing import Any
 
 from app.core.exceptions import Conflict, NotFound
-from app.core.permissions import REGISTRY, ordered, parse
+from app.core.permissions import ordered, parse, registry
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, IntegrityError
 from app.schemas.models import RoleWrite
@@ -25,9 +25,10 @@ ROLES = (
 
 
 def catalog() -> list[dict[str, str]]:
-    """Every permission there is, for the dashboard's checklist."""
+    """Every permission there is, a feature's too, for the dashboard's checklist."""
     return [
-        {"permission": spec.permission, "area": spec.area, "title": spec.title} for spec in REGISTRY
+        {"permission": spec.permission, "area": spec.area, "title": spec.title}
+        for spec in registry()
     ]
 
 

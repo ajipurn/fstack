@@ -300,7 +300,8 @@ def db_down(_: list[str]) -> None:
 @task("migrate")
 def migrate(_: list[str]) -> None:
     """Apply Alembic migrations"""
-    sh("uv", "run", "alembic", "upgrade", "head", cwd=BACKEND)
+    # Every head: the core's and each fstack feature's, until a join makes them one.
+    sh("uv", "run", "alembic", "upgrade", "heads", cwd=BACKEND)
 
 
 @task("revision")
@@ -308,6 +309,13 @@ def revision(args: list[str]) -> None:
     """New migration: revision add widgets"""
     if not args:
         sys.exit('usage: uv run tasks.py revision "add widgets"')
+    heads = quiet("uv", "run", "alembic", "heads", cwd=BACKEND).stdout.splitlines()
+    if len([line for line in heads if line.strip()]) > 1:
+        # The new revision follows one head: join them as app.cli.merge_heads does, and
+        # migrate to the join (it changes no table), since autogenerate compares a database
+        # at every head.
+        sh("uv", "run", "python", "-m", "app.cli.merge_heads", cwd=BACKEND)
+        migrate([])
     sh("uv", "run", "alembic", "revision", "--autogenerate", "-m", " ".join(args), cwd=BACKEND)
 
 

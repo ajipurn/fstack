@@ -1,14 +1,18 @@
-"""What a role may do: the one list of permissions. The routes' gates (`allowed()` in
-app/api/deps.py), the roles API and the dashboard's checklist all read it.
+"""What a role may do: the one list of permissions, `registry()`. The routes' gates
+(`allowed()` in app/api/deps.py), the roles API and the dashboard's checklist all read it.
 
-A project adds one here: a `Permission` member and its `Spec` in REGISTRY, then gates its
-routes with `allowed(Permission.X)`. A stored permission that is no longer listed here is
-dropped as it is read, so taking one out of the code takes it from every role.
+A project adds one here: a `Permission` member and its `Spec` in PERMISSIONS, then gates its
+routes with `allowed(Permission.X)`. A feature lists its own in
+`app/features/<f>/permissions.py`: a StrEnum of its own and a PERMISSIONS tuple of their
+Specs. A stored permission that is no longer listed is dropped as it is read, so taking one
+out of the code (or a feature out of the project) takes it from every role.
 """
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+
+from app.core.discover import collect
 
 
 class Permission(StrEnum):
@@ -34,13 +38,13 @@ class Permission(StrEnum):
 
 @dataclass(frozen=True)
 class Spec:
-    permission: Permission
+    permission: str  # a member of Permission, or of a feature's own StrEnum
     area: str  # groups the dashboard's checklist: "Prompts"
     title: str  # what it lets a role do, as a person reads it: "View prompts"
 
 
 P = Permission
-REGISTRY: tuple[Spec, ...] = (
+PERMISSIONS: tuple[Spec, ...] = (
     Spec(P.PROMPTS_VIEW, "Prompts", "View prompts"),
     Spec(P.PROMPTS_EDIT, "Prompts", "Edit, publish and delete prompts"),
     Spec(P.PROMPTS_RUN, "Prompts", "Run prompts"),
@@ -60,16 +64,29 @@ REGISTRY: tuple[Spec, ...] = (
     Spec(P.SETTINGS_EDIT, "Settings", "Change the workspace's appearance and time zone"),
     Spec(P.ROLES_MANAGE, "Roles", "Manage members and roles"),
 )
-ALL: frozenset[Permission] = frozenset(Permission)
-TITLES: dict[Permission, str] = {spec.permission: spec.title for spec in REGISTRY}
 
 
-def parse(stored: Iterable[str]) -> frozenset[Permission]:
-    """A role's stored permissions, without any the code no longer lists."""
-    return frozenset(Permission(value) for value in stored if value in Permission)
+def registry() -> tuple[Spec, ...]:
+    """Every permission there is, in the dashboard's order: PERMISSIONS, then each feature's,
+    in feature order. Read when called, never at import: a feature's permissions module
+    imports this one. A permission two of them list is an error naming both."""
+    core = {spec.permission: spec for spec in PERMISSIONS}
+    found = collect(core, "permissions", "PERMISSIONS", key=lambda spec: spec.permission)
+    return tuple(found.values())
 
 
-def ordered(permissions: Iterable[Permission]) -> list[Permission]:
-    """In REGISTRY's order, as the API answers them."""
+def everything() -> frozenset[str]:
+    """Every permission the registry lists: what the owner's key may do."""
+    return frozenset(spec.permission for spec in registry())
+
+
+def parse(stored: Iterable[str]) -> frozenset[str]:
+    """A role's stored permissions, without any the registry no longer lists."""
+    known = everything()
+    return frozenset(value for value in stored if value in known)
+
+
+def ordered(permissions: Iterable[str]) -> list[str]:
+    """In the registry's order, as the API answers them."""
     held = set(permissions)
-    return [spec.permission for spec in REGISTRY if spec.permission in held]
+    return [spec.permission for spec in registry() if spec.permission in held]

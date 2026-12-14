@@ -60,10 +60,10 @@ def test_no_credentials_no_access(anonymous: TestClient) -> None:
 
 
 def test_every_route_needs_credentials_but_health_and_signing_in(anonymous: TestClient) -> None:
-    """Every API route answers 401 without the access key, a module's mounted on its own
-    (app/api/modules.py) too. Open: the health check, signing in, and signing out (it only
-    ends the session its own cookie names). A route of another kind (a websocket, a mount)
-    fails here until a test of its own holds it to the key and it is listed in `skip`."""
+    """Every API route answers 401 without the access key, a feature's (app/api/modules.py)
+    too. Open: the health check, signing in, and signing out (it only ends the session its
+    own cookie names). A route of another kind (a websocket, a mount) fails here until a test
+    of its own holds it to the key and it is listed in `skip`."""
     import re
 
     from fastapi.routing import APIRoute, iter_route_contexts

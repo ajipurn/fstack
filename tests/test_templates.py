@@ -1,6 +1,5 @@
 """The templates fstack ships: each one loads and renders without leftover tokens."""
 
-import ast
 import functools
 import json
 import os
@@ -74,29 +73,14 @@ def test_template_makefile_has_the_standard_tasks(name):
     assert STANDARD_TASKS <= targets, f"{name}'s Makefile lacks {sorted(STANDARD_TASKS - targets)}"
 
 
-def test_the_default_template_ships_no_modules():
-    """Modules (backend/app/core/discover.py, frontend/src/app/modules.ts) are a project's
-    own: in default every registry is the core one, which its tests can't tell from a
-    project's modules."""
+def test_the_default_template_ships_no_features():
+    """A feature plugs in as backend/app/features/<f>/ (backend/app/core/discover.py) and
+    frontend/src/features/<f>/module.ts (frontend/src/app/modules.ts). The default template
+    has none: every registry is the core one."""
     _, tree = _render(DEFAULT_TEMPLATE)
-    router = ast.parse(tree["backend/app/api/router.py"].data.decode("utf-8"))
-    registered = {
-        alias.name
-        for node in ast.walk(router)
-        if isinstance(node, ast.ImportFrom) and node.module == "app.api.routes"
-        for alias in node.names
-    }
-    module = re.compile(
-        r"frontend/src/features/[^/]+/module\.ts"
-        r"|backend/app/(db/tables|workers/handlers|llm/outputs)_[^/]*\.py"
-        r"|backend/app/api/routes/(?!_)(?P<route>[^/]+)\.py"
-    )
-    found = [
-        rel
-        for rel in tree
-        if (match := module.fullmatch(rel)) and match["route"] not in registered
-    ]
-    assert found == []
+    feature = re.compile(r"backend/app/features/(?!__init__\.py$).*|frontend/src/features/[^/]+/module\.ts")
+    assert "backend/app/features/__init__.py" in tree
+    assert [rel for rel in tree if feature.fullmatch(rel)] == []
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -105,8 +89,58 @@ def test_manifest_keys_are_known(name):
 
 
 @pytest.mark.parametrize("name", ALEMBIC)
-def test_alembic_history_has_one_head(name):
+def test_alembic_history_follows_the_rules(name):
     assert rules.alembic_problems(name, _render(name)[1]) == []
+
+
+def _history(revisions: dict[str, tuple[str, str | None, str | None]]) -> merge.Tree:
+    """A rendered tree with these revisions: {path in versions/: (id, down_revision, branch_labels)}."""
+    return {
+        f"{MIGRATIONS}{path}": merge.Entry(f"revision = {rev!r}\ndown_revision = {down!r}\nbranch_labels = {label!r}\n".encode())
+        for path, (rev, down, label) in revisions.items()
+    }
+
+
+# The core's chain, and two features on branches of their own that follow core revisions.
+FEATURES = {
+    "0013_schema.py": ("0013", None, None),
+    "0014_roles.py": ("0014", "0013", None),
+    "0017_next.py": ("0017", "0014", None),
+    "audio/0015_audio.py": ("0015", "0014", "audio"),
+    "audio/0018_more.py": ("0018", "0015", None),
+    "agents/0016_agents.py": ("0016", "0013", "agents"),
+}
+
+
+def test_a_history_with_feature_branches_follows_the_rules():
+    assert rules.alembic_problems(DEFAULT_TEMPLATE, _history(FEATURES)) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"0017_next.py": ("0017", "0015", None)}, "0017_next.py follows 0015, feature audio's"),
+        ({"0019_fork.py": ("0019", "0014", None)}, "0017_next.py and backend/alembic/versions/0019_fork.py both follow 0014"),
+        ({"0019_root.py": ("0019", None, None)}, "core has 2 first revisions"),
+        ({"0019_join.py": ("0019", ("0017", "0018"), None)}, "0019_join.py follows 0017, 0018: demo's core holds no merge"),
+        ({"0017_next.py": ("0017", "0014", "next")}, "0017_next.py: a core revision has no branch label"),
+        ({"audio/0015_audio.py": ("0015", "0014", None)}, "first revision has branch label none, not audio"),
+        ({"audio/0015_audio.py": ("0015", "0014", "sound")}, "first revision has branch label sound, not audio"),
+        ({"audio/0018_more.py": ("0018", "0015", "audio")}, "0018_more.py: only feature audio's first revision has a branch label"),
+        ({"audio/0015_audio.py": ("0015", "0016", "audio")}, "feature audio's first revision follows 0016, not a core revision"),
+        ({"audio/0015_audio.py": ("0015", None, "audio")}, "feature audio's first revision follows no revision"),
+        ({"audio/0018_more.py": ("0018", "0013", None)}, "feature audio has 2 first revisions"),
+        ({"audio/0018_more.py": ("0018", "0099", None)}, "0018_more.py follows 0099, which no revision is"),
+        ({"audio/0019_again.py": ("0017", "0018", None)}, "are both revision 0017"),
+        ({"0019_hex.py": ("a1b2c3d4e5f6", "0017", None)}, "revision 'a1b2c3d4e5f6' isn't four digits in 0001-0999"),
+        ({"0000_zero.py": ("0000", "0017", None)}, "revision '0000' isn't four digits in 0001-0999"),
+        ({"audio/old/0019_deep.py": ("0019", "0018", None)}, "revisions sit in versions/ (the core's) or versions/<feature>/"),
+        ({"0019_a.py": ("0019", "0020", None), "0020_b.py": ("0020", "0019", None)}, "core is one chain from backend/alembic/versions/0013_schema.py, and a cycle beside it"),
+    ],
+)
+def test_a_history_that_breaks_a_rule_is_named(change, problem):
+    problems = rules.alembic_problems("demo", _history(FEATURES | change))
+    assert any(problem in found for found in problems), problems
 
 
 # ── client names: the repository is public ───────────────────────────────────────────

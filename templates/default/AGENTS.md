@@ -28,7 +28,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `sys_` the framework's own machinery (sessions, login attempts, settings, audit log,
   worker heartbeats, migration bookkeeping: `sys_alembic_version`).
 - The database can be shared with other apps: Alembic only sees the tables in
-  `app/db/tables.py` (and modules' `tables_<m>.py`), by exact name, never "every `sys_*`
+  `app/db/tables.py` (and features' `tables.py`), by exact name, never "every `sys_*`
   table", so another app's table with the same name as one of ours would collide (two
   fstack projects can't share one). A table taken out of `tables.py` isn't dropped by
   autogenerate: write `op.drop_table` in the revision. CHECK and foreign key names carry
@@ -45,9 +45,10 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   (`sys_members`, Configure → Members: a name no other member has, whatever its case, and
   one role) has a key of their own, stored as its hash, which may do what their role
   (`sys_roles`, Configure → Roles) allows. Permissions are code:
-  `app/core/permissions.py` (`Permission`, and its `REGISTRY` entry with the area and title
-  the dashboard shows). Protected routes take `actor: Actor` — `{"id": "dashboard"}` (cookie
-  session) or `{"id": "api"}` (bearer key), with its `member` and `role` (None for the
+  `app/core/permissions.py` (`Permission`, and its `PERMISSIONS` entry with the area and
+  title the dashboard shows; a feature's own come after them in `registry()`, see Features).
+  Protected routes take `actor: Actor` — `{"id": "dashboard"}` (cookie session) or
+  `{"id": "api"}` (bearer key), with its `member` and `role` (None for the
   owner) and `permissions`, read on every request — and declare what they need on the
   decorator: `dependencies=[allowed(Permission.X)]` (any one of several), `allowed()` for
   every signed-in key. `tests/test_permissions.py` fails on a route that takes the key
@@ -94,8 +95,8 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   refuses for the Responses API (tools while it reasons) is asked once more there, and
   that provider's model stays on it for the rest of the process.
 - A prompt that must return typed JSON is listed in `app/llm/outputs.py` (prompt key →
-  pydantic model, or a key prefix in `FAMILIES` for variants), or in a module's
-  `app/llm/outputs_<m>.py`; the run validates it and allows one correction round-trip.
+  pydantic model, or a key prefix in `FAMILIES` for variants), or in a feature's
+  `outputs.py`; the run validates it and allows one correction round-trip.
   Checks a schema can't express go in `validate_output=` (`output.check_ids`,
   `output.check_quotes`, or your own): raise `OutputInvalid` naming the items at fault
   and the correction tells the model which. `output="<key>"` parses a replacement prompt
@@ -135,7 +136,7 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - A conversation (`client.chat(spec, system, turns, tools)`) sends `backends.Turn`s (user
   text and images, assistant text and tool calls, tool results) in each provider's format
   and returns the model's `Reply`: tool calls come back unrun, for the caller to run (or to
-  ask a person first). Tools are `services/tools.py` entries (or a `tools_<m>.py` module's
+  ask a person first). Tools are `services/tools.py` entries (or a feature's `tools.py`
   TOOLS): typed arguments, `read_only` for ones that change nothing, `describe` for the
   sentence a person approves; a tool answers with text, never raises at the model.
   `runs.call_with_retries` gives any provider request a run's throttle, retries and
@@ -158,27 +159,60 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 
 In `frontend/AGENTS.md`, which agents load when they work under `frontend/`.
 
-## Modules
+## Features
 
-A feature can plug in by adding files next to a registry instead of editing it
-(`app/core/discover.py`), so `fstack update` never merges into the registries. A default
-project has none; every hook is then a no-op. `<m>` is the module's name:
+A feature plugs into the app with modules named after the registries it fills, instead of
+editing them (`app/core/discover.py`), so `fstack update` never merges into the
+registries. A feature is a package, `backend/app/features/<f>/`, with an empty
+`__init__.py`; a package whose name starts with `_` is none. A default project has no
+features, and every registry is then the core one. The app reads these modules of each
+feature, in feature order; the rest (its services, schemas, helpers) is the feature's own:
 
-- `backend/app/api/routes/<m>.py` with a `router` (prefix `/api/<m>`, every route takes
-  `Actor` and declares `allowed(...)`): `create_app()` mounts it after the routes
-  `app/api/router.py` registers, in name order (`app/api/modules.py`). A router served
-  already (registered there, or included by one that is) or included by another module's
-  router isn't mounted again; helpers
-  that are no router of their own go in a `_name.py` module, never picked up. Bodies are
-  capped at 1 MiB: a module that takes larger files sets `MAX_BODY_BYTES`, which applies
-  under its prefix, and reads such a body in the endpoint, after `Actor` (`await
-  request.body()`; `upload(path, file)` in `lib/api.ts` sends one): a body parameter is
-  read before the access key is checked.
-- `backend/app/db/tables_<m>.py`: tables on `tables.metadata`, built like the core ones
-  (`MYSQL`, `ts()`, `large_text()`). Their names are plain `master_`/`trans_`/`sys_` ones
-  like the core's, with no module infix (`trans_participants`), so all tables share one
-  namespace. No foreign keys into the core tables. Autogenerate doesn't check that a name
-  is free: the module's first revision starts with these lines, so it stops before it
+- `routes.py` with a `router` (prefix `/api/<f>`, every route takes `Actor` and declares
+  `allowed(...)`): `create_app()` mounts it after the routes `app/api/router.py` registers
+  (`app/api/modules.py`). Bodies are capped at 1 MiB: a feature that takes larger files
+  sets `MAX_BODY_BYTES`, which applies under its prefix, and reads such a body in the
+  endpoint, after `Actor` (`await request.body()`; `upload(path, file)` in `lib/api.ts`
+  sends one): a body parameter is read before the access key is checked.
+- `tables.py`: tables on `app.db.tables.metadata`, built like the core ones (`MYSQL`,
+  `ts()`, `large_text()`). Their names are plain `master_`/`trans_`/`sys_` ones like the
+  core's, with no feature infix (`trans_participants`), so all tables share one namespace.
+  No foreign keys into the core tables.
+- `handlers.py`: `HANDLERS` (and `CHECKS`) of its job kinds, merged by
+  `handlers.registered()` (what the jobs service and the worker read; it may import
+  `JobContext` and any service).
+- `outputs.py`: an `OUTPUTS` dict, read with `outputs.OUTPUTS` through
+  `app.llm.output.registered()` (runs and the prompts service).
+- `tools.py`: a `TOOLS` dict of `AppTool`s, merged by `tools.registered()` (the Playground
+  and agents).
+- `permissions.py`: a `StrEnum` of its own (`"<f>.view"`) and `PERMISSIONS`, a tuple of
+  their `Spec`s. `permissions.registry()` lists the core's, then each feature's: the roles
+  checklist shows them, the owner's key holds them, and `allowed(...)` takes any of them.
+- `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access }
+  satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs before
+  Settings, pages under Configure, each on a path no other page uses (`router.test.ts`), and
+  what each page needs (`app/access.ts`). It loads with the shell: pages behind `lazy`,
+  icons with `createElement`, types imported as types.
+
+The API loads every feature as it starts, and the worker its job kinds, outputs and tools.
+A key or permission that two of them define, a module without its `HANDLERS`, `OUTPUTS`,
+`TOOLS` or `PERMISSIONS`, or one that reads its registry while it is imported (an import
+cycle) stops them there. `tests/test_discover.py` imports each feature's modules first in a
+fresh interpreter, `test_security` holds every route, a feature's too, to the access key,
+and `test_permissions` to a permission the registry lists.
+
+Migrations:
+
+- fstack's features keep their revisions in `backend/alembic/versions/<f>/`
+  (`alembic.ini` sets `recursive_version_locations`): one chain on branch `<f>`, whose
+  first revision follows a core revision. That first revision starts with
+  `if adopt(TABLES): return` (`app/db/migrations.py`): a database that has all of its
+  tables already (made before the feature had revisions of its own) keeps them, one with
+  none gets them, and one with only some stops before anything is changed.
+- fstack's revision ids are four digits, 0001–0999, one counter for the core and every
+  feature. A project's own revisions, its own features' too, are Alembic's hex, in its own
+  chain right in `versions/`. Autogenerate doesn't check that a new table's name is free: a
+  revision of yours that makes tables starts with these lines, so it stops before it
   creates anything (MySQL commits each table on its own):
 
   ```python
@@ -186,24 +220,9 @@ project has none; every hook is then a no-op. `<m>` is the module's name:
   if taken:
       raise RuntimeError(f"This database already has {', '.join(taken)}: nothing was changed.")
   ```
-- `backend/app/workers/handlers_<m>.py`: `HANDLERS` (and `CHECKS`) of its job kinds, merged
-  by `handlers.registered()` (what the jobs service and the worker read; it may import
-  `JobContext` and any service).
-- `backend/app/llm/outputs_<m>.py`: an `OUTPUTS` dict, read with `outputs.OUTPUTS` through
-  `app.llm.output.registered()` (runs and the prompts service).
-- `frontend/src/features/<m>/module.ts`: `export default { routes, tabs, configure, access }
-  satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs before
-  Settings, pages under Configure, each on a path no other page uses (`router.test.ts`), and
-  what each page needs (`app/access.ts`). It loads with the shell: pages behind `lazy`,
-  icons with `createElement`, types imported as types.
-- Revisions: fstack's are four digits, 0001–0999; a project's own, its modules' too, are
-  Alembic's hex.
-
-The API and the worker load every module as they start, so a job kind or output key
-defined twice, a module without its `HANDLERS` or `OUTPUTS`, or one that reads its registry
-while it is imported (an import cycle) stops them there. `tests/test_discover.py` imports
-each module first in a fresh interpreter, `test_security` holds every route, a module's
-too, to the access key, and `test_permissions` to a permission.
+- Each feature's chain is a head of its own, beside the core's: `uv run tasks.py migrate`
+  runs every head. `uv run tasks.py revision "…"` joins the heads first
+  (`app.cli.merge_heads`) and migrates to the join, so your revision follows them all.
 
 ## Commands
 

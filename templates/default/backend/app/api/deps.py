@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import Depends, Request, params
 
 from app.core.exceptions import Forbidden, Unauthorized
-from app.core.permissions import TITLES, Permission
+from app.core.permissions import registry
 from app.core.security import COOKIE
 from app.db.session import Connection, transaction
 from app.services import auth
@@ -68,19 +68,20 @@ Actor = Annotated[dict[str, Any], Depends(authenticate)]
 class Allowed:
     """A route's gate; see `allowed`."""
 
-    permissions: frozenset[Permission]
+    permissions: frozenset[str]
 
     def __call__(self, actor: Actor) -> None:
         if self.permissions and not self.permissions & actor["permissions"]:
-            wanted = [TITLES[p] for p in Permission if p in self.permissions]
+            wanted = [s.title for s in registry() if s.permission in self.permissions]
             raise Forbidden(f"Your role can't {' or '.join(t[0].lower() + t[1:] for t in wanted)}.")
 
 
-def allowed(*permissions: Permission) -> params.Depends:
-    """What a route needs, on its decorator: `dependencies=[allowed(Permission.X)]` lets an
-    actor holding any one of them through, else 403; `allowed()` lets every signed-in key
-    through. Every route that takes the access key declares one (tests/test_permissions.py
-    fails on one that doesn't), so a new route never opens to every role by accident."""
+def allowed(*permissions: str) -> params.Depends:
+    """What a route needs, on its decorator: `dependencies=[allowed(Permission.X)]` (the
+    core's, or a member of a feature's own StrEnum) lets an actor holding any one of them
+    through, else 403; `allowed()` lets every signed-in key through. Every route that takes
+    the access key declares one, from the registry (tests/test_permissions.py fails on one
+    that doesn't), so a new route never opens to every role by accident."""
     return Depends(Allowed(frozenset(permissions)))
 
 

@@ -1,6 +1,8 @@
-"""`uv run python -m app.cli.merge_heads` (in backend/) — after `fstack update` brought new
-revisions while the project has its own: one Alembic head again, and a new database runs
-the project's revisions before fstack's new ones, as its existing databases did."""
+"""`uv run python -m app.cli.merge_heads` (in backend/) — one Alembic head again, as a new
+revision needs (`uv run tasks.py revision` runs it first). After `fstack update` brought
+new revisions while the project has its own, a new database then runs the project's
+before fstack's new ones, as its existing databases did. fstack's features each have a
+head of their own: those are joined as they are."""
 
 import sys
 

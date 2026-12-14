@@ -15,7 +15,7 @@ from app.db.migrations import check_schema
 from app.db.session import transaction
 from app.llm import output
 from app.llm.errors import scrub
-from app.services import jobs
+from app.services import jobs, tools
 from app.workers import handlers
 from app.workers.handlers import FINISHED, JobContext
 
@@ -188,9 +188,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     settings = get_settings()
     settings.require_safe_runtime()
-    # Modules' job kinds and outputs load now: a broken one stops the worker, not its first job.
+    # Features' job kinds, outputs and tools load now: a broken feature stops the worker, not
+    # its first job.
     handlers.registered()
     output.registered()
+    tools.registered()
     check_schema(settings.database_url)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):

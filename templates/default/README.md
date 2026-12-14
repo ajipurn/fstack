@@ -138,8 +138,9 @@ member whose role can manage members and roles can change anyone's role, their o
 treat their key as the owner's.
 
 Permissions are code. `backend/app/core/permissions.py` lists them: a `Permission` member
-each, and its `REGISTRY` entry with the area and title the checklist shows. Every route that
-takes the key names what it needs on its decorator:
+each, and its `PERMISSIONS` entry with the area and title the checklist shows (a feature
+lists its own in its `permissions.py`). Every route that takes the key names what it needs
+on its decorator:
 
 ```python
 @router.post("", dependencies=[allowed(Permission.WIDGETS_EDIT)])
@@ -148,11 +149,11 @@ def create_widget(body: WidgetWrite, db: DB, actor: Actor): ...
 
 `allowed(A, B)` lets a key that holds either one through, `allowed()` every signed-in key,
 and any other gets 403. `tests/test_permissions.py` fails on a route that takes the key
-without one. A new permission is a `Permission` member and a `REGISTRY` entry; the checklist
-shows it at once. In the dashboard, `useCan("widgets.edit")` (`app/session.ts`) hides what
-a member's role can't do, and `app/access.ts` (or a module's `access`) lists what each page
-needs, so its tab hides and its route says the role can't open it. The API decides either
-way.
+without one. A new permission is a `Permission` member and a `PERMISSIONS` entry; the
+checklist shows it at once. In the dashboard, `useCan("widgets.edit")` (`app/session.ts`)
+hides what a member's role can't do, and `app/access.ts` (or a feature's `access`, in its
+`module.ts`) lists what each page needs, so its tab hides and its route says the role can't
+open it. The API decides either way.
 
 ## Prompt versioning
 

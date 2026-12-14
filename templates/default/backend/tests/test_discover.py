@@ -1,8 +1,10 @@
-"""Modules (app/core/discover.py): routes, tables, job handlers and outputs plug in as files
-next to their registry. A default project has none; these tests add some from a
-temporary folder, and import a project's own ones in fresh interpreters."""
+"""Features (app/core/discover.py): a feature is a package in app/features whose modules plug
+into the registries: routes, tables, job handlers, outputs, tools and permissions. These
+tests build features in a temporary folder, and import a project's own in fresh
+interpreters."""
 
 import importlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -12,88 +14,72 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
 from app.api import modules as api_modules
-from app.api.deps import authenticate
 from app.api.router import api_router
-from app.core import discover
+from app.api.routes import uploads
+from app.core import discover, permissions
 from app.core.exceptions import Unprocessable
 from app.db.session import transaction
 from app.llm import output, outputs
-from app.services import jobs, prompts, runs
+from app.services import jobs, prompts, runs, tools
 from app.workers import handlers, worker
 from tests.conftest import ACCESS_KEY
 
 BACKEND = Path(__file__).resolve().parents[1]
-# Where each kind of module goes: its package and the start of its file name.
-ROUTES = ("app.api.routes", "")
-TABLES = ("app.db", "tables_")
-HANDLERS = ("app.workers", "handlers_")
-OUTPUTS = ("app.llm", "outputs_")
+OWNER = {"Authorization": f"Bearer {ACCESS_KEY}"}
+# The modules a feature may have, each named after the registry it fills.
+PARTS = ("routes", "tables", "handlers", "outputs", "tools", "permissions")
 
-ROUTE = """
+PERMISSIONS = """
+    from enum import StrEnum
+
+    from app.core.permissions import Spec
+
+
+    class DemoPermission(StrEnum):
+        VIEW = "demo.view"
+        EDIT = "demo.edit"
+
+
+    PERMISSIONS = (
+        Spec(DemoPermission.VIEW, "Demo", "View demos"),
+        Spec(DemoPermission.EDIT, "Demo", "Edit demos"),
+    )
+"""
+ROUTES = """
     from fastapi import APIRouter
 
-    from app.api.deps import Actor
+    from app.api.deps import Actor, allowed
+    from app.features.demo.permissions import DemoPermission
 
     router = APIRouter(prefix="/api/demo", tags=["demo"])
 
 
-    @router.get("")
+    @router.get("", dependencies=[allowed(DemoPermission.VIEW)])
     def read(_: Actor):
         return {"ok": True}
-"""
-# Included by another router, so it is in a `_` module and never mounted on its own.
-NESTED = """
-    from fastapi import APIRouter
-
-    router = APIRouter(prefix="/api/nested")
-
-
-    @router.get("")
-    def read():
-        return {"open": True}
-"""
-# A router another module's includes, under its prefix and the access key: discovered first
-# (name order), but only reached through `staff`.
-REPORTS = """
-    from fastapi import APIRouter
-
-    router = APIRouter(prefix="/reports")
-
-
-    @router.get("")
-    def read():
-        return ["secret"]
-"""
-STAFF = """
-    from fastapi import APIRouter, Depends
-
-    from app.api.deps import authenticate
-    from app.api.routes import reports
-
-    router = APIRouter(prefix="/api/staff", dependencies=[Depends(authenticate)])
-    router.include_router(reports.router)
 """
 # Takes bodies up to 2 MiB, read in the endpoint once the access key is checked.
 UPLOAD = """
     from fastapi import APIRouter, Request
 
-    from app.api.deps import Actor
+    from app.api.deps import Actor, allowed
 
     MAX_BODY_BYTES = 2 * 1024 * 1024
     router = APIRouter(prefix="/api/imports")
 
 
-    @router.post("")
+    @router.post("", dependencies=[allowed()])
     async def take(request: Request, _: Actor):
         return {"size": len(await request.body())}
 """
-# A table name like the core's: what it holds, with no module infix.
-TABLE = """
+# A table name like the core's: what it holds, with no feature infix. Only ever imported in
+# a fresh interpreter: a table on the one metadata stays there for every later test.
+TABLES = """
     import sqlalchemy as sa
 
     from app.db.tables import MYSQL, metadata, ts
@@ -106,11 +92,11 @@ TABLE = """
         **MYSQL,
     )
 """
-HANDLER = """
+HANDLERS = """
     from typing import Any
 
     from app.core.exceptions import Unprocessable
-    from app.services import jobs  # a module's handlers may use any service
+    from app.services import jobs  # a feature's handlers may use any service
     from app.workers.handlers import JobContext
 
 
@@ -127,7 +113,7 @@ HANDLER = """
     HANDLERS = {"demo.echo": echo}
     CHECKS = {"demo.echo": check_echo}
 """
-OUTPUT = """
+OUTPUTS = """
     from pydantic import BaseModel
 
 
@@ -137,89 +123,129 @@ OUTPUT = """
 
     OUTPUTS = {"demo_echo": Echo}
 """
+TOOLS = """
+    from pydantic import BaseModel
+
+    from app.services.tools import AppTool, ToolContext
+
+
+    class EchoArgs(BaseModel):
+        text: str
+
+
+    def echo(ctx: ToolContext, args: EchoArgs) -> str:
+        return f"echo: {args.text}"
+
+
+    TOOLS = {"demo_echo": AppTool("demo_echo", "Says the text back.", EchoArgs, echo)}
+"""
 DEMO = {
-    "app.api.routes": {"demo": ROUTE, "_nested": NESTED},
-    "app.db": {"tables_demo": TABLE},
-    "app.workers": {"handlers_demo": HANDLER},
-    "app.llm": {"outputs_demo": OUTPUT},
+    "routes": ROUTES,
+    "tables": TABLES,
+    "handlers": HANDLERS,
+    "outputs": OUTPUTS,
+    "tools": TOOLS,
+    "permissions": PERMISSIONS,
 }
 
-Plug = Callable[[str, dict[str, str]], None]
+Plug = Callable[[dict[str, dict[str, str]]], Path]
 
 
-def write(folder: Path, files: dict[str, str]) -> None:
-    for name, source in files.items():
-        path = folder / f"{name}.py"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(textwrap.dedent(source), encoding="utf-8")
+def write(folder: Path, features: dict[str, dict[str, str]]) -> None:
+    """Each feature a package in `folder` with a module per part: {feature: {part: source}}."""
+    for feature, files in features.items():
+        (folder / feature).mkdir(parents=True, exist_ok=True)
+        (folder / feature / "__init__.py").touch()
+        for part, source in files.items():
+            (folder / feature / f"{part}.py").write_text(textwrap.dedent(source), encoding="utf-8")
 
 
 @pytest.fixture()
 def plug(tmp_path: Path) -> Iterator[Plug]:
-    """`plug(package, {name: source})`: those files are all the modules discovery finds in
-    the package (the project's own are hidden, also one loaded already under the same name;
-    the package's core modules are loaded already, so they still import)."""
-    saved: dict[ModuleType, list[str]] = {}
+    """`plug({feature: {part: source}})`: those are all the features discovery finds (the
+    project's own are hidden, also one loaded already under the same name). Returns their
+    folder, app/features while the test runs."""
+    package = importlib.import_module(discover.PACKAGE)
+    saved = package.__path__
+    folder = tmp_path / "features"
+    folder.mkdir()
     hidden: dict[str, ModuleType] = {}
 
-    def add(package: str, files: dict[str, str]) -> None:
-        folder = tmp_path / package
-        write(folder, files)
-        parent = importlib.import_module(package)
-        saved.setdefault(parent, parent.__path__)
-        parent.__path__ = [str(folder)]
-        for name in files:
-            full = f"{package}.{name.partition('/')[0]}"
-            if full in sys.modules and full not in hidden:
-                hidden[full] = sys.modules.pop(full)
+    def ours(name: str) -> bool:
+        return str(folder) in (getattr(sys.modules[name], "__file__", None) or "")
+
+    def add(features: dict[str, dict[str, str]]) -> Path:
+        write(folder, features)
+        package.__path__ = [str(folder)]
+        for feature in features:
+            full = f"{discover.PACKAGE}.{feature}"
+            for name in [n for n in sys.modules if n == full or n.startswith(f"{full}.")]:
+                if not ours(name):
+                    hidden[name] = sys.modules.pop(name)
         importlib.invalidate_caches()
-        discover.modules.cache_clear()
+        discover.parts.cache_clear()
+        return folder
 
     yield add
-    for parent, path in saved.items():
-        parent.__path__ = path
-    for name, module in list(sys.modules.items()):
-        if str(tmp_path) in (getattr(module, "__file__", None) or ""):
-            del sys.modules[name]
-            package, _, short = name.rpartition(".")
-            if hasattr(sys.modules.get(package), short):
-                delattr(sys.modules[package], short)
+    package.__path__ = saved
+    for name in [name for name in sys.modules if ours(name)]:
+        del sys.modules[name]
+        parent, _, short = name.rpartition(".")
+        if hasattr(sys.modules.get(parent), short):
+            delattr(sys.modules[parent], short)
     for name, module in hidden.items():
         sys.modules[name] = module
-        package, _, short = name.rpartition(".")
-        setattr(sys.modules[package], short, module)
-    discover.modules.cache_clear()
+        parent, _, short = name.rpartition(".")
+        setattr(sys.modules[parent], short, module)
+    discover.parts.cache_clear()
 
 
-def test_without_modules_every_registry_is_the_core_one(plug: Plug) -> None:
-    for package, _ in (ROUTES, TABLES, HANDLERS, OUTPUTS):
-        plug(package, {})
-    assert all(discover.modules(*where) == () for where in (ROUTES, TABLES, HANDLERS, OUTPUTS))
-    assert api_modules.unmounted([]) == [] and api_modules.body_limits() == {}
+def member(client: TestClient, *held: str) -> dict[str, str]:
+    """The Bearer header of a new member whose role holds `held`."""
+    body = {"name": f"Holds {held}", "permissions": list(held)}
+    role = client.post("/api/roles", headers=OWNER, json=body)
+    assert role.status_code == 201, role.text
+    body = {"names": [f"Member {held}"], "role_id": role.json()["id"]}
+    made = client.post("/api/members", headers=OWNER, json=body)
+    assert made.status_code == 201, made.text
+    return {"Authorization": f"Bearer {made.json()[0]['key']}"}
+
+
+def test_without_features_every_registry_is_the_core_one(plug: Plug) -> None:
+    plug({})
+    assert discover.features() == ()
+    assert all(discover.parts(part) == () for part in PARTS)
+    app = FastAPI()
+    before = list(app.routes)
+    api_modules.mount(app)
+    assert app.routes == before
+    assert api_modules.body_limits() == {"/api/uploads": uploads.MAX_BODY_BYTES}  # the core's
     known = handlers.registered()
     assert known == (handlers.HANDLERS, handlers.CHECKS)
     assert known.handlers is not handlers.HANDLERS  # a copy: the project's dict stays its own
     assert output.registered() == outputs.OUTPUTS
+    assert tools.registered() == tools.TOOLS
+    assert permissions.registry() == permissions.PERMISSIONS
 
 
-def test_modules_load_in_name_order_and_underscore_ones_never(plug: Plug) -> None:
-    plug(
-        "app.workers",
+def test_features_load_in_name_order_and_underscore_ones_never(plug: Plug) -> None:
+    folder = plug(
         {
-            "handlers_b": "",
-            "handlers_a": "",
-            "_handlers_c": "raise AssertionError('a _ module is never imported')",
-            "handlers_pkg/__init__": "raise AssertionError('a package is never imported')",
-            "handlersd": "",  # not handlers_<m>
-        },
+            "b": {"handlers": "HANDLERS = {}"},
+            "a": {"handlers": "HANDLERS = {}"},
+            "c": {},  # a feature without job kinds
+            "_d": {"handlers": "raise AssertionError('a _ package is never a feature')"},
+        }
     )
-    found = [module.__name__ for module in discover.modules(*HANDLERS)]
-    assert found == ["app.workers.handlers_a", "app.workers.handlers_b"]
-    assert discover.modules(*HANDLERS) is discover.modules(*HANDLERS)  # imported once
+    (folder / "e.py").write_text("raise AssertionError('a module is never a feature')")
+    assert discover.features() == ("a", "b", "c")
+    found = [module.__name__ for module in discover.parts("handlers")]
+    assert found == ["app.features.a.handlers", "app.features.b.handlers"]
+    assert discover.parts("handlers") is discover.parts("handlers")  # imported once
 
 
-def test_a_modules_job_kinds_are_checked_queued_and_run(plug: Plug, database: str) -> None:
-    plug("app.workers", {"handlers_demo": HANDLER})
+def test_a_features_job_kinds_are_checked_queued_and_run(plug: Plug, database: str) -> None:
+    plug({"demo": {"handlers": HANDLERS}})
     known = handlers.registered()
     assert {"llm.run", "demo.echo"} <= set(known.handlers) and "demo.echo" in known.checks
     assert "demo.echo" not in handlers.HANDLERS
@@ -235,43 +261,57 @@ def test_a_modules_job_kinds_are_checked_queued_and_run(plug: Plug, database: st
     assert done["progress"] == {"done": 1, "total": 1, "message": "echoed"}
 
 
-def test_a_kind_two_modules_define_is_refused_naming_both(plug: Plug) -> None:
-    plug("app.workers", {"handlers_a": HANDLER, "handlers_b": HANDLER})
-    with pytest.raises(RuntimeError, match=r"'demo.echo' is in both app.workers.handlers_a and"):
+def test_a_kind_two_features_define_is_refused_naming_both(plug: Plug) -> None:
+    plug({"a": {"handlers": HANDLERS}, "b": {"handlers": HANDLERS}})
+    with pytest.raises(RuntimeError, match=r"'demo.echo' is in both app.features.a.handlers and"):
         handlers.registered()
 
 
-def test_a_module_never_replaces_a_core_kind_or_output(plug: Plug) -> None:
-    plug("app.workers", {"handlers_a": "HANDLERS = {'llm.run': print}"})
-    with pytest.raises(RuntimeError, match=r"'llm.run' is in both the core HANDLERS and app\.wo"):
+def test_a_feature_never_replaces_what_the_core_has(plug: Plug) -> None:
+    plug(
+        {
+            "a": {
+                "handlers": "HANDLERS = {'llm.run': print}",
+                # conftest lists `summarize` in OUTPUTS, the way a project would.
+                "outputs": OUTPUTS.replace('"demo_echo"', '"summarize"'),
+                "tools": TOOLS.replace('"demo_echo"', '"current_time"'),
+                "permissions": PERMISSIONS.replace('"demo.view"', '"prompts.view"'),
+            }
+        }
+    )
+    for read, key, attr in [
+        (handlers.registered, "llm.run", "HANDLERS"),
+        (output.registered, "summarize", "OUTPUTS"),
+        (tools.registered, "current_time", "TOOLS"),
+        (permissions.registry, "prompts.view", "PERMISSIONS"),
+    ]:
+        with pytest.raises(RuntimeError, match=rf"'{key}' is in both the core {attr} and app\.f"):
+            read()
+
+
+def test_a_feature_without_its_registry_fails_loudly(plug: Plug) -> None:
+    plug({"a": {"handlers": "HANDLER = {}", "permissions": "PERMISSION = ()"}})  # misspelt
+    with pytest.raises(RuntimeError, match=r"app.features.a.handlers has no HANDLERS"):
         handlers.registered()
-    # conftest lists `summarize` in OUTPUTS, the way a project would.
-    plug("app.llm", {"outputs_a": OUTPUT.replace('"demo_echo"', '"summarize"')})
-    with pytest.raises(RuntimeError, match=r"'summarize' is in both the core OUTPUTS and app\.l"):
-        output.registered()
+    with pytest.raises(RuntimeError, match=r"app.features.a.permissions has no PERMISSIONS"):
+        permissions.registry()
 
 
-def test_a_module_without_its_registry_fails_loudly(plug: Plug) -> None:
-    plug("app.workers", {"handlers_a": "HANDLER = {}", "handlers_b": "HANDLERS = {}"})
-    with pytest.raises(RuntimeError, match=r"handlers_a has no HANDLERS"):  # misspelt
-        handlers.registered()
-
-
-def test_a_modules_checks_are_optional(plug: Plug) -> None:
-    plug("app.workers", {"handlers_a": "HANDLERS = {}"})
+def test_a_features_checks_are_optional(plug: Plug) -> None:
+    plug({"a": {"handlers": "HANDLERS = {}"}})
     assert handlers.registered() == (handlers.HANDLERS, handlers.CHECKS)
 
 
-def test_a_module_that_reads_its_registry_while_it_loads_fails_loudly(plug: Plug) -> None:
+def test_a_feature_that_reads_its_registry_while_it_loads_fails_loudly(plug: Plug) -> None:
     """Read half-loaded, it would add nothing, silently: its prompts plain text."""
     cycle = "from app.llm import output\n\noutput.registered()\nOUTPUTS = {}\n"
-    plug("app.llm", {"outputs_a": cycle})
-    with pytest.raises(RuntimeError, match=r"outputs_a is still being imported when its OUTPUTS"):
+    plug({"a": {"outputs": cycle}})
+    with pytest.raises(RuntimeError, match=r"a.outputs is still being imported when its OUTPUTS"):
         output.registered()
 
 
-def test_a_modules_outputs_are_read_where_runs_and_prompts_look(plug: Plug, database: str) -> None:
-    plug("app.llm", {"outputs_a": OUTPUT.replace('"demo_echo"', '"rewrite"')})
+def test_a_features_outputs_are_read_where_runs_and_prompts_look(plug: Plug, database: str) -> None:
+    plug({"a": {"outputs": OUTPUTS.replace('"demo_echo"', '"rewrite"')}})
     echo = output.registered()["rewrite"]
     assert "rewrite" not in outputs.OUTPUTS  # joined where it is read, the project's dict as is
     assert runs.output_for("rewrite") is echo
@@ -281,54 +321,71 @@ def test_a_modules_outputs_are_read_where_runs_and_prompts_look(plug: Plug, data
     assert listed == {"rewrite": True, "summarize": True}
 
 
-# ── routers ──────────────────────────────────────────────────────────────────
+def test_a_features_tools_are_offered_and_run(plug: Plug, client: TestClient) -> None:
+    plug({"demo": {"tools": TOOLS}})
+    offered = client.get("/api/playground/tools").json()
+    assert {"name": "demo_echo", "description": "Says the text back.", "read_only": True} in offered
+    tool = tools.find("demo_echo")
+    assert tool is not None
+    assert tools.run(tool, {"text": "hi"}, tools.ToolContext(None)) == ("echo: hi", True)
 
 
-def names(found: list[ModuleType]) -> list[str]:
-    return [module.__name__.rpartition(".")[2] for module in found]
+# ── routes and permissions ───────────────────────────────────────────────────
 
 
-def test_a_router_served_already_is_never_mounted_again(plug: Plug) -> None:
-    plug(ROUTES[0], {"demo": ROUTE, "reports": REPORTS, "staff": STAFF})
-    demo, reports, staff = discover.modules(*ROUTES)
-    # `reports` only through `staff`, which includes it: a parent with no routes of its own.
-    assert names(api_modules.unmounted([])) == ["demo", "staff"]
-    # Registered in app/api/router.py: served there only.
-    registered = APIRouter()
-    registered.include_router(demo.router)
-    assert names(api_modules.unmounted(registered.routes)) == ["staff"]
-    # Included by the project itself, under a prefix and dependencies of its own: so is a
-    # router that only serves it again.
-    included = APIRouter()
-    included.include_router(reports.router, prefix="/api/x", dependencies=[Depends(authenticate)])
-    assert names(api_modules.unmounted(included.routes)) == ["demo"]
-    # A router the project registered keeps every router it includes to itself.
-    assert names(api_modules.unmounted(staff.router.routes)) == ["demo"]
-    app = FastAPI()
-    app.include_router(registered)
-    api_modules.mount(app)
-    paths = [route.path for route in iter_route_contexts(app.routes)]
-    assert paths.count("/api/demo") == 1 and "/reports" not in paths
-    assert paths.index("/api/staff/reports") > paths.index("/api/demo")
-
-
-def test_a_router_another_one_includes_keeps_its_access_key(plug: Plug, database: str) -> None:
-    plug(ROUTES[0], {"reports": REPORTS, "staff": STAFF})
+def test_a_features_routes_are_mounted_after_the_core_ones(plug: Plug, database: str) -> None:
+    plug({"demo": {"routes": ROUTES, "permissions": PERMISSIONS}})
     from app.main import create_app
 
-    with TestClient(create_app(database)) as anonymous:
-        assert anonymous.get("/api/staff/reports").status_code == 401
-        assert anonymous.get("/reports").status_code == 404
-        signed_in = {"Authorization": f"Bearer {ACCESS_KEY}"}
-        assert anonymous.get("/api/staff/reports", headers=signed_in).json() == ["secret"]
+    with TestClient(create_app(database)) as client:
+        paths = [route.path for route in iter_route_contexts(client.app.routes)]
+        core = [route.path for route in iter_route_contexts(api_router.routes)]
+        assert paths.index("/api/demo") > max(map(paths.index, core))
+        assert client.get("/api/demo").status_code == 401
+        assert client.get("/api/demo", headers=OWNER).json() == {"ok": True}
 
 
-def test_a_module_takes_bodies_up_to_its_own_limit(plug: Plug, database: str) -> None:
-    plug(ROUTES[0], {"imports": UPLOAD})
+def test_a_features_permissions_join_the_registry(plug: Plug, database: str) -> None:
+    plug({"demo": {"routes": ROUTES, "permissions": PERMISSIONS}})
+    from app.main import create_app
+
+    listed = [spec.permission for spec in permissions.registry()]
+    core = [spec.permission for spec in permissions.PERMISSIONS]
+    assert listed == [*core, "demo.view", "demo.edit"]
+    with TestClient(create_app(database)) as client:
+        me = client.get("/api/auth/me", headers=OWNER).json()
+        assert me["permissions"] == listed  # the owner's key holds a feature's too
+        catalog = client.get("/api/roles/permissions", headers=OWNER).json()
+        assert catalog[-2:] == [
+            {"permission": "demo.view", "area": "Demo", "title": "View demos"},
+            {"permission": "demo.edit", "area": "Demo", "title": "Edit demos"},
+        ]
+        assert client.get("/api/demo", headers=member(client, "demo.view")).json() == {"ok": True}
+        refused = client.get("/api/demo", headers=member(client, "demo.edit"))
+        assert refused.status_code == 403
+        assert refused.json() == {"detail": "Your role can't view demos."}
+        unknown = {"name": "Flyers", "permissions": ["demo.fly"]}
+        assert client.post("/api/roles", headers=OWNER, json=unknown).status_code == 422
+
+
+def test_a_permission_listed_twice_stops_the_api_naming_both(plug: Plug, database: str) -> None:
+    plug({"a": {"permissions": PERMISSIONS}, "b": {"permissions": PERMISSIONS}})
+    from app.main import create_app
+
+    twice = r"'demo.view' is in both app.features.a.permissions and app.features.b.permissions"
+    with pytest.raises(RuntimeError, match=twice):
+        create_app(database)
+
+
+def test_a_feature_takes_bodies_up_to_its_own_limit(plug: Plug, database: str) -> None:
+    plug({"imports": {"routes": UPLOAD}})
     from app.main import MAX_BODY_BYTES, create_app
 
-    assert api_modules.body_limits() == {"/api/imports": 2 * MAX_BODY_BYTES}
-    key = {"Authorization": f"Bearer {ACCESS_KEY}", "Content-Type": "text/csv"}
+    assert api_modules.body_limits() == {
+        "/api/uploads": uploads.MAX_BODY_BYTES,
+        "/api/imports": 2 * MAX_BODY_BYTES,
+    }
+    key = {**OWNER, "Content-Type": "text/csv"}
     larger = b"x" * (MAX_BODY_BYTES + 10)
     with TestClient(create_app(database)) as client:
         assert client.post("/api/imports", content=larger, headers=key).json() == {
@@ -357,9 +414,9 @@ import importlib
 import json
 import sys
 
-first, folders = sys.argv[1], json.loads(sys.argv[2])
-for package, folder in folders.items():
-    importlib.import_module(package).__path__.append(folder)
+first, folder = sys.argv[1], sys.argv[2]
+if folder:
+    importlib.import_module("app.features").__path__.append(folder)
 module = importlib.import_module(first)
 
 import sqlalchemy as sa
@@ -368,8 +425,10 @@ from fastapi.routing import iter_route_contexts
 import app.main
 import app.workers.worker
 from app.api.router import api_router
+from app.core.permissions import registry
 from app.db.tables import metadata
 from app.llm.output import registered as outputs
+from app.services.tools import registered as tools
 from app.workers.handlers import registered
 
 
@@ -377,7 +436,7 @@ def paths(routes):
     return [route.path for route in iter_route_contexts(routes)]
 
 
-router = getattr(module, "router", None) if first.startswith("app.api.routes.") else None
+router = getattr(module, "router", None) if first.endswith(".routes") else None
 print(json.dumps({
     "paths": paths(app.main.app.routes),
     "core": paths(api_router.routes),
@@ -385,24 +444,27 @@ print(json.dumps({
     "handlers": sorted(registered().handlers),
     "checks": sorted(registered().checks),
     "outputs": sorted(outputs()),
+    "tools": sorted(tools()),
+    "permissions": [spec.permission for spec in registry()],
     "own": {
         "paths": paths(router.routes) if router else [],
         "tables": [value.name for value in vars(module).values() if isinstance(value, sa.Table)],
         "handlers": sorted(getattr(module, "HANDLERS", {})),
         "checks": sorted(getattr(module, "CHECKS", {})),
         "outputs": sorted(getattr(module, "OUTPUTS", {})),
+        "tools": sorted(getattr(module, "TOOLS", {})),
+        "permissions": [spec.permission for spec in getattr(module, "PERMISSIONS", ())],
     },
 }))
 """
 
 
-def fresh(firsts: list[str], folders: dict[str, str] | None = None) -> dict[str, dict]:
+def fresh(firsts: list[str], folder: str = "") -> dict[str, dict]:
     """What FRESH reports for each module imported first, each in an interpreter of its own
-    (run side by side)."""
-    argv = json.dumps(folders or {})
+    (run side by side), with `folder`'s features beside the project's."""
     running = {
         first: subprocess.Popen(
-            [sys.executable, "-c", FRESH, first, argv],
+            [sys.executable, "-c", FRESH, first, folder],
             cwd=BACKEND,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -421,42 +483,31 @@ def fresh(firsts: list[str], folders: dict[str, str] | None = None) -> dict[str,
 def assert_joined(first: str, report: dict) -> None:
     """The module imported first still joined every registry it plugs into."""
     own = report["own"]
-    for key in ("paths", "tables", "handlers", "checks", "outputs"):
+    for key in ("paths", "tables", "handlers", "checks", "outputs", "tools", "permissions"):
         assert set(own[key]) <= set(report[key]), f"{first}: {key} {own[key]} not registered"
 
 
-def own_modules() -> list[str]:
-    """The project's modules: the routes modules create_app() mounts (app/api/modules.py),
-    and every tables_, handlers_ and outputs_ module, by file name."""
-    routes = [module.__name__ for module in api_modules.unmounted(api_router.routes)]
-    return routes + [
-        f"{package}.{path.stem}"
-        for package, prefix in (TABLES, HANDLERS, OUTPUTS)
-        for path in sorted((BACKEND / package.replace(".", "/")).glob(f"{prefix}*.py"))
-        if not path.stem.startswith("_")
-    ]
+def own_parts() -> list[str]:
+    """Each module of the project's features that plugs into a registry."""
+    names = [f"{discover.PACKAGE}.{f}.{part}" for f in discover.features() for part in PARTS]
+    return [name for name in names if importlib.util.find_spec(name)]
 
 
-def test_each_of_the_projects_modules_imports_first() -> None:
-    """An import cycle between a module and the registry it plugs into fails here. A default
-    project has no modules: then the API and the worker still import on their own."""
-    for first, report in fresh([*own_modules(), "app.main"]).items():
+def test_each_of_the_projects_features_imports_first() -> None:
+    """An import cycle between a feature and a registry it plugs into fails here. Without
+    features, the API and the worker still import on their own."""
+    for first, report in fresh([*own_parts(), "app.main"]).items():
         assert_joined(first, report)
 
 
-def test_modules_imported_first_still_join_their_registries(tmp_path: Path) -> None:
-    folders = {}
-    for package, files in DEMO.items():
-        folders[package] = str(tmp_path / package)
-        write(tmp_path / package, files)
-    firsts = [f"{package}.{name}" for package, files in DEMO.items() for name in files]
-    reports = fresh([*(name for name in firsts if "._" not in name), "app.main"], folders)
-    for first, report in reports.items():
+def test_features_imported_first_still_join_their_registries(tmp_path: Path) -> None:
+    write(tmp_path, {"demo": DEMO})
+    firsts = [f"app.features.demo.{part}" for part in DEMO]
+    for first, report in fresh([*firsts, "app.main"], str(tmp_path)).items():
         assert_joined(first, report)
         paths = report["paths"]
-        # Mounted after every core route; a `_` module never on its own.
         assert paths.index("/api/demo") > max(map(paths.index, report["core"]))
-        assert "/api/nested" not in paths
         assert "trans_echoes" in report["tables"]
         assert "demo.echo" in report["handlers"] and "demo.echo" in report["checks"]
-        assert "demo_echo" in report["outputs"]
+        assert "demo_echo" in report["outputs"] and "demo_echo" in report["tools"]
+        assert report["permissions"][-2:] == ["demo.view", "demo.edit"]

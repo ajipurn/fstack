@@ -75,6 +75,31 @@ or template changes a project has to act on (a migration, a new dependency, a
   revision. A revision of your own whose `down_revision` names 0001–0012 (a merge
   revision too) names `"0013"` instead. `fstack update` removes the merged files; one you
   changed stays (`! kept`): delete it.
+- **A feature is a package, `backend/app/features/<f>/`.** Its `routes.py`, `tables.py`,
+  `handlers.py`, `outputs.py`, `tools.py` and `permissions.py` fill the registries, in
+  feature order (`app/core/discover.py`). Its router is mounted after the core routes, and
+  its `MAX_BODY_BYTES` applies under the router's prefix. The API also loads the features'
+  tools and permissions as it starts, and the worker their tools. A default project has no
+  features, so nothing changes until you add one. The flat module files are gone:
+  `app/api/routes/<m>.py` is no longer mounted on its own, and `app/db/tables_<m>.py`,
+  `app/workers/handlers_<m>.py`, `app/llm/outputs_<m>.py` and `app/services/tools_<m>.py`
+  are no longer read. Move such a module into a feature package of its own.
+- **Permissions come from a registry, a feature's too.** `permissions.registry()` lists the
+  core's `PERMISSIONS` (it was `REGISTRY`), then each feature's: a StrEnum of its own and a
+  `PERMISSIONS` tuple of `Spec`s in its `permissions.py`. `Spec.permission` is a `str`.
+  `allowed()`, `parse()`, `ordered()` and the roles checklist read the registry, and the
+  owner's key holds every permission in it. A permission that two of them list stops the
+  API, naming both. `everything()` replaces `ALL`, `auth.owner_access()` replaces
+  `auth.OWNER`, and `TITLES` is gone: change code of your own that imports them.
+- **`migrate` runs every Alembic head.** `alembic.ini` sets `recursive_version_locations`,
+  so fstack's features can keep their revisions in `alembic/versions/<f>/`, each on a
+  branch of its own. `uv run tasks.py migrate` and `app.db.migrations.migrate()` run
+  `upgrade heads`. `uv run tasks.py revision` joins several heads first, as
+  `python -m app.cli.merge_heads` does, and migrates to the join before it writes your
+  revision. `merge_heads` also joins heads that are all fstack's. `adopt(tables)`
+  (`app/db/migrations.py`) is for a feature's first revision: a database that has all of
+  its tables keeps them, one with none gets them, and one with only some stops before
+  anything is changed. This release adds no revision.
 
 ## 0.12.0 — 2026-12-14
 

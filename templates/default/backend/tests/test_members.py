@@ -10,14 +10,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
-from app.core.permissions import ALL, REGISTRY, Permission
+from app.core.permissions import Permission, everything, registry
 from app.core.security import digest
 from app.db.session import transaction
 from app.services import audit
 from tests.conftest import ACCESS_KEY
 
 P = Permission
-EVERYTHING = [spec.permission.value for spec in REGISTRY]
+EVERYTHING = [spec.permission for spec in registry()]
 
 
 @pytest.fixture()
@@ -280,7 +280,7 @@ def test_members_are_listed_without_their_keys_and_their_acts_name_them(
 
 
 def test_members_and_roles_need_roles_manage(owner: TestClient, browser: TestClient) -> None:
-    role_id = make_role(owner, "All but roles", *(p for p in ALL if p != P.ROLES_MANAGE))
+    role_id = make_role(owner, "All but roles", *(p for p in everything() if p != P.ROLES_MANAGE))
     _, key = add(owner, "Jo", role_id)
     sign_in(browser, key)
     assert browser.get("/api/members").status_code == 403
@@ -298,8 +298,8 @@ def test_admin_editor_and_viewer_are_there_from_the_start(owner: TestClient) -> 
     roles = {role["id"]: role for role in owner.get("/api/roles").json()}
     assert [role["name"] for role in roles.values()] == ["Admin", "Editor", "Viewer"]
     assert set(roles) == {"admin", "editor", "viewer"}
-    assert set(roles["admin"]["permissions"]) == ALL
-    assert ALL - set(roles["editor"]["permissions"]) == {
+    assert set(roles["admin"]["permissions"]) == everything()
+    assert everything() - set(roles["editor"]["permissions"]) == {
         P.PROVIDERS_MANAGE,
         P.MODELS_MANAGE,
         P.SETTINGS_EDIT,

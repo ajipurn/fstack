@@ -13,10 +13,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.api.deps import SAFE_METHODS
 from app.api.modules import body_limits, mount
 from app.api.router import api_router
+from app.core import permissions
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.migrations import check_schema
 from app.llm import output
+from app.services import tools
 from app.workers import handlers
 
 # The largest request body the API reads; a prompt write (two 100,000-character
@@ -48,7 +50,8 @@ class BodyLimit:
 
     def __init__(self, app: ASGIApp, limits: dict[str, int] | None = None) -> None:
         self.app = app
-        # A routes module's own MAX_BODY_BYTES, by its router's prefix (app/api/modules.py).
+        # A routes module's own MAX_BODY_BYTES (uploads', a feature's), by its router's
+        # prefix (app/api/modules.py).
         self.limits = limits or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -119,10 +122,12 @@ class OriginGuard:
 
 def create_app(database_url: str | None = None) -> FastAPI:
     settings = get_settings()
-    # Modules' job kinds and outputs (app/workers/handlers_<m>.py, app/llm/outputs_<m>.py)
-    # load now: a broken module stops the API as it starts, not its first job or run.
+    # Features' job kinds, outputs, tools and permissions (app/features/<f>/) load now: a
+    # broken feature stops the API as it starts, not its first job, run or request.
     handlers.registered()
     output.registered()
+    tools.registered()
+    permissions.registry()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -163,7 +168,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return JSONResponse({"detail": detail, "issues": issues}, status_code=422)
 
     app.include_router(api_router)
-    mount(app)  # modules' routers (app/api/routes/<m>.py), after every route above
+    mount(app)  # features' routers (app/features/<f>/routes.py), after every route above
     return app
 
 

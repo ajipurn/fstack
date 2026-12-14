@@ -6,7 +6,7 @@ from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.permissions import Permission
+from app.core.permissions import everything
 from app.llm.backends import (
     AZURE_AI_HOST,
     FOUNDRY_CLAUDE_URL,
@@ -33,13 +33,16 @@ class Login(Model):
 
 class RoleWrite(Model):
     name: str = Field(min_length=1, max_length=160)
-    # Only what core/permissions lists: an unknown one is a 422.
-    permissions: list[Permission] = Field(default_factory=list, max_length=200)
+    permissions: list[str] = Field(default_factory=list, max_length=200)
 
     @field_validator("permissions")
     @classmethod
-    def unique_permissions(cls, value: list[Permission]) -> list[Permission]:
-        return list(dict.fromkeys(value))
+    def known_permissions(cls, value: list[str]) -> list[str]:
+        """Only what the registry lists (core/permissions, a feature's too): else a 422."""
+        listed, known = list(dict.fromkeys(value)), everything()
+        if unknown := [p for p in listed if p not in known]:
+            raise ValueError(f"Unknown permission: {', '.join(unknown)}.")
+        return listed
 
 
 # ── members ──────────────────────────────────────────────────────────────────

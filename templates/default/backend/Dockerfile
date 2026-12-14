@@ -27,6 +27,6 @@ RUN mkdir -p /data && chown app:app /data
 VOLUME /data
 USER app
 EXPOSE 8000
-# Run migrations as a release step (`python -m app.cli.seed --skip-prices` or alembic upgrade head).
+# Run migrations as a release step (`python -m app.cli.seed --skip-prices` or alembic upgrade heads).
 # The worker uses the same image: `python -m app.workers.worker`.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

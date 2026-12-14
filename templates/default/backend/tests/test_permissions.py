@@ -12,12 +12,12 @@ from fastapi.testclient import TestClient
 from starlette.routing import BaseRoute
 
 from app.api.deps import Actor, Allowed, allowed, authenticate
-from app.core.permissions import ALL, REGISTRY, TITLES, Permission
+from app.core.permissions import PERMISSIONS, Permission, everything, registry
 from tests.conftest import ACCESS_KEY
 
 P = Permission
-# The routes fstack serves and what each needs; () = any signed-in key. A module's routes,
-# and a project's own, are held to declaring one by the test after this table.
+# The routes fstack serves and what each needs; () = any signed-in key. A feature's routes,
+# and a project's own, are held to declaring one by the tests after this table.
 TABLE: dict[tuple[str, str], tuple[Permission, ...]] = {
     ("GET", "/api/auth/me"): (),
     ("GET", "/api/providers"): (P.PROVIDERS_VIEW,),
@@ -101,9 +101,11 @@ TABLE: dict[tuple[str, str], tuple[Permission, ...]] = {
 
 
 def test_the_registry_lists_every_permission_once() -> None:
-    listed = [spec.permission for spec in REGISTRY]
+    listed = [spec.permission for spec in PERMISSIONS]
     assert sorted(listed) == sorted(Permission) and len(set(listed)) == len(listed)
-    assert set(TITLES) == ALL and all(spec.area and spec.title for spec in REGISTRY)
+    # The core's first, then each feature's (tests/test_discover.py plugs some in).
+    assert registry()[: len(PERMISSIONS)] == PERMISSIONS
+    assert all(spec.area and spec.title for spec in registry())
 
 
 # ── every route declares what it needs ───────────────────────────────────────
@@ -134,13 +136,27 @@ def undeclared(routes: Iterable[BaseRoute]) -> list[str]:
 
 
 def test_every_route_that_takes_the_key_declares_what_it_needs(database: str) -> None:
-    """Fail-closed: a new route (a module's too) with no `allowed(...)` fails here, by name,
+    """Fail-closed: a new route (a feature's too) with no `allowed(...)` fails here, by name,
     instead of opening to every role."""
     from app.main import create_app
 
     found = gates(create_app(database).routes)
     assert len(found) >= len(TABLE)
     assert undeclared(create_app(database).routes) == []
+
+
+def test_every_permission_a_route_needs_is_in_the_registry(database: str) -> None:
+    """One that isn't, a feature's StrEnum member its PERMISSIONS leaves out say, locks its
+    route: no role can be given it, and the owner's key doesn't hold it."""
+    from app.main import create_app
+
+    needed = {
+        permission
+        for declared in gates(create_app(database).routes).values()
+        for gate in declared
+        for permission in gate.permissions
+    }
+    assert needed and needed - everything() == set()
 
 
 def test_a_route_without_a_gate_is_named() -> None:

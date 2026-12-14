@@ -17,10 +17,10 @@ is True.
 CHECKS validate a payload submitted over the API before it is queued, so a bad
 one is rejected with 422 instead of failing later in the worker.
 
-Add the project's own kinds to HANDLERS and CHECKS below. A module's go in
-`app/workers/handlers_<m>.py` (app.core.discover), in HANDLERS and CHECKS dicts of its
+Add the project's own kinds to HANDLERS and CHECKS below. A feature's go in
+`app/features/<f>/handlers.py` (app.core.discover), in HANDLERS and CHECKS dicts of its
 own: it may import JobContext from here and any service. The jobs service and the
-worker read `registered()`: these, with every module's merged in.
+worker read `registered()`: these, with every feature's merged in.
 """
 
 from collections.abc import Callable
@@ -143,13 +143,13 @@ class Registered(NamedTuple):
 
 
 def registered() -> Registered:
-    """HANDLERS and CHECKS with every handlers_<m> module's merged in; a kind two of them
-    define fails here. Merged when called, never at import: services.jobs imports this
-    module, and a module's handlers import services, so merging while this module loads
-    would meet a half-loaded services.jobs. Modules are imported on the first call only
-    (discover.modules is cached); the API and the worker call it as they start, so a
-    broken module stops them there instead of failing its first job."""
+    """HANDLERS and CHECKS with every feature's (app/features/<f>/handlers.py) merged in; a
+    kind two of them define fails here. Merged when called, never at import: services.jobs
+    imports this module, and a feature's handlers import services, so merging while this
+    module loads would meet a half-loaded services.jobs. Features are imported on the first
+    call only (discover.parts is cached); the API and the worker call it as they start, so
+    a broken feature stops them there instead of failing its first job."""
     return Registered(
-        collect(HANDLERS, "app.workers", "handlers_", "HANDLERS"),
-        collect(CHECKS, "app.workers", "handlers_", "CHECKS", optional=True),
+        collect(HANDLERS, "handlers", "HANDLERS"),
+        collect(CHECKS, "handlers", "CHECKS", optional=True),
     )

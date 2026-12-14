@@ -4,10 +4,11 @@ templates with them."""
 import ast
 import re
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
 from fstack import merge
-from fstack.template import DEFAULT_TEMPLATE, MANIFEST
+from fstack.template import MANIFEST
 from fstack.update import MIGRATIONS
 
 # Every key a manifest may have. fstack ignores unknown keys, so a typo (`answer =`) fails here.
@@ -19,8 +20,27 @@ def manifest_problems(root: Path, name: str) -> list[str]:
     return [f"{name}: unknown manifest key {key!r} (a typo?)" for key in sorted(set(spec) - MANIFEST_KEYS)]
 
 
-def revision(source: str, rel: str) -> tuple[str, tuple[str, ...]]:
-    """An Alembic revision file's `revision` and `down_revision`, read without running it."""
+@dataclass(frozen=True)
+class Revision:
+    rel: str
+    id: str
+    parents: tuple[str, ...]
+    labels: tuple[str, ...]
+
+
+def _names(value: object, what: str, rel: str) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value,)
+    if isinstance(value, tuple | list) and all(isinstance(item, str) for item in value):
+        return tuple(value)
+    raise ValueError(f"{rel}: {what} {value!r} isn't a name, a tuple of them or None")
+
+
+def revision(source: str, rel: str) -> Revision:
+    """An Alembic revision file's `revision`, `down_revision` and `branch_labels`, read
+    without running it."""
     found: dict[str, object] = {}
     for node in ast.parse(source).body:
         if isinstance(node, ast.Assign):
@@ -30,36 +50,89 @@ def revision(source: str, rel: str) -> tuple[str, tuple[str, ...]]:
         else:
             continue
         for target in targets:
-            if isinstance(target, ast.Name) and target.id in {"revision", "down_revision"}:
+            if isinstance(target, ast.Name) and target.id in {"revision", "down_revision", "branch_labels"}:
                 found[target.id] = ast.literal_eval(value)
-    rev, down = found.get("revision"), found.get("down_revision")
+    rev = found.get("revision")
     if not isinstance(rev, str):
         raise ValueError(f"{rel} has no `revision = '…'`")
-    if down is not None and not isinstance(down, str | tuple | list):
-        raise ValueError(f"{rel}: down_revision {down!r} isn't a revision, a tuple of them or None")
-    return rev, () if down is None else (down,) if isinstance(down, str) else tuple(map(str, down))
+    parents = _names(found.get("down_revision"), "down_revision", rel)
+    return Revision(rel, rev, parents, _names(found.get("branch_labels"), "branch_labels", rel))
+
+
+def _chain(what: str, group: dict[str, Revision]) -> tuple[Revision | None, list[str]]:
+    """`group`'s first revision, and the problems if it isn't one chain: each revision but the
+    first follows the one before it."""
+    children: dict[str, list[Revision]] = {}
+    for rev in group.values():
+        for parent in set(rev.parents) & group.keys():
+            children.setdefault(parent, []).append(rev)
+    problems = [f"{rev.rel} follows {', '.join(rev.parents)}: {what} holds no merge" for rev in group.values() if len(rev.parents) > 1]
+    problems += [
+        f"{' and '.join(sorted(kid.rel for kid in kids))} both follow {parent}: {what} is one chain"
+        for parent, kids in sorted(children.items())
+        if len(kids) > 1
+    ]
+    firsts = [rev for rev in group.values() if not set(rev.parents) & group.keys()]
+    if len(firsts) != 1:
+        listed = ", ".join(sorted(rev.rel for rev in firsts)) or "none"
+        return None, [*problems, f"{what} has {len(firsts)} first revisions ({listed}): one chain has one"]
+    if not problems:  # each revision has one child at most: follow them from the first
+        chain = [firsts[0]]
+        while chain[-1].id in children:
+            chain.append(children[chain[-1].id][0])
+        if len(chain) < len(group):
+            problems.append(f"{what} is one chain from {firsts[0].rel}, and a cycle beside it")
+    return firsts[0], problems
 
 
 def alembic_problems(name: str, tree: merge.Tree) -> list[str]:
-    """The Alembic history in template `name`, rendered: ids used once, parents that exist,
-    exactly one head. In the default template, ids are fstack's four digits, 0001-0999 (other
-    templates keep the ids they have)."""
-    revisions: dict[str, tuple[str, tuple[str, ...]]] = {}
+    """The Alembic history in template `name`, rendered. Core revisions sit right in
+    backend/alembic/versions/ and are one chain, with no branch label. Each
+    backend/alembic/versions/<f>/ holds feature f's: one chain with branch label f, whose
+    first revision follows a core revision. Every id is four digits, 0001-0999, used once."""
+    revisions: dict[str, Revision] = {}
+    groups: dict[str, dict[str, Revision]] = {"": {}}  # "" is the core
     problems = []
     for rel, entry in sorted(tree.items()):
-        if not rel.startswith(MIGRATIONS) or "/" in rel.removeprefix(MIGRATIONS) or not rel.endswith(".py"):
+        if not rel.startswith(MIGRATIONS) or not rel.endswith(".py"):
             continue
-        rev, parents = revision(entry.data.decode("utf-8"), rel)
-        if rev in revisions:
-            problems.append(f"{rel} and {revisions[rev][0]} are both revision {rev}")
-        revisions[rev] = (rel, parents)
-        if name == DEFAULT_TEMPLATE and not (re.fullmatch(r"\d{4}", rev) and 1 <= int(rev) <= 999):
-            problems.append(f"{rel}: revision {rev!r} isn't four digits in 0001-0999")
-    for rel, parents in revisions.values():
-        problems += [f"{rel} follows {parent}, which no revision is" for parent in parents if parent not in revisions]
-    heads = sorted(set(revisions) - {parent for _, parents in revisions.values() for parent in parents})
-    if len(heads) > 1:
-        problems.append(f"{name} has {len(heads)} heads ({', '.join(heads)}): one revision must follow them all")
-    elif revisions and not heads:
-        problems.append(f"{name}'s revisions have no head (a cycle)")
+        folders = rel.removeprefix(MIGRATIONS).split("/")[:-1]
+        rev = revision(entry.data.decode("utf-8"), rel)
+        if len(folders) > 1:
+            problems.append(f"{rel}: revisions sit in versions/ (the core's) or versions/<feature>/")
+            continue
+        if not (re.fullmatch(r"\d{4}", rev.id) and 1 <= int(rev.id) <= 999):
+            problems.append(f"{rel}: revision {rev.id!r} isn't four digits in 0001-0999")
+        if rev.id in revisions:
+            problems.append(f"{rel} and {revisions[rev.id].rel} are both revision {rev.id}")
+        revisions[rev.id] = rev
+        groups.setdefault(folders[0] if folders else "", {})[rev.id] = rev
+    for rev in revisions.values():
+        problems += [f"{rev.rel} follows {parent}, which no revision is" for parent in rev.parents if parent not in revisions]
+    core = groups.pop("")
+    for rev in core.values():
+        if rev.labels:
+            problems.append(f"{rev.rel}: a core revision has no branch label, this one has {', '.join(rev.labels)}")
+        problems += [
+            f"{rev.rel} follows {parent}, feature {revisions[parent].rel.split('/')[-2]}'s: a core revision follows a core one"
+            for parent in rev.parents
+            if parent in revisions and parent not in core
+        ]
+    problems += _chain(f"{name}'s core", core)[1]
+    for feature, group in sorted(groups.items()):
+        first, found = _chain(f"feature {feature}", group)
+        problems += found
+        problems += [
+            f"{rev.rel}: only feature {feature}'s first revision has a branch label"
+            for rev in group.values()
+            if rev is not first and rev.labels
+        ]
+        if first is None:
+            continue
+        if first.labels != (feature,):
+            labels = ", ".join(first.labels) or "none"
+            problems.append(f"{first.rel}: feature {feature}'s first revision has branch label {labels}, not {feature}")
+        if len(first.parents) != 1 or first.parents[0] not in core:
+            follows = ", ".join(first.parents) or "no revision"
+            problems.append(f"{first.rel}: feature {feature}'s first revision follows {follows}, not a core revision")
     return problems

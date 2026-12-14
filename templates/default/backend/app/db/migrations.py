@@ -1,10 +1,11 @@
 """Alembic is the only migrator — no create_all, never edit an applied revision."""
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 import sqlalchemy as sa
-from alembic import command
+from alembic import command, op
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
@@ -88,7 +89,8 @@ def alembic_config(url: str | None = None) -> Config:
 
 
 def migrate(url: str | None = None) -> None:
-    command.upgrade(alembic_config(url), "head")
+    """Every revision there is to run: the core's and each feature's (one head each)."""
+    command.upgrade(alembic_config(url), "heads")
 
 
 def check_schema(url: str | None = None) -> None:
@@ -102,18 +104,21 @@ def check_schema(url: str | None = None) -> None:
 
 
 def merge_heads(config: Config | None = None, message: str = "fstack update") -> str | None:
-    """Join the project's own revisions and fstack's new ones into one head, after an
-    `fstack update` brought revisions (`uv run python -m app.cli.merge_heads`). A new
-    database then runs the project's first, as its existing databases did: they were
-    written for the tables as they were before the update. Returns the merge revision,
-    or None when there's one head."""
+    """Join the heads into one (`uv run python -m app.cli.merge_heads`, and `tasks.py
+    revision` before it writes one). After an `fstack update` brought revisions, the
+    project's own and fstack's new ones: a new database then runs the project's first, as
+    its existing databases did, since they were written for the tables as they were before
+    the update. Heads that are all fstack's (the core's and each feature's) are joined as
+    they are: nothing orders them. Returns the merge revision, or None when there's one head."""
     config = config or alembic_config()
     heads = ScriptDirectory.from_config(config).get_heads()
     if len(heads) < 2:
         return None
     fstack = [head for head in heads if FSTACK_REVISION.fullmatch(head)]
     own = [head for head in heads if head not in fstack]
-    if not fstack or not own:
+    if not own:
+        return command.merge(config, sorted(fstack), message=message).revision
+    if not fstack:
         raise RuntimeError(f"Heads {', '.join(heads)}: join them with `uv run alembic merge`.")
     # Alembic runs a merge's parents last to first; check that instead of trusting it.
     for parents in ([*fstack, *own], [*own, *fstack]):
@@ -134,3 +139,24 @@ def _runs_first(script: ScriptDirectory, first: list[str], then: list[str]) -> b
 
     mine, theirs = reach(first), reach(then)
     return max(map(order.index, mine - theirs)) < min(map(order.index, theirs - mine))
+
+
+def adopt(tables: Collection[str]) -> bool:
+    """For a feature's first revision, which makes `tables`: True when the database has them
+    all already (made before the feature had revisions of its own), so the revision adopts
+    them and changes nothing (`if adopt(TABLES): return`); False when it has none, or there
+    is no database to look at (`alembic upgrade --sql`), so the revision makes them. With
+    only some of them, it raises before anything is changed (MySQL commits each table on
+    its own)."""
+    if op.get_context().as_sql:
+        return False
+    found = set(sa.inspect(op.get_bind()).get_table_names())
+    there = sorted(name for name in tables if name in found)
+    missing = sorted(name for name in tables if name not in found)
+    if there and missing:
+        raise RuntimeError(
+            f"This database has {', '.join(there)} but not {', '.join(missing)}, which are made"
+            " together. Nothing was changed: drop the ones it has if they are left from this"
+            " project, or give it a database of its own if they are another app's."
+        )
+    return not missing

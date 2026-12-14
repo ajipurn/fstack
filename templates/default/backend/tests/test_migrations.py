@@ -10,6 +10,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 
 from app.core.config import BACKEND_ROOT
+from app.db import migrations
 from app.db.migrations import (
     FSTACK_REVISION,
     VERSION_TABLE,
@@ -53,14 +54,20 @@ def execute(url: str, *statements: str) -> None:
             connection.execute(sa.text(statement))
 
 
-def test_fstacks_revisions_are_0013_and_one_line_on_it() -> None:
+def test_fstacks_core_revisions_are_0013_and_one_line_on_it() -> None:
     """fstack's revisions 0001–0012 are merged into 0013: a new database starts there, and
-    each later fstack revision follows the one before it."""
+    each later core revision follows the one before it. A feature's revisions are a line of
+    their own, in versions/<feature>/."""
     script = ScriptDirectory.from_config(alembic_config())
-    ours = [rev for rev in script.walk_revisions() if FSTACK_REVISION.fullmatch(rev.revision)]
-    pairs = [(rev.revision, rev.down_revision) for rev in reversed(ours)]
-    assert pairs[0] == ("0013", None)
-    assert all(down == f"{int(rev) - 1:04d}" for rev, down in pairs[1:]), pairs
+    versions = BACKEND_ROOT / "alembic" / "versions"
+    core = [
+        rev
+        for rev in script.walk_revisions()
+        if FSTACK_REVISION.fullmatch(rev.revision) and Path(rev.path).parent == versions
+    ]
+    ids = [rev.revision for rev in reversed(core)]
+    assert ids[0] == "0013"
+    assert [rev.down_revision for rev in reversed(core)] == [None, *ids[:-1]]
 
 
 def test_every_table_follows_the_naming_rule_and_matches_tables_py(database: str) -> None:
@@ -155,7 +162,7 @@ def test_a_database_at_a_merged_revision_is_told_to_migrate_with_0_12_first(
 def test_the_schema_can_be_written_out_offline() -> None:
     config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
     config.output_buffer = io.StringIO()
-    command.upgrade(config, "head", sql=True)
+    command.upgrade(config, "heads", sql=True)
     sql = config.output_buffer.getvalue()
     assert sql.count("CREATE TABLE") == len(metadata.tables) + 1  # and the version table
     assert "ENGINE=InnoDB" in sql and "COLLATE utf8mb4_bin" in sql
@@ -229,3 +236,147 @@ def test_merge_heads_runs_a_projects_own_revisions_before_fstacks_new_ones(
         inspector = sa.inspect(connection)
         assert "customer_ref" in {c["name"] for c in inspector.get_columns("trans_llm_calls")}
         assert "note" in {c["name"] for c in inspector.get_columns("trans_jobs")}
+
+
+# ── features' revisions ──────────────────────────────────────────────────────
+
+# A feature's revisions, on a branch of its own in versions/demo/: the first follows 0013
+# and makes two tables unless the database has them, the next adds a column.
+FEATURE_FIRST = """
+import sqlalchemy as sa
+from alembic import op
+
+from app.db.migrations import adopt
+
+revision = "0901"
+down_revision = "0013"
+branch_labels = "demo"
+TABLES = ("trans_demo_items", "trans_demo_notes")
+
+
+def upgrade():
+    if adopt(TABLES):
+        return
+    for name in TABLES:
+        op.create_table(name, sa.Column("id", sa.String(80), primary_key=True))
+
+
+def downgrade():
+    for name in TABLES:
+        op.drop_table(name)
+"""
+FEATURE_NEXT = """
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0902"
+down_revision = "0901"
+
+
+def upgrade():
+    op.add_column("trans_demo_items", sa.Column("label", sa.String(80), nullable=True))
+
+
+def downgrade():
+    op.drop_column("trans_demo_items", "label")
+"""
+
+
+@pytest.fixture()
+def backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A copy of backend/alembic.ini and backend/alembic/ that migrate(), check_schema() and
+    merge_heads() use instead of the project's."""
+    root = tmp_path / "backend"
+    root.mkdir()
+    shutil.copy(BACKEND_ROOT / "alembic.ini", root)
+    shutil.copytree(
+        BACKEND_ROOT / "alembic", root / "alembic", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    monkeypatch.setattr(migrations, "BACKEND_ROOT", root)
+    return root
+
+
+def add_feature(backend: Path, *sources: str) -> None:
+    folder = backend / "alembic" / "versions" / "demo"
+    folder.mkdir(exist_ok=True)
+    for number, source in enumerate(sources, start=1):
+        (folder / f"20261220_090{number}_demo.py").write_text(source, encoding="utf-8")
+
+
+def columns(url: str, table: str) -> set[str]:
+    with engine_for(url).connect() as connection:
+        return {column["name"] for column in sa.inspect(connection).get_columns(table)}
+
+
+def test_migrate_runs_each_features_revisions_from_their_folder(
+    backend: Path, tmp_path: Path
+) -> None:
+    add_feature(backend, FEATURE_FIRST, FEATURE_NEXT)
+    url = f"sqlite:///{tmp_path / 'new.db'}"
+    assert len(ScriptDirectory.from_config(alembic_config(url)).get_heads()) == 2
+    migrate(url)
+    check_schema(url)  # at every head
+    assert {"trans_jobs", "trans_demo_items", "trans_demo_notes"} <= tables(url)
+    assert columns(url, "trans_demo_items") == {"id", "label"}
+
+
+def test_a_features_first_revision_adopts_its_tables_made_before_it(
+    backend: Path, tmp_path: Path
+) -> None:
+    """A database whose tables came from before the feature had revisions of its own: the
+    revision changes nothing, and the next one carries on from there."""
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    migrate(url)
+    execute(
+        url,
+        "CREATE TABLE trans_demo_items (id VARCHAR(80) PRIMARY KEY)",
+        "CREATE TABLE trans_demo_notes (id VARCHAR(80) PRIMARY KEY)",
+        "INSERT INTO trans_demo_items VALUES ('kept')",
+    )
+    add_feature(backend, FEATURE_FIRST, FEATURE_NEXT)
+    migrate(url)
+    check_schema(url)
+    with engine_for(url).connect() as connection:
+        kept = connection.execute(sa.text("SELECT id FROM trans_demo_items")).scalars().all()
+    assert kept == ["kept"]
+    assert columns(url, "trans_demo_items") == {"id", "label"}
+
+
+def test_a_features_first_revision_stops_when_only_some_of_its_tables_are_there(
+    backend: Path, tmp_path: Path
+) -> None:
+    url = f"sqlite:///{tmp_path / 'half.db'}"
+    migrate(url)
+    execute(url, "CREATE TABLE trans_demo_items (id VARCHAR(80) PRIMARY KEY)")
+    add_feature(backend, FEATURE_FIRST)
+    with pytest.raises(RuntimeError, match="has trans_demo_items but not trans_demo_notes"):
+        migrate(url)
+    assert "trans_demo_notes" not in tables(url)  # nothing was changed
+    with pytest.raises(RuntimeError, match="migrations are pending"):
+        check_schema(url)
+
+
+def test_a_features_first_revision_is_written_out_offline(backend: Path) -> None:
+    add_feature(backend, FEATURE_FIRST)
+    config = alembic_config("mysql+pymysql://user:secret@127.0.0.1:1/offline")
+    config.output_buffer = io.StringIO()
+    command.upgrade(config, "heads", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "CREATE TABLE trans_demo_items" in sql and "CREATE TABLE trans_demo_notes" in sql
+
+
+def test_merge_heads_joins_heads_that_are_all_fstacks(backend: Path, tmp_path: Path) -> None:
+    """The core's head and a feature's: nothing orders them, so they are joined as they are,
+    and a new database runs every revision."""
+    add_feature(backend, FEATURE_FIRST, FEATURE_NEXT)
+    url = f"sqlite:///{tmp_path / 'new.db'}"
+    heads = ScriptDirectory.from_config(alembic_config(url)).get_heads()
+    merged = merge_heads()
+    assert merged is not None and not FSTACK_REVISION.fullmatch(merged)  # the project's own
+    script = ScriptDirectory.from_config(alembic_config(url))
+    assert script.get_heads() == [merged]
+    assert set(script.get_revision(merged).down_revision) == set(heads)
+    assert merge_heads() is None
+    migrate(url)
+    check_schema(url)
+    assert {"trans_jobs", "trans_demo_items", "trans_demo_notes"} <= tables(url)

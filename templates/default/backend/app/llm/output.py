@@ -7,7 +7,7 @@ correction round-trip then tells the model which. `check_ids` and `check_quotes`
 the two usual checks.
 
 Which prompts answer typed JSON is `registered()`: app/llm/outputs.py's OUTPUTS with every
-module's (app/llm/outputs_<m>.py) joined in."""
+feature's (app/features/<f>/outputs.py) joined in."""
 
 import json
 import re
@@ -114,8 +114,9 @@ def _squash(text: str) -> str:
 
 
 def registered() -> dict[str, type[BaseModel]]:
-    """outputs.OUTPUTS with every outputs_<m> module's OUTPUTS joined in; a key two of them
-    list fails here. Read when called, so a module imported first, or a test that patches
-    outputs.OUTPUTS, is always seen; the modules are imported on the first call only
-    (discover.modules is cached). The API and the worker call it as they start."""
-    return collect(outputs.OUTPUTS, "app.llm", "outputs_", "OUTPUTS")
+    """outputs.OUTPUTS with every feature's OUTPUTS (app/features/<f>/outputs.py) joined in;
+    a key two of them list fails here. Read when called, so a feature imported first, or a
+    test that patches outputs.OUTPUTS, is always seen; the features are imported on the
+    first call only (discover.parts is cached). The API and the worker call it as they
+    start."""
+    return collect(outputs.OUTPUTS, "outputs", "OUTPUTS")

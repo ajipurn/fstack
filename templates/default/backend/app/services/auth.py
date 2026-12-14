@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from app.core.config import get_settings
-from app.core.permissions import ALL, parse
+from app.core.permissions import everything, parse
 from app.core.security import digest, new_token
 from app.core.utils import loads, stamp, uid
 from app.db.session import Connection
@@ -28,9 +28,13 @@ WINDOW_SECONDS = 15 * 60
 
 DASHBOARD = {"id": "dashboard"}  # actor for browser sessions
 API = {"id": "api"}  # actor for bearer-key requests
-# Who a key is: the member ({"id", "name"}), their role ({"id", "name"}) and what it
-# may do. The owner is no member and has no role.
-OWNER: dict[str, Any] = {"member": None, "role": None, "permissions": ALL}
+
+
+def owner_access() -> dict[str, Any]:
+    """Who the owner's key is. A key's access is its member ({"id", "name"}), their role
+    ({"id", "name"}) and what it may do: the owner is no member, has no role, and may do
+    everything the registry lists, read when called."""
+    return {"member": None, "role": None, "permissions": everything()}
 
 
 @dataclass(frozen=True)
@@ -82,7 +86,7 @@ def bearer(db: Connection, key: str) -> dict[str, Any] | None:
     """Who an `Authorization: Bearer` key is: the owner, a member, or nobody (None). It
     writes nothing: a member's last_seen_at is their last sign-in."""
     if key_matches(key):
-        return OWNER
+        return owner_access()
     row = _member_by_key(db, key)
     return _member_access(row) if row else None
 
@@ -130,7 +134,7 @@ def login(db: Connection, key: str, ip: str = "") -> Session | Literal["locked",
             member["member_id"] if member else None,
         ),
     )
-    return Session(token, csrf, max_age, _member_access(member) if member else OWNER)
+    return Session(token, csrf, max_age, _member_access(member) if member else owner_access())
 
 
 def logout(db: Connection, token: str) -> None:
@@ -156,7 +160,7 @@ def session_for(db: Connection, token: str) -> dict[str, Any] | None:
     if row["member_id"] is None:
         key = _key()
         live = bool(key) and row["key_id"] == key_id(key)
-        return {"csrf_token": row["csrf_token"], **OWNER} if live else None
+        return {"csrf_token": row["csrf_token"], **owner_access()} if live else None
     if row["key_hash"] is None or row["key_id"] != member_key_id(row["key_hash"]):
         return None  # its member is gone, or has a new key
     return {"csrf_token": row["csrf_token"], **_member_access(row)}

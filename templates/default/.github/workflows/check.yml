@@ -31,5 +31,5 @@ jobs:
       - run: cd backend && uv sync --locked
       - run: cd frontend && bun install --frozen-lockfile
       - name: Migrate against real MySQL
-        run: cd backend && uv run alembic upgrade head
+        run: cd backend && uv run alembic upgrade heads
       - run: uv run tasks.py check

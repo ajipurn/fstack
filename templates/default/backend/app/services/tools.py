@@ -3,8 +3,8 @@
 A tool is a plain function with typed arguments (a pydantic model), so the model is told
 exactly what to send and what it sends is checked before anything runs. One that changes
 something (`read_only=False`) never runs in the Playground, and an agent asks a person
-first (`describe` says what it would do). Add a project's tools to TOOLS here, or in an
-`app/services/tools_<m>.py` module of its own (a TOOLS dict, merged by `registered()`).
+first (`describe` says what it would do). Add a project's tools to TOOLS here; a feature's
+go in `app/features/<f>/tools.py` (a TOOLS dict of its own, merged by `registered()`).
 
 A tool answers with text for the model, never raises for a bad input: a mistake goes
 back to the model as its answer, so it can try again. Tools that write keep their writes
@@ -139,8 +139,9 @@ TOOLS: dict[str, AppTool] = {
 
 
 def registered() -> dict[str, AppTool]:
-    """TOOLS with every tools_<m> module's merged in (a name two of them use fails)."""
-    return collect(TOOLS, "app.services", "tools_", "TOOLS")
+    """TOOLS with every feature's (app/features/<f>/tools.py) merged in; a name two of them
+    use fails here."""
+    return collect(TOOLS, "tools", "TOOLS")
 
 
 def find(name: str) -> AppTool | None:
