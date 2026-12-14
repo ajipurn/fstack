@@ -1,16 +1,16 @@
 import { IconUserShield } from "@tabler/icons-react";
-import { Button, IconButton } from "pui/button";
+import { Button } from "pui/button";
 import { Checkbox } from "pui/checkbox";
 import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
-import { DropdownMenu } from "pui/dropdown-menu";
 import { Input } from "pui/input";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { useMemo, useState, type SyntheticEvent } from "react";
+import { useMemo, useState } from "react";
 import { ago } from "../../lib/format";
 import type { Permission, PermissionSpec, Role } from "../../lib/types";
 import { Empty, Field, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
-import { Ellipsis, glyph, Plus } from "../../ui/icons";
+import { glyph, Plus } from "../../ui/icons";
 import { useDeleteRole, usePermissionSpecs, useRoles, useSaveRole } from "./hooks";
+import { menuColumn } from "./rowMenu";
 
 const UserShield = glyph(IconUserShield);
 // A member whose role holds it can change anyone's role and every role, their own too: as
@@ -38,54 +38,33 @@ const COLUMNS: DataTableColumn<Role>[] = [
   },
 ];
 
-/** The menu's items render in a portal, yet their clicks and keys still bubble to the row
- *  through React, where the table would open the row too: they stop here. */
-function keepFromRow(event: SyntheticEvent) {
-  if (!event.currentTarget.contains(event.target as Node)) event.stopPropagation();
-}
-
-/** The row's menu: edit, delete. Shown while the row is hovered or focused. */
-function actionColumn(act: (kind: "edit" | "delete", role: Role) => void): DataTableColumn<Role> {
-  return {
-    key: "action",
-    header: <span className="sr-only">Actions</span>,
-    className: "col-action",
-    width: 44,
-    minWidth: 44,
-    resizable: false,
-    cell: (role) => (
-      <span className="contents" onClick={keepFromRow} onKeyDown={keepFromRow}>
-        <DropdownMenu
-          trigger={
-            <IconButton size="xs" variant="ghost" className="row-reveal" aria-label={`${role.name} actions`}>
-              <Ellipsis />
-            </IconButton>
-          }
-          items={[
-            { label: "Edit role", onSelect: () => act("edit", role) },
-            {
-              label: "Delete",
-              destructive: true,
-              separatorBefore: true,
-              // The API refuses it too (409).
-              disabled: role.members > 0,
-              description: role.members > 0 ? "Move its members to another role first" : undefined,
-              onSelect: () => act("delete", role),
-            },
-          ]}
-        />
-      </span>
-    ),
-  };
-}
-
 export function RolesPage() {
   const roles = useRoles();
   const [editing, setEditing] = useState<Role | "new" | null>(null);
   const [deleting, setDeleting] = useState<Role | null>(null);
   const remove = useDeleteRole();
 
-  const columns = useMemo(() => [...COLUMNS, actionColumn((kind, role) => (kind === "edit" ? setEditing : setDeleting)(role))], []);
+  const columns = useMemo(
+    () => [
+      ...COLUMNS,
+      menuColumn<Role>(
+        (role) => role.name,
+        (role) => [
+          { label: "Edit role", onSelect: () => setEditing(role) },
+          {
+            label: "Delete",
+            destructive: true,
+            separatorBefore: true,
+            // The API refuses it too (409).
+            disabled: role.members > 0,
+            description: role.members > 0 ? "Move its members to another role first" : undefined,
+            onSelect: () => setDeleting(role),
+          },
+        ],
+      ),
+    ],
+    [],
+  );
   const list = useLocalTable(roles.data, columns, "roles");
 
   return (

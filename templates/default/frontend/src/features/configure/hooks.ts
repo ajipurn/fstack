@@ -50,10 +50,8 @@ export function useDeleteRole() {
   });
 }
 
-// The Members page's block says what happened, and what failed, in its own status line: these
-// stay out of the toasts (meta.silent).
-
-/** A member per name, each with their key, returned this once. */
+/** A member per name, each with their key, returned this once. Silent: the Add member
+ *  dialog shows what failed under its name (409: a member has it already). */
 export function useAddMembers() {
   return useMutation({
     meta: { silent: true },
@@ -62,28 +60,32 @@ export function useAddMembers() {
   });
 }
 
+/** Their sessions carry on; the role applies to their next request. */
 export function useSetMemberRole() {
   return useMutation({
-    meta: { silent: true },
-    mutationFn: ({ id, role_id }: { id: string; role_id: string }) => put<Member>(`/members/${encodeURIComponent(id)}`, { role_id }),
-    onSuccess: refresh,
+    mutationFn: ({ member, role_id }: { member: Member; role_id: string }) => put<Member>(`/members/${encodeURIComponent(member.id)}`, { role_id }),
+    onSuccess: async (_, { member }) => {
+      await refresh();
+      notify.success(`Changed ${member.name}’s role`);
+    },
   });
 }
 
 /** Their key stops working and their sessions end. */
 export function useRemoveMember() {
   return useMutation({
-    meta: { silent: true },
-    mutationFn: (id: string) => del(`/members/${encodeURIComponent(id)}`),
-    onSuccess: refresh,
+    mutationFn: (member: Member) => del(`/members/${encodeURIComponent(member.id)}`),
+    onSuccess: async (_, member) => {
+      await refresh();
+      notify.success(`Removed ${member.name}`);
+    },
   });
 }
 
 /** A new key, `{ key }`, shown once. The old one stops working, and its sessions end. */
 export function useIssueMemberKey() {
   return useMutation({
-    meta: { silent: true },
-    mutationFn: (id: string) => post<{ key: string }>(`/members/${encodeURIComponent(id)}/key`),
+    mutationFn: (member: Member) => post<{ key: string }>(`/members/${encodeURIComponent(member.id)}/key`),
     onSuccess: refresh,
   });
 }
