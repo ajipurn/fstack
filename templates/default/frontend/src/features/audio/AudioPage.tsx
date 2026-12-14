@@ -1,8 +1,8 @@
-import { ArrowUpFromLine, Headphones, Microphone, PersonSpeaker, Square } from "../../ui/icons";
-import { useEffect, useId, useState } from "react";
+import { ArrowUpFromLine, Microphone, Square } from "../../ui/icons";
+import { useEffect, useState } from "react";
 import { Button } from "pui/button";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
-import { LiquidTabBar, liquidPanelId, liquidTabId, type LiquidTab } from "pui/liquid-tab-bar";
+import { SegmentedControl } from "pui/segmented-control";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
@@ -17,10 +17,10 @@ import { useMicrophone } from "./useMicrophone";
 
 type Tab = "recordings" | "speech";
 
-const TABS: LiquidTab[] = [
-  { value: "recordings", label: "Recordings", icon: <Headphones /> },
-  { value: "speech", label: "Speech", icon: <PersonSpeaker /> },
-];
+const TABS = [
+  { value: "recordings", label: "Recordings" },
+  { value: "speech", label: "Speech" },
+] as const satisfies readonly { value: Tab; label: string }[];
 
 type Saved = { transcribe: TranscribeForm; speech: SpeechForm };
 
@@ -60,7 +60,6 @@ const COLUMNS: DataTableColumn<Recording>[] = [
 ];
 
 export function AudioPage() {
-  const tabsId = useId();
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get("tab") === "speech" ? "speech" : "recordings";
   const open = params.get("recording") ?? "";
@@ -97,14 +96,12 @@ export function AudioPage() {
       />
       <div className="flex flex-col gap-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <LiquidTabBar
-            id={tabsId}
-            tabs={TABS}
-            value={tab}
-            onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
-            labels="always"
+          <SegmentedControl
             label="Audio"
             size="sm"
+            options={TABS}
+            value={tab}
+            onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
           />
           <div className="flex flex-wrap items-center gap-2">
             {uploading > 0 && (
@@ -130,13 +127,13 @@ export function AudioPage() {
             )}
           </div>
         </div>
-        <section id={liquidPanelId(tabsId, tab)} role="tabpanel" aria-labelledby={liquidTabId(tabsId, tab)} className="min-w-0">
+        <div className="min-w-0">
           {tab === "recordings" ? (
             <RecordingsTab problem={mic.problem} onFiles={addFiles} onOpen={(id) => setParams({ recording: id }, { replace: true })} />
           ) : (
             <SpeechTab form={saved.speech} onForm={(patch) => setSaved((s) => ({ ...s, speech: { ...s.speech, ...patch } }))} speak={speak} />
           )}
-        </section>
+        </div>
       </div>
       <RecordingDrawer
         id={open}

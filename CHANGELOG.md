@@ -9,6 +9,8 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
+- **Audio's Recordings and Speech switch with a SegmentedControl** (`pui/segmented-control`),
+  sm like the Record and Upload buttons beside it, in place of 0.11.0's LiquidTabBar.
 - **The dashboard's own icons are Tabler's too**, so they match pui's. `@gravity-ui/icons`
   is gone and `@tabler/icons-react` is a dependency. The app's icons keep their names and
   come from `src/ui/icons.tsx`, drawn with `--pui-icon-stroke` at 16px unless CSS sizes
