@@ -21,6 +21,10 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
+- **Appearance lines up.** Its panel spans the page to the header's right edge (no 60rem
+  cap), Navigation is a SegmentedControl like Density, Corners and Scale (the layout
+  cards are gone), and every row is one height with its label and control on one centre
+  line: a hairline that takes no room parts them, in place of `divide-y`.
 - **fstack's schema is one revision.** Its Alembic revisions 0001–0012 are merged into
   0013 (`alembic/versions/20261214_0013_schema.py`), which makes every table, so a new
   database runs one revision; fstack's next ones are 0014 and on. A database at 0013 has

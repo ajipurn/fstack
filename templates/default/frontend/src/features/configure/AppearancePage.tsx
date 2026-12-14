@@ -16,10 +16,10 @@ const Clock = glyph(IconClock);
 const DensityIcon = glyph(IconLineHeight);
 const TextSize = glyph(IconTextSize);
 
-const OPTIONS: { value: NavPosition; title: string }[] = [
-  { value: "side", title: "Sidebar" },
-  { value: "top", title: "Top navigation" },
-];
+const NAVIGATIONS = [
+  { value: "side", label: "Sidebar" },
+  { value: "top", label: "Top navigation" },
+] as const satisfies readonly { value: NavPosition; label: string }[];
 
 function Setting({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
   return (
@@ -34,44 +34,6 @@ function Setting({ icon, title, hint, children }: { icon: ReactNode; title: stri
         </div>
       </div>
       <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
-/** PUI's RadioGroup accepts text labels only. These visual choices keep native radio navigation. */
-function Navigation({ value, onChange }: { value: NavPosition; onChange: (next: NavPosition) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Navigation" className="grid grid-cols-2 gap-3">
-      {OPTIONS.map((option) => (
-        <label key={option.value} className="layout-option">
-          <input
-            type="radio"
-            name="nav_position"
-            value={option.value}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-            className="sr-only"
-          />
-          <span className="layout-preview" data-layout={option.value} aria-hidden="true">
-            <span className="lp-nav">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className="lp-content">
-              <i />
-              <i />
-              <i />
-            </span>
-          </span>
-          <span className="flex items-center justify-between gap-1 px-1 py-0.5 text-xs font-medium">
-            {option.title}
-            <span className="layout-radio" aria-hidden="true">
-              {value === option.value && <Check className="size-3" />}
-            </span>
-          </span>
-        </label>
-      ))}
     </div>
   );
 }
@@ -138,9 +100,16 @@ export function AppearancePage() {
           <PanelSkeleton rows={6} />
         )
       ) : (
-        <Panel bodyClassName="divide-y divide-line">
+        <Panel>
           <Setting icon={<LayoutSideContentLeft />} title="Navigation" hint="On small screens, navigation always moves to the top.">
-            <Navigation value={current.nav_position ?? "side"} onChange={(nav_position) => save.mutate({ nav_position })} />
+            <SegmentedControl
+              label="Navigation"
+              size="sm"
+              fullWidth
+              value={current.nav_position ?? "side"}
+              onValueChange={(nav_position) => save.mutate({ nav_position })}
+              options={NAVIGATIONS}
+            />
           </Setting>
           <Setting icon={<Palette />} title="Accent color" hint="Used for buttons, selections and focus indicators.">
             <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap items-center gap-2">
