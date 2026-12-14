@@ -1,4 +1,4 @@
-import { ChevronDown, FileText, FloppyDisk, Wrench } from "@gravity-ui/icons";
+import { ChevronDown, FileText, FloppyDisk, Wrench } from "../../ui/icons";
 import { Disclosure } from "pui/accordion";
 import { AiChat, type AiChatMessage, type ChatModel, type ChatRespond, type ChatSuggestion, type ChatTool } from "pui/ai-chat";
 import { Button, ButtonLink } from "pui/button";

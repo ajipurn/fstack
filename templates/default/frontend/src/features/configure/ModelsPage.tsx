@@ -1,4 +1,4 @@
-import { ArrowsRotateRight, ArrowUturnCcwLeft, TrashBin } from "@gravity-ui/icons";
+import { ArrowsRotateRight, ArrowUturnCcwLeft, TrashBin } from "../../ui/icons";
 import { Button, IconButton } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";
 import { SearchField } from "pui/search-field";

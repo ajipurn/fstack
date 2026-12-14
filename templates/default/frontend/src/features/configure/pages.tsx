@@ -1,4 +1,4 @@
-import { Palette, PlugConnection, TagDollar } from "@gravity-ui/icons";
+import { Palette, PlugConnection, TagDollar } from "../../ui/icons";
 import { MODULE_CONFIGURE } from "../../app/modules";
 
 const PAGES = [

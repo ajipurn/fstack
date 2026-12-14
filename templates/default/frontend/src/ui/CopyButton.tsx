@@ -1,4 +1,4 @@
-import { Check, Copy } from "@gravity-ui/icons";
+import { Check, Copy } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notify";

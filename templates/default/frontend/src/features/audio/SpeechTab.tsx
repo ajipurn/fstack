@@ -1,4 +1,4 @@
-import { ArrowRotateLeft, Microphone, PersonSpeaker, Square } from "@gravity-ui/icons";
+import { ArrowRotateLeft, Microphone, PersonSpeaker, Square } from "../../ui/icons";
 import { Button, ButtonLink } from "pui/button";
 import { Input } from "pui/input";
 import { Select } from "pui/select";

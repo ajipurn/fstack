@@ -1,4 +1,4 @@
-import { ArrowLeft, PencilToSquare, Persons, Play, TrashBin } from "@gravity-ui/icons";
+import { ArrowLeft, PencilToSquare, Persons, Play, TrashBin } from "../../ui/icons";
 import { Button, ButtonLink, IconButton } from "pui/button";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";

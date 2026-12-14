@@ -1,4 +1,4 @@
-import { LayoutSideContentLeft } from "@gravity-ui/icons";
+import { LayoutSideContentLeft } from "../ui/icons";
 import { NavSidebar, type NavSidebarGroup } from "pui/nav-sidebar";
 import { Tooltip } from "pui/tooltip";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";

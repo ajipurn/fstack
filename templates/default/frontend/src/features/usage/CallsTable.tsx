@@ -1,4 +1,4 @@
-import { Gear, Person, Sparkles, TriangleExclamation } from "@gravity-ui/icons";
+import { Gear, Person, Sparkles, TriangleExclamation } from "../../ui/icons";
 import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useMemo, useState } from "react";

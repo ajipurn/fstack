@@ -1,4 +1,4 @@
-import { ArrowRotateRight, Persons, Plus, TrashBin, Xmark } from "@gravity-ui/icons";
+import { ArrowRotateRight, Persons, Plus, TrashBin, Xmark } from "../../ui/icons";
 import { AgentTimeline } from "pui/agent-timeline";
 import { Breadcrumb } from "pui/breadcrumb";
 import { Button, ButtonLink } from "pui/button";

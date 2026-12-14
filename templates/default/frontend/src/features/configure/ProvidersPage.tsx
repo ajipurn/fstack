@@ -1,4 +1,4 @@
-import { Ellipsis, PlugConnection, Plus } from "@gravity-ui/icons";
+import { Ellipsis, PlugConnection, Plus } from "../../ui/icons";
 import { Button, IconButton } from "pui/button";
 import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
 import { DropdownMenu } from "pui/dropdown-menu";

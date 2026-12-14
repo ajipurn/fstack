@@ -1,4 +1,4 @@
-import { Check } from "@gravity-ui/icons";
+import { Check } from "../../ui/icons";
 import { Combobox, type ComboboxOption } from "pui/combobox";
 import { SegmentedControl } from "pui/segmented-control";
 import { useMemo } from "react";

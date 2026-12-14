@@ -1,4 +1,4 @@
-import { ArrowRotateRight, Xmark } from "@gravity-ui/icons";
+import { ArrowRotateRight, Xmark } from "../../ui/icons";
 import { AgentRun } from "pui/agent-run";
 import { Breadcrumb } from "pui/breadcrumb";
 import { Button, ButtonLink } from "pui/button";

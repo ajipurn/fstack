@@ -1,4 +1,4 @@
-import { ArrowRotateLeft, Xmark } from "@gravity-ui/icons";
+import { ArrowRotateLeft, Xmark } from "../../ui/icons";
 import { Button } from "pui/button";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { ago, count } from "../../lib/format";

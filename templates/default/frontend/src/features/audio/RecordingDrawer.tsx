@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "@gravity-ui/icons";
+import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "../../ui/icons";
 import { Button, buttonClass } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";
 import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";

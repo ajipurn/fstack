@@ -1,4 +1,4 @@
-import { Comments, TrashBin } from "@gravity-ui/icons";
+import { Comments, TrashBin } from "../../ui/icons";
 import { Breadcrumb } from "pui/breadcrumb";
 import { Button, ButtonLink } from "pui/button";
 import { ConfirmDialog } from "pui/dialog";

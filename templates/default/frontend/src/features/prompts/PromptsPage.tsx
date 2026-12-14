@@ -1,4 +1,4 @@
-import { FileText, Plus, TrashBin } from "@gravity-ui/icons";
+import { FileText, Plus, TrashBin } from "../../ui/icons";
 import { Button, IconButton } from "pui/button";
 import { Dialog, DialogContent } from "pui/dialog";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";

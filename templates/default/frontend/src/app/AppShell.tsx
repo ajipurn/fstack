@@ -11,7 +11,7 @@ import {
   Pulse,
   Volume,
   VolumeXmark,
-} from "@gravity-ui/icons";
+} from "../ui/icons";
 import { UserMenu } from "pui/user-menu";
 import { Tooltip } from "pui/tooltip";
 import { useState } from "react";

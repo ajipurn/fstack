@@ -1,4 +1,4 @@
-import { Ellipsis, TrashBin } from "@gravity-ui/icons";
+import { Ellipsis, TrashBin } from "../../ui/icons";
 import { IconButton } from "pui/button";
 import { type DateRange, DateRangePicker } from "pui/date-range-picker";
 import { ConfirmDialog } from "pui/dialog";

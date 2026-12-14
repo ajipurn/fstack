@@ -1,4 +1,4 @@
-import { TriangleExclamation } from "@gravity-ui/icons";
+import { TriangleExclamation } from "./icons";
 import { useEffect, type ReactNode } from "react";
 import { Button } from "pui/button";
 import { Morph } from "./Morph";

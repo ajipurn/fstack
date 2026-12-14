@@ -90,6 +90,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   A `workbench` (the Playground's AiChat and its settings) fills the window once the content area is wide
   enough for its two panes (`styles/layout.css`, a container query on `.app-content`), and
   its panes scroll inside.
+- Icons are Tabler's, as pui's are, from `ui/icons.tsx`: the theme's icon stroke
+  (`--pui-icon-stroke`), 16px unless CSS sizes them. An icon it doesn't list is
+  `glyph(IconName)` in the file that needs it, so `fstack update` never merges into the list.
 - Motion: 120–280 ms, `--ease-out`, interruptible transitions; everything respects
   `prefers-reduced-motion`. Numbers that change use `<Morph>`.
 - Everything is at the workspace's scale (`--pui-scale`, 95% unless Configure →

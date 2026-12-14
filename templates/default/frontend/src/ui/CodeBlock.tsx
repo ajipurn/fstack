@@ -1,4 +1,4 @@
-import { ChevronDown } from "@gravity-ui/icons";
+import { ChevronDown } from "./icons";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { highlight, segment, type Mark, type Token } from "../lib/highlight";
 import { cn } from "./cn";

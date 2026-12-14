@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, Headphones, Microphone, PersonSpeaker, Square } from "@gravity-ui/icons";
+import { ArrowUpFromLine, Headphones, Microphone, PersonSpeaker, Square } from "../../ui/icons";
 import { useEffect, useId, useState } from "react";
 import { Button } from "pui/button";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
