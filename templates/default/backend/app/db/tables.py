@@ -81,6 +81,26 @@ sessions = sa.Table(
     sa.Column("csrf_token", sa.String(80), nullable=False),
     sa.Column("expires_at", sa.Double(), nullable=False),
     ts("created_at"),
+    # The role whose key opened it (sys_roles); NULL = the owner's key (APP_ACCESS_KEY).
+    sa.Column("role_id", sa.String(80), nullable=True),
+    **MYSQL,
+)
+
+# What a role may do, and the key that signs in as it (services/roles.py). The owner's key
+# (APP_ACCESS_KEY) is no row: it may do everything.
+roles = sa.Table(
+    "sys_roles",
+    metadata,
+    sa.Column("id", sa.String(80), primary_key=True),
+    sa.Column("name", sa.String(160), nullable=False, unique=True),
+    sa.Column("permissions", large_text(), nullable=False),  # JSON list[str] (core/permissions)
+    # sha256 of its key (security.digest), NULL until one is issued. The key itself is
+    # shown once and never stored.
+    sa.Column("key_hash", sa.String(64), nullable=True, unique=True),
+    ts("key_created_at", nullable=True),
+    sa.Column("created_by", sa.String(80), nullable=True),
+    ts("created_at"),
+    ts("updated_at"),
     **MYSQL,
 )
 

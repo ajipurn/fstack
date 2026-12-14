@@ -2,8 +2,9 @@ import logging
 
 from fastapi import APIRouter
 
-from app.api.deps import DB, Actor, DatabaseUrl
+from app.api.deps import DB, Actor, DatabaseUrl, allowed
 from app.core.exceptions import AppError
+from app.core.permissions import Permission
 from app.db.session import transaction
 from app.schemas.models import ProviderProbe, ProviderUpdate, ProviderWrite
 from app.services import pricing, providers
@@ -29,18 +30,18 @@ def load_prices(url: str) -> None:
         log.warning("prices for %s not loaded: %s", ", ".join(sorted(missing)), exc.detail)
 
 
-@router.get("")
+@router.get("", dependencies=[allowed(Permission.PROVIDERS_VIEW)])
 def list_providers(db: DB, _: Actor):
     return providers.list_providers(db)
 
 
-@router.get("/{provider_id}/models")
+@router.get("/{provider_id}/models", dependencies=[allowed(Permission.PROVIDERS_VIEW)])
 def provider_models(provider_id: str, db: DB, _: Actor):
     """Its listed models with name, context and billed prices (the model picker)."""
     return providers.models_of(db, provider_id)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[allowed(Permission.PROVIDERS_MANAGE)])
 def create_provider(body: ProviderWrite, url: DatabaseUrl, actor: Actor):
     with transaction(url) as db:
         created = providers.create(db, actor, body)
@@ -48,7 +49,7 @@ def create_provider(body: ProviderWrite, url: DatabaseUrl, actor: Actor):
     return created
 
 
-@router.put("/{provider_id}")
+@router.put("/{provider_id}", dependencies=[allowed(Permission.PROVIDERS_MANAGE)])
 def update_provider(provider_id: str, body: ProviderUpdate, url: DatabaseUrl, actor: Actor):
     with transaction(url) as db:
         updated = providers.update(db, actor, provider_id, body)
@@ -56,12 +57,14 @@ def update_provider(provider_id: str, body: ProviderUpdate, url: DatabaseUrl, ac
     return updated
 
 
-@router.delete("/{provider_id}", status_code=204)
+@router.delete(
+    "/{provider_id}", status_code=204, dependencies=[allowed(Permission.PROVIDERS_MANAGE)]
+)
 def delete_provider(provider_id: str, db: DB, actor: Actor):
     providers.delete(db, actor, provider_id)
 
 
-@router.post("/probe")
+@router.post("/probe", dependencies=[allowed(Permission.PROVIDERS_MANAGE)])
 def probe(body: ProviderProbe, url: DatabaseUrl, actor: Actor):
     """Test a connection (saved or draft). The provider call runs outside a transaction."""
     with transaction(url) as db:

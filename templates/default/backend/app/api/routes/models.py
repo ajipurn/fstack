@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
-from app.api.deps import DB, Actor, DatabaseUrl
+from app.api.deps import DB, Actor, DatabaseUrl, allowed
+from app.core.permissions import Permission
 from app.db.session import transaction
 from app.llm.backends import CATALOGS
 from app.schemas.models import ManualPrice, PriceKeys
@@ -9,7 +10,7 @@ from app.services import audit, pricing
 router = APIRouter(prefix="/api/models", tags=["models"])
 
 
-@router.get("")
+@router.get("", dependencies=[allowed()])
 def search(
     db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100, deleted: bool = False
 ):
@@ -20,7 +21,7 @@ def search(
     }
 
 
-@router.post("/delete")
+@router.post("/delete", dependencies=[allowed(Permission.MODELS_MANAGE)])
 def delete_prices(body: PriceKeys, db: DB, actor: Actor):
     """No call is billed at a deleted model, and a sync keeps it deleted until restored."""
     pairs = body.pairs()
@@ -31,7 +32,7 @@ def delete_prices(body: PriceKeys, db: DB, actor: Actor):
     return {"deleted": deleted}
 
 
-@router.post("/restore")
+@router.post("/restore", dependencies=[allowed(Permission.MODELS_MANAGE)])
 def restore_prices(body: PriceKeys, db: DB, actor: Actor):
     pairs = body.pairs()
     restored = pricing.restore_prices(db, pairs)
@@ -41,7 +42,7 @@ def restore_prices(body: PriceKeys, db: DB, actor: Actor):
     return {"restored": restored}
 
 
-@router.post("/sync")
+@router.post("/sync", dependencies=[allowed(Permission.MODELS_MANAGE)])
 def sync(url: DatabaseUrl, actor: Actor):
     data = pricing.fetch_catalog()  # download outside the transaction
     units = pricing.fetch_units(CATALOGS)
@@ -51,7 +52,7 @@ def sync(url: DatabaseUrl, actor: Actor):
     return result
 
 
-@router.put("/manual")
+@router.put("/manual", dependencies=[allowed(Permission.MODELS_MANAGE)])
 def manual_price(body: ManualPrice, db: DB, actor: Actor):
     pricing.set_manual_price(
         db,

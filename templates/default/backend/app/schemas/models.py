@@ -6,6 +6,7 @@ from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.permissions import Permission
 from app.llm.backends import (
     AZURE_AI_HOST,
     FOUNDRY_CLAUDE_URL,
@@ -25,6 +26,20 @@ class Model(BaseModel):
 
 class Login(Model):
     key: str = Field(min_length=1, max_length=512)
+
+
+# ── roles ────────────────────────────────────────────────────────────────────
+
+
+class RoleWrite(Model):
+    name: str = Field(min_length=1, max_length=160)
+    # Only what core/permissions lists: an unknown one is a 422.
+    permissions: list[Permission] = Field(default_factory=list, max_length=200)
+
+    @field_validator("permissions")
+    @classmethod
+    def unique_permissions(cls, value: list[Permission]) -> list[Permission]:
+        return list(dict.fromkeys(value))
 
 
 # ── providers ────────────────────────────────────────────────────────────────

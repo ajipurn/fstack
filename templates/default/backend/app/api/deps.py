@@ -1,10 +1,12 @@
 import secrets
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, params
 
 from app.core.exceptions import Forbidden, Unauthorized
+from app.core.permissions import TITLES, Permission
 from app.core.security import COOKIE
 from app.db.session import Connection, transaction
 from app.services import auth
@@ -30,18 +32,25 @@ DatabaseUrl = Annotated[str, Depends(get_database_url)]
 
 
 def authenticate(request: Request) -> dict[str, Any]:
-    """`Authorization: Bearer <access key>` (scripts, other services) or the dashboard's
-    session cookie + CSRF header. Browsers never attach the bearer header on their own,
-    so it needs no CSRF token."""
+    """`Authorization: Bearer <key>` (scripts, other services) or the dashboard's session
+    cookie + CSRF header, with the owner's key or a role's. Browsers never attach the bearer
+    header on their own, so it needs no CSRF token. The actor's `role` ({"id", "name"}, None
+    for the owner) and `permissions` are read now, so a role's edit applies to its next
+    request."""
+    url = get_database_url(request)
     header = request.headers.get("authorization")
     if header is not None:
         scheme, _, key = header.partition(" ")
-        if scheme.lower() != "bearer" or not auth.key_matches(key.strip()):
+        access = None
+        if scheme.lower() == "bearer":
+            with transaction(url, write=False) as db:
+                access = auth.bearer(db, key.strip())
+        if access is None:
             raise Unauthorized("Invalid access key.")
-        return dict(auth.API)
+        return {**auth.API, **access}
     # Short read-only transaction: endpoints that call a model must not hold
     # a DB transaction open for the whole provider round-trip.
-    with transaction(get_database_url(request), write=False) as db:
+    with transaction(url, write=False) as db:
         session = auth.session_for(db, request.cookies.get(COOKIE, ""))
     if not session:
         raise Unauthorized("Please sign in.")
@@ -49,10 +58,30 @@ def authenticate(request: Request) -> dict[str, Any]:
         sent = request.headers.get("x-csrf-token", "")
         if not secrets.compare_digest(sent, session["csrf_token"]):
             raise Forbidden("Your session expired. Reload the page.")
-    return {**auth.DASHBOARD, "csrf_token": session["csrf_token"]}
+    return {**auth.DASHBOARD, **session}
 
 
 Actor = Annotated[dict[str, Any], Depends(authenticate)]
+
+
+@dataclass(frozen=True)
+class Allowed:
+    """A route's gate; see `allowed`."""
+
+    permissions: frozenset[Permission]
+
+    def __call__(self, actor: Actor) -> None:
+        if self.permissions and not self.permissions & actor["permissions"]:
+            wanted = [TITLES[p] for p in Permission if p in self.permissions]
+            raise Forbidden(f"Your role can't {' or '.join(t[0].lower() + t[1:] for t in wanted)}.")
+
+
+def allowed(*permissions: Permission) -> params.Depends:
+    """What a route needs, on its decorator: `dependencies=[allowed(Permission.X)]` lets an
+    actor holding any one of them through, else 403; `allowed()` lets every signed-in key
+    through. Every route that takes the access key declares one (tests/test_permissions.py
+    fails on one that doesn't), so a new route never opens to every role by accident."""
+    return Depends(Allowed(frozenset(permissions)))
 
 
 def signed_in(request: Request, db: Connection) -> bool:
@@ -61,5 +90,5 @@ def signed_in(request: Request, db: Connection) -> bool:
     header = request.headers.get("authorization")
     if header is not None:
         scheme, _, key = header.partition(" ")
-        return scheme.lower() == "bearer" and auth.key_matches(key.strip())
+        return scheme.lower() == "bearer" and auth.bearer(db, key.strip()) is not None
     return auth.session_for(db, request.cookies.get(COOKIE, "")) is not None

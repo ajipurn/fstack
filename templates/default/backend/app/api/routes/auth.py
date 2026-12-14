@@ -1,13 +1,28 @@
+from typing import Any
+
 from fastapi import APIRouter, Request, Response
 
-from app.api.deps import DB, Actor
+from app.api.deps import DB, Actor, allowed
 from app.core.config import get_settings
 from app.core.exceptions import TooManyRequests, Unauthorized
+from app.core.permissions import ordered
 from app.core.security import COOKIE
 from app.schemas.models import Login
 from app.services import auth
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+def whoami(via: str, csrf_token: str, access: dict[str, Any]) -> dict[str, Any]:
+    """Who signed in: how, the role ({"id", "name"}, null for the owner's key) and what it
+    may do, in the registry's order. The dashboard shows and hides what it offers by this;
+    the routes' gates decide."""
+    return {
+        "via": via,
+        "csrf_token": csrf_token,
+        "role": access["role"],
+        "permissions": ordered(access["permissions"]),
+    }
 
 
 @router.post("/login")
@@ -31,7 +46,7 @@ def login(body: Login, request: Request, response: Response, db: DB):
         secure=get_settings().cookie_secure,
         path="/api",
     )
-    return {"csrf_token": result.csrf_token}
+    return whoami("dashboard", result.csrf_token, result.access)
 
 
 @router.post("/logout", status_code=204)
@@ -40,6 +55,6 @@ def logout(request: Request, response: Response, db: DB):
     response.delete_cookie(COOKIE, path="/api")
 
 
-@router.get("/me")
+@router.get("/me", dependencies=[allowed()])
 def me(actor: Actor):
-    return {"via": actor["id"], "csrf_token": actor.get("csrf_token", "")}
+    return whoami(actor["id"], actor.get("csrf_token", ""), actor)

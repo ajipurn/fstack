@@ -53,11 +53,14 @@ def execute(url: str, *statements: str) -> None:
             connection.execute(sa.text(statement))
 
 
-def test_the_schema_is_one_revision() -> None:
-    """fstack's revisions 0001–0012 are merged into 0013: a new database runs one revision."""
+def test_fstacks_revisions_are_0013_and_one_line_on_it() -> None:
+    """fstack's revisions 0001–0012 are merged into 0013: a new database starts there, and
+    each later fstack revision follows the one before it."""
     script = ScriptDirectory.from_config(alembic_config())
     ours = [rev for rev in script.walk_revisions() if FSTACK_REVISION.fullmatch(rev.revision)]
-    assert [(rev.revision, rev.down_revision) for rev in ours] == [("0013", None)]
+    pairs = [(rev.revision, rev.down_revision) for rev in reversed(ours)]
+    assert pairs[0] == ("0013", None)
+    assert all(down == f"{int(rev) - 1:04d}" for rev, down in pairs[1:]), pairs
 
 
 def test_every_table_follows_the_naming_rule_and_matches_tables_py(database: str) -> None:
@@ -158,14 +161,14 @@ def test_the_schema_can_be_written_out_offline() -> None:
     assert "ENGINE=InnoDB" in sql and "COLLATE utf8mb4_bin" in sql
 
 
-# A project's own revision, written on fstack's 0013, and the revision a later fstack brings
-# on 0013 too: `fstack update` leaves two heads.
+# A project's own revision, written on fstack's latest (HEAD), and the revision a later
+# fstack brings on it too (NEXT): `fstack update` leaves two heads.
 OWN_REVISION = """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "a1b2c3d4e5f6"
-down_revision = "0013"
+down_revision = "HEAD"
 
 
 def upgrade():
@@ -179,8 +182,8 @@ FSTACK_NEXT = """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0014"
-down_revision = "0013"
+revision = "NEXT"
+down_revision = "HEAD"
 
 
 def upgrade():
@@ -203,8 +206,13 @@ def test_merge_heads_runs_a_projects_own_revisions_before_fstacks_new_ones(
     for script in ScriptDirectory.from_config(alembic_config()).walk_revisions():
         if FSTACK_REVISION.fullmatch(script.revision):
             shutil.copy(script.path, scripts / "versions")
-    (scripts / "versions" / "20261220_a1b2c3d4e5f6_customer_ref.py").write_text(OWN_REVISION)
-    (scripts / "versions" / "20261221_0014_job_note.py").write_text(FSTACK_NEXT)
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    assert head is not None
+    following = f"{int(head) + 1:04d}"
+    own = OWN_REVISION.replace("HEAD", head)
+    (scripts / "versions" / "20261220_a1b2c3d4e5f6_customer_ref.py").write_text(own)
+    fstack_next = FSTACK_NEXT.replace("HEAD", head).replace("NEXT", following)
+    (scripts / "versions" / f"20261221_{following}_job_note.py").write_text(fstack_next)
     url = f"sqlite:///{tmp_path / 'new.db'}"
     config = alembic_config(url)
     config.set_main_option("script_location", str(scripts))
@@ -215,7 +223,7 @@ def test_merge_heads_runs_a_projects_own_revisions_before_fstacks_new_ones(
     assert script.get_heads() == [merged]
     assert merge_heads(config) is None
     order = [rev.revision for rev in reversed(list(script.walk_revisions()))]
-    assert order.index("a1b2c3d4e5f6") < order.index("0014")
+    assert order.index("a1b2c3d4e5f6") < order.index(following)
     command.upgrade(config, "head")
     with engine_for(url).connect() as connection:
         inspector = sa.inspect(connection)

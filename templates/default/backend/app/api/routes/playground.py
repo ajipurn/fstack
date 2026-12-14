@@ -8,8 +8,9 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
-from app.api.deps import Actor, DatabaseUrl
+from app.api.deps import Actor, DatabaseUrl, allowed
 from app.core.exceptions import AppError, Cancelled
+from app.core.permissions import Permission
 from app.schemas.models import PlaygroundChat
 from app.services import playground
 
@@ -17,12 +18,12 @@ router = APIRouter(prefix="/api/playground", tags=["playground"])
 log = logging.getLogger(__name__)
 
 
-@router.get("/tools")
+@router.get("/tools", dependencies=[allowed(Permission.PLAYGROUND_USE)])
 def list_tools(_: Actor):
     return playground.available()
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[allowed(Permission.PLAYGROUND_USE)])
 async def chat(body: PlaygroundChat, request: Request, url: DatabaseUrl, actor: Actor):
     """One turn, in a thread outside any transaction. Closing the request (Stop) stops
     it: no new provider request or tool starts (one already sent finishes and is recorded)."""
@@ -48,7 +49,7 @@ async def chat(body: PlaygroundChat, request: Request, url: DatabaseUrl, actor: 
             raise Cancelled("Run stopped.")
 
 
-@router.post("/chat/stream")
+@router.post("/chat/stream", dependencies=[allowed(Permission.PLAYGROUND_USE)])
 async def chat_stream(body: PlaygroundChat, request: Request, url: DatabaseUrl, actor: Actor):
     """The turn as it happens, one JSON object a line: `reasoning` and `text` pieces as the
     model writes them, `tool` as its calls run, then `done` with the reply `/chat` returns,

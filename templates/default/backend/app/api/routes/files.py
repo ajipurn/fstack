@@ -4,7 +4,8 @@ redirect to a short-lived S3 link. Only types files.TYPES lists are ever stored.
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
-from app.api.deps import Actor, DatabaseUrl
+from app.api.deps import Actor, DatabaseUrl, allowed
+from app.core.permissions import Permission
 from app.db.session import transaction
 from app.services import files
 
@@ -12,7 +13,7 @@ router = APIRouter(prefix="/api/files", tags=["files"])
 CACHE = "private, max-age=300"
 
 
-@router.get("/{file_id}")
+@router.get("/{file_id}", dependencies=[allowed()])
 def read_file(file_id: str, url: DatabaseUrl, _: Actor, download: bool = False) -> Response:
     with transaction(url, write=False) as db:
         row = files.get(db, file_id)
@@ -28,7 +29,11 @@ def read_file(file_id: str, url: DatabaseUrl, _: Actor, download: bool = False) 
     )
 
 
-@router.delete("/{file_id}", status_code=204)
+@router.delete(
+    "/{file_id}",
+    status_code=204,
+    dependencies=[allowed(Permission.PLAYGROUND_USE, Permission.AGENTS_RUN)],
+)
 def delete_attachment(file_id: str, url: DatabaseUrl, _: Actor) -> None:
     """An attachment uploaded for a message. Recordings go with their own page's delete,
     which removes what was made from them too."""

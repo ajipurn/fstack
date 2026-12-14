@@ -3,14 +3,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
-from app.api.deps import DB, Actor
+from app.api.deps import DB, Actor, allowed
 from app.core.exceptions import NotFound, Unprocessable
+from app.core.permissions import Permission
 from app.services import audit, calls
 
 router = APIRouter(prefix="/api/usage", tags=["usage"])
 
 
-@router.get("/summary")
+@router.get("/summary", dependencies=[allowed(Permission.USAGE_VIEW)])
 def summary(
     db: DB,
     _: Actor,
@@ -35,7 +36,7 @@ def summary(
     return calls.summary(db, (start, end), provider_id=provider, capability=capability)
 
 
-@router.get("/calls")
+@router.get("/calls", dependencies=[allowed(Permission.USAGE_VIEW)])
 def recent_calls(
     db: DB,
     _: Actor,
@@ -66,14 +67,14 @@ def recent_calls(
     return calls.recent(db, limit=limit, offset=offset, **filters)
 
 
-@router.get("/jobs")
+@router.get("/jobs", dependencies=[allowed(Permission.USAGE_VIEW)])
 def job_usage(db: DB, _: Actor, ids: Annotated[list[str], Query(alias="id", max_length=200)]):
     """Calls, errors, tokens and cost per job (`?id=…&id=…`), every run of a job included.
     `cost_usd` is null when any of a job's calls is unpriced."""
     return calls.by_job(db, ids)
 
 
-@router.delete("/calls")
+@router.delete("/calls", dependencies=[allowed(Permission.USAGE_MANAGE)])
 def clear_calls(db: DB, actor: Actor):
     """Wipe usage history. Prompts, providers and prices stay."""
     deleted = calls.clear(db)
@@ -81,7 +82,7 @@ def clear_calls(db: DB, actor: Actor):
     return {"deleted": deleted}
 
 
-@router.get("/calls/{call_id}")
+@router.get("/calls/{call_id}", dependencies=[allowed(Permission.USAGE_VIEW)])
 def call_detail(call_id: str, db: DB, _: Actor):
     item = calls.detail(db, call_id)
     if not item:

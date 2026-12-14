@@ -4,8 +4,9 @@ import threading
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.api.deps import DB, Actor, DatabaseUrl
+from app.api.deps import DB, Actor, DatabaseUrl, allowed
 from app.core.exceptions import Cancelled
+from app.core.permissions import Permission
 from app.db.session import transaction
 from app.schemas.models import SpeechCreate, TranscriptionCreate
 from app.services import audio, files
@@ -13,7 +14,7 @@ from app.services import audio, files
 router = APIRouter(prefix="/api/audio", tags=["audio"])
 
 
-@router.get("/recordings")
+@router.get("/recordings", dependencies=[allowed(Permission.AUDIO_VIEW)])
 def list_recordings(
     db: DB,
     _: Actor,
@@ -28,12 +29,12 @@ def list_recordings(
     return audio.list_recordings(db, limit, before, offset)
 
 
-@router.get("/recordings/{recording_id}")
+@router.get("/recordings/{recording_id}", dependencies=[allowed(Permission.AUDIO_VIEW)])
 def get_recording(recording_id: str, db: DB, _: Actor):
     return audio.get(db, recording_id)
 
 
-@router.get("/recordings/{recording_id}/waveform")
+@router.get("/recordings/{recording_id}/waveform", dependencies=[allowed(Permission.AUDIO_VIEW)])
 def waveform(
     recording_id: str, db: DB, _: Actor, buckets: int = Query(default=200, ge=16, le=1000)
 ):
@@ -44,7 +45,9 @@ def waveform(
     )
 
 
-@router.delete("/recordings/{recording_id}", status_code=204)
+@router.delete(
+    "/recordings/{recording_id}", status_code=204, dependencies=[allowed(Permission.AUDIO_EDIT)]
+)
 def delete_recording(recording_id: str, url: DatabaseUrl, actor: Actor) -> None:
     """Its transcripts go with it; its file's bytes once that has committed."""
     with transaction(url) as db:
@@ -52,30 +55,38 @@ def delete_recording(recording_id: str, url: DatabaseUrl, actor: Actor) -> None:
     files.discard(stored)
 
 
-@router.post("/recordings/{recording_id}/transcriptions", status_code=201)
+@router.post(
+    "/recordings/{recording_id}/transcriptions",
+    status_code=201,
+    dependencies=[allowed(Permission.AUDIO_EDIT)],
+)
 def transcribe(recording_id: str, body: TranscriptionCreate, db: DB, actor: Actor):
     """Queue a transcription; the worker makes it (`uv run tasks.py worker`)."""
     return audio.start_transcription(db, actor, recording_id, body)
 
 
-@router.get("/recordings/{recording_id}/transcriptions")
+@router.get(
+    "/recordings/{recording_id}/transcriptions", dependencies=[allowed(Permission.AUDIO_VIEW)]
+)
 def list_transcriptions(recording_id: str, db: DB, _: Actor):
     return audio.list_transcripts(db, recording_id)
 
 
-@router.get("/transcriptions/{transcript_id}")
+@router.get("/transcriptions/{transcript_id}", dependencies=[allowed(Permission.AUDIO_VIEW)])
 def get_transcription(transcript_id: str, db: DB, _: Actor):
     return audio.transcript(db, transcript_id)
 
 
-@router.post("/transcriptions/{transcript_id}/resume")
+@router.post(
+    "/transcriptions/{transcript_id}/resume", dependencies=[allowed(Permission.AUDIO_EDIT)]
+)
 def resume_transcription(transcript_id: str, db: DB, _: Actor):
     """Requeue a transcription whose job stopped part-way; it carries on after the parts
     it finished."""
     return audio.resume(db, transcript_id)
 
 
-@router.post("/speech", status_code=201)
+@router.post("/speech", status_code=201, dependencies=[allowed(Permission.AUDIO_EDIT)])
 async def speech(body: SpeechCreate, request: Request, url: DatabaseUrl, actor: Actor):
     """Speech made while the request waits, kept as a recording. Closing the request stops
     it: no new provider request or retry starts (one already sent finishes, and is kept)."""

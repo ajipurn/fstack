@@ -11,6 +11,7 @@ from app.api.routes import (
     playground,
     prompts,
     providers,
+    roles,
     runs,
     settings,
     uploads,
@@ -32,6 +33,7 @@ for module in (
     usage,
     jobs,
     settings,
+    roles,
     uploads,
     files,
 ):

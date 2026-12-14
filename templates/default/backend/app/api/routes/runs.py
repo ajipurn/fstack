@@ -3,15 +3,16 @@ import threading
 
 from fastapi import APIRouter, Request
 
-from app.api.deps import Actor, DatabaseUrl
+from app.api.deps import Actor, DatabaseUrl, allowed
 from app.core.exceptions import Cancelled
+from app.core.permissions import Permission
 from app.schemas.models import RunPrompt
 from app.services import runs
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 
 
-@router.post("")
+@router.post("", dependencies=[allowed(Permission.PROMPTS_RUN)])
 async def run_prompt(body: RunPrompt, request: Request, url: DatabaseUrl, actor: Actor):
     """Synchronous run (dashboard, scripts). It works in a thread, outside any
     transaction. Closing the request — the dashboard's Stop aborts it — stops the run:
