@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, Microphone, Square, TrashBin } from "../../ui/icons";
+import { ArrowUpFromLine, Microphone, TrashBin } from "../../ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { Button, IconButton } from "pui/button";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
@@ -15,7 +15,8 @@ import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
 import { RecordingPane } from "./RecordingPane";
 import { SpeechTab } from "./SpeechTab";
 import type { Recording } from "./types";
-import { useMicrophone } from "./useMicrophone";
+import { RecorderPane } from "./RecorderPane";
+import { useMicrophone, type MicrophoneState } from "./useMicrophone";
 
 type Tab = "recordings" | "speech";
 
@@ -102,7 +103,7 @@ export function AudioPage() {
         .finally(() => setUploading((n) => n - 1));
     }
   };
-  const mic = useMicrophone((file) => addFiles([file]));
+  const mic = useMicrophone();
 
   useEffect(() => {
     try {
@@ -133,16 +134,10 @@ export function AudioPage() {
                 <Spinner /> Uploading <Morph>{uploading}</Morph>
               </span>
             )}
-            {mic.state === "recording" ? (
-              <Button size="sm" variant="secondary" onClick={mic.stop}>
-                <Square /> Stop <Elapsed since={mic.since} />
+            {tab === "recordings" && mic.state === "idle" && (
+              <Button size="sm" variant="secondary" onClick={() => void mic.start()}>
+                <Microphone /> Record
               </Button>
-            ) : (
-              tab === "recordings" && (
-                <Button size="sm" variant="secondary" loading={mic.state === "starting"} onClick={() => void mic.start()}>
-                  <Microphone /> Record
-                </Button>
-              )
             )}
             {tab === "recordings" && (
               <FileButton accept={AUDIO_TYPES.join(",")} multiple onFiles={addFiles} size="sm" variant="primary">
@@ -156,7 +151,7 @@ export function AudioPage() {
             <RecordingsTab
               open={open}
               onOpen={(id) => setParams(id ? { recording: id } : {}, { replace: true })}
-              problem={mic.problem}
+              mic={mic}
               onFiles={addFiles}
               form={saved.transcribe}
               onForm={(patch) => setSaved((s) => ({ ...s, transcribe: { ...s.transcribe, ...patch } }))}
@@ -174,14 +169,14 @@ export function AudioPage() {
 function RecordingsTab({
   open,
   onOpen,
-  problem,
+  mic,
   onFiles,
   form,
   onForm,
 }: {
   open: string;
   onOpen: (id: string) => void;
-  problem: string | null;
+  mic: MicrophoneState;
   onFiles: (files: File[]) => void;
   form: TranscribeForm;
   onForm: (patch: Partial<TranscribeForm>) => void;
@@ -189,7 +184,7 @@ function RecordingsTab({
   const pager = usePager("recordings");
   const recordings = useRecordings({ limit: pager.pageSize, offset: pager.offset });
   const rows = recordings.data?.items;
-  const shown = open || rows?.[0]?.id || "";
+  const shown = mic.state === "idle" ? open || rows?.[0]?.id || "" : "";
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The recordings the delete dialog asks about; kept while it closes, so its text doesn't change.
   const [doomed, setDoomed] = useState<{ open: boolean; recordings: readonly Pick<Recording, "id" | "name">[] }>({ open: false, recordings: [] });
@@ -199,9 +194,9 @@ function RecordingsTab({
   return (
     <FileDropzone accept={AUDIO_TYPES.join(",")} onFiles={onFiles} label="Drop audio or video to upload">
       <div className="space-y-3">
-        {problem && (
+        {mic.state === "idle" && mic.problem && (
           <p role="alert" className="text-sm text-danger-ink">
-            {problem}
+            {mic.problem}
           </p>
         )}
         <div className="recordings">
@@ -222,6 +217,15 @@ function RecordingsTab({
               }
             />
           </Panel>
+          {mic.state !== "idle" && (
+            <RecorderPane
+              mic={mic}
+              onSaved={(id) => {
+                pager.setPage(1);
+                onOpen(id);
+              }}
+            />
+          )}
           {shown && <RecordingPane key={shown} id={shown} form={form} onForm={onForm} onDeleted={() => onOpen("")} />}
         </div>
       </div>
@@ -242,13 +246,4 @@ function RecordingsTab({
       />
     </FileDropzone>
   );
-}
-
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <Morph className="tabular-nums">{clock((now - since) / 1000)}</Morph>;
 }

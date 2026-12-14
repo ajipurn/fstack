@@ -411,7 +411,14 @@ a.crumb:hover {
   gap: calc(var(--spacing) * 3);
   align-items: start;
 }
+/* Keep the live recorder above a long list when the panes stack. */
+.recordings > .recorder-pane {
+  order: -1;
+}
 @container content (min-width: 56rem) {
+  .recordings > .recorder-pane {
+    order: 0;
+  }
   .recordings:has(> .recording-pane) {
     grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
   }
