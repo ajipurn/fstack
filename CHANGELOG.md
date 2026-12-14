@@ -284,6 +284,9 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
   drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
   beside it.
+- **Audio's Recordings and Speech are a LiquidTabBar** (`pui/liquid-tab-bar`), as tall as
+  the sm Record and Upload buttons beside it (pui v0.5.0's `size`, which follows the
+  workspace's scale and density).
 - **A reply's Copy and Retry stay at the top when its stats open**, and its stats line sits
   on their centre line, open or not (pui v0.4.11's AiChat; the overrides in
   `styles/pui.css` are gone).

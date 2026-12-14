@@ -1,9 +1,9 @@
-import { ArrowUpFromLine, Microphone, Square } from "@gravity-ui/icons";
-import { useEffect, useState } from "react";
+import { ArrowUpFromLine, Headphones, Microphone, PersonSpeaker, Square } from "@gravity-ui/icons";
+import { useEffect, useId, useState } from "react";
 import { Button } from "pui/button";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
+import { LiquidTabBar, liquidPanelId, liquidTabId, type LiquidTab } from "pui/liquid-tab-bar";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
@@ -16,6 +16,11 @@ import type { Recording } from "./types";
 import { useMicrophone } from "./useMicrophone";
 
 type Tab = "recordings" | "speech";
+
+const TABS: LiquidTab[] = [
+  { value: "recordings", label: "Recordings", icon: <Headphones /> },
+  { value: "speech", label: "Speech", icon: <PersonSpeaker /> },
+];
 
 type Saved = { transcribe: TranscribeForm; speech: SpeechForm };
 
@@ -55,6 +60,7 @@ const COLUMNS: DataTableColumn<Recording>[] = [
 ];
 
 export function AudioPage() {
+  const tabsId = useId();
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get("tab") === "speech" ? "speech" : "recordings";
   const open = params.get("recording") ?? "";
@@ -89,16 +95,17 @@ export function AudioPage() {
         title="Audio"
         description="Upload or record audio to play and transcribe, or have a model speak text. The background worker makes transcripts; every request lands in Usage."
       />
-      <Tabs
-        value={tab}
-        onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
-        className="flex flex-col gap-4"
-      >
+      <div className="flex flex-col gap-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <TabsList aria-label="Audio">
-            <TabsTrigger value="recordings">Recordings</TabsTrigger>
-            <TabsTrigger value="speech">Speech</TabsTrigger>
-          </TabsList>
+          <LiquidTabBar
+            id={tabsId}
+            tabs={TABS}
+            value={tab}
+            onValueChange={(next) => setParams(next === "recordings" ? {} : { tab: next }, { replace: true })}
+            labels="always"
+            label="Audio"
+            size="sm"
+          />
           <div className="flex flex-wrap items-center gap-2">
             {uploading > 0 && (
               <span className="flex items-center gap-1.5 text-xs text-muted">
@@ -123,13 +130,14 @@ export function AudioPage() {
             )}
           </div>
         </div>
-        <TabsContent value="recordings" className="min-w-0">
-          <RecordingsTab problem={mic.problem} onFiles={addFiles} onOpen={(id) => setParams({ recording: id }, { replace: true })} />
-        </TabsContent>
-        <TabsContent value="speech" className="min-w-0">
-          <SpeechTab form={saved.speech} onForm={(patch) => setSaved((s) => ({ ...s, speech: { ...s.speech, ...patch } }))} speak={speak} />
-        </TabsContent>
-      </Tabs>
+        <section id={liquidPanelId(tabsId, tab)} role="tabpanel" aria-labelledby={liquidTabId(tabsId, tab)} className="min-w-0">
+          {tab === "recordings" ? (
+            <RecordingsTab problem={mic.problem} onFiles={addFiles} onOpen={(id) => setParams({ recording: id }, { replace: true })} />
+          ) : (
+            <SpeechTab form={saved.speech} onForm={(patch) => setSaved((s) => ({ ...s, speech: { ...s.speech, ...patch } }))} speak={speak} />
+          )}
+        </section>
+      </div>
       <RecordingDrawer
         id={open}
         onClose={() => setParams(tab === "speech" ? { tab } : {}, { replace: true })}
