@@ -22,6 +22,7 @@ or template changes a project has to act on (a migration, a new dependency, a
 ### Template (default)
 
 - **pui v0.5.4.** Run `bun install` in `frontend/` after `fstack update`.
+- **pui v0.5.4.** Run `bun install` in `frontend/` after `fstack update`.
 - **Members, each with their own key and role.** `APP_ACCESS_KEY` is the owner's key and
   still does everything. Configure → Members (pui's `TeamMembers`) invites people by
   address with a role and shows each one's key once; nothing is emailed. A key signs in to
@@ -36,6 +37,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   (with the three roles), `sys_members`, `sys_sessions.member_id` and
   `sys_audit_events.member_id`: run `uv run tasks.py migrate`. pui is v0.5.3. A member with
   `roles.manage` can change any role and member, so treat it as the owner's key.
+- **Appearance's Corners is an elastic slider and its Scale a ruler** (pui's ElasticSlider,
+  one detent per rounding, and RulerSlider, 90% to 110% in steps of 5), in place of their
+  SegmentedControls, without their own label or readout (`hideLabel`, `showValue={false}`), so
+  each fits its row. Each saves once it's let go, so the page doesn't change under a drag.
 - **Appearance lines up.** Its panel spans the page to the header's right edge (no 60rem
   cap), Navigation is a SegmentedControl like Density, Corners and Scale (the layout
   cards are gone), and every row is one height with its label and control on one centre

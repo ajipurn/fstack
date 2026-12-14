@@ -3,8 +3,10 @@ import { Button } from "pui/button";
 import { Tooltip } from "pui/tooltip";
 import { Check, glyph, LayoutSideContentLeft, Palette } from "../../ui/icons";
 import { Combobox, type ComboboxOption } from "pui/combobox";
+import { ElasticSlider } from "pui/elastic-slider";
+import { RulerSlider } from "pui/ruler-slider";
 import { SegmentedControl } from "pui/segmented-control";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { LOOK_DEFAULTS } from "../../app/look";
 import { useCan } from "../../app/session";
 import { DEFAULT_TIME_ZONE } from "../../lib/format";
@@ -60,6 +62,49 @@ const RADII: { value: Radius; label: string }[] = [
   { value: "full", label: "Full" },
 ];
 const SCALES: Scale[] = [90, 95, 100, 105, 110];
+
+/** Corners on an elastic track, one detent per rounding. It saves once the thumb is let go
+ *  (or a key moves it), not on every pixel of a drag. */
+function CornersSlider({ value, onCommit }: { value: Radius; onCommit: (radius: Radius) => void }) {
+  const [at, setAt] = useState(() => Math.max(0, RADII.findIndex((r) => r.value === value)));
+  return (
+    <ElasticSlider
+      label="Corners"
+      hideLabel
+      min={0}
+      max={RADII.length - 1}
+      step={1}
+      value={at}
+      onValueChange={setAt}
+      onValueCommit={(i) => onCommit(RADII[i].value)}
+      marks={RADII.map((r, i) => ({ value: i, label: r.label }))}
+      format={(i) => RADII[i]?.label ?? ""}
+    />
+  );
+}
+
+/** The scale on a ruler, a tick per step it takes. It saves once the tape comes to rest, so
+ *  the page doesn't resize under a drag. */
+function ScaleSlider({ value, onCommit }: { value: Scale; onCommit: (scale: Scale) => void }) {
+  const [at, setAt] = useState<number>(value);
+  return (
+    <RulerSlider
+      className="appearance-ruler"
+      label="Scale"
+      hideLabel
+      showValue={false}
+      min={SCALES[0]}
+      max={SCALES[SCALES.length - 1]}
+      step={5}
+      majorEvery={1}
+      spacing={48}
+      value={at}
+      onValueChange={setAt}
+      onValueCommit={(next) => onCommit(next as Scale)}
+      format={(v) => `${v}%`}
+    />
+  );
+}
 
 /** Every IANA zone the browser knows, with its offset now ("GMT+7"), findable by city and by
  *  its Indonesian abbreviation too. */
@@ -152,23 +197,17 @@ export function AppearancePage() {
               />
             </Setting>
             <Setting icon={<Corners />} title="Corners" hint="Set how rounded controls, panels and dialogs look.">
-              <SegmentedControl
-                label="Corners"
-                size="sm"
-                fullWidth
+              <CornersSlider
+                key={current.radius ?? LOOK_DEFAULTS.radius}
                 value={current.radius ?? LOOK_DEFAULTS.radius}
-                onValueChange={(radius) => save.mutate({ radius })}
-                options={RADII}
+                onCommit={(radius) => save.mutate({ radius })}
               />
             </Setting>
             <Setting icon={<TextSize />} title="Scale" hint="Resize text, spacing and controls together.">
-              <SegmentedControl
-                label="Scale"
-                size="sm"
-                fullWidth
-                value={String(current.scale ?? LOOK_DEFAULTS.scale)}
-                onValueChange={(scale) => save.mutate({ scale: Number(scale) as Scale })}
-                options={SCALES.map((scale) => ({ value: String(scale), label: `${scale}%` }))}
+              <ScaleSlider
+                key={current.scale ?? LOOK_DEFAULTS.scale}
+                value={current.scale ?? LOOK_DEFAULTS.scale}
+                onCommit={(scale) => save.mutate({ scale })}
               />
             </Setting>
             <Setting icon={<Clock />} title="Time zone" hint="Sets local time and when each day starts in Usage and Overview.">

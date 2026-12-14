@@ -209,3 +209,9 @@ div:is([role="dialog"], [role="alertdialog"])[data-state="open"] {
   --_tint: color-mix(in oklab, var(--pui-foreground) 6%, transparent);
   background: var(--_tint);
 }
+
+/* Appearance's Scale ruler, short enough for its row (two classes: pui sets the height on
+   the ruler's root, after this sheet). */
+.appearance-row .appearance-ruler {
+  --ruler-height: calc(14 * var(--pui-unit));
+}
