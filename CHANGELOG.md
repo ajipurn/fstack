@@ -367,6 +367,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   a row's checkbox shows on hover and ticked sessions bring up the SelectionToolbar.
   `DeleteSessionDialog` takes `sessionIds`, and `useDeleteAgentSession(agentId)` is now
   `useDeleteAgentSessions(agentId)`, whose mutation takes the ids.
+- **The selection toolbar stands out.** `SelectionBar` draws pui's SelectionToolbar
+  `inverted`: a dark bar on the light theme and a light one on the dark, so ticked rows
+  and what to do with them are hard to miss. A page can still pass `appearance="raised"`.
 - **`SelectionBar` replaces `ActionBar`**: pui's SelectionToolbar, floating at the window's
   foot while rows are ticked, centred over the content area beside the sidebar
   (`src/ui/SelectionBar.tsx`). A page of your own that used

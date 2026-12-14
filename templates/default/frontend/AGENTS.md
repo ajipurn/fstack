@@ -47,7 +47,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   the chosen provider; its value is a `ModelRef`, `{ provider, model }`), ModelPicker (pui's Combobox over a plain list
   of model ids: the audio pages and a prompt's test run), TablePager (pui's Pagination at a
   table's foot, with `usePager` and `useLocalTable`), SelectionBar (pui's SelectionToolbar,
-  floating at the window's foot while rows are ticked), SaveBar.
+  `inverted`, floating at the window's foot while rows are ticked), SaveBar.
 - Lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
   `header`, `cell`) and `rows`: `sortValue` sorts in the browser, `sortable` leaves it to
   the server; `loading` draws skeleton rows, `empty` an `<Empty>` (shown alone when there

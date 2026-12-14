@@ -3,7 +3,8 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 /**
- * pui's SelectionToolbar where the dashboard floats it: at the foot of the window, centred
+ * pui's SelectionToolbar where the dashboard floats it, as a dark bar (`inverted`) so a
+ * selection with something to do with it stands out from the page: at the foot of the window, centred
  * over `anchor` (the table its rows are ticked in), or over the page's content area
  * (`.app-content`) without one, while `count` is above zero. A page with a menu of its own
  * beside the table (Configure) gives the anchor. Portalled: a transformed ancestor (a route
@@ -13,7 +14,7 @@ export function SelectionBar({ anchor, ...props }: SelectionToolbarProps & { anc
   const box = useBox(anchor);
   return createPortal(
     <div className="selection-dock" style={box && { left: box.left, width: box.width, right: "auto" }}>
-      <SelectionToolbar {...props} />
+      <SelectionToolbar appearance="inverted" {...props} />
     </div>,
     document.body,
   );
