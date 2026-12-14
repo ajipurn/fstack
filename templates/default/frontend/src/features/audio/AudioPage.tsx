@@ -8,11 +8,11 @@ import { Tooltip } from "pui/tooltip";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
-import { Chip, Empty, Morph, PageHeader, Panel, SelectionBar, Spinner, TablePager, useColumnWidths, usePager } from "../../ui";
+import { Empty, Morph, PageHeader, Panel, SelectionBar, Spinner, TablePager, usePager } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
 import { DeleteRecordingsDialog } from "./DeleteRecordingsDialog";
 import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
-import { RecordingDrawer } from "./RecordingDrawer";
+import { RecordingPane } from "./RecordingPane";
 import { SpeechTab } from "./SpeechTab";
 import type { Recording } from "./types";
 import { useMicrophone } from "./useMicrophone";
@@ -41,25 +41,27 @@ function readSaved(): Saved {
   return EMPTY;
 }
 
-const COLUMNS: DataTableColumn<Recording>[] = [
-  {
+/** How many transcripts a recording has, in its row's second line. */
+const transcriptCount = (n: number) => (n ? `${count(n)} transcript${n === 1 ? "" : "s"}` : "No transcript");
+
+/** One column, as narrow as the list beside the open recording: its name, and under it where it
+ *  came from, its length, its transcripts and its age. The open one's cell says `aria-current`
+ *  (its row is lit, `styles/pui.css`). */
+function recordingColumn(open: string): DataTableColumn<Recording> {
+  return {
     key: "name",
-    header: "Name",
+    header: "Recording",
     rowHeader: true,
-    className: "max-w-[28rem]",
-    cell: (r) => <div className="truncate font-medium">{r.name}</div>,
-  },
-  { key: "source", header: "Source", cell: (r) => <Chip tone={r.source === "speech" ? "accent" : "neutral"}>{SOURCE[r.source]}</Chip> },
-  { key: "duration", header: "Length", numeric: true, cell: (r) => clock(r.duration_s) },
-  { key: "transcripts", header: "Transcripts", numeric: true, cell: (r) => count(r.transcripts) },
-  {
-    key: "age",
-    header: "Added",
-    numeric: true,
-    className: "whitespace-nowrap",
-    cell: (r) => <span className="text-muted">{ago(r.created_at)}</span>,
-  },
-];
+    cell: (r) => (
+      <div className="min-w-0" aria-current={r.id === open || undefined}>
+        <div className="truncate font-medium">{r.name}</div>
+        <div className="truncate text-xs text-muted">
+          {SOURCE[r.source]} · {clock(r.duration_s)} · {transcriptCount(r.transcripts)} · {ago(r.created_at)}
+        </div>
+      </div>
+    ),
+  };
+}
 
 /** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`). */
 function deleteColumn(onDelete: (recording: Recording) => void): DataTableColumn<Recording> {
@@ -151,31 +153,47 @@ export function AudioPage() {
         </div>
         <div className="min-w-0">
           {tab === "recordings" ? (
-            <RecordingsTab problem={mic.problem} onFiles={addFiles} onOpen={(id) => setParams({ recording: id }, { replace: true })} />
+            <RecordingsTab
+              open={open}
+              onOpen={(id) => setParams(id ? { recording: id } : {}, { replace: true })}
+              problem={mic.problem}
+              onFiles={addFiles}
+              form={saved.transcribe}
+              onForm={(patch) => setSaved((s) => ({ ...s, transcribe: { ...s.transcribe, ...patch } }))}
+            />
           ) : (
             <SpeechTab form={saved.speech} onForm={(patch) => setSaved((s) => ({ ...s, speech: { ...s.speech, ...patch } }))} speak={speak} />
           )}
         </div>
       </div>
-      <RecordingDrawer
-        id={open}
-        onClose={() => setParams(tab === "speech" ? { tab } : {}, { replace: true })}
-        form={saved.transcribe}
-        onForm={(patch) => setSaved((s) => ({ ...s, transcribe: { ...s.transcribe, ...patch } }))}
-      />
     </>
   );
 }
 
-function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; onFiles: (files: File[]) => void; onOpen: (id: string) => void }) {
+/** The recordings, a page at a time, beside the open one (`?recording=`, else the page's first). */
+function RecordingsTab({
+  open,
+  onOpen,
+  problem,
+  onFiles,
+  form,
+  onForm,
+}: {
+  open: string;
+  onOpen: (id: string) => void;
+  problem: string | null;
+  onFiles: (files: File[]) => void;
+  form: TranscribeForm;
+  onForm: (patch: Partial<TranscribeForm>) => void;
+}) {
   const pager = usePager("recordings");
-  const widths = useColumnWidths("recordings");
   const recordings = useRecordings({ limit: pager.pageSize, offset: pager.offset });
   const rows = recordings.data?.items;
+  const shown = open || rows?.[0]?.id || "";
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The recordings the delete dialog asks about; kept while it closes, so its text doesn't change.
   const [doomed, setDoomed] = useState<{ open: boolean; recordings: readonly Pick<Recording, "id" | "name">[] }>({ open: false, recordings: [] });
-  const columns = useMemo(() => [...COLUMNS, deleteColumn((r) => setDoomed({ open: true, recordings: [r] }))], []);
+  const columns = useMemo(() => [recordingColumn(shown), deleteColumn((r) => setDoomed({ open: true, recordings: [r] }))], [shown]);
   // Ticks outlive paging: one on another page has no name here, and the dialog says "this recording".
   const ticked = () => [...selected].map((id) => rows?.find((r) => r.id === id) ?? { id, name: "" });
   return (
@@ -186,24 +204,26 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
             {problem}
           </p>
         )}
-        <Panel footer={<TablePager label="Recordings pages" pager={pager} total={recordings.data?.total} />}>
-          <DataTable
-            {...widths}
-            aria-label="Recordings"
-            columns={columns}
-            rows={rows}
-            loading={recordings.isPending}
-            rowLabel={(r) => r.name}
-            onRowAction={(r) => onOpen(r.id)}
-            selectedKeys={selected}
-            onSelectionChange={setSelected}
-            empty={
-              <Empty icon={<Microphone />} title="No recordings yet">
-                Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too.
-              </Empty>
-            }
-          />
-        </Panel>
+        <div className="recordings">
+          <Panel footer={<TablePager label="Recordings pages" pager={pager} total={recordings.data?.total} />}>
+            <DataTable
+              aria-label="Recordings"
+              columns={columns}
+              rows={rows}
+              loading={recordings.isPending}
+              rowLabel={(r) => r.name}
+              onRowAction={(r) => onOpen(r.id)}
+              selectedKeys={selected}
+              onSelectionChange={setSelected}
+              empty={
+                <Empty icon={<Microphone />} title="No recordings yet">
+                  Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too.
+                </Empty>
+              }
+            />
+          </Panel>
+          {shown && <RecordingPane key={shown} id={shown} form={form} onForm={onForm} onDeleted={() => onOpen("")} />}
+        </div>
       </div>
       <SelectionBar
         count={selected.size}
@@ -215,7 +235,10 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
         recordings={doomed.recordings}
         open={doomed.open}
         onOpenChange={(open) => setDoomed((d) => ({ ...d, open }))}
-        onDeleted={(ids) => setSelected((was) => new Set([...was].filter((id) => !ids.includes(id))))}
+        onDeleted={(ids) => {
+          setSelected((was) => new Set([...was].filter((id) => !ids.includes(id))));
+          if (ids.includes(shown)) onOpen("");
+        }}
       />
     </FileDropzone>
   );

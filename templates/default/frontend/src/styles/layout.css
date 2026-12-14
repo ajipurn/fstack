@@ -402,6 +402,25 @@ a.crumb:hover {
   margin-inline: auto;
   padding: 1.75rem 1.25rem 4rem;
 }
+/* Audio's recordings: their list beside the open one (its player and transcripts) once the
+   content area has room for both; narrower, the open one goes under the list. The open one
+   stays in view while a long list scrolls. */
+.recordings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--spacing) * 3);
+  align-items: start;
+}
+@container content (min-width: 56rem) {
+  .recordings:has(> .recording-pane) {
+    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+  }
+  .recordings > .recording-pane {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
 /* A workbench (the Playground: AiChat beside its settings) splits into its panes once the
    page has room for both (the content area's width, sidebar or not): then it is as tall as
    the window and the panes scroll inside, so the composer stays in view. Narrower, the

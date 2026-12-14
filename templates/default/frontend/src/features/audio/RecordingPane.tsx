@@ -1,14 +1,13 @@
 import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "../../ui/icons";
 import { Button, buttonClass } from "pui/button";
-import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
 import { Input } from "pui/input";
 import { Progress } from "pui/progress";
 import { Select } from "pui/select";
-import { Fragment, useRef, useState, type RefObject } from "react";
+import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { ago, bytes, clock, dateTime, usd } from "../../lib/format";
 import { useHealth, useProviders } from "../../lib/hooks";
-import { AudioPlayer, Card, Chip, CopyButton, DetailSkeleton, Dot, Empty, ModelPicker, SectionHeader, Skeleton, type PlayerHandle } from "../../ui";
+import { AudioPlayer, Card, Chip, CopyButton, DetailSkeleton, Dot, Empty, ModelPicker, Panel, SectionHeader, Skeleton, useCue, type PlayerHandle } from "../../ui";
 import { capable, isTranscribing, SOURCE, transcriptStatus, validLanguage, type TranscribeForm } from "./audio";
 import { DeleteRecordingsDialog } from "./DeleteRecordingsDialog";
 import {
@@ -21,62 +20,55 @@ import {
 } from "./hooks";
 import type { Recording, Transcript, TranscriptSummary } from "./types";
 
-export function RecordingDrawer({
+/** The recording open beside Audio's list: what it is, its player, its transcripts (the word
+ *  playing lit, a word clicked plays from there) and a new transcription. */
+export function RecordingPane({
   id,
-  onClose,
   form,
   onForm,
+  onDeleted,
 }: {
   id: string;
-  onClose: () => void;
   form: TranscribeForm;
   onForm: (patch: Partial<TranscribeForm>) => void;
+  onDeleted: () => void;
 }) {
-  // The last recording shown stays in the drawer while it closes.
-  const shown = useDrawerItem(id || null) ?? "";
-  const recording = useRecording(shown);
-  const waveform = useWaveform(shown);
+  const recording = useRecording(id);
+  const waveform = useWaveform(id);
   const [deleting, setDeleting] = useState(false);
   const player = useRef<PlayerHandle>(null);
   const r = recording.data;
 
+  if (!r) {
+    return (
+      <Panel className="recording-pane" bodyClassName="p-4">
+        {recording.isError ? <Empty title="Recording not found">It may have been deleted.</Empty> : <DetailSkeleton rows={4} />}
+      </Panel>
+    );
+  }
   return (
-    <Drawer open={!!id} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent
-        title={r?.name ?? "Recording"}
-        description={r ? `${SOURCE[r.source]} · ${clock(r.duration_s)} · ${bytes(r.bytes)} · ${dateTime(r.created_at)}` : undefined}
-        actions={
-          r && (
-            <>
-              <a href={`${r.url}?download=true`} download className={buttonClass({ size: "sm", variant: "ghost" })}>
-                <ArrowDownToLine /> Download
-              </a>
-              <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
-                <TrashBin /> Delete recording
-              </Button>
-            </>
-          )
-        }
-        width="40rem"
-      >
-        {!r ? (
-          recording.isError ? (
-            <Empty title="Recording not found">It may have been deleted.</Empty>
-          ) : (
-            <DetailSkeleton rows={4} />
-          )
-        ) : (
-          <div className="space-y-6">
-            <AudioPlayer key={r.id} ref={player} src={r.url} duration={r.duration_s} peaks={waveform.data?.peaks ?? null} label={r.name} />
-            <TranscribeSection key={`form-${r.id}`} recording={r} form={form} onForm={onForm} />
-            <Transcripts recordingId={r.id} player={player} />
-          </div>
-        )}
-        {r && (
-          <DeleteRecordingsDialog recordings={[r]} open={deleting} onOpenChange={setDeleting} onDeleted={onClose} />
-        )}
-      </DrawerContent>
-    </Drawer>
+    <Panel className="recording-pane" bodyClassName="space-y-6 p-4">
+      <header className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-medium">{r.name}</h2>
+          <p className="text-xs text-muted">
+            {SOURCE[r.source]} · {clock(r.duration_s)} · {bytes(r.bytes)} · {dateTime(r.created_at)}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <a href={`${r.url}?download=true`} download className={buttonClass({ size: "sm", variant: "ghost" })}>
+            <ArrowDownToLine /> Download
+          </a>
+          <Button size="sm" variant="danger" onClick={() => setDeleting(true)}>
+            <TrashBin /> Delete recording
+          </Button>
+        </div>
+      </header>
+      <AudioPlayer key={r.id} ref={player} src={r.url} duration={r.duration_s} peaks={waveform.data?.peaks ?? null} label={r.name} />
+      <Transcripts recording={r} player={player} />
+      <TranscribeSection key={`form-${r.id}`} recording={r} form={form} onForm={onForm} />
+      <DeleteRecordingsDialog recordings={[r]} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
+    </Panel>
   );
 }
 
@@ -152,19 +144,19 @@ function TranscribeSection({ recording, form, onForm }: { recording: Recording; 
   );
 }
 
-function Transcripts({ recordingId, player }: { recordingId: string; player: RefObject<PlayerHandle | null> }) {
-  const transcripts = useTranscripts(recordingId);
+function Transcripts({ recording, player }: { recording: Recording; player: RefObject<PlayerHandle | null> }) {
+  const transcripts = useTranscripts(recording.id);
   return (
     <section>
       <SectionHeader title="Transcripts" meta={transcripts.data?.length ? String(transcripts.data.length) : undefined} />
       {transcripts.isPending ? (
         <Skeleton lines={3} />
       ) : !transcripts.data?.length ? (
-        <p className="text-sm text-muted">None yet. Pick a model above: the background worker transcribes the recording.</p>
+        <p className="text-sm text-muted">None yet. Pick a model below: the background worker transcribes the recording.</p>
       ) : (
         <div className="space-y-3">
           {transcripts.data.map((t) => (
-            <TranscriptCard key={t.id} summary={t} player={player} />
+            <TranscriptCard key={t.id} summary={t} src={recording.url} player={player} />
           ))}
         </div>
       )}
@@ -172,7 +164,7 @@ function Transcripts({ recordingId, player }: { recordingId: string; player: Ref
   );
 }
 
-function TranscriptCard({ summary, player }: { summary: TranscriptSummary; player: RefObject<PlayerHandle | null> }) {
+function TranscriptCard({ summary, src, player }: { summary: TranscriptSummary; src: string; player: RefObject<PlayerHandle | null> }) {
   const completed = summary.status === "completed";
   const detail = useTranscript(completed ? summary.id : "");
   const resume = useResumeTranscript(summary.id);
@@ -213,7 +205,7 @@ function TranscriptCard({ summary, player }: { summary: TranscriptSummary; playe
           )}
         </div>
       )}
-      {completed && (t ? <TranscriptText transcript={t} player={player} /> : <Skeleton lines={2} />)}
+      {completed && (t ? <TranscriptText transcript={t} src={src} player={player} /> : <Skeleton lines={2} />)}
     </Card>
   );
 }
@@ -223,7 +215,10 @@ function cost(t: Transcript): string {
   return t.usage.cost_usd === null ? "unpriced" : usd(t.usage.cost_usd, { precise: true });
 }
 
-function TranscriptText({ transcript, player }: { transcript: Transcript; player: RefObject<PlayerHandle | null> }) {
+/** The words lit as they play (`useCue` on the recording's own player); a click plays from one. */
+function TranscriptText({ transcript, src, player }: { transcript: Transcript; src: string; player: RefObject<PlayerHandle | null> }) {
+  const starts = useMemo(() => transcript.words.map((word) => word.start), [transcript.words]);
+  const current = useCue(src, starts);
   if (!transcript.text?.trim()) return <p className="text-sm text-muted">No speech was heard.</p>;
   if (!transcript.words.length) return <p className="whitespace-pre-wrap text-sm">{transcript.text}</p>;
   return (
@@ -238,7 +233,11 @@ function TranscriptText({ transcript, player }: { transcript: Transcript; player
         {transcript.words.map((word, i) => (
           <Fragment key={i}>
             {i > 0 && " "}
-            <span data-start={word.start} title={clock(word.start)} className="cursor-pointer rounded-sm transition-colors hover:bg-accent-soft">
+            <span
+              data-start={word.start}
+              title={clock(word.start)}
+              className={`cursor-pointer rounded-sm transition-colors hover:bg-accent-soft ${i === current ? "bg-accent-soft text-ink" : ""}`}
+            >
               {word.text}
             </span>
           </Fragment>

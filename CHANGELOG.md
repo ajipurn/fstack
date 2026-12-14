@@ -11,6 +11,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 - **Audio's Recordings and Speech switch with a SegmentedControl** (`pui/segmented-control`),
   sm like the Record and Upload buttons beside it, in place of 0.11.0's LiquidTabBar.
+- **Audio's recordings are a list beside the open one.** Once the page has room, the
+  recordings list sits on the left and the open recording on the right, in place of the
+  drawer: its player and waveform, its transcripts and a new transcription. `?recording=`
+  opens one, else the page's first, and its row is lit; narrower, it goes under the list.
+  While it plays, a transcript with word times lights the word playing (`useCue` from
+  `ui/sharedAudio.ts`, which now holds the audio elements players share); a click on a word
+  still plays from there. `RecordingDrawer` is now `RecordingPane`, and the list's columns
+  fold into one: name, then source, length, transcripts and age.
 - **The dashboard's own icons are Tabler's too**, so they match pui's. `@gravity-ui/icons`
   is gone and `@tabler/icons-react` is a dependency. The app's icons keep their names and
   come from `src/ui/icons.tsx`, drawn with `--pui-icon-stroke` at 16px unless CSS sizes

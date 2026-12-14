@@ -3,6 +3,7 @@ import { act, createRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
+import { cueAt, useCue } from "./sharedAudio";
 import { SaveBar } from "./SaveBar";
 
 vi.mock("../lib/sound", () => ({ play: () => {} }));
@@ -133,5 +134,42 @@ describe("AudioPlayer", () => {
     expect(second.getAttribute("aria-valuetext")).toBe("1:01 of 1:30");
     await act(() => ref.current!.seek(500, false));
     expect(first.getAttribute("aria-valuetext")).toBe("1:30 of 1:30");
+  });
+  it("names the cue a moment falls in", () => {
+    expect(cueAt([0, 1.5, 3], 0)).toBe(0);
+    expect(cueAt([0, 1.5, 3], 2.9)).toBe(1);
+    expect(cueAt([0, 1.5, 3], 99)).toBe(2);
+    expect(cueAt([0.4, 1.5], 0.2)).toBe(-1);
+    expect(cueAt([], 1)).toBe(-1);
+  });
+
+  it("follows its player: a transcript's current word moves once a seek lands", async () => {
+    const RealAudio = window.Audio;
+    const made: HTMLAudioElement[] = [];
+    vi.stubGlobal("Audio", function Audio() {
+      const el = new RealAudio();
+      made.push(el);
+      return el;
+    });
+    const ref = createRef<PlayerHandle>();
+    const starts = [0, 1, 2.5];
+    function Current() {
+      return <output>{useCue("/api/files/b", starts)}</output>;
+    }
+    await render(
+      <>
+        <AudioPlayer src="/api/files/b" duration={4} label="Memo" ref={ref} />
+        <Current />
+      </>,
+    );
+    const current = host.querySelector("output")!;
+    expect(current.textContent).toBe("-1"); // nothing is lit before it plays
+    expect(made).toHaveLength(1); // the transcript reads the player's own element
+    await act(() => ref.current!.seek(2.6, false));
+    await act(() => made[0].dispatchEvent(new Event("seeked")));
+    expect(current.textContent).toBe("2");
+    await act(() => ref.current!.seek(1.2, false));
+    await act(() => made[0].dispatchEvent(new Event("seeked")));
+    expect(current.textContent).toBe("1");
   });
 });

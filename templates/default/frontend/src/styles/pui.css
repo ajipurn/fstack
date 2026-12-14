@@ -202,3 +202,10 @@ div:is([role="dialog"], [role="alertdialog"])[data-state="open"] {
     transform: translateY(8px);
   }
 }
+
+/* The recording open beside Audio's list: its row is lit (its cell says aria-current), a step
+   past the hover's wash and apart from a ticked row's. The pinned action cell takes the tint too. */
+.recordings tbody tr:has([aria-current="true"]) {
+  --_tint: color-mix(in oklab, var(--pui-foreground) 6%, transparent);
+  background: var(--_tint);
+}

@@ -1,4 +1,5 @@
 export { AudioPlayer, type PlayerHandle } from "./AudioPlayer";
+export { cueAt, useCue } from "./sharedAudio";
 export { BarChart, Meter, type Bar } from "./BarChart";
 export { cn } from "./cn";
 export { CodeBlock } from "./CodeBlock";

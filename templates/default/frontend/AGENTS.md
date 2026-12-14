@@ -41,7 +41,8 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   `PanelSkeleton`, `DetailSkeleton`, `ChartSkeleton` for a page, a panel, a drawer's rows and
   a chart; a table loads with DataTable's own `loading` rows, never a block), Spinner, Stat,
   BarChart, Meter, CodeBlock,
-  CopyButton, Morph, AudioPlayer, ScrollArea, CatalogModelPicker (pui's ModelPicker over the
+  CopyButton, Morph, AudioPlayer (with `useCue` from `ui/sharedAudio.ts` for the word playing
+  in a transcript of its audio), ScrollArea, CatalogModelPicker (pui's ModelPicker over the
   text models of one provider or several, grouped by provider, with their catalog names,
   context and billed prices from `/providers/{id}/models`, and any typed id, which runs on
   the chosen provider; its value is a `ModelRef`, `{ provider, model }`), ModelPicker (pui's Combobox over a plain list
@@ -89,7 +90,9 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
   (`ui/tablePanels.test.ts` checks).
   A `workbench` (the Playground's AiChat and its settings) fills the window once the content area is wide
   enough for its two panes (`styles/layout.css`, a container query on `.app-content`), and
-  its panes scroll inside.
+  its panes scroll inside. Audio's recordings are their list beside the open one
+  (`.recordings`, the same container query; stacked when narrower): `?recording=` opens one,
+  else the page's first, and its row is lit.
 - Icons are Tabler's, as pui's are, from `ui/icons.tsx`: the theme's icon stroke
   (`--pui-icon-stroke`), 16px unless CSS sizes them. An icon it doesn't list is
   `glyph(IconName)` in the file that needs it, so `fstack update` never merges into the list.

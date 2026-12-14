@@ -3,51 +3,12 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import { clock } from "../lib/format";
 import { IconButton } from "pui/button";
 import { cn } from "./cn";
+import { moveTo, playAlone, useSharedAudio } from "./sharedAudio";
 
 export type PlayerHandle = {
   /** Moves the playhead to `seconds` and plays from there (unless `play` is false). */
   seek: (seconds: number, play?: boolean) => void;
 };
-
-/** Only one recording plays at a time across the page. */
-let playing: HTMLAudioElement | null = null;
-
-/**
- * One audio element per source, shared by every player drawn for it, so they show the same
- * position and either can play, pause or seek. The last player to go pauses it and lets it go.
- */
-const shared = new Map<string, { el: HTMLAudioElement; views: number }>();
-
-// The shared element lives outside React: oxlint's react(immutability) refuses a write to it
-// in a component, not in a function it calls.
-function moveTo(el: HTMLAudioElement, seconds: number) {
-  el.currentTime = seconds;
-}
-
-function useSharedAudio(src: string): HTMLAudioElement {
-  const el = useMemo(() => {
-    const found = shared.get(src)?.el;
-    if (found) return found;
-    const created = new Audio();
-    created.preload = "metadata";
-    created.src = src;
-    shared.set(src, { el: created, views: 0 });
-    return created;
-  }, [src]);
-  useEffect(() => {
-    const entry = shared.get(src) ?? { el, views: 0 };
-    shared.set(src, entry);
-    entry.views += 1;
-    return () => {
-      entry.views -= 1;
-      if (entry.views > 0) return;
-      el.pause();
-      shared.delete(src);
-      if (playing === el) playing = null;
-    };
-  }, [el, src]);
-  return el;
-}
 
 const BAR_PX = 2;
 const GAP_PX = 2;
@@ -125,9 +86,7 @@ export function AudioPlayer({
   );
 
   function play() {
-    if (playing && playing !== el) playing.pause();
-    playing = el;
-    void el.play().catch(() => setPlaying(false));
+    void playAlone(el).catch(() => setPlaying(false));
   }
 
   useImperativeHandle(ref, () => ({
