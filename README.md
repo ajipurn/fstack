@@ -127,10 +127,14 @@ A template only asks for what it uses. Flags it doesn't use are ignored with a w
 ### `fstack update`
 
 ```bash
-uv tool upgrade fstack
 fstack update --dry-run    # see what would change
 fstack update              # apply it; nothing is committed for you
 ```
+
+Installed with `uv tool install`, fstack upgrades itself first (`uv tool upgrade fstack`) and
+runs the update under the new version, so the project gets the newest template. If the upgrade
+fails (offline, say), it warns and updates with the fstack it has. `--no-upgrade` skips it;
+an editable install never upgrades itself.
 
 The project needs a clean working tree, so the update lands as a single diff. Then review
 `git diff`, resolve any conflicts, run what fstack prints (`setup` after dependency

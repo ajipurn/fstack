@@ -2,7 +2,7 @@
 
 Usage:
     fstack new <name> [--template <name>] [options]
-    fstack update [path] [--dry-run] [--from <rev>]
+    fstack update [path] [--dry-run] [--from <rev>] [--no-upgrade]
     fstack doctor
 
 Each template under ``templates/<name>/`` is a runnable project called
@@ -30,6 +30,7 @@ from fstack.new import cmd_new
 from fstack.output import FstackError, fail
 from fstack.template import DEFAULT_TEMPLATE, template_names, templates_root
 from fstack.update import cmd_update
+from fstack.upgrade import upgrade_then_rerun
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -79,12 +80,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="update from a template with uncommitted changes (editable installs)",
     )
+    upd.add_argument(
+        "--no-upgrade",
+        action="store_true",
+        help="update with the installed fstack (by default a `uv tool install` of fstack upgrades itself first)",
+    )
     upd.set_defaults(func=cmd_update)
 
     doctor = sub.add_parser("doctor", help="check the local toolchain")
     doctor.set_defaults(func=cmd_doctor)
 
     args = parser.parse_args(argv)
+    if args.command == "update" and not args.no_upgrade:
+        upgrade_then_rerun(sys.argv[1:] if argv is None else argv)
     try:
         return args.func(args)
     except FstackError as exc:

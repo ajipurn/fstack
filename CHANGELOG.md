@@ -5,6 +5,16 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- **`fstack update` upgrades fstack first.** Installed with `uv tool install` (not
+  editable), it runs `uv tool upgrade fstack`, then the same `fstack update` again under the
+  new version, so a project gets the newest template without a separate upgrade. A failed
+  upgrade (offline, no `uv`) warns and updates with the installed fstack. `--no-upgrade`
+  skips it.
+
 ## 0.12.0 — 2026-12-14
 
 ### Template (default)
