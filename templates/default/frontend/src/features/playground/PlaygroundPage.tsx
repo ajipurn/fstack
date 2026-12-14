@@ -390,6 +390,7 @@ export function PlaygroundPage() {
     <>
       <PageHeader
         title="Playground"
+        description="Talk to a model with a system message, example turns, variables and tools, or compare two side by side. Every request lands in Usage."
         actions={
           <>
             {replies.length > 0 && (
