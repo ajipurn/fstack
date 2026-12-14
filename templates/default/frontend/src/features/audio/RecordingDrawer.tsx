@@ -1,6 +1,5 @@
 import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "../../ui/icons";
 import { Button, buttonClass } from "pui/button";
-import { ConfirmDialog } from "pui/dialog";
 import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
 import { Input } from "pui/input";
 import { Progress } from "pui/progress";
@@ -11,8 +10,8 @@ import { ago, bytes, clock, dateTime, usd } from "../../lib/format";
 import { useHealth, useProviders } from "../../lib/hooks";
 import { AudioPlayer, Card, Chip, CopyButton, DetailSkeleton, Dot, Empty, ModelPicker, SectionHeader, Skeleton, type PlayerHandle } from "../../ui";
 import { capable, isTranscribing, SOURCE, transcriptStatus, validLanguage, type TranscribeForm } from "./audio";
+import { DeleteRecordingsDialog } from "./DeleteRecordingsDialog";
 import {
-  useDeleteRecording,
   useRecording,
   useResumeTranscript,
   useTranscribe,
@@ -37,7 +36,6 @@ export function RecordingDrawer({
   const shown = useDrawerItem(id || null) ?? "";
   const recording = useRecording(shown);
   const waveform = useWaveform(shown);
-  const remove = useDeleteRecording();
   const [deleting, setDeleting] = useState(false);
   const player = useRef<PlayerHandle>(null);
   const r = recording.data;
@@ -75,16 +73,7 @@ export function RecordingDrawer({
           </div>
         )}
         {r && (
-          <ConfirmDialog
-            size="sm"
-            open={deleting}
-            onOpenChange={setDeleting}
-            title={`Delete ${r.name}?`}
-            description="Its audio and transcripts go, and transcriptions still queued or running are cancelled. Their calls stay in Usage."
-            confirmLabel="Delete recording"
-            tone="danger"
-            onConfirm={() => remove.mutateAsync(r.id).then(onClose)}
-          />
+          <DeleteRecordingsDialog recordings={[r]} open={deleting} onOpenChange={setDeleting} onDeleted={onClose} />
         )}
       </DrawerContent>
     </Drawer>

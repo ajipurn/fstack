@@ -1,14 +1,16 @@
-import { ArrowUpFromLine, Microphone, Square } from "../../ui/icons";
-import { useEffect, useState } from "react";
-import { Button } from "pui/button";
+import { ArrowUpFromLine, Microphone, Square, TrashBin } from "../../ui/icons";
+import { useEffect, useMemo, useState } from "react";
+import { Button, IconButton } from "pui/button";
 import { FileButton, FileDropzone } from "pui/file-dropzone";
 import { SegmentedControl } from "pui/segmented-control";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Tooltip } from "pui/tooltip";
 import { useSearchParams } from "react-router";
 import { ago, clock, count } from "../../lib/format";
 import { notify } from "../../lib/notify";
-import { Chip, Empty, Morph, PageHeader, Panel, Spinner, TablePager, useColumnWidths, usePager } from "../../ui";
+import { Chip, Empty, Morph, PageHeader, Panel, SelectionBar, Spinner, TablePager, useColumnWidths, usePager } from "../../ui";
 import { AUDIO_TYPES, EMPTY_SPEECH, SOURCE, type SpeechForm, type TranscribeForm } from "./audio";
+import { DeleteRecordingsDialog } from "./DeleteRecordingsDialog";
 import { useRecordings, useSpeak, useUploadRecording } from "./hooks";
 import { RecordingDrawer } from "./RecordingDrawer";
 import { SpeechTab } from "./SpeechTab";
@@ -58,6 +60,26 @@ const COLUMNS: DataTableColumn<Recording>[] = [
     cell: (r) => <span className="text-muted">{ago(r.created_at)}</span>,
   },
 ];
+
+/** The row's own Delete, shown while the row is hovered or focused (`.row-reveal`). */
+function deleteColumn(onDelete: (recording: Recording) => void): DataTableColumn<Recording> {
+  return {
+    key: "action",
+    header: <span className="sr-only">Actions</span>,
+    className: "col-action",
+    // Its button's width, never resized: a fixed-layout table would otherwise share space out to it.
+    width: 44,
+    minWidth: 44,
+    resizable: false,
+    cell: (r) => (
+      <Tooltip content="Delete">
+        <IconButton size="xs" variant="ghost-danger" className="row-reveal" aria-label={`Delete ${r.name}`} onClick={() => onDelete(r)}>
+          <TrashBin />
+        </IconButton>
+      </Tooltip>
+    ),
+  };
+}
 
 export function AudioPage() {
   const [params, setParams] = useSearchParams();
@@ -150,6 +172,12 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
   const widths = useColumnWidths("recordings");
   const recordings = useRecordings({ limit: pager.pageSize, offset: pager.offset });
   const rows = recordings.data?.items;
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // The recordings the delete dialog asks about; kept while it closes, so its text doesn't change.
+  const [doomed, setDoomed] = useState<{ open: boolean; recordings: readonly Pick<Recording, "id" | "name">[] }>({ open: false, recordings: [] });
+  const columns = useMemo(() => [...COLUMNS, deleteColumn((r) => setDoomed({ open: true, recordings: [r] }))], []);
+  // Ticks outlive paging: one on another page has no name here, and the dialog says "this recording".
+  const ticked = () => [...selected].map((id) => rows?.find((r) => r.id === id) ?? { id, name: "" });
   return (
     <FileDropzone accept={AUDIO_TYPES.join(",")} onFiles={onFiles} label="Drop audio or video to upload">
       <div className="space-y-3">
@@ -162,11 +190,13 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
           <DataTable
             {...widths}
             aria-label="Recordings"
-            columns={COLUMNS}
+            columns={columns}
             rows={rows}
             loading={recordings.isPending}
             rowLabel={(r) => r.name}
             onRowAction={(r) => onOpen(r.id)}
+            selectedKeys={selected}
+            onSelectionChange={setSelected}
             empty={
               <Empty icon={<Microphone />} title="No recordings yet">
                 Drop audio or video here, upload a file, or record from the microphone. Speech made in the Speech tab lands here too.
@@ -175,6 +205,18 @@ function RecordingsTab({ problem, onFiles, onOpen }: { problem: string | null; o
           />
         </Panel>
       </div>
+      <SelectionBar
+        count={selected.size}
+        noun="recording"
+        onClear={() => setSelected(new Set())}
+        actions={[{ label: "Delete", icon: <TrashBin />, destructive: true, onClick: () => setDoomed({ open: true, recordings: ticked() }) }]}
+      />
+      <DeleteRecordingsDialog
+        recordings={doomed.recordings}
+        open={doomed.open}
+        onOpenChange={(open) => setDoomed((d) => ({ ...d, open }))}
+        onDeleted={(ids) => setSelected((was) => new Set([...was].filter((id) => !ids.includes(id))))}
+      />
     </FileDropzone>
   );
 }

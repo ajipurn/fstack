@@ -75,15 +75,16 @@ export function useUploadRecording() {
   });
 }
 
-/** Its transcripts go with it, and their jobs still queued or running are cancelled. Its
- * cached detail stays, so a drawer showing it can close without asking for it again. */
-export function useDeleteRecording() {
+/** Their transcripts go with them, and their jobs still queued or running are cancelled. Their
+ * cached details stay, so a drawer showing one can close without asking for it again. */
+export function useDeleteRecordings() {
   return useMutation({
-    mutationFn: (id: string) => del(`/audio/recordings/${encodeURIComponent(id)}`),
-    onSuccess: () => {
+    mutationFn: (ids: readonly string[]) => Promise.all(ids.map((id) => del(`/audio/recordings/${encodeURIComponent(id)}`))),
+    onSuccess: (_, ids) => notify.success(ids.length === 1 ? "Recording deleted" : `Deleted ${ids.length} recordings`),
+    // Some may have gone before one failed: the list and the jobs follow either way.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: audioKeys.recordingPages });
       void queryClient.invalidateQueries({ queryKey: keys.jobs });
-      notify.success("Recording deleted");
     },
   });
 }

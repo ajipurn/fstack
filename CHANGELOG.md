@@ -37,6 +37,10 @@ or template changes a project has to act on (a migration, a new dependency, a
   were compact, medium and 95%). A workspace that never saved its appearance takes the new
   look after `fstack update`; Configure → Appearance sets Compact, Medium and 95% back. The
   project's accent and Asia/Jakarta stay the defaults.
+- **Recordings delete from their list**, as agents and prompts do: a row's own Delete while
+  it is hovered or focused, and ticked rows (across pages) from the selection bar. The
+  drawer's Delete recording asks the same way (`DeleteRecordingsDialog`).
+  `useDeleteRecording(id)` is `useDeleteRecordings(ids)`.
 
 ## 0.11.0 — 2026-12-14
 
