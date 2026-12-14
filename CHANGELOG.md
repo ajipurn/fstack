@@ -237,12 +237,14 @@ or template changes a project has to act on (a migration, a new dependency, a
   say whether each reasons (`reasoning`). Revision 0011 adds `master_agents.reasoning_effort`:
   run `uv run tasks.py migrate` (or `make migrate`).
 - **A reasoning model's reply says how long it thought, and what.** In the Playground, a
-  reply from a model its catalog says reasons wears the model's mark with "Thinking", then
-  "Thought for Ns" once the answer starts, which opens onto its reasoning where the provider
-  returns it. Such a model is asked for its reasoning at its default effort too, not only
-  when an effort is picked (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses
-  API for a summary, Gemini for its thoughts. A reply from any other model has no head, so
-  no mark stands alone above its answer.
+  reply from a model its catalog says reasons wears the model's mark with "Thinking", then,
+  once the answer starts, "Thought for Ns", which opens onto its reasoning. Such a model is
+  asked for its reasoning at its default effort too, not only when an effort is picked
+  (`ModelSpec.reasons`, from `pricing.reasons`): OpenAI's Responses API for a summary,
+  Gemini for its thoughts. A reply with no reasoning to open (OpenAI sends no summary when
+  the model barely reasoned) and a reply from any other model have no head, so no mark
+  stands alone above the answer (`styles/pui.css` hides a head with no label until pui
+  does).
 - **`test_jobs.py` no longer fails on a busy machine.** Its test of a job cancelled while it
   runs gave the lease half a second of real time, so one heartbeat that a loaded machine
   held back longer than that let the lease run out. The test now sets the leases' clock

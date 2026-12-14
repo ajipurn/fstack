@@ -126,9 +126,10 @@ export function PlaygroundPage() {
   const provider = enabled.find((p) => p.id === saved.provider) ?? enabled[0];
   const model = provider && provider.id === saved.provider ? saved.model : "";
   const published = (prompts.data ?? []).filter((p) => p.active_version_id);
-  // The models their catalog says reason. A reasoning model's reply says "Thinking", then
-  // "Thought for Ns" beside its mark (AiChat's `models`); a reply of any other model has no
-  // head, so no mark stands alone above its answer.
+  // The models their catalog says reason. A reasoning model's reply says "Thinking" beside
+  // its mark (AiChat's `models`), then "Thought for Ns" when its provider sent the reasoning
+  // to open. A reply with nothing to open has no head (`styles/pui.css`), so no mark stands
+  // alone above its answer.
   const facts = useProvidersModels(enabled.map((p) => p.id));
   const reasoning = useMemo(() => new Set(facts.flatMap((list) => (list ?? []).filter((m) => m.reasoning).map((m) => m.id))), [facts]);
   const chatModels = useMemo<ChatModel[]>(() => {
@@ -202,10 +203,8 @@ export function PlaygroundPage() {
   }
   // AiChat keeps the `respond` it was given; it reads the settings as they are when it sends.
   const request = useRef(body);
-  const reasons = useRef(reasoning);
   useEffect(() => {
     request.current = body;
-    reasons.current = reasoning;
   });
 
   const respond = useCallback<ChatRespond>(async function* (messages, { signal, replyId }) {
@@ -217,8 +216,6 @@ export function PlaygroundPage() {
     // Until the first piece arrives, the reply says who it waits for.
     yield { type: "status", text: `Waiting for ${sent.model}${sent.tools.length ? ", which may call its tools" : ""}` };
     const started = performance.now();
-    // A reasoning model thinks before it answers, whether or not its provider sends the text.
-    const reasoned = reasons.current.has(sent.model);
     let firstToken: number | undefined;
     let thinking = false;
     try {
@@ -228,10 +225,9 @@ export function PlaygroundPage() {
           thinking = true;
           yield { type: "reasoning", delta: event.delta };
         } else if (event.type === "text") {
+          // AiChat ends the reasoning it was sent here: its line says how long it took.
           if (firstToken === undefined) {
             firstToken = performance.now() - started;
-            // The model has stopped thinking: its line now says for how long.
-            if (thinking || reasoned) yield { type: "reasoning-end" };
             yield { type: "status", text: null };
           }
           yield { type: "text", delta: event.delta };
