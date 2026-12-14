@@ -488,6 +488,8 @@ worker_heartbeats = sa.Table(
     sa.Column("id", sa.String(80), primary_key=True),
     sa.Column("host", sa.String(255), nullable=False),
     sa.Column("last_seen", sa.Double(), nullable=False),
+    # How many jobs it runs at once (APP_WORKER_CONCURRENCY).
+    sa.Column("slots", sa.Integer(), nullable=False, server_default=sa.text("1")),
     ts("started_at"),
     **MYSQL,
 )

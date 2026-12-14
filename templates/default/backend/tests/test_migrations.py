@@ -555,3 +555,19 @@ def test_revision_0012_can_be_written_out_offline() -> None:
     assert "CREATE TABLE trans_agent_sessions" in sql
     assert "ADD COLUMN session_id VARCHAR(80)" in sql
     assert "uq_agent_runs_session_id_seq" in sql
+
+
+def test_revision_0013_gives_a_worker_one_slot_until_it_says_how_many(any_database: str) -> None:
+    url = any_database
+    command.downgrade(alembic_config(url), "0012")
+    assert "slots" not in columns(url, "sys_worker_heartbeats")
+    execute(
+        url,
+        "INSERT INTO sys_worker_heartbeats (id, host, last_seen, started_at)"
+        " VALUES ('w1', 'h', 1, '2026-01-01')",
+    )
+    migrate(url)
+    assert at_head(url)
+    assert schema_diff(url) == []
+    with transaction(url) as db:
+        assert db.execute("SELECT slots FROM sys_worker_heartbeats WHERE id='w1'").scalar() == 1

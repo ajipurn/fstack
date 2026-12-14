@@ -458,3 +458,30 @@ def test_jobs_page_with_an_offset_and_say_how_many(
     assert [j["id"] for j in listed["jobs"]] == [ids[2], ids[1]]
     assert listed["total"] == 4
     assert len(client.get("/api/jobs").json()["jobs"]) == 4
+
+
+def test_the_status_counts_each_live_workers_slots(client: TestClient, database: str) -> None:
+    """A worker runs APP_WORKER_CONCURRENCY jobs at once: the status counts those, not
+    processes, and drops a worker that stopped beating."""
+    workers = lambda: client.get("/api/health").json()["worker"]["workers"]  # noqa: E731
+    stop = threading.Event()
+    presence = threading.Thread(target=worker._presence, args=(database, "w-a", 3, stop))
+    presence.start()
+    try:
+        deadline = time.time() + 5
+        while workers() == 0 and time.time() < deadline:
+            time.sleep(0.05)
+        assert workers() == 3
+        stale = time.time() - jobs.STALE_WORKER_SECONDS - 1
+        with transaction(database) as db:
+            for worker_id, slots, seen in (("w-b", 2, time.time()), ("w-gone", 5, stale)):
+                db.execute(
+                    "INSERT INTO sys_worker_heartbeats (id, host, last_seen, slots, started_at)"
+                    " VALUES (?,?,?,?,?)",
+                    (worker_id, "h", seen, slots, "2026-12-14T00:00:00.000+00:00"),
+                )
+        assert workers() == 5
+    finally:
+        stop.set()
+        presence.join()
+    assert workers() == 2  # w-a took its heartbeat with it

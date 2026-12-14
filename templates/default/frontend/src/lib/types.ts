@@ -250,6 +250,7 @@ export type LlmCallDetail = LlmCall & {
   response: string | null;
 };
 
+/** `workers` counts job slots (APP_WORKER_CONCURRENCY of each live worker), not processes. */
 export type WorkerStatus = { online: boolean; workers: number; queued: number; running: number };
 
 /** Signed out, `/api/health` answers `{ status: "ok" }` alone; the rest needs a session. */

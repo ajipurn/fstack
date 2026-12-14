@@ -22,6 +22,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   the key is kept (`APP_ACCESS_KEY` in `backend/.env`). `useSignIn` no longer opens the
   shell by itself: call `enter(session)` from `app/session.ts` with its answer.
   `BrandMark`'s `lg` size, which only the sign-in page used, is gone.
+- **The status counts worker slots, not processes.** A worker says in its heartbeat how
+  many jobs it runs at once (`APP_WORKER_CONCURRENCY`), and `/api/health`'s
+  `worker.workers` adds those up across live workers: one worker at 2 reads "Worker: 2
+  online". This adds a migration: revision 0013 puts `slots` on `sys_worker_heartbeats`
+  (`uv run tasks.py migrate`), and a worker reads as 1 until it restarts on the new code.
 
 ## 0.11.0 — 2026-12-14
 

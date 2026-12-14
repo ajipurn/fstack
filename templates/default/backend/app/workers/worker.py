@@ -151,15 +151,15 @@ def _loop(database_url: str, stop: threading.Event) -> None:
             stop.wait(1)
 
 
-def _presence(database_url: str, worker_id: str, stop: threading.Event) -> None:
+def _presence(database_url: str, worker_id: str, slots: int, stop: threading.Event) -> None:
     while not stop.is_set():
         try:
             with transaction(database_url) as db:
                 db.execute("DELETE FROM sys_worker_heartbeats WHERE id=?", (worker_id,))
                 db.execute(
-                    "INSERT INTO sys_worker_heartbeats (id, host, last_seen, started_at)"
-                    " VALUES (?,?,?,?)",
-                    (worker_id, socket.gethostname()[:255], time.time(), stamp()),
+                    "INSERT INTO sys_worker_heartbeats (id, host, last_seen, slots, started_at)"
+                    " VALUES (?,?,?,?,?)",
+                    (worker_id, socket.gethostname()[:255], time.time(), slots, stamp()),
                 )
         except Exception:  # noqa: BLE001
             log.warning("presence update failed")
@@ -170,7 +170,9 @@ def _presence(database_url: str, worker_id: str, stop: threading.Event) -> None:
 
 def serve(database_url: str, stop: threading.Event, concurrency: int) -> None:
     worker_id = uid()
-    threads = [threading.Thread(target=_presence, args=(database_url, worker_id, stop))]
+    threads = [
+        threading.Thread(target=_presence, args=(database_url, worker_id, concurrency, stop))
+    ]
     threads += [
         threading.Thread(target=_loop, args=(database_url, stop), daemon=True)
         for _ in range(concurrency)

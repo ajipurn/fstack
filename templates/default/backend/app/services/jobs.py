@@ -275,9 +275,11 @@ def finish(
 
 
 def worker_status(db: Connection) -> dict[str, Any]:
+    """`workers` counts job slots, not processes: a worker runs APP_WORKER_CONCURRENCY jobs
+    at once, so two processes at 2 make 4."""
     cutoff = time.time() - STALE_WORKER_SECONDS
     live = db.execute(
-        "SELECT COUNT(*) FROM sys_worker_heartbeats WHERE last_seen > ?", (cutoff,)
+        "SELECT SUM(slots) FROM sys_worker_heartbeats WHERE last_seen > ?", (cutoff,)
     ).scalar()
     queued = db.execute("SELECT COUNT(*) FROM trans_jobs WHERE status='queued'").scalar()
     running = db.execute("SELECT COUNT(*) FROM trans_jobs WHERE status='running'").scalar()
