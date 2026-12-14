@@ -262,6 +262,9 @@ or template changes a project has to act on (a migration, a new dependency, a
   first token and the speed of the writing.
 - **A Playground reply says who it waits for**: until its first piece arrives, its status
   line reads "Waiting for <model>", and that it may call its tools when some are on.
+- **The Playground's chat header holds one size.** AiChat's New chat button takes the sm
+  control's height and corners, as the model pill beside it does (`styles/pui.css`, until
+  pui's AiChat header does).
 - **Buttons in a row read as one height.** pui v0.4.10 gives every Button variant the same
   drop shadow, so a red Delete or a dark Create no longer looks taller than the Cancel
   beside it.

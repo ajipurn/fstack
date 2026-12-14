@@ -118,6 +118,15 @@ div.prompt-studio > section {
   max-width: none;
 }
 
+/* pui's AiChat draws its header's New chat button 8.5 units square and round; beside the sm
+   ModelPicker pill in its header (the Playground's) it read as another size. It takes the sm
+   control's height and corners, as the pill does. Drop this once pui's header does (asked). */
+section[aria-label="AI chat"] [class*="_headerButton_"] {
+  width: var(--pui-control-height-sm);
+  height: var(--pui-control-height-sm);
+  border-radius: var(--pui-radius-sm);
+}
+
 /* An agent's chat (pui's AiChat, above its runs): a height of its own, not the window's. */
 section.agent-chat {
   --chat-height: 34rem;
