@@ -203,6 +203,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   them carries none of their CSS; the pages look as before. A feature's sheet may load
   before `styles/index.css`, so one that puts rules in Tailwind's layers names their order
   first (`@layer theme, base, components, utilities;`).
+- **A stacked chat keeps its height.** Where the content area is too narrow for the
+  Playground's panel beside its chat, or an agent session's panes side by side, the chat is
+  36rem tall and scrolls inside, as meant: it grew as long as the conversation, since pui's
+  AiChat `fill` (`height: 100%`) outranked the 36rem. Those two chats drop `fill` (Compare's
+  lanes keep it), and `.studio > .studio-chat` outranks the height AiChat sets itself.
 
 ## 0.12.0 — 2026-12-14
 

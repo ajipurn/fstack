@@ -498,7 +498,6 @@ export function PlaygroundPage() {
             </div>
           ) : (
             <AiChat
-              fill
               className="studio-chat"
               label="Chat"
               initialMessages={saved.messages}

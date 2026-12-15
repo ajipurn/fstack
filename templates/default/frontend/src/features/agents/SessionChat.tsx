@@ -166,7 +166,6 @@ export function SessionChat({
 
   return (
     <AiChat
-      fill
       initialMessages={initial}
       respond={respond}
       greeting="What should the agent work on?"

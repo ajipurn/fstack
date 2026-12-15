@@ -48,6 +48,7 @@
 .workbench > * {
   min-height: 0;
 }
+/* The conversation, pui's AiChat: two classes outrank the height it sets itself. */
 .workbench > :first-child {
   height: 36rem;
 }

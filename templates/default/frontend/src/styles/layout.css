@@ -441,7 +441,8 @@ a.crumb:hover {
 .studio-control[data-fill] > * {
   width: 100%;
 }
-.studio-chat {
+/* Two classes: pui's AiChat sets its own height, after this sheet. */
+.studio > .studio-chat {
   height: 36rem;
 }
 .studio-compare {
@@ -491,7 +492,7 @@ a.crumb:hover {
   .studio > * {
     min-height: 0;
   }
-  .studio-chat {
+  .studio > .studio-chat {
     height: auto;
   }
 }
