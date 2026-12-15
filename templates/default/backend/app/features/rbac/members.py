@@ -1,11 +1,11 @@
-"""Members: the people who may sign in, each a name, one role (services/roles.py) and a key
-of their own. No two have the same name, whatever its case. The owner's key
-(APP_ACCESS_KEY) is no member, and nothing here changes it.
+"""Members: the people who may sign in, each a name, one role (roles.py) and a key of their
+own. No two have the same name, whatever its case. The owner's key (APP_ACCESS_KEY) is no
+member, and nothing here changes it.
 
 A member exists as soon as they are created. Their key is made here, shown once, and only
 its hash is kept: the owner hands each key over. Removing a member or issuing them a new
-key ends their sessions in the same transaction (auth.session_for checks the key too). A
-role change needs no such step: every request reads the member's role.
+key ends their sessions in the same transaction (keys.resume checks the key too). A role
+change needs no such step: every request reads the member's role.
 """
 
 from typing import Any
@@ -14,8 +14,9 @@ from app.core.exceptions import Conflict, NotFound
 from app.core.security import digest, new_token
 from app.core.utils import stamp, uid
 from app.db.session import Connection, IntegrityError
-from app.schemas.models import MemberWrite, NewMembers
-from app.services import audit, roles
+from app.features.rbac import roles
+from app.features.rbac.schemas import MemberWrite, NewMembers
+from app.services import audit, auth
 
 
 def _public(row: Any) -> dict[str, Any]:
@@ -107,14 +108,10 @@ def update(
     return _public(get_row(db, member_id))
 
 
-def _end_sessions(db: Connection, member_id: str) -> None:
-    db.execute("DELETE FROM sys_sessions WHERE member_id=?", (member_id,))
-
-
 def remove(db: Connection, actor: dict[str, Any], member_id: str) -> None:
     """Their key stops working and their sessions end."""
     row = get_row(db, member_id)
-    _end_sessions(db, member_id)
+    auth.end_sessions(db, member_id)
     db.execute("DELETE FROM sys_members WHERE id=?", (member_id,))
     audit.record(db, actor, f"member:{member_id}", "member.removed", {"name": row["name"]})
 
@@ -123,7 +120,7 @@ def issue_key(db: Connection, actor: dict[str, Any], member_id: str) -> dict[str
     """A new key, returned this once. The old one stops working, and so do its sessions."""
     get_row(db, member_id)
     key, now = new_token(), stamp()
-    _end_sessions(db, member_id)
+    auth.end_sessions(db, member_id)
     db.execute(
         "UPDATE sys_members SET key_hash=?, key_created_at=?, updated_at=? WHERE id=?",
         (digest(key), now, now, member_id),

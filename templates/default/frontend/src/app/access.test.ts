@@ -5,8 +5,7 @@ import { canOpen, PAGE_ACCESS, pageNeeds } from "./access";
 it("finds what a page needs by the longest listed start of its path", () => {
   expect(pageNeeds("/")).toEqual(["usage.view"]);
   expect(pageNeeds("/prompts/summarize")).toEqual(["prompts.view"]);
-  expect(pageNeeds("/configure/members")).toEqual(["roles.manage"]);
-  expect(pageNeeds("/configure/roles")).toEqual(["roles.manage"]);
+  expect(pageNeeds("/configure/providers")).toEqual(["providers.view"]);
   // Not listed: open to every signed-in key. "/" covers the start alone, not every path.
   expect(pageNeeds("/configure/appearance")).toEqual([]);
   expect(pageNeeds("/configure")).toEqual([]);

@@ -1,16 +1,17 @@
-"""Members and roles: sys_roles (what a role may do), sys_members (a person: their name, their
-role and their key), and the member behind each session and audit event (`member_id`).
+"""Members and roles' tables: sys_roles (what a role may do) and sys_members (a person: their
+name, their role and their key), with Admin, Editor and Viewer.
 
-A session or event with no member is the owner's (APP_ACCESS_KEY), as every one before this
-was. Admin, Editor and Viewer are made here, so every database has them. Their permissions
-are written out as this revision knew them: a later change to app/core/permissions.py leaves
-them as they are.
-It stops before it changes anything when the database already has a sys_roles or
-sys_members table (another app's): MySQL commits each statement on its own.
+Until Members and roles were a feature, 0014 made them, so a database at 0014 may have them
+already: it keeps them, rows and all (`adopt`, app/db/migrations.py). One with neither gets
+them, and the three roles, and one with only one of them stops before anything is changed.
 
-Revision ID: 0014
-Revises: 0013
-Create Date: 2026-12-14
+The roles' permissions are written out as 0014 wrote them, the features' too: a later change
+to the registry leaves them as they are, and a permission the registry doesn't list (a
+feature the project doesn't have) is dropped as it is read (`permissions.parse`).
+
+Revision ID: 0017
+Revises: 0014
+Create Date: 2026-12-15
 """
 
 import json
@@ -18,12 +19,14 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import sqlalchemy as sa
-from alembic import context, op
+from alembic import op
 from sqlalchemy.dialects import mysql
 
-revision: str = "0014"
-down_revision: str | Sequence[str] | None = "0013"
-branch_labels: str | Sequence[str] | None = None
+from app.db.migrations import adopt
+
+revision: str = "0017"
+down_revision: str | Sequence[str] | None = "0014"
+branch_labels: str | Sequence[str] | None = ("rbac",)
 depends_on: str | Sequence[str] | None = None
 
 VIEW = ["prompts.view", "agents.view", "audio.view", "usage.view", "jobs.view", "providers.view"]
@@ -62,18 +65,12 @@ ALL = [
     "roles.manage",
 ]
 ROLES = (("admin", "Admin", ALL), ("editor", "Editor", EDIT), ("viewer", "Viewer", VIEW))
-TABLES = ("sys_roles", "sys_members")
+TABLES = ("sys_members", "sys_roles")
 
 
 def upgrade() -> None:
-    if not context.is_offline_mode():
-        inspector = sa.inspect(op.get_bind())
-        for name in TABLES:
-            if inspector.has_table(name):
-                raise RuntimeError(
-                    f"This database already has {name} (another app's). Nothing was changed:"
-                    " give this project a database of its own."
-                )
+    if adopt(TABLES):
+        return
     roles = op.create_table(
         "sys_roles",
         sa.Column("id", sa.String(length=80), nullable=False),
@@ -124,12 +121,8 @@ def upgrade() -> None:
         mysql_collate="utf8mb4_bin",
         mysql_engine="InnoDB",
     )
-    op.add_column("sys_sessions", sa.Column("member_id", sa.String(length=80), nullable=True))
-    op.add_column("sys_audit_events", sa.Column("member_id", sa.String(length=80), nullable=True))
 
 
 def downgrade() -> None:
-    op.drop_column("sys_audit_events", "member_id")
-    op.drop_column("sys_sessions", "member_id")
     op.drop_table("sys_members")
     op.drop_table("sys_roles")

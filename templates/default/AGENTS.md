@@ -41,22 +41,20 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
 - After `fstack update` adds revisions to a project with its own, join the two heads with
   `uv run python -m app.cli.merge_heads` (in `backend/`): a new database then runs the
   project's revisions first, as existing ones did.
-- Auth is access keys. The owner's key (`APP_ACCESS_KEY`) may do everything. Each member
-  (`sys_members`, Configure → Members: a name no other member has, whatever its case, and
-  one role) has a key of their own, stored as its hash, which may do what their role
-  (`sys_roles`, Configure → Roles) allows. Permissions are code:
-  `app/core/permissions.py` (`Permission`, and its `PERMISSIONS` entry with the area and
-  title the dashboard shows; a feature's own come after them in `registry()`, see Features).
-  Protected routes take `actor: Actor` — `{"id": "dashboard"}` (cookie session) or
-  `{"id": "api"}` (bearer key), with its `member` and `role` (None for the
-  owner) and `permissions`, read on every request — and declare what they need on the
+- Auth is access keys. The owner's key (`APP_ACCESS_KEY`) may do everything. Any other key
+  is a member's only when a feature's `keys.py` says whose (see Features), and may do what
+  the member's role allows; without such a feature, the owner's key is the only key.
+  Permissions are code: `app/core/permissions.py` (`Permission`, and its `PERMISSIONS` entry
+  with the area and title the dashboard shows; a feature's own come after them in
+  `registry()`, see Features). Protected routes take `actor: Actor` — `{"id": "dashboard"}`
+  (cookie session) or `{"id": "api"}` (bearer key), with its `member` and `role` (None for
+  the owner) and `permissions`, read on every request — and declare what they need on the
   decorator: `dependencies=[allowed(Permission.X)]` (any one of several), `allowed()` for
   every signed-in key. `tests/test_permissions.py` fails on a route that takes the key
-  without one. Removing a member or issuing them a new key ends their sessions in the same
-  transaction. A member whose role holds `roles.manage` can change anyone's role and every
-  role, their own too: it is as good as the owner's key. The dashboard hides what a role
-  can't do with `useCan(...)` (`app/session.ts`) and the pages it can't open with
-  `app/access.ts`; the API decides either way.
+  without one; its members are `tests/keys.py`'s (the `keyring` fixture), so it holds with
+  or without a feature that gives people keys. The dashboard hides what a role can't do with
+  `useCan(...)` (`app/session.ts`) and the pages it can't open with `app/access.ts`; the API
+  decides either way.
 - New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider
   never processed (rate limit, overload, an endpoint never reached; `app/llm/errors.py`),
@@ -184,14 +182,23 @@ the rest (its services, schemas, helpers) is the feature's own:
 - `tools.py`: a `TOOLS` dict of `AppTool`s, merged by `tools.registered()` (the Playground
   and a feature's runs).
 - `permissions.py`: a `StrEnum` of its own (`"<f>.view"`) and `PERMISSIONS`, a tuple of
-  their `Spec`s. `permissions.registry()` lists the core's, then each feature's: the roles
-  checklist shows them, the owner's key holds them, and `allowed(...)` takes any of them. A
+  their `Spec`s. `permissions.registry()` lists the core's, then each feature's: the owner's
+  key holds them, `allowed(...)` takes any of them, and a roles checklist shows them. A
   `Spec` with `attaches=True` also lets a role keep and remove the images sent to a model
   with a message (`attaching()` gates those core routes), as `playground.use` does.
 - `prompts.py` with `used_by(db, key)`: what of the feature runs on each prompt (one
   prompt's, given `key`), `{prompt key: [User]}`, each `User` a `label` and the `href` of
   its page. `prompts.used_by()` merges them: the prompts API lists them (`used_by`), and a
   prompt something runs on can't be deleted (409).
+- `keys.py`: who a key other than the owner's is (`auth.keyring()` in
+  `app/services/auth.py`). `holder(db, key)` answers a `Holder` or None and writes nothing:
+  the `member_id` that sessions and audit events keep, the `key_id` fingerprint a session
+  keeps of that key, and its `access` (`member`, `role`, `permissions`). `resume(db,
+  member_id, key_id)` answers what a session's member may do now, or None once they are
+  gone or have a new key, and `signed_in(db, member_id)` hears of each sign-in. The feature
+  calls `auth.end_sessions(db, member_id)` in the transaction that removes a member or gives
+  them a new key. One feature at most has one; without one, only the owner's key opens
+  anything, and a session that names a member is refused.
 - `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access }
   satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs right
   after the Playground (a tab's `useBranch` hook gives its sidebar row a count or the pages
@@ -200,12 +207,12 @@ the rest (its services, schemas, helpers) is the feature's own:
   pages behind `lazy`, icons with `createElement`, types imported as types.
 
 The API loads every feature as it starts, and the worker its job kinds, outputs and tools.
-A key or permission that two of them define, a module without its `HANDLERS`, `OUTPUTS`,
-`TOOLS`, `PERMISSIONS` or `used_by`, or one that reads its registry while it is imported
-(an import cycle) stops them there. `tests/test_discover.py` imports each feature's modules
-first in a fresh interpreter, `test_security` holds every route, a feature's too, to the
-access key, `test_permissions` to a permission the registry lists, and `test_files` every
-large-body prefix to `/api/uploads/`.
+A key or permission that two of them define, a second `keys.py`, a module without its
+`HANDLERS`, `OUTPUTS`, `TOOLS`, `PERMISSIONS`, `used_by` or keys functions, or one that reads
+its registry while it is imported (an import cycle) stops them there.
+`tests/test_discover.py` imports each feature's modules first in a fresh interpreter,
+`test_security` holds every route, a feature's too, to the access key, `test_permissions` to
+a permission the registry lists, and `test_files` every large-body prefix to `/api/uploads/`.
 
 fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
 and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`

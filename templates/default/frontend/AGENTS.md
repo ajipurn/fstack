@@ -80,7 +80,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   jobs) pages on the server: `usePager(scope, filters)` gives
   `limit`/`offset` for the hook, which reads the page and `X-Total-Count` with `getPage`
   (`lib/api.ts`; `/jobs` has `total` in its body); a new `filters` value goes back to page
-  1. A short table the browser holds whole (prompts, roles, members) is
+  1. A short table the browser holds whole (prompts, a feature's short lists) is
   `useLocalTable(rows, COLUMNS, scope)`: spread its `table` on the DataTable, so the
   headers sort the whole list, not one page. Rows per page are kept per `scope`
   (`usePageSize`), and a page past the end moves to the last one. A form with unsaved edits

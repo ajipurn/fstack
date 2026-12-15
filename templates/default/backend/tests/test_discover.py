@@ -1,8 +1,7 @@
 """Features (app/core/discover.py): a feature is a package in app/features whose modules plug
-into the registries: routes, uploads, tables, job handlers, outputs, tools, permissions and
-what runs on prompts. These
-tests build features in a temporary folder, and import a project's own in fresh
-interpreters."""
+into the registries: routes, uploads, tables, job handlers, outputs, tools, permissions, what
+runs on prompts and who a key is. These tests build features in a temporary folder, and
+import a project's own in fresh interpreters."""
 
 import importlib
 import importlib.util
@@ -10,6 +9,7 @@ import json
 import subprocess
 import sys
 import textwrap
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
@@ -24,17 +24,30 @@ from app.api.router import api_router
 from app.api.routes import uploads
 from app.core import discover, permissions
 from app.core.exceptions import Unprocessable
+from app.core.security import COOKIE, digest, new_token
+from app.core.utils import stamp
 from app.db.session import transaction
 from app.llm import output, outputs
-from app.services import jobs, prompts, runs, tools
+from app.services import auth, jobs, prompts, runs, tools
 from app.workers import handlers, worker
+from tests import keys
 from tests.conftest import ACCESS_KEY
 
 BACKEND = Path(__file__).resolve().parents[1]
 OWNER = {"Authorization": f"Bearer {ACCESS_KEY}"}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x01" * 64
 # The modules a feature may have, each named after the registry it fills.
-PARTS = ("routes", "uploads", "tables", "handlers", "outputs", "tools", "permissions", "prompts")
+PARTS = (
+    "routes",
+    "uploads",
+    "tables",
+    "handlers",
+    "outputs",
+    "tools",
+    "permissions",
+    "prompts",
+    "keys",
+)
 
 PERMISSIONS = """
     from enum import StrEnum
@@ -152,6 +165,10 @@ PROMPTS = """
         found = {"summarize": [User(label="Digest Nightly", href="/digests/7")]}
         return {prompt: users for prompt, users in found.items() if key in (None, prompt)}
 """
+# Who a key other than the owner's is: tests/keys.py's members, whose keys hold what they name
+# (`keys.key_for(["demo.view"])`). One feature at most has one, so DEMO, which fresh
+# interpreters load beside the project's own features, has none.
+KEYS = "from tests.keys import holder, resume, signed_in\n"
 DEMO = {
     "routes": ROUTES,
     "uploads": UPLOADS,
@@ -215,15 +232,9 @@ def plug(tmp_path: Path) -> Iterator[Plug]:
     discover.parts.cache_clear()
 
 
-def member(client: TestClient, *held: str) -> dict[str, str]:
-    """The Bearer header of a new member whose role holds `held`."""
-    body = {"name": f"Holds {held}", "permissions": list(held)}
-    role = client.post("/api/roles", headers=OWNER, json=body)
-    assert role.status_code == 201, role.text
-    body = {"names": [f"Member {held}"], "role_id": role.json()["id"]}
-    made = client.post("/api/members", headers=OWNER, json=body)
-    assert made.status_code == 201, made.text
-    return {"Authorization": f"Bearer {made.json()[0]['key']}"}
+def member(*held: str) -> dict[str, str]:
+    """The Bearer header of a member whose role holds `held`, for a feature with KEYS."""
+    return {"Authorization": f"Bearer {keys.key_for(held)}"}
 
 
 def test_without_features_every_registry_is_the_core_one(plug: Plug) -> None:
@@ -242,6 +253,7 @@ def test_without_features_every_registry_is_the_core_one(plug: Plug) -> None:
     assert tools.registered() == tools.TOOLS
     assert permissions.registry() == permissions.PERMISSIONS
     assert prompts.finders() == ()
+    assert auth.keyring() is None
 
 
 def test_features_load_in_name_order_and_underscore_ones_never(plug: Plug) -> None:
@@ -310,6 +322,7 @@ def test_a_feature_without_its_registry_fails_loudly(plug: Plug) -> None:
         "handlers": "HANDLER = {}",
         "permissions": "PERMISSION = ()",
         "prompts": "USED = {}",
+        "keys": "def holder(db, key):\n    return None\n",
     }
     plug({"a": misspelt})
     with pytest.raises(RuntimeError, match=r"app.features.a.handlers has no HANDLERS"):
@@ -318,6 +331,8 @@ def test_a_feature_without_its_registry_fails_loudly(plug: Plug) -> None:
         permissions.registry()
     with pytest.raises(RuntimeError, match=r"app.features.a.prompts has no used_by"):
         prompts.finders()
+    with pytest.raises(RuntimeError, match=r"app.features.a.keys has no resume, signed_in"):
+        auth.keyring()
 
 
 def test_a_features_checks_are_optional(plug: Plug) -> None:
@@ -390,7 +405,7 @@ def test_a_features_routes_are_mounted_after_the_core_ones(plug: Plug, database:
 
 
 def test_a_features_permissions_join_the_registry(plug: Plug, database: str) -> None:
-    plug({"demo": {"routes": ROUTES, "permissions": PERMISSIONS}})
+    plug({"demo": {"routes": ROUTES, "permissions": PERMISSIONS, "keys": KEYS}})
     from app.main import create_app
 
     listed = [spec.permission for spec in permissions.registry()]
@@ -399,17 +414,10 @@ def test_a_features_permissions_join_the_registry(plug: Plug, database: str) -> 
     with TestClient(create_app(database)) as client:
         me = client.get("/api/auth/me", headers=OWNER).json()
         assert me["permissions"] == listed  # the owner's key holds a feature's too
-        catalog = client.get("/api/roles/permissions", headers=OWNER).json()
-        assert catalog[-2:] == [
-            {"permission": "demo.view", "area": "Demo", "title": "View demos"},
-            {"permission": "demo.edit", "area": "Demo", "title": "Edit demos"},
-        ]
-        assert client.get("/api/demo", headers=member(client, "demo.view")).json() == {"ok": True}
-        refused = client.get("/api/demo", headers=member(client, "demo.edit"))
+        assert client.get("/api/demo", headers=member("demo.view")).json() == {"ok": True}
+        refused = client.get("/api/demo", headers=member("demo.edit"))
         assert refused.status_code == 403
         assert refused.json() == {"detail": "Your role can't view demos."}
-        unknown = {"name": "Flyers", "permissions": ["demo.fly"]}
-        assert client.post("/api/roles", headers=OWNER, json=unknown).status_code == 422
 
 
 def test_a_features_permission_that_attaches_opens_the_attachment_routes(
@@ -418,15 +426,15 @@ def test_a_features_permission_that_attaches_opens_the_attachment_routes(
     """The routes that keep and remove the images sent with a message take a feature's
     permission too when its Spec says it attaches, so the core never names the feature."""
     attaches = PERMISSIONS.replace('"Edit demos")', '"Edit demos", attaches=True)')
-    plug({"demo": {"permissions": attaches}})
+    plug({"demo": {"permissions": attaches, "keys": KEYS}})
     from app.main import create_app
 
     with TestClient(create_app(database)) as client:
-        editor = {**member(client, "demo.edit"), "Content-Type": "image/png"}
+        editor = {**member("demo.edit"), "Content-Type": "image/png"}
         sent = client.post("/api/uploads/attachments", content=PNG, headers=editor)
         assert sent.status_code == 201, sent.text
         assert client.delete(f"/api/files/{sent.json()['id']}", headers=editor).status_code == 204
-        viewer = {**member(client, "demo.view"), "Content-Type": "image/png"}
+        viewer = {**member("demo.view"), "Content-Type": "image/png"}
         refused = client.post("/api/uploads/attachments", content=PNG, headers=viewer)
         assert refused.status_code == 403
         assert refused.json() == {"detail": "Your role can't use the Playground or edit demos."}
@@ -469,6 +477,91 @@ def test_a_features_uploads_take_bodies_up_to_their_own_limit(plug: Plug, databa
             ("/api/jobs", larger, 413),
         ]:
             assert client.post(path, content=body, headers=key).status_code == status, path
+
+
+# ── who a key is ─────────────────────────────────────────────────────────────
+
+
+def session_row(database: str, member_id: str | None, key_id: str) -> str:
+    """The cookie token of a session written as signing in writes one: naming `member_id`
+    (None for the owner's), opened with the key `key_id` fingerprints."""
+    token = new_token()
+    with transaction(database) as db:
+        db.execute(
+            "INSERT INTO sys_sessions (token_hash, key_id, csrf_token, expires_at, created_at,"
+            " member_id) VALUES (?,?,?,?,?,?)",
+            (digest(token), key_id, "csrf", time.time() + 3600, stamp(), member_id),
+        )
+    return token
+
+
+def cookie(token: str) -> dict[str, str]:
+    return {"Cookie": f"{COOKIE}={token}"}
+
+
+def test_a_features_keys_say_who_a_key_is(plug: Plug, database: str) -> None:
+    """Its members' keys sign in and work over Bearer. A session goes on while the keys
+    module knows its member with the key that opened it, and `auth.end_sessions` ends it."""
+    plug({"demo": {"routes": ROUTES, "permissions": PERMISSIONS, "keys": KEYS}})
+    from app.main import create_app
+
+    keys.sign_ins.clear()
+    key = keys.key_for(["demo.view"])
+    with TestClient(create_app(database)) as client:
+        over_api = client.get("/api/auth/me", headers={"Authorization": f"Bearer {key}"}).json()
+        assert over_api["via"] == "api" and over_api["permissions"] == ["demo.view"]
+        assert keys.sign_ins == []  # a Bearer call is no sign-in
+        signed_in = client.post("/api/auth/login", json={"key": key}).json()
+        member_id = signed_in["member"]["id"]
+        assert signed_in["member"] == over_api["member"]
+        assert keys.sign_ins == [member_id]  # signing in, once
+        assert client.get("/api/demo").json() == {"ok": True}
+        with transaction(database) as db:
+            auth.end_sessions(db, member_id)
+        assert client.get("/api/demo").status_code == 401
+        assert client.get("/api/demo", headers=OWNER).status_code == 200
+    # A session its member's key no longer opens: `resume` says no one.
+    stale = session_row(database, member_id, "0123456789abcdef")
+    with TestClient(create_app(database)) as browser:
+        assert browser.get("/api/auth/me", headers=cookie(stale)).status_code == 401
+
+
+def test_two_features_that_say_who_a_key_is_stop_the_api_naming_both(
+    plug: Plug, database: str
+) -> None:
+    plug({"a": {"keys": KEYS}, "b": {"keys": KEYS}})
+    from app.main import create_app
+
+    both = r"app.features.a.keys, app.features.b.keys each say who a key is"
+    with pytest.raises(RuntimeError, match=both):
+        create_app(database)
+
+
+def test_without_a_feature_that_knows_keys_only_the_owners_key_opens_anything(
+    plug: Plug, database: str
+) -> None:
+    """No members: the owner's key signs in and works over Bearer, any other key is refused,
+    and so is a session that names a member (one a feature that's gone opened)."""
+    plug({})
+    from app.main import create_app
+
+    other = keys.key_for(["prompts.view"])
+    with TestClient(create_app(database)) as client:
+        signed_in = client.post("/api/auth/login", json={"key": ACCESS_KEY})
+        assert signed_in.status_code == 200 and signed_in.json()["member"] is None
+        assert client.get("/api/auth/me").json()["via"] == "dashboard"
+        assert client.get("/api/auth/me", headers=OWNER).json()["via"] == "api"
+        assert client.get("/api/prompts", headers=OWNER).status_code == 200
+        assert client.post("/api/auth/login", json={"key": other}).status_code == 401
+        assert (
+            client.get("/api/prompts", headers={"Authorization": f"Bearer {other}"}).status_code
+            == 401
+        )
+    owners = session_row(database, None, auth.key_id(ACCESS_KEY))
+    members = session_row(database, "m1", "0123456789abcdef")
+    with TestClient(create_app(database)) as browser:
+        assert browser.get("/api/auth/me", headers=cookie(owners)).status_code == 200
+        assert browser.get("/api/auth/me", headers=cookie(members)).status_code == 401
 
 
 # ── fresh interpreters ───────────────────────────────────────────────────────
@@ -576,4 +669,5 @@ def test_features_imported_first_still_join_their_registries(tmp_path: Path) -> 
         assert "trans_echoes" in report["tables"]
         assert "demo.echo" in report["handlers"] and "demo.echo" in report["checks"]
         assert "demo_echo" in report["outputs"] and "demo_echo" in report["tools"]
-        assert report["permissions"][-2:] == ["demo.view", "demo.edit"]
+        demo = [permission for permission in report["permissions"] if permission[:5] == "demo."]
+        assert demo == ["demo.view", "demo.edit"]

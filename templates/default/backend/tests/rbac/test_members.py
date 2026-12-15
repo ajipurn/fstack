@@ -6,13 +6,16 @@ import json
 from collections.abc import Callable, Iterator
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
-from app.core.permissions import Permission, everything, registry
+from app.core.permissions import Permission, everything, parse, registry
 from app.core.security import digest
+from app.db.migrations import alembic_config
 from app.db.session import transaction
+from app.features.rbac.permissions import RbacPermission
 from app.services import audit
 from tests.conftest import ACCESS_KEY
 
@@ -280,7 +283,9 @@ def test_members_are_listed_without_their_keys_and_their_acts_name_them(
 
 
 def test_members_and_roles_need_roles_manage(owner: TestClient, browser: TestClient) -> None:
-    role_id = make_role(owner, "All but roles", *(p for p in everything() if p != P.ROLES_MANAGE))
+    role_id = make_role(
+        owner, "All but roles", *(p for p in everything() if p != RbacPermission.MANAGE)
+    )
     _, key = add(owner, "Jo", role_id)
     sign_in(browser, key)
     assert browser.get("/api/members").status_code == 403
@@ -294,26 +299,30 @@ def test_members_and_roles_need_roles_manage(owner: TestClient, browser: TestCli
 # ── roles ────────────────────────────────────────────────────────────────────
 
 
-def test_admin_editor_and_viewer_are_there_from_the_start(owner: TestClient) -> None:
+def test_admin_editor_and_viewer_are_there_from_the_start(
+    owner: TestClient, any_database: str
+) -> None:
+    """As revision 0017 writes them, less the permissions the registry doesn't list (a
+    feature's that the project doesn't have). A permission added since, a feature's of the
+    project's own too, is in none of them until a role is given it."""
     roles = {role["id"]: role for role in owner.get("/api/roles").json()}
     assert [role["name"] for role in roles.values()] == ["Admin", "Editor", "Viewer"]
-    assert set(roles) == {"admin", "editor", "viewer"}
-    assert set(roles["admin"]["permissions"]) == everything()
-    assert everything() - set(roles["editor"]["permissions"]) == {
+    revision = ScriptDirectory.from_config(alembic_config(any_database)).get_revision("0017")
+    written = {role_id: parse(permissions) for role_id, _, permissions in revision.module.ROLES}
+    assert {role_id: set(role["permissions"]) for role_id, role in roles.items()} == written
+    # Of the core's and Members and roles' own: Admin may do all of it, Editor all but
+    # managing, and Viewer may look at everything ("<area>.view") and change nothing.
+    ours = set(Permission) | set(RbacPermission)
+    assert ours <= written["admin"]
+    assert ours - written["editor"] == {
         P.PROVIDERS_MANAGE,
         P.MODELS_MANAGE,
         P.SETTINGS_EDIT,
         P.USAGE_MANAGE,
-        P.ROLES_MANAGE,
+        RbacPermission.MANAGE,
         P.JOBS_MANAGE,
     }
-    # Of the core's permissions; a feature's tests check what each role holds of its own.
-    assert set(roles["viewer"]["permissions"]) & set(Permission) == {
-        P.PROMPTS_VIEW,
-        P.USAGE_VIEW,
-        P.JOBS_VIEW,
-        P.PROVIDERS_VIEW,
-    }
+    assert written["viewer"] & ours == {p for p in ours if p.endswith(".view")}
     assert all(role["members"] == 0 for role in roles.values())
 
 
@@ -345,8 +354,18 @@ def test_role_writes_are_checked(app: FastAPI, owner: TestClient) -> None:
     assert owner.put("/api/roles/nope", json={"name": "X", "permissions": []}).status_code == 404
     assert owner.delete("/api/roles/nope").status_code == 404
     catalog = owner.get("/api/roles/permissions").json()
-    assert [entry["permission"] for entry in catalog] == EVERYTHING
+    # Every permission there is, a feature's too, with the area and title the checklist shows.
+    assert catalog == [
+        {"permission": spec.permission, "area": spec.area, "title": spec.title}
+        for spec in registry()
+    ]
     assert catalog[0] == {"permission": "prompts.view", "area": "Prompts", "title": "View prompts"}
+    roles_manage = {
+        "permission": "roles.manage",
+        "area": "Roles",
+        "title": "Manage members and roles",
+    }
+    assert roles_manage in catalog
     with transaction(app.state.database_url) as db:
         actions = [e["action"] for e in audit.recent(db, f"role:{role['id']}")]
     assert actions == ["role.created"]

@@ -17,7 +17,8 @@ from app.core.exceptions import ProviderError
 from app.db.migrations import migrate
 from app.db.session import engine_for, transaction
 from app.llm import backends, outputs
-from app.services import pricing, prompts
+from app.services import auth, pricing, prompts
+from tests import keys
 
 ACCESS_KEY = "test-access-key-0123456789-abcdefghij"
 # The template ships no prompts; tests run against these two.
@@ -61,6 +62,13 @@ def offline_prices(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(pricing, "fetch_catalog", offline)
     monkeypatch.setattr(pricing, "fetch_units", lambda catalogs, url=None: {})
+
+
+@pytest.fixture()
+def keyring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """tests/keys.py says who a key is, in place of a feature's keys.py if the project has
+    one: `keys.key_for(permissions)` is then a member's key that holds exactly those."""
+    monkeypatch.setattr(auth, "keyring", lambda: keys)
 
 
 @pytest.fixture()

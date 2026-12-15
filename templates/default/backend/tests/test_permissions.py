@@ -1,6 +1,7 @@
 """Every route that takes the access key says which permission it needs (`allowed()` in
 app/api/deps.py), and answers by it: the owner's key and a member whose role holds one of
-them get through, any other member gets 403."""
+them get through, any other member gets 403. The members here are tests/keys.py's (the
+`keyring` fixture), so these hold with or without a feature that gives people keys."""
 
 import re
 from collections.abc import Iterable, Iterator
@@ -14,6 +15,7 @@ from starlette.routing import BaseRoute
 from app.api.deps import Actor, Allowed, allowed, authenticate
 from app.core.permissions import PERMISSIONS, Permission, everything, registry
 from tests.conftest import ACCESS_KEY
+from tests.keys import key_for
 
 P = Permission
 # Routes and what each needs: (method, path) → the permissions any one of which lets a key
@@ -62,16 +64,6 @@ TABLE: Table = {
     ("POST", "/api/jobs/{job_id}/requeue"): (P.JOBS_MANAGE,),
     ("GET", "/api/settings"): (),
     ("PUT", "/api/settings"): (P.SETTINGS_EDIT,),
-    ("GET", "/api/roles/permissions"): (P.ROLES_MANAGE,),
-    ("GET", "/api/roles"): (P.ROLES_MANAGE,),
-    ("POST", "/api/roles"): (P.ROLES_MANAGE,),
-    ("PUT", "/api/roles/{role_id}"): (P.ROLES_MANAGE,),
-    ("DELETE", "/api/roles/{role_id}"): (P.ROLES_MANAGE,),
-    ("GET", "/api/members"): (P.ROLES_MANAGE,),
-    ("POST", "/api/members"): (P.ROLES_MANAGE,),
-    ("PUT", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
-    ("DELETE", "/api/members/{member_id}"): (P.ROLES_MANAGE,),
-    ("POST", "/api/members/{member_id}/key"): (P.ROLES_MANAGE,),
     ("POST", "/api/uploads/attachments"): (P.PLAYGROUND_USE,),
     ("GET", "/api/files/{file_id}"): (),
     ("DELETE", "/api/files/{file_id}"): (P.PLAYGROUND_USE,),
@@ -186,27 +178,11 @@ def test_fstacks_routes_need_what_the_table_says(database: str) -> None:
 
 
 @pytest.fixture()
-def api(database: str) -> Iterator[TestClient]:
+def api(database: str, keyring: None) -> Iterator[TestClient]:
     from app.main import create_app
 
     with TestClient(create_app(database), raise_server_exceptions=False) as test_client:
         yield test_client
-
-
-def member_key(api: TestClient, permissions: Iterable[str]) -> str:
-    """The key of a member whose role holds exactly `permissions`, made once per app."""
-    made: dict[frozenset, str] = api.app.state.__dict__.setdefault("member_keys", {})
-    wanted = frozenset(permissions)
-    if wanted not in made:
-        owner = {"Authorization": f"Bearer {ACCESS_KEY}"}
-        body = {"name": f"role {len(made)}", "permissions": sorted(wanted)}
-        role = api.post("/api/roles", headers=owner, json=body)
-        assert role.status_code == 201, role.text
-        member = {"names": [f"Member {len(made)}"], "role_id": role.json()["id"]}
-        created = api.post("/api/members", headers=owner, json=member)
-        assert created.status_code == 201, created.text
-        made[wanted] = created.json()[0]["key"]
-    return made[wanted]
 
 
 def call(api: TestClient, method: str, path: str, key: str) -> int:
@@ -219,13 +195,13 @@ def call(api: TestClient, method: str, path: str, key: str) -> int:
 def answers_by(api: TestClient, table: Table) -> None:
     """A member whose role holds nothing gets 403 from every route in `table` that needs a
     permission; one holding any one of what a route needs gets through, and so does the
-    owner's key."""
-    nothing = member_key(api, [])
+    owner's key. `api` runs with the `keyring` fixture."""
+    nothing = key_for([])
     refused = {f"{m} {p}" for (m, p), need in table.items() if call(api, m, p, nothing) == 403}
     assert refused == {f"{m} {p}" for (m, p), need in table.items() if need}
     for (method, path), need in table.items():
         for permission in need:  # any one of them is enough
-            assert call(api, method, path, member_key(api, [permission])) != 403, (method, path)
+            assert call(api, method, path, key_for([permission])) != 403, (method, path)
         # and the owner's key, which holds them all
         assert call(api, method, path, ACCESS_KEY) != 403, (method, path)
 
@@ -237,7 +213,7 @@ def test_a_role_without_the_permission_gets_403_and_one_with_it_gets_through(
 
 
 def test_the_403_names_what_the_role_cant_do(api: TestClient) -> None:
-    key = member_key(api, [P.PROMPTS_VIEW])
+    key = key_for([P.PROMPTS_VIEW])
     headers = {"Authorization": f"Bearer {key}"}
     refused = api.post("/api/prompts", headers=headers, json={})
     assert refused.status_code == 403

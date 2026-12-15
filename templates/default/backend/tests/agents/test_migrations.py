@@ -33,7 +33,7 @@ def test_alembic_heads_lists_agents_beside_the_core() -> None:
     config = alembic_config()
     config.stdout = io.StringIO()
     command.heads(config)
-    assert {"0014 (head)", "0016 (agents) (head)"} <= set(config.stdout.getvalue().splitlines())
+    assert "0016 (agents) (head)" in config.stdout.getvalue().splitlines()
 
 
 def test_a_new_database_gets_agents_tables_from_0016(tmp_path: Path) -> None:

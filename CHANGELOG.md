@@ -44,10 +44,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   Every API route declares what it needs with `allowed(...)`, and
   `tests/test_permissions.py` fails on a route that declares nothing: give routes of your
   own `dependencies=[allowed(Permission.X)]`, or `allowed()` for every signed-in key. The
-  dashboard hides the pages and controls a role can't use. Revision 0014 adds `sys_roles`
-  (with the three roles), `sys_members`, `sys_sessions.member_id` and
-  `sys_audit_events.member_id`: run `uv run tasks.py migrate`. A member with
-  `roles.manage` can change any role and member, so treat it as the owner's key.
+  dashboard hides the pages and controls a role can't use. Revision 0014 adds
+  `sys_sessions.member_id` and `sys_audit_events.member_id`, and Members and roles' own
+  revision 0017 adds `sys_roles` (with the three roles) and `sys_members` (see "Members and
+  roles are a feature"): run `uv run tasks.py migrate`. A member with `roles.manage` can
+  change any role and member, so treat it as the owner's key.
 - **The Playground is a studio, and compares two models.** A 20rem panel beside the chat
   holds the model (`ModelSettings`: the model, then Temperature, Max tokens and Retries as
   pui's NumberField, the first two "Default" until set, every control one width; and the
@@ -145,6 +146,24 @@ or template changes a project has to act on (a migration, a new dependency, a
   `service.session_usage`, and code that reads a prompt's `agents` reads `used_by`. One of
   the old files you changed stays (`! kept`): move your change into the feature and delete
   it.
+- **Members and roles are a feature.** Configure → Members and Roles, their API
+  (`/api/members`, `/api/roles`), their services, tables and schemas, and `roles.manage`
+  (`RbacPermission.MANAGE`, `app/features/rbac/permissions.py`) live in
+  `backend/app/features/rbac/`, their tests in `backend/tests/rbac/`, and the two pages, with
+  what opens them, in `frontend/src/features/rbac/module.ts`, beside their rules and README.
+  The roles checklist shows the Roles area after Agents and Audio, as a feature's
+  permissions come after the core's. The core keeps the owner's key, sessions, the sign-in
+  throttle, each request's `member`, `role` and `permissions`, `allowed()`, and who acted in
+  the audit log. A feature's `keys.py` says who any other key is (`holder`, `resume` and
+  `signed_in`, read by `auth.keyring()`; the feature calls `auth.end_sessions` when a member
+  goes or gets a new key), and Members and roles' does that for members' keys. Without such
+  a feature the owner's key is the only key: any other key gets 401, and a session that names
+  a member is refused. Revision 0014 adds the two `member_id` columns; Members and roles'
+  own revision 0017 (`backend/alembic/versions/rbac/`, branch `rbac`, on 0014) makes
+  `sys_roles`, with Admin, Editor and Viewer, and `sys_members`, and a database that has
+  them already keeps them, rows and all. A test that needs a key holding some permissions
+  takes the `keyring` fixture and makes one with `key_for(...)` (`tests/keys.py`), with or
+  without Members and roles.
 - **Usage's day test passes at every hour.** `test_days_still_counts_back_from_now` took
   today's date in UTC while Usage counts days in the workspace's time zone, so with
   Asia/Jakarta (UTC+7) it failed every night from midnight to 07:00. It takes the date in

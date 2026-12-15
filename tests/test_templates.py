@@ -76,12 +76,13 @@ def test_template_makefile_has_the_standard_tasks(name):
 def test_the_default_templates_features_plug_in_on_both_sides():
     """A feature plugs in as backend/app/features/<f>/ (backend/app/core/discover.py) and
     frontend/src/features/<f>/module.ts (frontend/src/app/modules.ts). The default template
-    has every feature fstack offers, each on both sides: Agents and Audio, so far."""
+    has every feature fstack offers, each on both sides: Agents, Audio, and Members and roles
+    (rbac)."""
     _, tree = _render(DEFAULT_TEMPLATE)
     backend = {m[1] for rel in tree if (m := re.fullmatch(r"backend/app/features/([^_/][^/]*)/__init__\.py", rel))}
     frontend = {m[1] for rel in tree if (m := re.fullmatch(r"frontend/src/features/([^/]+)/module\.ts", rel))}
     assert "backend/app/features/__init__.py" in tree
-    assert backend == frontend == {"agents", "audio"}
+    assert backend == frontend == {"agents", "audio", "rbac"}
 
 
 @pytest.mark.parametrize("name", NAMES)

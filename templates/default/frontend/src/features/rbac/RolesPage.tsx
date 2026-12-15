@@ -6,11 +6,12 @@ import { Input } from "pui/input";
 import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
 import { useMemo, useState } from "react";
 import { ago } from "../../lib/format";
-import type { Permission, PermissionSpec, Role } from "../../lib/types";
+import type { Permission } from "../../lib/types";
 import { Empty, Field, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
 import { glyph, Plus } from "../../ui/icons";
 import { useDeleteRole, usePermissionSpecs, useRoles, useSaveRole } from "./hooks";
 import { menuColumn } from "./rowMenu";
+import type { PermissionSpec, Role } from "./types";
 
 const UserShield = glyph(IconUserShield);
 // A member whose role holds it can change anyone's role and every role, their own too: as

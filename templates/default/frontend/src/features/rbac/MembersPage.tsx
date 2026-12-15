@@ -7,11 +7,11 @@ import { useMemo, useState } from "react";
 import { useSignedInAs } from "../../app/session";
 import { errorMessage } from "../../lib/api";
 import { ago } from "../../lib/format";
-import type { IssuedKey, Member, Role } from "../../lib/types";
 import { Chip, CopyButton, Empty, PageHeader, Panel, TablePager, useLocalTable } from "../../ui";
 import { Persons, Plus } from "../../ui/icons";
 import { useAddMembers, useIssueMemberKey, useMembers, useRemoveMember, useRoles, useSetMemberRole } from "./hooks";
 import { menuColumn } from "./rowMenu";
+import type { IssuedKey, Member, Role } from "./types";
 
 // The least access: what Add member starts on, when the role is there.
 const FIRST_ROLE = "viewer";

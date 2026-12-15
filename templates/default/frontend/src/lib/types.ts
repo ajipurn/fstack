@@ -1,7 +1,7 @@
 import type { Effort } from "pui/model-picker";
 
-/** A permission's id, as the API's registry names it (backend app/core/permissions.py):
- *  "prompts.view". GET /api/roles/permissions lists them with their titles. */
+/** A permission's id, as the API's registry names it (backend app/core/permissions.py, and a
+ *  feature's permissions.py): "prompts.view". */
 export type Permission = string;
 
 /** `via` is "dashboard" for the cookie session, "api" for a bearer key. `member` and `role`
@@ -13,32 +13,6 @@ export type Session = {
   role: { id: string; name: string } | null;
   permissions: Permission[];
 };
-
-export type PermissionSpec = { permission: Permission; area: string; title: string };
-
-/** A role: what its members may do. `members` counts them. */
-export type Role = {
-  id: string;
-  name: string;
-  permissions: Permission[];
-  members: number;
-  created_at: string;
-  updated_at: string;
-};
-
-/** A person with a key of their own and one role; no two share a name, whatever its case.
- *  `last_seen_at` is their last sign-in, null until the first. The key itself is shown once. */
-export type Member = {
-  id: string;
-  name: string;
-  role_id: string;
-  last_seen_at: string | null;
-  key_created_at: string;
-  created_at: string;
-};
-
-/** A key as it is issued, shown this once. */
-export type IssuedKey = { id: string; name: string; key: string };
 
 export type ProviderKind = "openai" | "anthropic" | "bedrock" | "google";
 

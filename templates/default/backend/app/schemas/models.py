@@ -6,7 +6,6 @@ from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.permissions import everything
 from app.llm.backends import (
     AZURE_AI_HOST,
     FOUNDRY_CLAUDE_URL,
@@ -26,48 +25,6 @@ class Model(BaseModel):
 
 class Login(Model):
     key: str = Field(min_length=1, max_length=512)
-
-
-# ── roles ────────────────────────────────────────────────────────────────────
-
-
-class RoleWrite(Model):
-    name: str = Field(min_length=1, max_length=160)
-    permissions: list[str] = Field(default_factory=list, max_length=200)
-
-    @field_validator("permissions")
-    @classmethod
-    def known_permissions(cls, value: list[str]) -> list[str]:
-        """Only what the registry lists (core/permissions, a feature's too): else a 422."""
-        listed, known = list(dict.fromkeys(value)), everything()
-        if unknown := [p for p in listed if p not in known]:
-            raise ValueError(f"Unknown permission: {', '.join(unknown)}.")
-        return listed
-
-
-# ── members ──────────────────────────────────────────────────────────────────
-
-
-MemberName = Annotated[str, Field(min_length=1, max_length=160)]
-
-
-class NewMembers(Model):
-    names: list[MemberName] = Field(min_length=1, max_length=50)
-    role_id: str = Field(min_length=1, max_length=80)
-
-    @field_validator("names")
-    @classmethod
-    def unique_names(cls, value: list[str]) -> list[str]:
-        """One member per name, whatever its case: the first spelling stays."""
-        names: dict[str, str] = {}
-        for name in value:
-            names.setdefault(name.casefold(), name)
-        return list(names.values())
-
-
-class MemberWrite(Model):
-    role_id: str = Field(min_length=1, max_length=80)
-    name: MemberName | None = None
 
 
 # ── providers ────────────────────────────────────────────────────────────────

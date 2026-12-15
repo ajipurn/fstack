@@ -12,6 +12,8 @@ project's do, so `fstack update` never has to merge into the registries:
 - `permissions.py` with PERMISSIONS: what a role may do (`app.core.permissions.registry()`)
 - `prompts.py` with `used_by(db, key)`: what of it runs on each prompt
   (`app.services.prompts.used_by()`)
+- `keys.py` with `holder`, `resume` and `signed_in`: who a key other than the owner's is
+  (`app.services.auth.keyring()`); one feature at most has one
 
 Anything else in a feature (its services, schemas) is the feature's own: nothing reads it.
 A package whose name starts with `_` is no feature. Without features, every registry is the

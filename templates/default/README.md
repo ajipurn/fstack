@@ -110,10 +110,10 @@ tokens and cost, which is null once any call is unpriced.
 
 ## Access
 
-Two kinds of key open the dashboard and the API. The owner's key, `APP_ACCESS_KEY` in
-`backend/.env`, can do everything. Each member has a key of their own, which can do what
-their role allows. The dashboard trades a key for an HttpOnly session cookie; scripts and
-other services send it on every request:
+The owner's key, `APP_ACCESS_KEY` in `backend/.env`, opens the dashboard and the API, and can
+do everything. A feature can give people keys of their own: its `keys.py` says whose a key
+is, and such a member's key can do what their role allows. The dashboard trades a key for an
+HttpOnly session cookie; scripts and other services send it on every request:
 
 ```bash
 curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/summary
@@ -122,20 +122,6 @@ curl -H "Authorization: Bearer $APP_ACCESS_KEY" http://127.0.0.1:8710/api/usage/
 Rotate the owner's key with `uv run tasks.py key` → paste into `backend/.env` → restart the
 API. Every session the owner's key opened ends, members' keys keep working; update the
 scripts that use it.
-
-**Configure → Members** adds people by name, each with one role, and they are members at
-once. No two members share a name, whatever its case. Each person gets their own key, shown
-once: copy it then and hand it over. They sign in with the key alone, and the list shows
-when each last signed in. A new role applies on the member's next request. New key, or
-removing a member, signs out the sessions their old key opened.
-
-**Configure → Roles** ticks what each role may do. Every database starts with three: Admin
-may do everything. Editor may do everything but manage providers, models, settings, jobs,
-members and roles, or clear usage history. Viewer may only look at prompts, usage, jobs and
-providers. Edit them, delete them, or add your own; a role that members
-still hold can't be deleted. A permission change applies on its members' next request. A
-member whose role can manage members and roles can change anyone's role, their own too:
-treat their key as the owner's.
 
 Permissions are code. `backend/app/core/permissions.py` lists them: a `Permission` member
 each, and its `PERMISSIONS` entry with the area and title the checklist shows (a feature

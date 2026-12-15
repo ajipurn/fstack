@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.migrations import check_schema
 from app.llm import output
-from app.services import prompts, tools
+from app.services import auth, prompts, tools
 from app.workers import handlers
 
 # The largest request body the API reads; a prompt write (two 100,000-character
@@ -122,14 +122,15 @@ class OriginGuard:
 
 def create_app(database_url: str | None = None) -> FastAPI:
     settings = get_settings()
-    # Features' job kinds, outputs, tools, permissions and what runs on prompts
-    # (app/features/<f>/) load now: a broken feature stops the API as it starts, not its
+    # Features' job kinds, outputs, tools, permissions, what runs on prompts and who a key
+    # is (app/features/<f>/) load now: a broken feature stops the API as it starts, not its
     # first job, run or request.
     handlers.registered()
     output.registered()
     tools.registered()
     permissions.registry()
     prompts.finders()
+    auth.keyring()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

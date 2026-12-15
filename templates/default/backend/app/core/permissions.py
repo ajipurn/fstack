@@ -1,5 +1,6 @@
 """What a role may do: the one list of permissions, `registry()`. The routes' gates
-(`allowed()` in app/api/deps.py), the roles API and the dashboard's checklist all read it.
+(`allowed()` in app/api/deps.py) read it, the owner's key holds all of it, and a feature that
+gives people roles offers it as the checklist of what each may do.
 
 A project adds one here: a `Permission` member and its `Spec` in PERMISSIONS, then gates its
 routes with `allowed(Permission.X)`. A feature lists its own in
@@ -28,7 +29,6 @@ class Permission(StrEnum):
     PROVIDERS_MANAGE = "providers.manage"
     MODELS_MANAGE = "models.manage"
     SETTINGS_EDIT = "settings.edit"
-    ROLES_MANAGE = "roles.manage"
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,6 @@ PERMISSIONS: tuple[Spec, ...] = (
     Spec(P.PROVIDERS_MANAGE, "Providers", "Add, edit, test and delete providers"),
     Spec(P.MODELS_MANAGE, "Models", "Sync, price, delete and restore models"),
     Spec(P.SETTINGS_EDIT, "Settings", "Change the workspace's appearance and time zone"),
-    Spec(P.ROLES_MANAGE, "Roles", "Manage members and roles"),
 )
 
 

@@ -1,9 +1,9 @@
-"""Roles: what a member may do (core/permissions). Revision 0014 makes Admin, Editor and
+"""Roles: what a member may do (core/permissions). Revision 0017 makes Admin, Editor and
 Viewer; they can be edited and deleted like any role made here. The owner's key
 (APP_ACCESS_KEY) is no member and has no role: it may do everything.
 
 A permission edit applies to the role's members on their next request: every request reads
-its member's role. A role that still has members can't be deleted.
+its member's role (keys.py). A role that still has members can't be deleted.
 """
 
 from typing import Any
@@ -12,7 +12,7 @@ from app.core.exceptions import Conflict, NotFound
 from app.core.permissions import ordered, parse, registry
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, IntegrityError
-from app.schemas.models import RoleWrite
+from app.features.rbac.schemas import RoleWrite
 from app.services import audit
 
 TAKEN = "A role with this name already exists."

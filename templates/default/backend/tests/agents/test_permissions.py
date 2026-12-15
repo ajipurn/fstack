@@ -1,11 +1,12 @@
 """Agents' routes need its own permissions (app/features/agents/permissions.py) and answer by
-them, a role that may run agents may send them images, and the roles every database starts
-with hold them as revision 0014 wrote them."""
+them, and a role that may run agents may send them images."""
 
 from fastapi.testclient import TestClient
 
+from app.core.permissions import Spec, registry
 from app.features.agents.permissions import AgentPermission
-from tests.test_permissions import Table, answers_by, member_key, needs
+from tests.keys import key_for
+from tests.test_permissions import Table, answers_by, needs
 
 A = AgentPermission
 TABLE: Table = {
@@ -40,40 +41,26 @@ def test_agents_routes_need_what_the_table_says(database: str) -> None:
 
 
 def test_a_role_without_agents_permission_gets_403_and_one_with_it_gets_through(
-    database: str,
+    database: str, keyring: None
 ) -> None:
     from app.main import create_app
 
     with TestClient(create_app(database), raise_server_exceptions=False) as api:
         answers_by(api, TABLE | ATTACHING)
-        key = member_key(api, [A.RUN])
+        key = key_for([A.RUN])
         refused = api.get("/api/agents", headers={"Authorization": f"Bearer {key}"})
         assert refused.json() == {"detail": "Your role can't view agents and their sessions."}
-        viewer = member_key(api, [A.VIEW])
+        viewer = key_for([A.VIEW])
         either = api.delete("/api/files/x", headers={"Authorization": f"Bearer {viewer}"})
         assert either.json() == {
             "detail": "Your role can't use the Playground or run agents and approve their calls."
         }
 
 
-def test_the_roles_checklist_shows_agents_permissions(client: TestClient) -> None:
-    catalog = client.get("/api/roles/permissions").json()
-    assert [entry for entry in catalog if entry["area"] == "Agents"] == [
-        {"permission": "agents.view", "area": "Agents", "title": "View agents and their sessions"},
-        {"permission": "agents.edit", "area": "Agents", "title": "Create, edit and delete agents"},
-        {
-            "permission": "agents.run",
-            "area": "Agents",
-            "title": "Run agents and approve their calls",
-        },
+def test_agents_permissions_join_the_registry_in_the_agents_area() -> None:
+    """With the titles a role's checklist and a 403 show; running agents attaches."""
+    assert [spec for spec in registry() if spec.area == "Agents"] == [
+        Spec("agents.view", "Agents", "View agents and their sessions"),
+        Spec("agents.edit", "Agents", "Create, edit and delete agents"),
+        Spec("agents.run", "Agents", "Run agents and approve their calls", attaches=True),
     ]
-
-
-def test_the_roles_every_database_starts_with_hold_agents_permissions(
-    client: TestClient,
-) -> None:
-    roles = {role["id"]: set(role["permissions"]) for role in client.get("/api/roles").json()}
-    agents = {A.VIEW, A.EDIT, A.RUN}
-    assert roles["admin"] & agents == agents
-    assert roles["editor"] & agents == agents
-    assert roles["viewer"] & agents == {A.VIEW}

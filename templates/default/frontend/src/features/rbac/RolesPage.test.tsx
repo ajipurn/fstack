@@ -4,9 +4,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
-import type { PermissionSpec, Role } from "../../lib/types";
 import { signIn } from "../../test/session";
 import { RolesPage } from "./RolesPage";
+import type { PermissionSpec, Role } from "./types";
 
 vi.mock("../../lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 

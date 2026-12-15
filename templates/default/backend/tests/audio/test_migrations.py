@@ -27,7 +27,7 @@ def test_alembic_heads_lists_audio_beside_the_core() -> None:
     config = alembic_config()
     config.stdout = io.StringIO()
     command.heads(config)
-    assert {"0014 (head)", "0015 (audio) (head)"} <= set(config.stdout.getvalue().splitlines())
+    assert "0015 (audio) (head)" in config.stdout.getvalue().splitlines()
 
 
 def test_a_new_database_gets_audios_tables_from_0015(tmp_path: Path) -> None:

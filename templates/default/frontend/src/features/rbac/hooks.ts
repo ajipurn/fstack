@@ -3,7 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { del, get, post, put } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
-import type { IssuedKey, Member, Permission, PermissionSpec, Role } from "../../lib/types";
+import type { Permission } from "../../lib/types";
+import type { IssuedKey, Member, PermissionSpec, Role } from "./types";
 
 const accessKeys = {
   members: ["members"] as const,
