@@ -128,16 +128,6 @@ div.prompt-studio > section {
   max-width: none;
 }
 
-/* An agent run as a page's main column: the column's width, not the block's 720px. */
-section.agent-run {
-  max-width: none;
-}
-
-/* Its result is the agent's answer, whose line breaks are part of it. */
-section.agent-run [role="region"] p {
-  white-space: pre-line;
-}
-
 /* The Playground's composer is one card: the message field drops its own border and ring
    (`composer-input`; the element and the attribute outrank pui's hover and focus rules), the
    card takes pui's field focus, and the field grows with its text up to 12rem, then scrolls. */
@@ -196,13 +186,6 @@ div:is([role="dialog"], [role="alertdialog"])[data-state="open"] {
     opacity: 0.2;
     transform: translateY(8px);
   }
-}
-
-/* The recording open beside Audio's list: its row is lit (its cell says aria-current), a step
-   past the hover's wash and apart from a ticked row's. The pinned action cell takes the tint too. */
-.recordings tbody tr:has([aria-current="true"]) {
-  --_tint: color-mix(in oklab, var(--pui-foreground) 6%, transparent);
-  background: var(--_tint);
 }
 
 /* Appearance's Scale ruler, short enough for its row (two classes: pui sets the height on

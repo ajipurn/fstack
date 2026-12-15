@@ -1,0 +1,35 @@
+/* Audio's page, loaded with its module (module.ts), so a project without Audio has none
+   of this. */
+
+/* Audio's recordings: their list beside the open one (its player and transcripts) once the
+   content area has room for both; narrower, the open one goes under the list. The open one
+   stays in view while a long list scrolls. */
+.recordings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--spacing) * 3);
+  align-items: start;
+}
+/* Keep the live recorder above a long list when the panes stack. */
+.recordings > .recorder-pane {
+  order: -1;
+}
+@container content (min-width: 56rem) {
+  .recordings > .recorder-pane {
+    order: 0;
+  }
+  .recordings:has(> .recording-pane) {
+    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+  }
+  .recordings > .recording-pane {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+/* The recording open beside Audio's list: its row is lit (its cell says aria-current), a step
+   past the hover's wash and apart from a ticked row's. The pinned action cell takes the tint too. */
+.recordings tbody tr:has([aria-current="true"]) {
+  --_tint: color-mix(in oklab, var(--pui-foreground) 6%, transparent);
+  background: var(--_tint);
+}

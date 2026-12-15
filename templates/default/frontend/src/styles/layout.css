@@ -18,7 +18,7 @@
   /* How far sticky content sits below the shell's own sticky bar. */
   --shell-top: calc(var(--header-h) + var(--tabs-h));
 }
-/* Pages size their layout by the room they get, sidebar or header (a workbench's panes). */
+/* Pages size their layout by the room they get, sidebar or header (a page's panes). */
 .app-content {
   container: content / inline-size;
 }
@@ -402,67 +402,6 @@ a.crumb:hover {
   margin-inline: auto;
   padding: 1.75rem 1.25rem 4rem;
 }
-/* Audio's recordings: their list beside the open one (its player and transcripts) once the
-   content area has room for both; narrower, the open one goes under the list. The open one
-   stays in view while a long list scrolls. */
-.recordings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(var(--spacing) * 3);
-  align-items: start;
-}
-/* Keep the live recorder above a long list when the panes stack. */
-.recordings > .recorder-pane {
-  order: -1;
-}
-@container content (min-width: 56rem) {
-  .recordings > .recorder-pane {
-    order: 0;
-  }
-  .recordings:has(> .recording-pane) {
-    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
-  }
-  .recordings > .recording-pane {
-    position: sticky;
-    top: 1rem;
-  }
-}
-
-/* A workbench (a chat beside its panes) splits into its panes once the page has room for
-   both (the content area's width, sidebar or not): then it is as tall as the window and the
-   panes scroll inside, so the composer stays in view. Narrower, the panes stack, the
-   conversation scrolls in its own height, and the page scrolls. */
-.workbench {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(var(--spacing) * 3);
-}
-.workbench > * {
-  min-height: 0;
-}
-.workbench > :first-child {
-  height: 36rem;
-}
-@container content (min-width: 56rem) {
-  .page:has(> .workbench) {
-    display: flex;
-    flex-direction: column;
-    height: calc(100dvh - var(--shell-top));
-    padding-bottom: 1.25rem;
-  }
-  .app-shell[data-nav="side"] .page:has(> .workbench) {
-    height: 100%;
-  }
-  .workbench {
-    flex: 1;
-    min-height: 0;
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .workbench > :first-child {
-    height: auto;
-  }
-}
 /* The Playground's studio: its panel (the model, its settings and the prompt) beside its
    chat, once the page has room (then as tall as the window, both scrolling inside);
    stacked, the chat keeps a height of its own. Comparing, the chat is two lanes over one
@@ -557,23 +496,6 @@ a.crumb:hover {
   }
 }
 
-/* A session's page: its conversation, its trace and a span's details side by side, under
-   its facts and timeline; stacked, the trace and the details take their own height. */
-.workbench[data-panes="3"] > :not(:first-child) {
-  max-height: 32rem;
-}
-@container content (min-width: 56rem) {
-  .workbench[data-panes="3"] {
-    min-height: 26rem;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .workbench[data-panes="3"] > :not(:first-child) {
-    max-height: none;
-  }
-}
-.session-timeline {
-  margin-bottom: calc(var(--spacing) * 3);
-}
 .page-head {
   display: flex;
   flex-wrap: wrap;

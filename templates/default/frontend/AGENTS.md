@@ -91,18 +91,21 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   info), off until the viewer turns sound on in the account menu; nothing else calls
   `play` from `lib/sound.ts`.
 - Styling: tokens in `styles/tokens.css`, kit classes in `styles/kit.css`, Tailwind utilities
-  for layout. Neutral, dense and flat, like a tool: neutral surfaces, one accent, hairline
-  rings, no loud gradients. A panel or card is one surface with a hairline ring and no
-  shadow; a panel's head and foot are split off by hairlines. A table's panel is Clerk-style
+  for layout. A feature's own pages are styled in its folder (`features/<f>/<f>.css`, which
+  its `module.ts` imports), so a project without the feature carries none of it; such a
+  sheet may load before `styles/index.css`, so one that puts rules in Tailwind's layers names
+  them first (`@layer theme, base, components, utilities;`). Neutral, dense and flat, like
+  a tool: neutral surfaces, one accent, hairline rings, no loud gradients. A panel or card
+  is one surface with a hairline ring and no shadow; a panel's head and foot are split off
+  by hairlines. A table's panel is Clerk-style
   (`styles/pui.css`): a gray frame holding the column headers and its foot (the
   pagination: range at one end, pager at the other) around an inset card of 60px rows. It
   has no head: the table's title and controls go in a `SectionHeader` above it
   (`ui/tablePanels.test.ts` checks).
-  A `workbench` (a chat beside its panes) fills the window once the content area is wide
-  enough for its panes (`styles/layout.css`, a container query on `.app-content`), and its
-  panes scroll inside. The Playground is a `studio` the same way: a
-  20rem panel (`ModelSettings`: the model, parameters and tools; `PromptEditor`: system
-  message, example turns, variables) beside its AiChat, with Compare in the header. Comparing,
+  The Playground is a `studio`: a 20rem panel (`ModelSettings`: the model, parameters and
+  tools; `PromptEditor`: system message, example turns, variables) beside its AiChat, which
+  fill the window once the content area is wide enough for both (`styles/layout.css`, a
+  container query on `.app-content`) and scroll inside, with Compare in the header. Comparing,
   it is two AiChats (`composer={false}`, each with its own model) over one `ChatComposer`
   that sends to both (`AiChatHandle.send`).
 - Icons are Tabler's, as pui's are, from `ui/icons.tsx`: the theme's icon stroke

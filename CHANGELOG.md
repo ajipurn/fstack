@@ -197,6 +197,12 @@ or template changes a project has to act on (a migration, a new dependency, a
   today's date in UTC while Usage counts days in the workspace's time zone, so with
   Asia/Jakarta (UTC+7) it failed every night from midnight to 07:00. It takes the date in
   the workspace's zone now.
+- **Agents' and Audio's page styles live with them.** Their rules leave `styles/kit.css`,
+  `layout.css` and `pui.css` for `features/agents/agents.css` and
+  `features/audio/audio.css`, which each feature's `module.ts` imports, so a project without
+  them carries none of their CSS; the pages look as before. A feature's sheet may load
+  before `styles/index.css`, so one that puts rules in Tailwind's layers names their order
+  first (`@layer theme, base, components, utilities;`).
 
 ## 0.12.0 — 2026-12-14
 

@@ -147,6 +147,32 @@ def test_an_import_of_a_feature_from_outside_it_is_named():
     ]
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_the_core_styles_no_class_only_a_feature_uses(name):
+    template, tree = _render(name)
+    assert rules.feature_styles(tree, template.features) == []
+
+
+def test_a_class_only_a_feature_uses_styled_in_the_core_is_named():
+    template, _ = _render(DEFAULT_TEMPLATE)
+    files = {
+        "frontend/src/styles/layout.css": (
+            "/* .commented { gap: 0; } */\n"
+            ".only-audio { gap: 1rem; }\n"
+            ".shared, .unused { gap: 0; }\n"
+            "@container content (min-width: 56rem) { .only-agents > .only-audio { order: 0; } }\n"
+        ),
+        "frontend/src/features/audio/AudioPage.tsx": '<div className="only-audio shared commented" />\n',
+        "frontend/src/features/agents/SessionPage.tsx": '<div className="only-agents" />\n',
+        "frontend/src/features/agents/agents.css": ".only-agents { gap: 0; }\n",
+        "frontend/src/app/AppShell.tsx": '<div className="shared" />\n',
+        "frontend/src/app/AppShell.test.tsx": '<div className="unused" />\n',
+    }
+    tree = {rel: merge.Entry(text.encode("utf-8"), False) for rel, text in files.items()}
+    named = [problem.split(" styles ", 1)[1].split(",")[0] for problem in rules.feature_styles(tree, template.features)]
+    assert named == [".only-agents", ".only-audio"]
+
+
 def _requirements(tree: merge.Tree) -> list[str]:
     return tomllib.loads(tree[PYPROJECT].data.decode("utf-8"))["project"]["dependencies"]
 

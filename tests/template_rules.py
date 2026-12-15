@@ -170,3 +170,33 @@ def feature_imports(tree: merge.Tree, features: Mapping[str, Feature]) -> list[s
             )
     return problems
 
+
+# A class a stylesheet styles: `.name` in a selector (comments dropped first).
+STYLED = re.compile(r"\.([A-Za-z][\w-]*)")
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+
+
+def feature_styles(tree: merge.Tree, features: Mapping[str, Feature]) -> list[str]:
+    """Each class a core stylesheet styles that only one feature's code uses. It belongs in
+    that feature's own sheet (frontend/src/features/<f>/<f>.css, which its module.ts
+    imports), so a project without the feature doesn't carry it."""
+    def owner(rel: str) -> str | None:
+        return next((f.name for f in features.values() if f.owns(rel)), None)
+
+    # The words of each part's code (the core's under None), tests left out.
+    words: dict[str | None, set[str]] = {}
+    for rel, entry in tree.items():
+        if rel.endswith((".ts", ".tsx")) and ".test." not in rel:
+            words.setdefault(owner(rel), set()).update(re.findall(r"[\w-]+", entry.data.decode("utf-8", "replace")))
+    problems = []
+    for rel, entry in sorted(tree.items()):
+        if not rel.endswith(".css") or owner(rel):
+            continue
+        text = CSS_COMMENT.sub("", entry.data.decode("utf-8", "replace"))
+        styled = {name for selector in re.findall(r"([^{};]+)\{", text) for name in STYLED.findall(selector)}
+        for name in sorted(styled):
+            users = {part for part, found in words.items() if name in found}
+            if len(users) == 1 and None not in users:
+                (feature,) = users
+                problems.append(f"{rel} styles .{name}, which only feature {feature} uses: move it to its own sheet")
+    return problems

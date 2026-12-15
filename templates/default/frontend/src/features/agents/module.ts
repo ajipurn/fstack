@@ -4,6 +4,7 @@ import { useCan } from "../../app/session";
 import type { Branch } from "../../app/sidebar";
 import { Persons, Plus } from "../../ui/icons";
 import { useAgents } from "./hooks";
+import "./agents.css";
 
 /** The Agents row folds open to each agent, with its runs as badge, and New agent for a role
  *  that may make one. */

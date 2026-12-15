@@ -204,7 +204,8 @@ the rest (its services, schemas, helpers) is the feature's own:
   after the Playground (a tab's `useBranch` hook gives its sidebar row a count or the pages
   it folds open to), pages under Configure, each on a path no other page uses
   (`router.test.ts`), and what each page needs (`app/access.ts`). It loads with the shell:
-  pages behind `lazy`, icons with `createElement`, types imported as types.
+  pages behind `lazy`, icons with `createElement`, types imported as types. It also imports
+  the feature's own stylesheet, `<f>.css` beside it (`frontend/AGENTS.md`, Styling).
 
 The API loads every feature as it starts, and the worker its job kinds, outputs and tools.
 A key or permission that two of them define, a second `keys.py`, a module without its
