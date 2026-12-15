@@ -216,7 +216,7 @@ its registry while it is imported (an import cycle) stops them there.
 a permission the registry lists, and `test_files` every large-body prefix to `/api/uploads/`.
 
 A project has the fstack features it was made with, which `.fstack.json` lists, and
-`fstack update --with <f>` adds another of `agents`, `audio` and `rbac`.
+`fstack update --with <f>` adds another of `agents`, `audio`, `flows` and `rbac`.
 
 fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
 and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`

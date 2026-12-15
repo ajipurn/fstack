@@ -32,10 +32,10 @@ jobs:
         include:
           - os: ubuntu-latest
             features: every feature
-            flags: --with agents --with audio --with rbac
+            flags: --with agents --with audio --with flows --with rbac
           - os: windows-latest
             features: every feature
-            flags: --with agents --with audio --with rbac
+            flags: --with agents --with audio --with flows --with rbac
           - os: ubuntu-latest
             features: no feature
             flags: ""
@@ -45,6 +45,9 @@ jobs:
           - os: ubuntu-latest
             features: audio
             flags: --with audio
+          - os: ubuntu-latest
+            features: flows
+            flags: --with flows
           - os: ubuntu-latest
             features: rbac
             flags: --with rbac
