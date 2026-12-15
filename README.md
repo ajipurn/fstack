@@ -200,7 +200,7 @@ backend).
 the fstack commit it last got, and the answers it was made with:
 
 ```json
-{ "fstack": "0.12.0", "commit": "<fstack git sha>", "template": "default",
+{ "fstack": "0.13.0", "commit": "<fstack git sha>", "template": "default",
   "name": "acme-console", "title": "Acme Console", "api_port": 8410, "web_port": 5510,
   "accent": "#2f3037", "pm": "bun", "pm_version": "1.4.4",
   "features": ["agents", "audio"] }
@@ -306,7 +306,7 @@ To see a project the way `fstack new` makes it from the checkout, run
 
 ```bash
 uv tool upgrade fstack     # latest main
-uv tool install --force git+https://github.com/ajipurn/fstack@v0.12.0   # or pin a release
+uv tool install --force git+https://github.com/ajipurn/fstack@v0.13.0   # or pin a release
 ```
 
 [CHANGELOG.md](CHANGELOG.md) lists what each release changes. Its **Template** sections
