@@ -113,6 +113,40 @@ def test_every_feature_folder_is_a_feature_the_manifest_lists(name):
             assert any(rel == path or rel.startswith(f"{path}/") for rel in tree), f"{name}: {feature.name}'s {path} isn't there"
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_no_file_imports_a_feature_it_isnt_part_of(name):
+    template, tree = _render(name)
+    assert rules.feature_imports(tree, template.features) == []
+
+
+def test_an_import_of_a_feature_from_outside_it_is_named():
+    template, _ = _render(DEFAULT_TEMPLATE)
+    files = {
+        # Each of these reaches a feature from outside it.
+        "backend/app/services/prompts.py": "from app.features.agents import service\n",
+        "backend/tests/test_usage.py": 'monkeypatch.setattr("app.features.audio.service.speak", fake)\n',
+        "backend/app/features/audio/routes.py": "from app.features.rbac.permissions import RbacPermission\n",
+        "frontend/src/app/AppShell.tsx": 'import { useAgents } from "../features/agents/hooks";\n',
+        "frontend/src/app/router.tsx": 'const Members = lazy(() => import("../features/rbac/MembersPage"));\n',
+        "frontend/src/app/Root.test.tsx": 'vi.mock("../features/audio/hooks");\n',
+        # These don't: a feature's own modules, every feature by a glob, a fake feature.
+        "backend/app/features/agents/handlers.py": "from app.features.agents import service\n",
+        "frontend/src/features/audio/module.ts": 'import { useRecordings } from "./hooks";\n',
+        "frontend/src/app/modules.ts": 'const found = import.meta.glob("../features/*/module.ts", { eager: true });\n',
+        "backend/tests/test_discover.py": 'plug("app.features.demo.routes")\n',
+    }
+    tree = {rel: merge.Entry(text.encode("utf-8"), False) for rel, text in files.items()}
+    named = [problem.split(" ", 1)[0] for problem in rules.feature_imports(tree, template.features)]
+    assert named == [
+        "backend/app/features/audio/routes.py",
+        "backend/app/services/prompts.py",
+        "backend/tests/test_usage.py",
+        "frontend/src/app/AppShell.tsx",
+        "frontend/src/app/Root.test.tsx",
+        "frontend/src/app/router.tsx",
+    ]
+
+
 def _requirements(tree: merge.Tree) -> list[str]:
     return tomllib.loads(tree[PYPROJECT].data.decode("utf-8"))["project"]["dependencies"]
 

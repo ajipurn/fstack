@@ -39,9 +39,11 @@ checked out.
    change that shouldn't release on its own, like CI or contributor docs, leaves
    CHANGELOG alone and goes out with the next release.
 3. Make sure `uv run pytest` passes. It renders every template and fails on leftover
-   starter tokens. CI runs it on Linux and Windows, and builds and checks a new project
-   from the default template on both. That project installs pui over SSH with the
-   `PUI_DEPLOY_KEY` secret ([pui components](templates/default/README.md#pui-components)).
+   starter tokens, and on a file that imports a feature it isn't part of
+   (`feature_imports` in `tests/template_rules.py`). CI runs it on Linux and Windows, and
+   builds and checks a new project from the default template: with every feature on both,
+   and on Linux with none and with each feature alone. That project installs pui over SSH
+   with the `PUI_DEPLOY_KEY` secret ([pui components](templates/default/README.md#pui-components)).
    - Windows has no file modes or easy symlinks: tests that need them use `@posix_only`.
    - Read and write text with `encoding="utf-8"` (and `newline="\n"` when writing): the
      Windows default is the local code page and CRLF.

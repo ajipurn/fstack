@@ -2,13 +2,15 @@
 templates with them."""
 
 import ast
+import posixpath
 import re
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from fstack import merge
-from fstack.template import MANIFEST
+from fstack.template import MANIFEST, Feature
 from fstack.update import MIGRATIONS
 
 # Every key a manifest may have. fstack ignores unknown keys, so a typo (`answer =`) fails here.
@@ -136,3 +138,35 @@ def alembic_problems(name: str, tree: merge.Tree) -> list[str]:
             follows = ", ".join(first.parents) or "no revision"
             problems.append(f"{first.rel}: feature {feature}'s first revision follows {follows}, not a core revision")
     return problems
+
+
+# Python naming a feature's modules: an import, or a dotted name in a string (a mock's target).
+FEATURE_MODULE = re.compile(r"\bapp\.features\.(\w+)")
+# The module a TypeScript file imports, re-exports or mocks: `from "…"`, `import "…"`,
+# `import("…")`, `vi.mock("…")`. `import.meta.glob(…)` reads every feature, none by name.
+IMPORTED = re.compile(r"""(?:\bfrom|\bimport|\bmock)\s*\(?\s*["']([^"']+)["']""")
+
+
+def feature_imports(tree: merge.Tree, features: Mapping[str, Feature]) -> list[str]:
+    """Each file that imports a feature it isn't part of. The core reaches a feature only
+    through the registries it fills (backend/app/core/discover.py, frontend/src/app/modules.ts)
+    and no feature imports another, so a project without that feature still runs."""
+    problems = []
+    for rel, entry in sorted(tree.items()):
+        if rel.endswith(".py"):
+            named = {m[1] for m in FEATURE_MODULE.finditer(entry.data.decode("utf-8", "replace"))}
+        elif rel.endswith((".ts", ".tsx")):
+            specs = IMPORTED.findall(entry.data.decode("utf-8", "replace"))
+            targets = [posixpath.normpath(posixpath.join(posixpath.dirname(rel), s)) for s in specs if s.startswith(".")]
+            named = {f.name for f in features.values() for target in targets if f.owns(target)}
+        else:
+            continue
+        own = {f.name for f in features.values() if f.owns(rel)}
+        for name in sorted((named & features.keys()) - own):
+            problems.append(
+                f"{rel} imports feature {name}: reach it through the registries it fills"
+                " (backend/app/core/discover.py, frontend/src/app/modules.ts), so a project"
+                f" without {name} still runs"
+            )
+    return problems
+

@@ -21,12 +21,33 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv run pytest -q
 
-  # A project from the default template, built and checked the way a teammate would.
+  # A project from the default template, built and checked the way a teammate would: with
+  # every feature on Linux and Windows, and on Linux with none and with each one alone, so
+  # the core and each feature are seen to run without the others.
   project:
+    name: project (${{ matrix.os }}, ${{ matrix.features }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            features: every feature
+            flags: --with agents --with audio --with rbac
+          - os: windows-latest
+            features: every feature
+            flags: --with agents --with audio --with rbac
+          - os: ubuntu-latest
+            features: no feature
+            flags: ""
+          - os: ubuntu-latest
+            features: agents
+            flags: --with agents
+          - os: ubuntu-latest
+            features: audio
+            flags: --with audio
+          - os: ubuntu-latest
+            features: rbac
+            flags: --with rbac
     runs-on: ${{ matrix.os }}
     env:
       DB_ROOT_PASSWORD: ci-root
@@ -46,9 +67,9 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.PUI_DEPLOY_KEY }}
       - run: uv tool install --editable .
-      # Every feature, so their tests run too: without a terminal or --with, a project has none.
+      # No terminal here, so no checklist: a project has the features `flags` names, or none.
       - name: fstack new
-        run: fstack new demo-app --with agents --with audio --with rbac --dir "${{ runner.temp }}/demo-app"
+        run: fstack new demo-app ${{ matrix.flags }} --dir "${{ runner.temp }}/demo-app"
       # Linux runners ship MySQL (root/root), stopped: with it the backend tests that take
       # any_database or mysql_database run on MySQL too (concurrent claims, revisions).
       - name: MySQL for the backend tests

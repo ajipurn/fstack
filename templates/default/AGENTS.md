@@ -219,7 +219,10 @@ A project has the fstack features it was made with, which `.fstack.json` lists, 
 
 fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
 and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`
-(as `frontend/` does): `backend/app/features/<f>/` and `frontend/src/features/<f>/`.
+(as `frontend/` does): `backend/app/features/<f>/` and `frontend/src/features/<f>/`. No
+other file imports one of them, another of them neither (`app.features.<f>`, or a path into
+`src/features/<f>/`): a project may leave any of them out. fstack's tests fail on such an
+import, and its CI checks a project with each of them alone and with none.
 
 Migrations:
 
