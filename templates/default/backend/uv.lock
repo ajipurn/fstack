@@ -478,6 +478,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "google-genai" },
     { name = "httpx" },
+    { name = "llmfy" },
     { name = "numpy" },
     { name = "openai" },
     { name = "pydantic" },
@@ -504,6 +505,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.162,<1" },
     { name = "google-genai", specifier = ">=3,<4" },
     { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "llmfy", specifier = ">=0.12,<0.13" },
     { name = "numpy", specifier = ">=2.5,<3" },
     { name = "openai", specifier = ">=3.46,<4" },
     { name = "pydantic", specifier = ">=2.14,<3" },
@@ -844,6 +846,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d3/59/322338183ecda247fb5d1763a6cbe46eff7222eaeebafd9fa65d4bf5cb11/jmespath-1.1.0.tar.gz", hash = "sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d", size = 27377, upload-time = "2026-01-22T16:35:26.279Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl", hash = "sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64", size = 20419, upload-time = "2026-01-22T16:35:24.919Z" },
+]
+
+[[package]]
+name = "llmfy"
+version = "0.12.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/80/5a/8c22cba83cd77aba9dff7a4bb3319ee01a8a7c7cb182e526925522af4261/llmfy-0.12.0.tar.gz", hash = "sha256:11539ce8ab807c3fe084d1d16208f32c904a1c07f1b6af09a560a02ec263fd72", size = 1469993, upload-time = "2026-11-10T00:34:05.124Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f4/da/df9670dd708c2de5fb9c17fcc72a95c488031cfa6354cc9c4ff354ac570e/llmfy-0.12.0-py3-none-any.whl", hash = "sha256:5def7fa46e74e1356514dd38efdc082e04db1b9a903c3bfd71757413827ec14d", size = 1539229, upload-time = "2026-11-10T00:34:03.495Z" },
 ]
 
 [[package]]

@@ -47,6 +47,20 @@ paths = [
 python = ["av", "numpy"]
 was = ["backend/app/api/routes/audio.py"]
 
+[features.flows]
+title = "Flows"
+about = "multi-step model work: steps in order, side by side, by condition, resumable"
+paths = [
+  "backend/app/features/flows",
+  "backend/alembic/versions/flows",
+  "backend/tests/flows",
+  "backend/prompts/flow-digest-summary.md",
+  "backend/prompts/flow-digest-headline.md",
+  "backend/prompts/flow-digest-points.md",
+  "frontend/src/features/flows",
+]
+python = ["llmfy"]
+
 [features.rbac]
 title = "Members & roles"
 about = "people with their own keys, each with a role"

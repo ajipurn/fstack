@@ -10,14 +10,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 ### fstack
 
 - **A project gets only the features you pick.** The default template's Agents (`agents`),
-  Audio (`audio`) and Members & roles (`rbac`) are features. On a terminal, `fstack new`
-  shows a checklist of them with none ticked, before it writes anything. Enter with none
-  ticked makes the core alone. `--with <feature>`, which you can repeat, picks features
-  without the checklist. With neither a terminal nor `--with`, the project gets no
-  features, and `fstack new` says how to add one. A feature left out leaves none of its
-  files in the project, and its requirements leave `backend/pyproject.toml` (`av` and
-  `numpy` go with Audio). `.fstack.json` lists the project's `features`, and the
-  `files written` line of `fstack new` names them. A template lists its features in
+  Audio (`audio`), Flows (`flows`) and Members & roles (`rbac`) are features. On a
+  terminal, `fstack new` shows a checklist of them with none ticked, before it writes
+  anything. Enter with none ticked makes the core alone. `--with <feature>`, which you can
+  repeat, picks features without the checklist. With neither a terminal nor `--with`, the
+  project gets no features, and `fstack new` says how to add one. A feature left out
+  leaves none of its files in the project, and its requirements leave
+  `backend/pyproject.toml` (`av` and `numpy` go with Audio, `llmfy` with Flows).
+  `.fstack.json` lists the project's `features`, and the `files written` line of
+  `fstack new` names them. A template lists its features in
   `fstack-template.toml`, each a `[features.<name>]` table with `title`, `about`, `paths`,
   `python` and `was`.
 - **`fstack update` keeps a project's features, and `--with` adds one.** Both template
@@ -193,6 +194,22 @@ or template changes a project has to act on (a migration, a new dependency, a
   them already keeps them, rows and all. A test that needs a key holding some permissions
   takes the `keyring` fixture and makes one with `key_for(...)` (`tests/keys.py`), with or
   without Members and roles.
+- **Flows: multi-step model work in code, a new feature (`flows`).** A flow is an llmfy
+  FlowEngine whose nodes ask prompts: steps in order, side by side and joined, by
+  condition, with retries. llmfy (`>=0.12,<0.13`) is there for its FlowEngine only: every
+  model call is `run.ask(...)`, which is `runs.run_prompt` on the run's provider and
+  model. `app/features/flows/catalog.py` lists the flows, and Digest ships as the example,
+  with its prompts in `backend/prompts/flow-digest-*.md`. A run is a `flow.run` job on an
+  input that its flow's pydantic model checks (422 when it doesn't fit). llmfy's
+  checkpoint of each node that finishes is the run's trace (`trans_flow_checkpoints`),
+  written by the job's lease holder only. A failed or stopped run resumes: the nodes that
+  finished give what they returned, without asking the model again, and the rest run. The
+  dashboard has Flows, a flow's page with a form made from its input schema, and a run's
+  page, under `flows.view` and `flows.run`. Flows' revision 0018
+  (`backend/alembic/versions/flows/`, branch `flows`, on 0014) makes `trans_flow_runs` and
+  `trans_flow_checkpoints`. To add it to a project, run `fstack update --with flows`, then
+  `uv run tasks.py setup`, `migrate` and `seed`. With Members and roles, tick its two
+  permissions for the roles that need them.
 - **Usage's day test passes at every hour.** `test_days_still_counts_back_from_now` took
   today's date in UTC while Usage counts days in the workspace's time zone, so with
   Asia/Jakarta (UTC+7) it failed every night from midnight to 07:00. It takes the date in

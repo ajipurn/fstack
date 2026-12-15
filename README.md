@@ -111,11 +111,12 @@ ports, writes `backend/.env` and [`.fstack.json`](#fstackjson), installs depende
 makes the first commit.
 
 A project gets only the template's features that you pick. The default template has
-three: Agents (`agents`), Audio (`audio`), and Members & roles (`rbac`). On a terminal,
-`fstack new` shows a checklist of them with none ticked, before it writes anything. Press
-Enter without ticking any to get the core alone. `--with <feature>` picks a feature
-without the checklist, and you can repeat it. Without a terminal and without `--with`, the
-project gets no features. To add a feature later, run `fstack update --with <feature>`.
+four: Agents (`agents`), Audio (`audio`), Flows (`flows`), and Members & roles (`rbac`). On
+a terminal, `fstack new` shows a checklist of them with none ticked, before it writes
+anything. Press Enter without ticking any to get the core alone. `--with <feature>` picks
+a feature without the checklist, and you can repeat it. Without a terminal and without
+`--with`, the project gets no features. To add a feature later, run
+`fstack update --with <feature>`.
 
 | Flag | Default | |
 |---|---|---|
@@ -221,8 +222,8 @@ Projects made before fstack 0.2.0 have no `.fstack.json`. `fstack update` starts
 ## The default template
 
 A full-stack starting point for LLM-backed internal tools, distilled from several
-production FastAPI + React dashboards. Agents, Audio, and Members & roles are features: a
-project has the ones picked with [`fstack new`](#fstack-new).
+production FastAPI + React dashboards. Agents, Audio, Flows, and Members & roles are
+features: a project has the ones picked with [`fstack new`](#fstack-new).
 
 <table>
 <tr><td valign="top" width="33%">
@@ -254,6 +255,8 @@ project has the ones picked with [`fstack new`](#fstack-new).
   images and read-only tools
 - **Agents**: tool-using runs on an input with images, a journal that survives restarts,
   and approval for tools that change something
+- **Flows**: multi-step model work in code on llmfy's FlowEngine (steps in order, side by
+  side and joined, by condition), each step a prompt run, resumable from what finished
 - **Audio**: a recordings library with a waveform player, transcription with word times,
   and text-to-speech
 - **Prompts**: versions, editor, diff, publish and activate
