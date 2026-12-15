@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Collection
+from dataclasses import replace
 from pathlib import Path
 
 from fstack import __version__, merge
@@ -24,7 +26,7 @@ from fstack.source import (
     git_output,
     installed_source,
 )
-from fstack.template import DEFAULT_TEMPLATE, Template, read_entry, render_tree, snapshot
+from fstack.template import DEFAULT_TEMPLATE, Template, known_features, read_entry, render_tree, snapshot
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
 DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
@@ -62,7 +64,9 @@ def project_template(meta: dict[str, object] | None) -> str:
 def resolve_base(
     root: Path, source: Source, template: Template, meta: dict[str, object] | None, from_rev: str | None, tmp: Path
 ) -> tuple[merge.Tree, Answers, str]:
-    """The template as the project last got it, the project's answers, and a label for it."""
+    """The template as the project last got it, the project's answers, and a label for it.
+    A project whose .fstack.json lists no features (made before fstack had them) has the ones
+    whose files the template it last got has: where each lives, or lived before."""
     scaffold = scaffold_commit(root)
     scaffold_dir = tmp / "scaffold"
     if scaffold and not extract(root, scaffold[0], scaffold_dir):
@@ -84,6 +88,11 @@ def resolve_base(
     else:
         raise FstackError(f"no {META} and no `chore: scaffold … from fstack …` commit: pass --from <fstack rev>")
     answers = answers.with_defaults(template.asks)  # what the template asks since it was made
+    listed = meta is not None and "features" in meta
+    if listed:
+        known_features(template, answers.features, META)
+    else:  # rendered as the project got it, whole: a template from before features drops none
+        answers = replace(answers, features=frozenset(template.features))
 
     # The scaffold commit is exactly what the project got, rendered by the fstack that made
     # it: use it until the project's first update.
@@ -107,10 +116,16 @@ def resolve_base(
 
     if use_scaffold:
         assert scaffold is not None
-        return snapshot(scaffold_dir), answers, f"fstack {made_from} (scaffold {scaffold[0][:7]})"
-    assert gitdir is not None and rev
-    label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
-    return render_tree(checkout_template(gitdir, rev, template.name, tmp / "old"), answers), answers, label
+        base, label = snapshot(scaffold_dir), f"fstack {made_from} (scaffold {scaffold[0][:7]})"
+    else:
+        assert gitdir is not None and rev
+        label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
+        base = render_tree(checkout_template(gitdir, rev, template.name, tmp / "old"), answers)
+    if not listed and template.features:
+        found = [name for name, feature in template.features.items() if feature.found_in(base)]
+        answers = replace(answers, features=frozenset(found))
+        step(f"{META} lists no features: the project has {', '.join(found) or 'none of them'}")
+    return base, answers, label
 
 
 def _short(rev: str | None) -> str:
@@ -133,10 +148,14 @@ def _tracked_entry(root: Path, rel: str, tracked: set[str]) -> merge.Entry:
 
 def cmd_update(args: argparse.Namespace) -> int:
     root = Path(args.path).expanduser().resolve()
-    return update(root, dry_run=args.dry_run, from_rev=args.from_rev, allow_dirty=args.allow_dirty)
+    add = args.features or ()
+    return update(root, dry_run=args.dry_run, from_rev=args.from_rev, allow_dirty=args.allow_dirty, add=add)
 
 
-def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, allow_dirty: bool = False) -> int:
+def update(
+    root: Path, *, dry_run: bool = False, from_rev: str | None = None, allow_dirty: bool = False, add: Collection[str] = ()
+) -> int:
+    """Merge what the template gained into the project at `root`, and the features `add` names."""
     if not shutil.which("git"):
         raise FstackError("git is required")
     if not root.is_dir():
@@ -150,6 +169,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     meta = read_meta(root)
     source = installed_source()
     template = source.template(project_template(meta))
+    added = known_features(template, add, "--with")
     dirty = template.name in source.dirty
     if dirty and not (allow_dirty or dry_run):
         raise FstackError(
@@ -160,6 +180,10 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
     with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
         base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
     base_label = shown(base_label)  # a version from .fstack.json or the scaffold commit: printed, and in conflict markers
+    if already := [name for name in template.features if name in added & answers.features]:
+        step(f"already in the project: {', '.join(already)}")
+    # The base has none of the added features' files: they come in as added.
+    answers = replace(answers, features=answers.features | added)
     new = source.render(template, answers)
     new_label = f"fstack {__version__}{_short(source.commit)}"
     tracked = set(git_list(root, "ls-files", "-z"))
@@ -197,7 +221,8 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
         warn(f"{len(attention)} file(s) marked ! were left as they are: check the project doesn't need the template's version")
 
     touched = {c.path for c in changes if c.data is not None}
-    added_migrations = [c.path for c in changes if c.kind == "added" and c.path.startswith(MIGRATIONS)]
+    # A new revision may come in as a file the template moved: 0.12.0's 0011 became 0014.
+    added_migrations = [c.path for c in changes if c.kind in {"added", "renamed"} and c.path.startswith(MIGRATIONS)]
     own_migrations = [p for p in (root / MIGRATIONS).glob("*.py") if f"{MIGRATIONS}{p.name}" not in new]
     # One command per line, no `cd … &&`: Windows PowerShell 5 has no `&&`.
     task = "uv run tasks.py" if (root / "tasks.py").is_file() else "make"
@@ -214,7 +239,7 @@ def update(root: Path, *, dry_run: bool = False, from_rev: str | None = None, al
         if (root / MERGE_HEADS).is_file():  # the template's helper: the project's revisions run first
             hints.append(("uv run --directory backend python -m app.cli.merge_heads", "# your revisions + the template's: one head again"))
         else:
-            hints.append(("uv run --directory backend alembic heads", "# two heads? `alembic merge heads -m fstack`"))
+            hints.append(("uv run --directory backend alembic heads", "# more than one? `alembic merge heads -m fstack`"))
     if added_migrations:
         hints.append((f"{task} migrate", "# new migrations from the template"))
     hints.append(("git diff", "# review"))

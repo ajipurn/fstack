@@ -148,6 +148,19 @@ def test_update_says_how_to_merge_alembic_heads(repo, tmp_path, capsys, helper):
     assert ("alembic merge heads" in out) is not helper
 
 
+def test_update_says_to_migrate_for_a_revision_the_template_moved(repo, tmp_path, capsys):
+    body = "".join(f"op.add_column('t', 'c{i}')\n" for i in range(6))
+    template_commit(repo, {f"{MIGRATIONS}0001_effort.py": f"revision = '0001'\n{body}"})
+    project = new_project(tmp_path)
+    template_commit(repo, {f"{MIGRATIONS}0001_effort.py": None, f"{MIGRATIONS}0002_member.py": f"revision = '0002'\n{body}"})
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert f"renamed   {MIGRATIONS}0001_effort.py → {MIGRATIONS}0002_member.py" in out
+    assert "make migrate" in out
+
+
 def test_update_hints_need_a_list_of_paths(repo, capsys):
     template_commit(repo, {MANIFEST: TEMPLATE[MANIFEST] + 'update = [{ paths = "x", run = "y" }]\n'})
     with pytest.raises(FstackError, match="list of path globs"):

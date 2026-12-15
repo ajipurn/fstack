@@ -214,6 +214,9 @@ its registry while it is imported (an import cycle) stops them there.
 `test_security` holds every route, a feature's too, to the access key, `test_permissions` to
 a permission the registry lists, and `test_files` every large-body prefix to `/api/uploads/`.
 
+A project has the fstack features it was made with, which `.fstack.json` lists, and
+`fstack update --with <f>` adds another of `agents`, `audio` and `rbac`.
+
 fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
 and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`
 (as `frontend/` does): `backend/app/features/<f>/` and `frontend/src/features/<f>/`.

@@ -1,17 +1,18 @@
 """fstack — scaffold new projects from templates (FastAPI + MySQL, React/Vite, …).
 
 Usage:
-    fstack new <name> [--template <name>] [options]
-    fstack update [path] [--dry-run] [--from <rev>] [--no-upgrade]
+    fstack new <name> [--template <name>] [--with <feature>…] [options]
+    fstack update [path] [--with <feature>…] [--dry-run] [--from <rev>] [--no-upgrade]
     fstack doctor
 
 Each template under ``templates/<name>/`` is a runnable project called
-"fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it).
-Scaffolding copies one, renames the starter tokens, writes a ``.env`` with fresh
-secrets when it has a backend, installs dependencies and makes the first commit.
-It also writes ``.fstack.json`` (fstack version + commit + template + the answers),
-which ``fstack update`` uses to rebuild the template the project started from and
-merge what changed since into the project.
+"fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it, the
+features a project may leave out). Scaffolding copies one with the features picked,
+renames the starter tokens, writes a ``.env`` with fresh secrets when it has a backend,
+installs dependencies and makes the first commit. It also writes ``.fstack.json``
+(fstack version + commit + template + the answers, features too), which ``fstack update``
+uses to rebuild the template the project started from and merge what changed since into
+the project.
 """
 
 from __future__ import annotations
@@ -58,6 +59,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     new.add_argument("--api-port", type=int)
     new.add_argument("--web-port", type=int)
+    new.add_argument(
+        "--with",
+        dest="features",
+        action="append",
+        metavar="FEATURE",
+        help="a feature of the template to add, e.g. --with agents (repeatable; without it a terminal shows a checklist)",
+    )
     new.add_argument("--no-install", action="store_true", help="skip installing dependencies")
     new.add_argument("--no-git", action="store_true", help="skip git init + first commit")
     new.add_argument("--force", action="store_true", help="write into a non-empty directory")
@@ -71,6 +79,13 @@ def main(argv: list[str] | None = None) -> int:
         dest="from_rev",
         metavar="REV",
         help="fstack commit or tag the project was made from (default: from .fstack.json)",
+    )
+    upd.add_argument(
+        "--with",
+        dest="features",
+        action="append",
+        metavar="FEATURE",
+        help="add a feature of the template to the project (repeatable)",
     )
     upd.add_argument(
         "--allow-dirty",

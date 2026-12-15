@@ -1,7 +1,8 @@
 # Contributing to fstack
 
-fstack is a Python CLI (`src/fstack/`, no dependencies) and the templates it ships
-(`templates/<name>/`). For using it, see the [README](README.md).
+fstack is a Python CLI (`src/fstack/`, whose one dependency, `questionary`, draws
+`fstack new`'s feature checklist) and the templates it ships (`templates/<name>/`). For
+using it, see the [README](README.md).
 
 - [Set up](#set-up)
 - [Making a change](#making-a-change)
@@ -96,10 +97,23 @@ install = [{ dir = "backend", run = "uv sync --compile-bytecode" }, { dir = "fro
 next = [["uv run tasks.py dev", "api :{api_port} + web :{web_port}"]]   # printed after `fstack new`
 # Optional: printed after `fstack update` when it touched a file matching `paths`.
 update = [{ paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", comment = "new migrations" }]
+
+# Optional: a feature a project picks or leaves out, one table each, in the checklist's order.
+[features.audio]
+title = "Audio"   # the checklist shows "Audio — <about>"
+about = "record or upload audio, transcribe it, and make speech"
+paths = ["backend/app/features/audio", "frontend/src/features/audio"]   # files and folders it holds
+python = ["av", "numpy"]   # requirements it adds to backend/pyproject.toml, by name
+was = ["backend/app/api/routes/audio.py"]   # where it was before: older projects with it keep it
 ```
 
 A new template is a new folder with that file, and the folder's name is the template's
 name.
+
+A feature's `paths` must hold all of its files, and no other feature's. A project that
+leaves the feature out gets none of them, and none of its `python` requirements.
+`uv run pytest` fails on a `backend/app/features/<f>/` that no feature lists, and on a
+listed path that the template lacks.
 
 The default template's Alembic revisions have four-digit ids, 0001–0999, from one counter
 for the core and every feature. Core revisions sit in `backend/alembic/versions/` and form

@@ -17,3 +17,43 @@ next = [
   ["uv run tasks.py seed", "schema, prompts, prices; sign in with APP_ACCESS_KEY (backend/.env)"],
   ["uv run tasks.py dev", "api :{api_port} + web :{web_port}"],
 ]
+
+# What a project may leave out, in the order `fstack new`'s checklist shows them. A project
+# gets the ones picked (`--with <name>`, or the checklist); `fstack update --with <name>` adds
+# one later. Left out, a feature's `paths` (files, and folders with all they hold) aren't
+# copied, and its `python` requirements leave backend/pyproject.toml. `was` names where it
+# lived before it was a feature: a project from before fstack listed features has it when
+# it has one of those files.
+[features.agents]
+title = "Agents"
+about = "agents that use tools, and ask first before changing anything"
+paths = [
+  "backend/app/features/agents",
+  "backend/alembic/versions/agents",
+  "backend/tests/agents",
+  "frontend/src/features/agents",
+]
+was = ["backend/app/api/routes/agents.py"]
+
+[features.audio]
+title = "Audio"
+about = "record or upload audio, transcribe it, and make speech"
+paths = [
+  "backend/app/features/audio",
+  "backend/alembic/versions/audio",
+  "backend/tests/audio",
+  "frontend/src/features/audio",
+]
+python = ["av", "numpy"]
+was = ["backend/app/api/routes/audio.py"]
+
+[features.rbac]
+title = "Members & roles"
+about = "people with their own keys, each with a role"
+paths = [
+  "backend/app/features/rbac",
+  "backend/alembic/versions/rbac",
+  "backend/tests/rbac",
+  "frontend/src/features/rbac",
+]
+was = ["backend/app/api/routes/members.py"]

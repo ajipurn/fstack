@@ -19,7 +19,7 @@ from fstack import __version__, merge
 from fstack.answers import ANSWER_FLAGS, HEX, Answers, Names, write_meta
 from fstack.output import FstackError, fail, ok, shown, step, styled, warn
 from fstack.source import installed_source
-from fstack.template import Template, write_tree
+from fstack.template import Template, known_features, write_tree
 
 GENERATED = "generated"
 
@@ -88,11 +88,40 @@ def run(cmd: list[str], cwd: Path, label: str) -> bool:
     return True
 
 
+def ask_features(template: Template) -> frozenset[str] | None:
+    """The features ticked in a checklist that starts with none ticked; None after Ctrl-C."""
+    import questionary  # only a terminal needs it, so only this imports it
+
+    choices = [questionary.Choice(f"{f.title} — {f.about}", value=name) for name, f in template.features.items()]
+    hint = "(space to tick, Enter when done; none = the core alone)"
+    try:
+        return frozenset(questionary.checkbox("Features", choices, instruction=hint).unsafe_ask())
+    except KeyboardInterrupt:
+        return None
+
+
+def pick_features(template: Template, named: frozenset[str] | None) -> frozenset[str] | None:
+    """The features the project gets: the ones --with `named`, else the ones ticked in a
+    checklist on a terminal, else none. None when the checklist was cancelled."""
+    if named is not None:
+        return named
+    if not template.features:
+        return frozenset()
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        return ask_features(template)
+    names = ", ".join(template.features)
+    step(f"no terminal, so no checklist: no features. --with <feature> adds one ({names}), now or in `fstack update`")
+    return frozenset()
+
+
 def _summary(template: Template, answers: Answers) -> str:
     parts = [template.name]
     parts += [f"api :{answers.api_port}"] if answers.api_port is not None else []
     parts += [f"web :{answers.web_port}"] if answers.web_port is not None else []
     parts += [f"pm {answers.pm}"] if answers.pm is not None else []
+    if template.features:
+        chosen = [name for name in template.features if name in answers.features]
+        parts.append(f"features {', '.join(chosen)}" if chosen else "no features")
     return " · ".join(parts)
 
 
@@ -107,17 +136,22 @@ def cmd_new(args: argparse.Namespace) -> int:
         return 1
     source = installed_source()
     template = source.template(args.template)
+    named = known_features(template, args.features, "--with") if args.features else None
 
     given = {key: getattr(args, key) for key in ANSWER_FLAGS}
     for key, value in given.items():
         if value is not None and key not in template.asks:
             warn(f"the {template.name} template doesn't use {ANSWER_FLAGS[key]}: ignored")
     asked = {key: value for key, value in given.items() if key in template.asks}
-    answers = Answers(names, **asked).with_defaults(template.asks)
-    tree = source.render(template, answers)
 
     print(f"\n  {styled('1', names.title)}  {styled('2', str(dest))}\n")
     # Ask before writing anything, so Ctrl-C leaves no half-made project.
+    features = pick_features(template, named)
+    if features is None:
+        fail("cancelled: nothing was written")
+        return 130
+    answers = Answers(names, **asked, features=features).with_defaults(template.asks)
+    tree = source.render(template, answers)
     has_env = "backend/.env.example" in tree
     if args.database_url and not has_env:
         warn(f"the {template.name} template has no backend/.env: --database-url ignored")

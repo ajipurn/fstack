@@ -9,6 +9,35 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### fstack
 
+- **A project gets only the features you pick.** The default template's Agents (`agents`),
+  Audio (`audio`) and Members & roles (`rbac`) are features. On a terminal, `fstack new`
+  shows a checklist of them with none ticked, before it writes anything. Enter with none
+  ticked makes the core alone. `--with <feature>`, which you can repeat, picks features
+  without the checklist. With neither a terminal nor `--with`, the project gets no
+  features, and `fstack new` says how to add one. A feature left out leaves none of its
+  files in the project, and its requirements leave `backend/pyproject.toml` (`av` and
+  `numpy` go with Audio). `.fstack.json` lists the project's `features`, and the
+  `files written` line of `fstack new` names them. A template lists its features in
+  `fstack-template.toml`, each a `[features.<name>]` table with `title`, `about`, `paths`,
+  `python` and `was`.
+- **`fstack update` keeps a project's features, and `--with` adds one.** Both template
+  versions are rendered with the project's features, so a feature it doesn't have never
+  comes in. `fstack update --with <feature>` adds one: its files come in as added, and
+  fstack prints `setup` for its requirements and `migrate` for its revisions. A feature the
+  project has already is named and left as it is. fstack can't remove a feature. A
+  `.fstack.json` without `features` (fstack 0.12.0 and older) gets the features whose
+  files the project last got from the template, where they are now or were before, so a
+  project made with 0.8.0 to 0.12.0 keeps Agents and Audio and gets no Members & roles. A
+  name in `--with` or `.fstack.json` that the template doesn't have stops the command,
+  which lists the ones it has.
+- **fstack has its first dependency, `questionary`.** It draws the checklist, and brings
+  `prompt_toolkit` and `wcwidth`. `uv tool upgrade fstack` installs them, and only
+  `fstack new` on a terminal imports them.
+- **`fstack update` says to migrate when a revision comes in as a moved file.** The
+  template can replace a revision with a similar one, which the update shows as `renamed`
+  (0.12.0's 0011 and the new 0014 are one such pair). The `migrate` hint now counts those
+  too. Without the template's `merge_heads`, the hint says to join Alembic's heads when
+  there is more than one, not two: each feature has a head of its own.
 - **`fstack update` upgrades fstack first.** Installed with `uv tool install` (not
   editable), it runs `uv tool upgrade fstack`, then the same `fstack update` again under the
   new version, so a project gets the newest template without a separate upgrade. A failed

@@ -12,7 +12,7 @@ from fstack.template import MANIFEST
 from fstack.update import MIGRATIONS
 
 # Every key a manifest may have. fstack ignores unknown keys, so a typo (`answer =`) fails here.
-MANIFEST_KEYS = {"description", "answers", "install", "next", "update"}
+MANIFEST_KEYS = {"description", "answers", "install", "next", "update", "features"}
 
 
 def manifest_problems(root: Path, name: str) -> list[str]:

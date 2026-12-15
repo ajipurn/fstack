@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,16 @@ import template_rules as rules
 from fstack import merge
 from fstack.answers import Answers, Names
 from fstack.source import installed_source
-from fstack.template import DEFAULT_TEMPLATE, MANIFEST, Template, as_text, load_template, template_names, templates_root
+from fstack.template import (
+    DEFAULT_TEMPLATE,
+    MANIFEST,
+    PYPROJECT,
+    Template,
+    as_text,
+    load_template,
+    template_names,
+    templates_root,
+)
 from fstack.update import MIGRATIONS
 
 ROOT = templates_root()
@@ -27,12 +37,14 @@ STANDARD_TASKS = {"help", "setup", "db-up", "db-down", "migrate", "dev", "check"
 
 
 @functools.cache
-def _render(name: str) -> tuple[Template, merge.Tree]:
-    """Template `name` and a project made from it, the way `fstack new` renders it."""
+def _render(name: str, features: frozenset[str] | None = None) -> tuple[Template, merge.Tree]:
+    """Template `name` and a project made from it with `features` (default: every one), the
+    way `fstack new` renders it."""
     template = load_template(ROOT, name)
     names = Names("demo-app", "demo_app", "Demo App")
     pm = "bun" if "pm" in template.asks else None
-    answers = Answers(names, 8123, 5123, "#ffbe25", pm, pm and "1.2.3")
+    chosen = frozenset(template.features) if features is None else features
+    answers = Answers(names, 8123, 5123, "#ffbe25", pm, pm and "1.2.3", chosen)
     return template, installed_source().render(template, answers.with_defaults(template.asks))
 
 
@@ -83,6 +95,58 @@ def test_the_default_templates_features_plug_in_on_both_sides():
     frontend = {m[1] for rel in tree if (m := re.fullmatch(r"frontend/src/features/([^/]+)/module\.ts", rel))}
     assert "backend/app/features/__init__.py" in tree
     assert backend == frontend == {"agents", "audio", "rbac"}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_feature_folder_is_a_feature_the_manifest_lists(name):
+    """A project can leave out only what the manifest lists: each backend/app/features/<f>/ is
+    a package (discover.py skips a folder without __init__.py) that a listed feature holds,
+    and each listed path is in the template."""
+    template, tree = _render(name)
+    folders = {m[1] for rel in tree if (m := re.match(r"backend/app/features/([^_/][^/]*)/", rel))}
+    for folder in sorted(folders):
+        assert f"backend/app/features/{folder}/__init__.py" in tree, f"{name}: {folder} has no __init__.py"
+        rel = f"backend/app/features/{folder}/__init__.py"
+        assert any(f.owns(rel) for f in template.features.values()), f"{name}: no feature in {MANIFEST} holds {folder}"
+    for feature in template.features.values():
+        for path in feature.paths:
+            assert any(rel == path or rel.startswith(f"{path}/") for rel in tree), f"{name}: {feature.name}'s {path} isn't there"
+
+
+def _requirements(tree: merge.Tree) -> list[str]:
+    return tomllib.loads(tree[PYPROJECT].data.decode("utf-8"))["project"]["dependencies"]
+
+
+def _subsets(name: str) -> list[frozenset[str]]:
+    """No feature, each one alone, and every one."""
+    features = list(load_template(ROOT, name).features)
+    return [frozenset(), *(frozenset({f}) for f in features), frozenset(features)]
+
+
+@pytest.mark.parametrize(
+    ("name", "features"),
+    [(n, s) for n in NAMES for s in _subsets(n)],
+    ids=lambda value: value if isinstance(value, str) else "+".join(sorted(value)) or "core",
+)
+def test_a_project_has_the_features_it_picks_and_no_other(name, features):
+    """Each picked feature's files, none of another's, the same core, and backend/pyproject.toml
+    without the requirements only the features left out need."""
+    template, whole = _render(name)
+    _, tree = _render(name, features)
+
+    def held(rel: str) -> str | None:
+        return next((f.name for f in template.features.values() if f.owns(rel)), None)
+
+    assert {rel for rel in tree if held(rel) is None} == {rel for rel in whole if held(rel) is None}
+    assert {rel for rel in tree if held(rel) is not None} == {rel for rel in whole if held(rel) in features}
+    if PYPROJECT in whole:
+        needed = {r for f in template.features.values() if f.name in features for r in f.python}
+        dropped = {r for f in template.features.values() for r in f.python} - needed
+        expected = [line for line in _requirements(whole) if re.match(r"[A-Za-z0-9._-]+", line)[0] not in dropped]
+        assert _requirements(tree) == expected
+        assert len(expected) == len(_requirements(whole)) - len(dropped), f"{name}: a feature's requirement isn't listed"
+    if name in ALEMBIC:
+        assert rules.alembic_problems(name, tree) == []
 
 
 @pytest.mark.parametrize("name", NAMES)
