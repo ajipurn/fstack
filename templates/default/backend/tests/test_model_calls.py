@@ -7,7 +7,7 @@ import io
 import os
 import socket
 import threading
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -58,6 +58,17 @@ def offline() -> Iterator[list[str]]:
         yield tried
 
 
+def run_offline(main: Coroutine[object, object, None]) -> list[str]:
+    """`main` run offline(), on an event loop made before it goes offline: on Windows a
+    loop's wake-up pipe is a loopback connection (socket.socketpair), which offline()
+    refuses. What offline() listed."""
+    with asyncio.Runner() as runner:
+        runner.get_loop()
+        with offline() as tried:
+            runner.run(main)
+    return tried
+
+
 def thread_name() -> str:
     return threading.current_thread().name
 
@@ -83,9 +94,7 @@ def test_a_member_has_only_a_few_calls_going_and_no_one_else_waits_for_them() ->
         assert "m:one" not in _model_calls._going
         assert await start_call(ONE, lambda: "again") == "again"
 
-    with offline() as tried:
-        asyncio.run(scenario())
-    assert tried == []
+    assert run_offline(scenario()) == []
     assert _model_calls._going == {}
 
 
@@ -98,9 +107,7 @@ def test_a_call_that_fails_gives_its_place_back() -> None:
             with pytest.raises(RuntimeError):
                 await start_call(ONE, fails)
 
-    with offline() as tried:
-        asyncio.run(scenario())
-    assert tried == []
+    assert run_offline(scenario()) == []
     assert _model_calls._going == {}
 
 
@@ -116,9 +123,7 @@ def test_model_calls_on_every_thread_leave_the_default_pool_free() -> None:
             release.set()
         assert await asyncio.gather(*busy) == [True] * (THREADS + 2)
 
-    with offline() as tried:
-        asyncio.run(scenario())
-    assert tried == []
+    assert run_offline(scenario()) == []
 
 
 @pytest.mark.parametrize(
@@ -155,7 +160,8 @@ def test_a_member_past_the_limit_gets_429_and_the_owner_does_not(
 
     key = keys.key_for([permission])
     monkeypatch.setitem(_model_calls._going, keys.holder(None, key)["member_id"], MEMBER_CALLS)
-    with offline() as tried, TestClient(create_app(database)) as api:
+    # The client's event loop is made first: see run_offline.
+    with TestClient(create_app(database)) as api, offline() as tried:
         refused = api.post(path, json=body, headers={"Authorization": f"Bearer {key}"})
         assert refused.status_code == 429
         assert refused.json() == {
