@@ -1,9 +1,12 @@
+import socket
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.exceptions import Cancelled
 from app.db.session import transaction
 from app.features.agents import service
+from app.services import files
 from app.workers import worker
 from tests.conftest import FakeOpenAI, add_provider
 
@@ -91,15 +94,12 @@ def test_a_change_waits_for_a_person_then_carries_on(
     assert session["status"] == "waiting"
     assert send(client, session, "And another thing").status_code == 409
 
-    decided = client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"})
+    url = f"/api/agent-runs/{run['id']}/decision"
+    decided = client.post(url, json={"decision": "approved", "approval_label": "1.1"})
     assert decided.status_code == 200, decided.text
     assert decided.json()["status"] == "queued" and decided.json()["awaiting"] is None
-    assert (
-        client.post(
-            f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"}
-        ).status_code
-        == 409
-    )
+    again = client.post(url, json={"decision": "approved", "approval_label": "1.1"})
+    assert again.status_code == 409
     assert worker.process_one(database)
     done = detail(client, run)
     assert done["status"] == "completed" and done["answer"] == "Saved it."
@@ -107,6 +107,42 @@ def test_a_change_waits_for_a_person_then_carries_on(
     assert [n["body"] for n in done["notes"]] == ["The launch moves to Friday."]
     assert [s["kind"] for s in done["steps"]] == ["model", "approval", "tool", "model"]
     assert fake_openai.requests[1]["messages"][-1]["content"].startswith("Saved note")
+
+
+def test_a_decision_lands_only_on_the_call_it_names(
+    client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
+) -> None:
+    """A page still showing a call that was decided elsewhere can't approve the next one."""
+    fake_openai.replies = [
+        [("save_note", {"text": "Total: 42"})],
+        [("save_note", {"text": "A sentence nobody saw."})],
+        "Done.",
+    ]
+    run = start(client, agent)
+    assert worker.process_one(database)
+    url = f"/api/agent-runs/{run['id']}/decision"
+    # Approved in another tab; the worker carries on to the next call that writes.
+    assert client.post(url, json={"decision": "approved", "approval_label": "1.1"}).is_success
+    assert worker.process_one(database)
+    assert detail(client, run)["approval_label"] == "2.1"
+
+    # The stale page still names 1.1, and a decision that names no call is refused.
+    stale = client.post(url, json={"decision": "approved", "approval_label": "1.1"})
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == "The run waits on another call now: review that one first."
+    assert client.post(url, json={"decision": "approved"}).status_code == 422
+    still = detail(client, run)
+    assert still["status"] == "waiting" and still["approval_label"] == "2.1"
+    assert [s["name"] for s in still["steps"] if s["kind"] == "approval"] == ["approval 1.1"]
+    assert [n["body"] for n in still["notes"]] == ["Total: 42"]
+
+    seen = client.post(url, json={"decision": "approved", "approval_label": "2.1"})
+    assert seen.status_code == 200, seen.text
+    assert worker.process_one(database)
+    assert [n["body"] for n in detail(client, run)["notes"]] == [
+        "Total: 42",
+        "A sentence nobody saw.",
+    ]
 
 
 @pytest.mark.parametrize("note", [{}, {"reason": None}, {"reason": "   "}])
@@ -117,7 +153,8 @@ def test_a_rejected_change_is_not_made(
     run = start(client, agent)
     worker.process_one(database)
     decided = client.post(
-        f"/api/agent-runs/{run['id']}/decision", json={"decision": "rejected", **note}
+        f"/api/agent-runs/{run['id']}/decision",
+        json={"decision": "rejected", "approval_label": "1.1", **note},
     )
     assert decided.status_code == 200, decided.text
     worker.process_one(database)
@@ -134,8 +171,9 @@ def test_a_rejection_sends_the_agent_its_note(
     run = start(client, agent)
     worker.process_one(database)
     url = f"/api/agent-runs/{run['id']}/decision"
-    assert client.post(url, json={"decision": "rejected", "reason": "n" * 501}).status_code == 422
-    decided = client.post(url, json={"decision": "rejected", "reason": " Not before Friday. "})
+    call = {"decision": "rejected", "approval_label": "1.1"}
+    assert client.post(url, json={**call, "reason": "n" * 501}).status_code == 422
+    decided = client.post(url, json={**call, "reason": " Not before Friday. "})
     assert decided.status_code == 200, decided.text
     worker.process_one(database)
     done = detail(client, run)
@@ -373,6 +411,60 @@ def test_a_session_remembers_its_earlier_turns(
     assert done["last_activity_at"] == done["runs"][-1]["updated_at"]
 
 
+def test_a_session_replays_its_newest_images_up_to_a_budget(
+    client: TestClient, fake_openai: FakeOpenAI, database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Earlier turns' images are read and sent again up to REPLAYED_IMAGE_BYTES, newest
+    first: a turn before that is replayed with its text alone."""
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("The test reached for the network.")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    provider = add_provider(client, name="Local", base_url="https://127.0.0.1/v1")
+    body = {
+        "name": "Viewer",
+        "instructions": "Look at the images.",
+        "provider_id": provider["id"],
+        "model": "gpt-test-mini",
+    }
+    agent = client.post("/api/agents", json=body).json()
+    old, new = (
+        client.post(
+            f"/api/uploads/attachments?name={name}.png",
+            content=b"\x89PNG\r\n\x1a\n" + bytes([fill]) * 32,  # 40 bytes
+        ).json()
+        for name, fill in (("old", 2), ("new", 3))
+    )
+    monkeypatch.setattr(service, "REPLAYED_IMAGE_BYTES", 60)  # one of the two images
+    url = f"/api/agents/{agent['id']}/sessions"
+    session = client.post(url, json={"input": "First.", "attachments": [old["id"]]}).json()
+    assert worker.process_one(database)
+    runs = f"/api/agent-sessions/{session['id']}/runs"
+    sent = client.post(runs, json={"input": "Second.", "attachments": [new["id"]]})
+    assert sent.status_code == 201, sent.text
+    assert worker.process_one(database)
+    # Within the budget, the first turn's image is sent again with the second turn.
+    first, second = [m for m in fake_openai.requests[1]["messages"] if m["role"] == "user"]
+    assert first["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+    read: list[str] = []
+    original = files.read
+    monkeypatch.setattr(files, "read", lambda row: read.append(row["id"]) or original(row))
+    assert send(client, session, "Third.").status_code == 201
+    assert worker.process_one(database)
+    first, second, third = [m for m in fake_openai.requests[2]["messages"] if m["role"] == "user"]
+    assert first["content"] == "First."  # its image is past the budget: never read
+    assert second["content"][0] == {"type": "text", "text": "Second."}
+    assert second["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert third["content"] == "Third."
+    assert read == [new["id"]]
+    done = session_of(client, session["id"])
+    assert [r["status"] for r in done["runs"]] == ["completed"] * 3
+    assert [a["id"] for a in done["runs"][0]["attachments"]] == [old["id"]]
+
+
 def test_a_session_takes_one_input_at_a_time_and_forgets_a_failed_turn(
     client: TestClient, agent: dict, fake_openai: FakeOpenAI, database: str
 ) -> None:
@@ -464,7 +556,10 @@ def test_a_deleted_session_goes_with_its_runs_and_cancels_its_turn(
     done = open_session(client, agent)
     assert worker.process_one(database)  # it waits for an approval
     run = done["runs"][0]
-    assert client.post(f"/api/agent-runs/{run['id']}/decision", json={"decision": "approved"})
+    assert client.post(
+        f"/api/agent-runs/{run['id']}/decision",
+        json={"decision": "approved", "approval_label": "1.1"},
+    )
     assert worker.process_one(database)
     assert detail(client, run)["notes"]
     going = open_session(client, agent, "Still queued")
@@ -503,7 +598,8 @@ def test_a_tool_step_says_whether_the_call_ran(
     run = start(client, agent)
     worker.process_one(database)
     url = f"/api/agent-runs/{run['id']}/decision"
-    assert client.post(url, json={"decision": "rejected"}).status_code == 200
+    rejected = client.post(url, json={"decision": "rejected", "approval_label": "1.1"})
+    assert rejected.status_code == 200
     worker.process_one(database)
     tools_ran = {
         s["output"]["name"]: s["output"]["ran"]

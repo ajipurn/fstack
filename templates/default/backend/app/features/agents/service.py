@@ -45,6 +45,10 @@ RUN_SUMMARY = (
     " r.error, r.approval_label, r.awaiting, r.job_id, r.created_at, r.updated_at,"
     " r.finished_at, j.status AS job_status"
 )
+# The most bytes of earlier turns' images a run reads and sends again (8 images at the
+# default APP_IMAGE_MAX_MB, more than a hosted provider takes in one request), so a long
+# session's images can't fill a worker's memory.
+REPLAYED_IMAGE_BYTES = 160 * 1024 * 1024
 
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
@@ -507,13 +511,22 @@ def run_detail(db: Connection, run_id: str) -> dict[str, Any]:
 
 
 def decide(
-    db: Connection, actor: dict[str, Any], run_id: str, decision: str, reason: str | None = None
+    db: Connection,
+    actor: dict[str, Any],
+    run_id: str,
+    decision: str,
+    reason: str | None = None,
+    *,
+    label: str,
 ) -> dict[str, Any]:
-    """Approve or reject the call a waiting run asks about, and queue it to carry on. The
-    approval keeps the sentence the person decided on, and a rejection's `reason`."""
+    """Approve or reject `label`, the call a waiting run asks about, and queue it to carry
+    on. The approval keeps the sentence the person decided on, and a rejection's `reason`."""
     run = _run_row(db, run_id)
     if run["status"] != "waiting" or not run["approval_label"]:
         raise Conflict("This run isn't waiting for an approval.")
+    if run["approval_label"] != label:
+        # The person saw another call: deciding this one would run a call nobody saw.
+        raise Conflict("The run waits on another call now: review that one first.")
     output = {"decision": decision, "by": actor["id"], "awaiting": run["awaiting"]}
     if decision == REJECTED and reason:
         output["reason"] = reason
@@ -665,7 +678,10 @@ def _earlier(
     db: Connection, run: dict[str, Any]
 ) -> list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]]:
     """The completed turns before `run` in its session, in order: each one's row, its images
-    (those still stored) and its journal. A turn that failed or was cancelled is left out."""
+    (those still stored) and its journal. A turn that failed or was cancelled is left out.
+    From the newest back, turns keep their images while those add up to
+    REPLAYED_IMAGE_BYTES at most; the first turn past it and every one before it are
+    replayed without theirs (their text and journals stay)."""
     where = "session_id=? AND seq<? AND status='completed'"
     params = (run["session_id"], run["seq"])
     rows = db.execute(
@@ -678,9 +694,13 @@ def _earlier(
         params,
     ).fetchall():
         journals[step["run_id"]][step["name"]] = loads(step["output"])
-    return [
-        (dict(row), _stored(db, loads(row["attachments"], [])), journals[row["id"]]) for row in rows
-    ]
+    left = REPLAYED_IMAGE_BYTES
+    replayed = []
+    for row in reversed(rows):
+        images = _stored(db, loads(row["attachments"], []))
+        left -= sum(int(image["bytes"]) for image in images)
+        replayed.append((dict(row), images if left >= 0 else [], journals[row["id"]]))
+    return replayed[::-1]
 
 
 def advance(payload: dict[str, Any], ctx: JobContext) -> Any:

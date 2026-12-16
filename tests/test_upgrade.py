@@ -35,7 +35,7 @@ def uv(monkeypatch: pytest.MonkeyPatch):
         raise Ran(args, env)
 
     monkeypatch.delenv(upgrade.UPGRADED, raising=False)
-    monkeypatch.setattr(upgrade.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(upgrade, "find", lambda name: f"/bin/{name}")
     monkeypatch.setattr(upgrade.subprocess, "run", run)
     monkeypatch.setattr(upgrade.os, "execve", execve)
     monkeypatch.setattr(upgrade.os, "name", "posix")

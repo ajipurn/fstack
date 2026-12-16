@@ -16,6 +16,8 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
+from fstack.tools import program
+
 # Like git's rename detection: a file the template removed and one it added count as a
 # move when at least this similar (by lines). Tiny files are too alike to tell apart.
 RENAME_SIMILARITY = 0.5
@@ -98,7 +100,7 @@ def merge_file(ours: bytes, base: bytes, theirs: bytes, labels: tuple[str, str, 
             path = Path(tmp) / name
             path.write_bytes(data)
             paths.append(str(path))
-        cmd = ["git", "merge-file", "-p"]
+        cmd = [program("git"), "merge-file", "-p"]
         for label in labels:
             cmd += ["-L", label]
         proc = subprocess.run([*cmd, *paths], capture_output=True)

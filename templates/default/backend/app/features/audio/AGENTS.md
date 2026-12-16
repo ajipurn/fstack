@@ -9,7 +9,8 @@ project's are in `../../../../AGENTS.md`, and the page's notes in
 - `routes.py`: `/api/audio`, the recordings, transcriptions and speech.
 - `uploads.py`: `POST /api/uploads/recordings`, the one route that takes a large body
   (up to `APP_AUDIO_MAX_MB`).
-- `service.py`: what the routes and the job do. `decode.py`: PyAV.
+- `service.py`: what the routes and the job do. `decode.py`: PyAV. `lanes.py`: the
+  threads an upload's decode and speech run on.
 - `tables.py`: `trans_recordings` and `trans_transcripts`, made by revision 0015
   (`backend/alembic/versions/audio/`), which adopts them in a database that has them.
 - `handlers.py`: the `audio.transcribe` job. `permissions.py`: `AudioPermission`,
@@ -25,6 +26,9 @@ project's are in `../../../../AGENTS.md`, and the page's notes in
   `speech`), with its waveform worked out once. Decoding takes a while, so it holds no
   transaction. Audio longer than `APP_AUDIO_MAX_MINUTES` is refused before anything is
   stored.
+- The routes run an upload's decode and speech on `lanes.py`'s threads, never
+  `asyncio.to_thread` (the playground, runs and Flows wait on those), one piece of a
+  person's at a time on each: their next waits until it ends.
 - Transcription and speech go through `app/llm/media.py`, the core's, which says which
   providers can (`media.why_not`). Each request is a row in `trans_llm_calls` under a
   reserved key, `:audio.transcribe` or `:audio.speech`.

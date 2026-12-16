@@ -9,7 +9,6 @@ import os
 import re
 import secrets
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +19,7 @@ from fstack.answers import ANSWER_FLAGS, HEX, Answers, Names, write_meta
 from fstack.output import FstackError, fail, ok, shown, step, styled, warn
 from fstack.source import installed_source
 from fstack.template import Template, known_features, write_tree
+from fstack.tools import find, program
 
 GENERATED = "generated"
 
@@ -81,7 +81,7 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
 def run(cmd: list[str], cwd: Path, label: str) -> bool:
     step(label)
     # By full path: Windows runs `pnpm.cmd` only when named, not as `pnpm`.
-    proc = subprocess.run([shutil.which(cmd[0]) or cmd[0], *cmd[1:]], cwd=cwd)
+    proc = subprocess.run([program(cmd[0]), *cmd[1:]], cwd=cwd)
     if proc.returncode != 0:
         fail(f"{label} failed ({' '.join(cmd)})")
         return False
@@ -180,16 +180,16 @@ def cmd_new(args: argparse.Namespace) -> int:
         for where, command in template.install:
             cmd = shlex.split(command.format_map(fields))
             label = " ".join(cmd) if where == "." else f"{where}: {' '.join(cmd)}"
-            if shutil.which(cmd[0]):
+            if find(cmd[0]):
                 run(cmd, dest / where, label)
             else:
                 warn(f"{cmd[0]} not found — skipped {label}")
 
-    if not args.no_git and shutil.which("git") and not (dest / ".git").exists():
-        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=dest)
-        subprocess.run(["git", "add", "-A"], cwd=dest)
+    if not args.no_git and (git := find("git")) and not (dest / ".git").exists():
+        subprocess.run([git, "init", "-q", "-b", "main"], cwd=dest)
+        subprocess.run([git, "add", "-A"], cwd=dest)
         subprocess.run(
-            ["git", "commit", "-q", "-m", f"chore: scaffold {names.slug} from fstack {__version__}"],
+            [git, "commit", "-q", "-m", f"chore: scaffold {names.slug} from fstack {__version__}"],
             cwd=dest,
         )
         ok("git repository initialised")

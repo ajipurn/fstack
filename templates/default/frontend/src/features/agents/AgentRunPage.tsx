@@ -100,8 +100,8 @@ function RunView({ agentId, runId }: { agentId: string; runId: string }) {
             task={task}
             model={{ name: r.provider ? `${r.provider} · ${r.model}` : r.model }}
             run={card}
-            onApprove={() => !decide.isPending && decide.mutate({ decision: "approved" })}
-            onReject={(_, reason) => !decide.isPending && decide.mutate({ decision: "rejected", reason })}
+            onApprove={(change) => !decide.isPending && decide.mutate({ decision: "approved", approval_label: change.id })}
+            onReject={(change, reason) => !decide.isPending && decide.mutate({ decision: "rejected", approval_label: change.id, reason })}
             onRestart={finished && canRun ? runAgain : undefined}
           />
           {r.status === "queued" && worker && !worker.online && (

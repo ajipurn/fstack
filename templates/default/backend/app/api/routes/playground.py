@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import Actor, DatabaseUrl, allowed
+from app.api.routes._model_calls import start_call
 from app.core.exceptions import AppError, Cancelled
 from app.core.permissions import Permission
 from app.schemas.models import PlaygroundChat
@@ -29,15 +30,14 @@ async def chat(body: PlaygroundChat, request: Request, url: DatabaseUrl, actor: 
     it: no new provider request or tool starts (one already sent finishes and is recorded)."""
     stop = threading.Event()
     source = "dashboard" if actor["id"] == "dashboard" else "api"
-    work = asyncio.ensure_future(
-        asyncio.to_thread(
-            playground.chat_turn,
-            body,
-            database_url=url,
-            source=source,
-            user_id=actor["id"],
-            stop=stop.is_set,
-        )
+    work = start_call(
+        actor,
+        playground.chat_turn,
+        body,
+        database_url=url,
+        source=source,
+        user_id=actor["id"],
+        stop=stop.is_set,
     )
     work.add_done_callback(lambda done: done.cancelled() or done.exception())
     while True:
@@ -77,7 +77,7 @@ async def chat_stream(body: PlaygroundChat, request: Request, url: DatabaseUrl, 
         finally:
             events.put(None)
 
-    threading.Thread(target=work, name="playground-stream", daemon=True).start()
+    start_call(actor, work)
 
     async def lines() -> AsyncIterator[bytes]:
         try:

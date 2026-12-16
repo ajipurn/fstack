@@ -54,5 +54,8 @@ class AgentRunCreate(Model):
 
 class AgentDecision(Model):
     decision: Literal["approved", "rejected"]
+    # The call decided on, as the run named it (its `approval_label`): a run that waits on
+    # another call by now answers 409, so a decision never lands on a call nobody saw.
+    approval_label: str = Field(min_length=1, max_length=40)
     # A rejection's note, which the agent reads with the news that the call didn't run.
     reason: str | None = Field(default=None, max_length=500)

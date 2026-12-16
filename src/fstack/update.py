@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import re
-import shutil
 import subprocess
 import tempfile
 from collections.abc import Collection
@@ -27,6 +26,7 @@ from fstack.source import (
     installed_source,
 )
 from fstack.template import DEFAULT_TEMPLATE, Template, known_features, read_entry, render_tree, snapshot
+from fstack.tools import find, program
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
 DEPENDENCY_FILES = {"backend/pyproject.toml", "frontend/package.json"}
@@ -98,7 +98,7 @@ def resolve_base(
     # it: use it until the project's first update.
     scaffold_meta = None
     if scaffold:
-        in_scaffold = subprocess.run(["git", "show", f"{scaffold[0]}:{META}"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        in_scaffold = subprocess.run([program("git"), "show", f"{scaffold[0]}:{META}"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         scaffold_meta = json_object(in_scaffold.stdout, f"{META} in the scaffold commit") if in_scaffold.returncode == 0 else None
     use_scaffold = bool(scaffold) and not from_rev and (meta is None or (scaffold_meta or {}).get("commit") == rev)
 
@@ -156,7 +156,7 @@ def update(
     root: Path, *, dry_run: bool = False, from_rev: str | None = None, allow_dirty: bool = False, add: Collection[str] = ()
 ) -> int:
     """Merge what the template gained into the project at `root`, and the features `add` names."""
-    if not shutil.which("git"):
+    if not find("git"):
         raise FstackError("git is required")
     if not root.is_dir():
         raise FstackError(f"{root} doesn't exist")

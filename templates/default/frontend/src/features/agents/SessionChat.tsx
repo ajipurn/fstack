@@ -152,8 +152,10 @@ export function SessionChat({
 
   function decide(message: AiChatMessage, body: { decision: "approved" } | { decision: "rejected"; reason: string }) {
     const run = runs[message.id];
-    if (!run) return;
-    decideRun(run.id, body).catch((error) => notify.error(errorMessage(error)));
+    // The call this reply's chip shows: the run as last read, which the chip was drawn from.
+    const label = run?.approval_label;
+    if (!run || !label) return;
+    decideRun(run.id, { ...body, approval_label: label }).catch((error) => notify.error(errorMessage(error)));
   }
 
   /** A reply's run and what it used: a live one's as last read, an earlier one's from the session. */

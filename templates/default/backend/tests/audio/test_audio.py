@@ -1,11 +1,14 @@
 import io
 import json
 import re
+import socket
+import threading
 import wave
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
+import av
 import httpx
 import numpy as np
 import pytest
@@ -259,6 +262,39 @@ def test_decoding_stops_once_past_the_limit_when_the_container_does_not_say(
         decode.extract_audio(source, dest, max_seconds=1.0)
     assert not dest.exists()
     assert 16000 < sum(decoded) < 2 * 16000
+
+
+def test_a_frame_too_long_to_resample_is_refused_before_the_resampler_sees_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file may claim a rate of 1 Hz: one frame of 65535 samples would then be resampled
+    whole into a billion samples, before the length check runs."""
+
+    def frame(samples: int, rate: int) -> av.AudioFrame:
+        made = av.AudioFrame.from_ndarray(
+            np.zeros((1, samples), dtype=np.int16), format="s16", layout="mono"
+        )
+        made.sample_rate = rate
+        return made
+
+    seen: list = []
+
+    class Resampler:
+        def __init__(self, **options) -> None:
+            pass
+
+        def resample(self, frame):
+            seen.append(frame)
+            return []
+
+    monkeypatch.setattr(decode.av, "AudioResampler", Resampler)
+    ordinary, huge = frame(4096, 8000), frame(65535, 1)
+    container = SimpleNamespace(
+        streams=[SimpleNamespace(type="audio")], decode=lambda stream: iter([ordinary, huge])
+    )
+    with pytest.raises(decode.AudioError):
+        list(decode._resampled(container, "s16", 16000))
+    assert len(seen) == 1 and seen[0] is ordinary
 
 
 def test_deleting_a_recording_takes_its_file_and_transcripts(
@@ -647,3 +683,37 @@ def test_recordings_page_with_an_offset_and_say_how_many(client: TestClient, dat
     page = client.get("/api/audio/recordings?limit=1&offset=2")
     assert [r["id"] for r in page.json()] == [made[0]["id"]]
     assert page.headers["X-Total-Count"] == "3"
+
+
+def test_uploads_and_speech_run_on_audios_own_threads(
+    client: TestClient, fake_audio: FakeAudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not on asyncio's default executor, which the playground, runs and Flows wait on."""
+    connects: list[object] = []
+
+    def offline(*args, **kwargs):
+        connects.append(args)
+        raise OSError("No network in this test.")
+
+    monkeypatch.setattr(socket.socket, "connect", offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    threads: list[str] = []
+
+    def watch(name: str) -> None:
+        original = getattr(service, name)
+
+        def watched(*args, **kwargs):
+            threads.append(threading.current_thread().name.rsplit("_", 1)[0])
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(service, name, watched)
+
+    watch("ingest")
+    watch("speak")
+    assert upload(client, tone(1.0)).status_code == 201
+    provider = add_provider(client, base_url="http://192.0.2.1/v1")
+    body = {"provider_id": provider["id"], "model": "tts-test", "text": "Hi", "voice": "alloy"}
+    response = client.post("/api/audio/speech", json=body)
+    assert response.status_code == 201, response.text
+    assert threads == ["audio-decode", "audio-speech"]
+    assert connects == []

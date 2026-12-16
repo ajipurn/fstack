@@ -97,7 +97,7 @@ def get_run(run_id: str, db: DB, _: Actor):
 
 @router.post("/agent-runs/{run_id}/decision", dependencies=[allowed(AgentPermission.RUN)])
 def decide(run_id: str, body: AgentDecision, db: DB, actor: Actor):
-    return service.decide(db, actor, run_id, body.decision, body.reason)
+    return service.decide(db, actor, run_id, body.decision, body.reason, label=body.approval_label)
 
 
 @router.post("/agent-runs/{run_id}/resume", dependencies=[allowed(AgentPermission.RUN)])

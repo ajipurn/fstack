@@ -5,7 +5,6 @@ fstack run some other way stays as it is."""
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -13,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from fstack.output import shown, step, warn
+from fstack.tools import find
 
 # Set for the run that follows an upgrade, so that run doesn't upgrade again.
 UPGRADED = "FSTACK_UPGRADED"
@@ -39,7 +39,7 @@ def upgrade_then_rerun(argv: Sequence[str], prefix: Path | None = None) -> None:
     (offline, no uv) warns and returns, and the installed fstack goes on."""
     if os.environ.get(UPGRADED) or not upgradable(Path(sys.prefix) if prefix is None else prefix):
         return
-    uv = shutil.which("uv")
+    uv = find("uv")
     if uv is None:
         warn("uv isn't on PATH, so fstack can't upgrade itself: updating with the installed fstack")
         return

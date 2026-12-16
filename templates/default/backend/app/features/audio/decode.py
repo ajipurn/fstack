@@ -18,6 +18,10 @@ import numpy as np
 RATE = 16_000
 STEP_S = 0.01
 PAUSE_S = 0.2
+# The longest one decoded frame may last. The resampler turns a frame into one frame whole,
+# so a file that claims a rate of 1 Hz would have one frame of 65535 samples come out as a
+# billion. Real codecs' frames last well under this (FLAC's largest, 8 s at 8 kHz).
+FRAME_MAX_S = 30
 
 
 class AudioError(ValueError):
@@ -57,6 +61,8 @@ def _resampled(container: Any, fmt: str, rate: int) -> Iterator[av.AudioFrame]:
         raise AudioError("The file has no audio stream.")
     resampler = av.AudioResampler(format=fmt, layout="mono", rate=rate)
     for frame in container.decode(stream):
+        if frame.samples > FRAME_MAX_S * frame.sample_rate:
+            raise AudioError("The audio has a frame too long to resample.")
         yield from resampler.resample(frame)
     yield from resampler.resample(None)
 

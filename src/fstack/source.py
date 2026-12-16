@@ -8,16 +8,16 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from fstack import merge
 from fstack.answers import Answers
-from fstack.output import FstackError, step
+from fstack.output import FstackError, shown, step
 from fstack.template import DEFAULT_TEMPLATE, TEMPLATES, Template, load_template, render_tree, templates_root
+from fstack.tools import find, program
 
 LEGACY_DIR = "template"  # where `default` lived before there were several templates
 
@@ -33,6 +33,7 @@ class Source:
     commit: str | None  # the commit `root` is from
     dirty: frozenset[str] = frozenset()  # templates with changes `commit` doesn't have
     files: frozenset[str] | None = None  # in a checkout: the files git doesn't ignore, relative to root
+    local: bool = False  # `repo` is this fstack's own checkout (editable install), not a URL
 
     def template(self, name: str) -> Template:
         return load_template(self.root, name)
@@ -48,7 +49,7 @@ class Source:
 
 
 def git_output(cwd: Path, *args: str) -> str:
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    proc = subprocess.run([program("git"), *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise FstackError(proc.stderr.strip() or f"git {' '.join(args)} failed")
     return proc.stdout.strip()
@@ -56,7 +57,7 @@ def git_output(cwd: Path, *args: str) -> str:
 
 def git_list(cwd: Path, *args: str) -> list[str]:
     """A NUL-separated git listing (`-z`), paths kept exactly."""
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+    proc = subprocess.run([program("git"), *args], cwd=cwd, capture_output=True)
     if proc.returncode != 0:
         raise FstackError(proc.stderr.decode(errors="replace").strip() or f"git {' '.join(args)} failed")
     return [p for p in proc.stdout.decode("utf-8", errors="surrogateescape").split("\0") if p]
@@ -65,7 +66,7 @@ def git_list(cwd: Path, *args: str) -> list[str]:
 def installed_source() -> Source:
     root = templates_root()
     checkout = root.parent
-    if (checkout / ".git").exists() and shutil.which("git"):  # editable install / run from the repo
+    if (checkout / ".git").exists() and find("git"):  # editable install / run from the repo
         try:
             commit = git_output(checkout, "rev-parse", "HEAD")
             changed = git_list(checkout, "status", "--porcelain", "-z", "--no-renames", "-uall", "--", TEMPLATES)
@@ -75,7 +76,7 @@ def installed_source() -> Source:
         # "XY templates/<name>/…": the templates with uncommitted changes
         dirty = frozenset(entry[3:].split("/")[1] for entry in changed if entry[3:].count("/") >= 2)
         files = frozenset(p.removeprefix(f"{TEMPLATES}/") for p in listed)
-        return Source(root, str(checkout), commit, dirty, files)
+        return Source(root, str(checkout), commit, dirty, files, local=True)
     try:  # `uv tool install git+…` records the URL and commit (PEP 610)
         raw = importlib.metadata.distribution("fstack").read_text("direct_url.json") or "{}"
         info = json.loads(raw)
@@ -97,7 +98,7 @@ def _cached_clone(url: str) -> Path:
 
 
 def _has_commit(gitdir: Path, rev: str) -> bool:
-    proc = subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"], cwd=gitdir, capture_output=True)
+    proc = subprocess.run([program("git"), "cat-file", "-e", f"{rev}^{{commit}}"], cwd=gitdir, capture_output=True)
     return proc.returncode == 0
 
 
@@ -108,7 +109,9 @@ def fstack_repo(source: Source, *revs: str) -> Path:
             "this fstack wasn't installed from git, so older templates can't be fetched; "
             "reinstall with `uv tool install git+https://github.com/ajipurn/fstack`"
         )
-    if Path(source.repo).is_dir():  # editable install: the checkout itself, never fetched into
+    # Only the editable install's own checkout: a URL read as a path would be relative to the
+    # current directory, i.e. whatever the project being updated puts there.
+    if source.local:  # editable install: the checkout itself, never fetched into
         gitdir = Path(source.repo)
         if missing := [rev for rev in revs if not _has_commit(gitdir, rev)]:
             raise FstackError(f"fstack revision {missing[0]!r} isn't in {gitdir}: pull it first (git -C {gitdir} pull)")
@@ -126,7 +129,7 @@ def fstack_repo(source: Source, *revs: str) -> Path:
 def check_not_older(gitdir: Path, base_rev: str, commit: str) -> None:
     """Refuse when the installed fstack doesn't contain the project's template: the update
     would undo template changes the project already has."""
-    proc = subprocess.run(["git", "merge-base", "--is-ancestor", base_rev, commit], cwd=gitdir, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    proc = subprocess.run([program("git"), "merge-base", "--is-ancestor", base_rev, commit], cwd=gitdir, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode == 1:
         raise FstackError(
             f"the installed fstack ({commit[:7]}) is older than this project's template ({base_rev[:7]}) "
@@ -137,13 +140,22 @@ def check_not_older(gitdir: Path, base_rev: str, commit: str) -> None:
 
 
 def extract(gitdir: Path, rev: str, dest: Path, *paths: str) -> bool:
-    """`git archive` of `rev` (optionally only `paths`) unpacked into `dest`."""
-    archive = subprocess.run(["git", "archive", "--format=tar", rev, *paths], cwd=gitdir, capture_output=True)
+    """`git archive` of `rev` (optionally only `paths`) unpacked into `dest`: its folders and
+    regular files, never a link. A project's scaffold commit is whoever made the clone's to
+    write, and on Python 3.12 before 3.12.11 and 3.13 before 3.13.4 a chain of symlinks gets
+    past tarfile's `data` filter and writes anywhere (CVE-2025-4517): with no link unpacked,
+    no path can lead through one, and none may name a place outside `dest` by itself."""
+    archive = subprocess.run([program("git"), "archive", "--format=tar", rev, *paths], cwd=gitdir, capture_output=True)
     if archive.returncode != 0:
         return False
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-        tar.extractall(dest, filter="data")
+        members = [member for member in tar.getmembers() if member.isfile() or member.isdir()]
+        for member in members:
+            name = PurePath(member.name)
+            if name.anchor or ".." in name.parts:
+                raise FstackError(f"{shown(member.name)} in {shown(rev)} leads outside the folder it's unpacked in: refusing to unpack it")
+        tar.extractall(dest, members=members, filter="data")
     return True
 
 

@@ -177,6 +177,16 @@ def test_failed_logins_are_throttled_per_ip(database: str) -> None:
         assert isinstance(auth.login(db, ACCESS_KEY, ip="198.51.100.7"), auth.Session)
 
 
+def test_each_logins_cleanup_reads_only_the_expired_attempts(database: str) -> None:
+    """Every login deletes the attempts older than the window, by an index: failed logins from
+    many addresses can fill the table, and each login must not read all of it."""
+    with transaction(database) as db:
+        plan = db.execute(
+            "EXPLAIN QUERY PLAN DELETE FROM sys_login_attempts WHERE attempted_at < ?", (0.0,)
+        ).fetchall()
+    assert any("USING INDEX ix_login_attempts_attempted_at" in row["detail"] for row in plan)
+
+
 def test_throttle_answers_429(anonymous: TestClient) -> None:
     for _ in range(auth.MAX_PER_IP):
         anonymous.post("/api/auth/login", json={"key": "guess"})

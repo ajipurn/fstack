@@ -188,7 +188,11 @@ export async function readRun(runId: string, signal: AbortSignal) {
   return run;
 }
 
-export const decideRun = (runId: string, body: { decision: "approved" } | { decision: "rejected"; reason: string }) =>
+/** A decision names the call it answers, the `approval_label` the person saw: once the run
+ * waits on another call, the API answers 409 instead of deciding that one. */
+export type Decision = { approval_label: string } & ({ decision: "approved" } | { decision: "rejected"; reason: string });
+
+export const decideRun = (runId: string, body: Decision) =>
   post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, body).then(setRun);
 
 export const cancelRun = (runId: string) => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/cancel`).then(setRun);
@@ -200,8 +204,7 @@ const reloadRun = (runId: string) => void queryClient.invalidateQueries({ queryK
 /** A rejection's `reason` reaches the agent with the news that the call didn't run. */
 export function useDecideAgentRun(runId: string) {
   return useMutation({
-    mutationFn: (body: { decision: "approved" } | { decision: "rejected"; reason: string }) =>
-      post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, body),
+    mutationFn: (body: Decision) => post<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}/decision`, body),
     onSuccess: setRun,
     onError: () => reloadRun(runId),
   });

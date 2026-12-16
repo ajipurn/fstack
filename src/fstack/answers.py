@@ -6,7 +6,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -15,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from fstack import __version__, merge
 from fstack.output import FstackError, is_control, shown
+from fstack.tools import find
 
 if TYPE_CHECKING:
     from fstack.template import Template
@@ -186,7 +186,7 @@ class Answers:
 
 
 def tool_version(tool: str) -> str | None:
-    exe = shutil.which(tool)
+    exe = find(tool)
     if not exe:
         return None
     try:

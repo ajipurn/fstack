@@ -89,6 +89,8 @@ login_attempts = sa.Table(
     sa.Column("ip", sa.String(45), nullable=False),
     sa.Column("attempted_at", sa.Double(), nullable=False),
     sa.Index("ix_login_attempts_ip", "ip", "attempted_at"),
+    # Every login deletes the attempts older than the window: by this, not the whole table.
+    sa.Index("ix_login_attempts_attempted_at", "attempted_at"),
     **MYSQL,
 )
 

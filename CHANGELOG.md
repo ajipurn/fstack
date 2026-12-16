@@ -5,6 +5,40 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased (minor)
+
+### fstack
+
+- **fstack runs only the programs it finds in absolute `PATH` folders.** git, uv, bun and
+  pnpm are looked up in `PATH`'s absolute folders alone and run by their full path, and
+  on Windows fstack sets `NoDefaultCurrentDirectoryInExePath` for what it starts, so a
+  `git.exe` or `uv.cmd` in the folder you run `fstack doctor`, `new`, `update` or
+  `upgrade` from no longer runs in their place.
+- **An install from a URL always updates from its cached clone**, never from a folder in
+  the project whose path reads like the install URL.
+- **`fstack update` unpacks only folders and regular files from a project's scaffold
+  commit**, and refuses a name that is absolute or holds `..`. A link in that commit can't
+  write outside the folder any more on the Python 3.12 and 3.13 releases whose tarfile
+  `data` filter lets one through.
+
+### Template (default)
+
+- **Login cleanup reads only the expired attempts.** Core revision 0019 indexes
+  `sys_login_attempts.attempted_at`, which every sign-in's cleanup filters on. After
+  `fstack update`, run `uv run tasks.py migrate`.
+- **Agents: a decision names the call it answers.** `POST
+  /api/agent-runs/{run_id}/decision` requires `approval_label`, the label of the call the
+  person reviewed, and refuses any other with 409, so a stale run page can't approve a
+  call nobody saw. The dashboard sends it; an API client that approves calls must too.
+- **Agents: a job replays earlier turns' images up to 160 MiB**, newest first; older turns
+  go without their images.
+- **Model calls a request waits on run on threads of their own**
+  (`app/api/routes/_model_calls.py`): runs and the Playground's chat and stream. A member
+  may have 4 going at once, and gets 429 past that; the owner's key has no such limit.
+- **Audio: an upload's decode and speech run on audio's own threads** (`lanes.py`), one
+  of a person's at a time on each, and a decoded frame longer than 30 seconds is refused
+  before it is resampled.
+
 ## 0.13.0 — 2026-12-15
 
 ### fstack

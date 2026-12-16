@@ -8,6 +8,7 @@ from app.api.deps import DB, Actor, DatabaseUrl, allowed
 from app.core.exceptions import Cancelled
 from app.db.session import transaction
 from app.features.audio import service
+from app.features.audio.lanes import SPEAKING
 from app.features.audio.permissions import AudioPermission
 from app.features.audio.schemas import SpeechCreate, TranscriptionCreate
 from app.services import files
@@ -88,10 +89,13 @@ def resume_transcription(transcript_id: str, db: DB, _: Actor):
 @router.post("/speech", status_code=201, dependencies=[allowed(AudioPermission.EDIT)])
 async def speech(body: SpeechCreate, request: Request, url: DatabaseUrl, actor: Actor):
     """Speech made while the request waits, kept as a recording. Closing the request stops
-    it: no new provider request or retry starts (one already sent finishes, and is kept)."""
+    it: no new provider request or retry starts (one already sent finishes, and is kept).
+    Made on audio's own threads, one request of a person's at a time (lanes.py)."""
     stop = threading.Event()
     work = asyncio.ensure_future(
-        asyncio.to_thread(
+        SPEAKING.run(
+            request,
+            actor,
             service.speak,
             body,
             actor=actor,

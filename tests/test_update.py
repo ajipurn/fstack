@@ -1,8 +1,12 @@
 """End to end: a throwaway fstack repo with a tiny template, projects made from it,
 then template changes merged back with `fstack update`."""
 
+import io
 import json
+import os
 import shutil
+import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -20,12 +24,13 @@ from helpers import (
     posix_only,
     rendered,
     template_commit,
+    write,
 )
 
 from fstack import __version__, cli, merge
 from fstack.answers import META, Answers, Names
 from fstack.output import FstackError
-from fstack.source import Source, _cached_clone
+from fstack.source import Source, _cached_clone, extract, fstack_repo
 from fstack.template import MANIFEST, load_template, read_entry, render_tree, write_tree
 from fstack.update import MERGE_HEADS, MIGRATIONS
 
@@ -255,6 +260,35 @@ def test_refetches_branch_names_from_a_remote_install(repo, tmp_path, monkeypatc
     assert (project / "README.md").read_text(encoding="utf-8") == "# Demo App\n\nv3\n"
 
 
+@posix_only
+def test_a_url_install_ignores_a_directory_named_like_the_url(tmp_path, monkeypatch):
+    # A project can track a bare repo at `https:/<host>/…`, which Path(url) finds in the cwd.
+    url = "https://192.0.2.1/fstack"
+    (tmp_path / "https:" / "192.0.2.1" / "fstack").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    cache = tmp_path / "cache" / "repo.git"
+    clones, cwds = [], []
+    monkeypatch.setattr("fstack.source._cached_clone", lambda u: clones.append(u) or cache)
+
+    def run(args, cwd=None, **kwargs):
+        cwds.append(Path(cwd))
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    def reached_outside(*args, **kwargs):
+        raise AssertionError(f"reached outside the test: {args!r}")
+
+    sha = "1" * 40
+    with monkeypatch.context() as m:
+        m.setattr("fstack.source.subprocess.run", run)
+        m.setattr("socket.socket.connect", reached_outside)
+        m.setattr("builtins.open", reached_outside)
+        gitdir = fstack_repo(Source(tmp_path / "templates", url, sha), sha)
+
+    assert gitdir == cache
+    assert clones == [url]
+    assert cwds and all(cwd == cache for cwd in cwds)
+
+
 def test_refuses_to_downgrade_with_an_older_fstack(repo, tmp_path, capsys):
     v1 = git(repo, "rev-parse", "HEAD")
     template_commit(repo, {"README.md": "# Fstack Starter\n\nv2\n"})
@@ -303,6 +337,86 @@ def test_unreadable_scaffold_commit_is_an_error(repo, tmp_path, monkeypatch, cap
 
     assert cli.main(["update", str(project)]) == 1
     assert "couldn't read the scaffold commit" in capsys.readouterr().err
+
+
+def guard_unpacking(monkeypatch, dest: Path) -> None:
+    """From here on, a link made, or a file opened outside `dest`, fails the test."""
+    real_open = tarfile.bltn_open
+
+    def no_link(*args, **kwargs):
+        pytest.fail(f"a link was made: {args}")
+
+    def inside_only(path, *args, **kwargs):
+        if dest.resolve() not in Path(path).resolve().parents:
+            pytest.fail(f"{path} was opened, outside {dest}")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "symlink", no_link)
+    monkeypatch.setattr(os, "link", no_link)
+    monkeypatch.setattr(tarfile, "bltn_open", inside_only)
+
+
+def unpacked(dest: Path) -> list[str]:
+    return sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*"))
+
+
+def entry(name: str, kind: bytes = tarfile.REGTYPE, linkname: str = "") -> tarfile.TarInfo:
+    info = tarfile.TarInfo(name)
+    info.type, info.linkname, info.size = kind, linkname, 1 if kind == tarfile.REGTYPE else 0
+    return info
+
+
+def crafted_archive(monkeypatch, *members: tarfile.TarInfo) -> None:
+    """`git archive` answers with `members`, as a crafted tree in a cloned project could make it."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for info in members:
+            tar.addfile(info, io.BytesIO(b"x") if info.isfile() else None)
+    done = subprocess.CompletedProcess([], 0, buf.getvalue(), b"")
+    monkeypatch.setattr("fstack.source.subprocess.run", lambda *args, **kwargs: done)
+
+
+@posix_only
+def test_extract_unpacks_folders_and_files_only(tmp_path, monkeypatch):
+    # A cloned project writes its own scaffold commit. On Python 3.12 before 3.12.11 and 3.13
+    # before 3.13.4 a chain of its symlinks gets past tarfile's `data` filter and writes
+    # anywhere (CVE-2025-4517): no link is unpacked, wherever it points.
+    project = tmp_path / "project"
+    write(project, {"README.md": "hi\n", "app/main.py": "x = 1\n"})
+    (project / "inside").symlink_to("README.md")
+    (project / "up").symlink_to(Path("..", "..", "outside"))
+    (project / "absolute").symlink_to(tmp_path / "outside")
+    git(tmp_path, "init", "-q", "-b", "main", str(project))
+    sha = commit(project, "chore: scaffold x from fstack 0.1.0")
+    dest = tmp_path / "unpacked"
+    guard_unpacking(monkeypatch, dest)
+
+    assert extract(project, sha, dest)
+    assert unpacked(dest) == ["README.md", "app", "app/main.py"]
+    assert not (tmp_path / "outside").exists()
+
+
+@pytest.mark.parametrize("kind", [tarfile.SYMTYPE, tarfile.LNKTYPE])
+def test_extract_unpacks_no_link_a_later_path_could_go_through(tmp_path, monkeypatch, kind):
+    crafted_archive(monkeypatch, entry("link", kind, "../outside"), entry("link/escape"), entry("ok.txt"))
+    dest = tmp_path / "unpacked"
+    guard_unpacking(monkeypatch, dest)
+
+    assert extract(tmp_path, "HEAD", dest)
+    assert unpacked(dest) == ["link", "link/escape", "ok.txt"]
+    assert (dest / "link").is_dir() and not (dest / "link").is_symlink()
+    assert not (tmp_path / "outside").exists()
+
+
+@pytest.mark.parametrize("name", ["../escape", "a/../../escape", "/escape"])
+def test_extract_refuses_a_name_that_leads_outside(tmp_path, monkeypatch, name):
+    crafted_archive(monkeypatch, entry("ok.txt"), entry(name))
+    dest = tmp_path / "unpacked"
+    guard_unpacking(monkeypatch, dest)
+
+    with pytest.raises(FstackError, match="leads outside the folder it's unpacked in"):
+        extract(tmp_path, "HEAD", dest)
+    assert unpacked(dest) == [] and not list(tmp_path.rglob("escape"))
 
 
 def test_pm_version_is_frozen_per_project(repo, tmp_path, monkeypatch):
