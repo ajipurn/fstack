@@ -38,6 +38,14 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **Audio: an upload's decode and speech run on audio's own threads** (`lanes.py`), one
   of a person's at a time on each, and a decoded frame longer than 30 seconds is refused
   before it is resampled.
+- **pui installs over HTTPS, with no SSH key.** Its repository, `ajipurn/pui`, is public
+  now: `frontend/package.json` takes it from `git+https://github.com/ajipurn/pui.git`, so
+  `bun install` needs no key that can read it. `check.yml` no longer loads the
+  `PUI_DEPLOY_KEY` secret (it gives `bun install` the job's own token, for GitHub's API
+  limits), and `frontend/Dockerfile` builds with a plain
+  `docker build frontend`, without `--ssh default`. After `fstack update`, run
+  `bun install` in `frontend/`; you may then delete the `PUI_DEPLOY_KEY` secret and the
+  project's deploy key on `ajipurn/pui`.
 
 ## 0.13.0 — 2026-12-15
 

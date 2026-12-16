@@ -23,13 +23,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - uses: oven-sh/setup-bun@v2
-      # pui (frontend) installs from the private ajipurn/pui repository over SSH: the
-      # PUI_DEPLOY_KEY secret holds the private half of a read-only deploy key on that repo.
-      - uses: webfactory/ssh-agent@v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.PUI_DEPLOY_KEY }}
       - run: cd backend && uv sync --locked
+      # bun fetches pui from GitHub's API, which limits unsigned requests per address;
+      # runners share theirs.
       - run: cd frontend && bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Migrate against real MySQL
         run: cd backend && uv run alembic upgrade heads
       - run: uv run tasks.py check

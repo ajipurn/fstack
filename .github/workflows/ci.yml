@@ -58,17 +58,15 @@ jobs:
       GIT_AUTHOR_EMAIL: ci@example.com
       GIT_COMMITTER_NAME: ci
       GIT_COMMITTER_EMAIL: ci@example.com
+      # bun fetches pui (frontend) from GitHub's API, which limits unsigned requests per
+      # address; runners share theirs.
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # fstack update reads templates from fstack's history
       - uses: astral-sh/setup-uv@v6
       - uses: oven-sh/setup-bun@v2
-      # pui (frontend) installs from the private ajipurn/pui repository over SSH: the
-      # PUI_DEPLOY_KEY secret holds the private half of a read-only deploy key on that repo.
-      - uses: webfactory/ssh-agent@v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.PUI_DEPLOY_KEY }}
       - run: uv tool install --editable .
       # No terminal here, so no checklist: a project has the features `flags` names, or none.
       - name: fstack new
