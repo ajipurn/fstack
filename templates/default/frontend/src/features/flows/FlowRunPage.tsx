@@ -10,9 +10,10 @@ import { ago, count, dateTime, ms, tokens, usd } from "../../lib/format";
 import { useHealth } from "../../lib/hooks";
 import { Card, CodeBlock, CopyButton, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SectionHeader, TablePager, useLocalTable } from "../../ui";
 import { ArrowRotateRight, Sparkles, TrashBin, TriangleExclamation, Xmark } from "../../ui/icons";
+import { FlowDiagram, type NodeState } from "./FlowDiagram";
 import { isMoving, useCancelFlowRun, useDeleteFlowRun, useFlowRun, useResumeFlowRun } from "./hooks";
 import { RunStatusChip } from "./RunStatusChip";
-import type { FlowCall, FlowCheckpoint, FlowRunDetail } from "./types";
+import type { FlowCall, FlowCheckpoint, FlowRunDetail, FlowRunStatus } from "./types";
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
@@ -137,7 +138,30 @@ function ResumeCard({ run }: { run: FlowRunDetail }) {
   );
 }
 
-/** The steps that finished, in order: a row opens what the step returned. */
+const WAITING: NodeState = { label: "Waiting", tone: "neutral", faint: true };
+const DONE: NodeState = { label: "Done", tone: "ok" };
+
+/** How the nodes a run is at stand, by the run's status. */
+const CURRENT: Record<Exclude<FlowRunStatus, "queued">, NodeState> = {
+  running: { label: "Running", tone: "info", pulse: true },
+  completed: DONE,
+  failed: { label: "Failed", tone: "danger" },
+  cancelled: { label: "Stopped", tone: "neutral" },
+  interrupted: { label: "Stopped", tone: "warn" },
+};
+
+/** How a node stands in the run. In a loop it can finish more than once. A run queued to
+ *  resume still names the nodes it stopped at, and is at none. */
+function nodeState(run: FlowRunDetail, node: string): NodeState {
+  const finished = run.checkpoints.filter((checkpoint) => checkpoint.node === node).length;
+  if (run.status !== "queued" && run.current_nodes.includes(node)) return CURRENT[run.status] ?? WAITING;
+  if (finished) return finished > 1 ? { ...DONE, label: `Done ${finished} times` } : DONE;
+  if (isMoving(run.status)) return WAITING;
+  return { ...WAITING, label: run.status === "completed" ? "Not run" : "Not finished" };
+}
+
+/** The run's steps, drawn and then listed in the order they finished: a finished node, or its
+ *  row, opens what the step returned. */
 function Checkpoints({ run }: { run: FlowRunDetail }) {
   const [open, setOpen] = useState<string | null>(null);
   const columns = useMemo(() => checkpointColumns(run), [run]);
@@ -145,9 +169,19 @@ function Checkpoints({ run }: { run: FlowRunDetail }) {
   // The last step opened stays on screen while the drawer slides out.
   const last = useDrawerItem(open);
   const shown = run.checkpoints.find((checkpoint) => checkpoint.id === last);
+  // A node that finished more than once opens its last time.
+  const opener = (node: string) => {
+    const latest = run.checkpoints.findLast((checkpoint) => checkpoint.node === node);
+    return latest && (() => setOpen(latest.id));
+  };
   return (
     <section>
       <SectionHeader title="Steps" meta={`${count(run.checkpoints.length)} finished`} />
+      {run.graph && (
+        <Panel className="mb-3">
+          <FlowDiagram graph={run.graph} label="Steps of this run" stateOf={(node) => nodeState(run, node)} onOpen={opener} />
+        </Panel>
+      )}
       <Panel footer={<TablePager label="Steps pages" pager={list.pager} total={list.total} />}>
         <DataTable
           aria-label="Steps"

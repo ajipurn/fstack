@@ -255,7 +255,8 @@ features: a project has the ones picked with [`fstack new`](#fstack-new).
 - **Agents**: tool-using runs on an input with images, a journal that survives restarts,
   and approval for tools that change something
 - **Flows**: multi-step model work in code on llmfy's FlowEngine (steps in order, side by
-  side and joined, by condition), each step a prompt run, resumable from what finished
+  side and joined, by condition), drawn as a diagram, each step a prompt run, resumable from
+  what finished
 - **Audio**: a recordings library with a waveform player, transcription with word times,
   and text-to-speech
 - **Prompts**: versions, editor, diff, publish and activate

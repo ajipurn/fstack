@@ -42,6 +42,22 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **A module imported only for what it does has to be listed in `sideEffects`**
   (`frontend/package.json`), or the build leaves it out. If your project has an
   `import "./x"` of its own, add that file; stylesheets are covered.
+- **Flows runs on llmfy 0.14** (`>=0.14,<0.15`). Your flows run as before: `run.engine`
+  already gave each plain node a thread of its own, which llmfy now does too. If your own
+  code uses llmfy outside `run.engine`, read its 0.13 and 0.14 release notes: a plain node
+  gets a copy of the state, and its `timeout` now applies. After `fstack update`, run
+  `uv sync` in `backend/`.
+- **Flows are drawn.** A flow's page shows its steps as a diagram (side by side, joined, by
+  condition with what the condition returns, looping back), and a run's page the same with
+  how each step stands: done, running, failed, stopped. A finished step opens what it
+  returned. It is for reading: flows stay in code, and the diagram is read from their
+  `build` (`GET /api/flows/{name}/graph`), so nothing of yours has to change. A run keeps the
+  graph it ran, and runs from before this show none. A flow whose condition fails now says
+  which node's it was. `START` and `END` now come from
+  `app.features.flows.flow`, as `digest.py` has them: a `build` that still imports them from
+  llmfy works, but makes the API load llmfy and every provider SDK the first time that flow
+  is opened. Revision 0021 (branch `flows`) adds two columns to `trans_flow_runs`: after
+  `fstack update`, run `uv run tasks.py migrate`.
 - **`GET /api/models` answers faster**: pydantic writes its JSON, not FastAPI's encoder.
 
 ## 0.14.0 — 2026-12-16

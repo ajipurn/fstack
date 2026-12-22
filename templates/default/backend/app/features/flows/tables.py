@@ -1,5 +1,5 @@
-"""Flows' tables, on the one metadata (app/db/tables.py). Revision 0018
-(alembic/versions/flows/) makes them."""
+"""Flows' tables, on the one metadata (app/db/tables.py). Revisions 0018 and 0021
+(alembic/versions/flows/) make them."""
 
 import sqlalchemy as sa
 
@@ -7,7 +7,10 @@ from app.db.tables import MYSQL, large_text, metadata, ts
 
 # A run of a flow (`flow`, its name in catalog.FLOWS) on an input, with the provider and
 # model every model call of the run uses. One job (`job_id`) carries it, and a resume
-# requeues that job, so the run's calls in trans_llm_calls are the job's.
+# requeues that job, so the run's calls in trans_llm_calls are the job's. `graph` is the
+# flow's as the run was queued, then that of the engine it ran on, so a later change to its
+# code leaves its drawing as it ran; `current_nodes` are those running, or where the run
+# failed or stopped.
 flow_runs = sa.Table(
     "trans_flow_runs",
     metadata,
@@ -19,6 +22,8 @@ flow_runs = sa.Table(
     sa.Column("status", sa.String(20), nullable=False),
     sa.Column("output", large_text(), nullable=True),  # JSON: its final state
     sa.Column("error", sa.String(1000), nullable=True),
+    sa.Column("graph", large_text(), nullable=True),  # JSON: graph.Graph
+    sa.Column("current_nodes", large_text(), nullable=True),  # JSON list[str]
     sa.Column("job_id", sa.String(80), nullable=True),
     sa.Column("created_by", sa.String(80), nullable=True),
     ts("created_at"),

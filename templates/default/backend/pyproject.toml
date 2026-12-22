@@ -20,7 +20,7 @@ dependencies = [
     "openai>=3.46,<4",
     "av>=19,<20",
     "numpy>=2.5,<3",
-    "llmfy>=0.12,<0.13",  # Flows' FlowEngine only; model calls go through runs.run_prompt
+    "llmfy>=0.14,<0.15",  # Flows' FlowEngine only; model calls go through runs.run_prompt
     "tzdata>=2025.2",  # zone data for zoneinfo where the system has none (slim images)
 ]
 

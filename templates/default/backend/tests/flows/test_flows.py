@@ -362,13 +362,14 @@ def test_each_flow_has_its_own_url_safe_name_and_its_prompt_files() -> None:
 
 def test_the_api_and_the_worker_start_without_llmfy() -> None:
     """`import llmfy` loads every provider SDK it finds, which the app loads only when it
-    calls one: the catalog's flows import llmfy inside `build` (flow.py)."""
+    calls one: the catalog's flows import it nowhere (flow.py), and drawing one doesn't."""
     loaded = subprocess.run(
         [
             sys.executable,
             "-c",
             "import sys, app.main, app.workers.worker\n"
-            "from app.features.flows import catalog, handlers, prompts, routes\n"
+            "from app.features.flows import catalog, graph, handlers, prompts, routes\n"
+            "assert all(graph.read(flow) for flow in catalog.FLOWS)\n"
             "print(sorted(m for m in ('llmfy', 'openai', 'anthropic') if m in sys.modules))",
         ],
         cwd=Path(__file__).resolve().parents[2],

@@ -4,12 +4,13 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useCan } from "../../app/session";
 import { errorMessage } from "../../lib/api";
 import { useProviders } from "../../lib/hooks";
-import { Empty, PageHeader, PageSkeleton, Panel, type ModelRef } from "../../ui";
+import { Empty, PageHeader, PageSkeleton, Panel, PanelSkeleton, type ModelRef } from "../../ui";
 import { ArrowLeft, Play } from "../../ui/icons";
+import { FlowDiagram } from "./FlowDiagram";
 import { FlowFields } from "./FlowFields";
 import { FlowRuns } from "./FlowRuns";
 import { draftOf, inputFields, inputOf, type InputDraft } from "./form";
-import { useFlows, useStartFlowRun } from "./hooks";
+import { useFlowGraph, useFlows, useStartFlowRun } from "./hooks";
 import type { FlowSummary } from "./types";
 
 export function FlowPage() {
@@ -45,6 +46,7 @@ function FlowView({ flow }: { flow: FlowSummary }) {
         <ArrowLeft /> Flows
       </Link>
       <PageHeader title={flow.title} eyebrow={<span className="mono">{flow.name}</span>} description={flow.about} />
+      <Steps flow={flow} />
       <div className="mb-6 grid grid-cols-1 items-start gap-3 empty:hidden lg:grid-cols-[minmax(0,1fr)_18rem]">
         {canRun && <RunForm flow={flow} />}
         {flow.prompts.length > 0 && (
@@ -65,6 +67,28 @@ function FlowView({ flow }: { flow: FlowSummary }) {
       </div>
       <FlowRuns flow={flow.name} title="Runs" empty="Run the flow above: each run shows its steps, what they returned and what they cost." />
     </>
+  );
+}
+
+/** The flow's nodes and edges, as its code has them now. */
+function Steps({ flow }: { flow: FlowSummary }) {
+  const graph = useFlowGraph(flow.name);
+  if (graph.isPending) {
+    return (
+      <div className="mb-3">
+        <PanelSkeleton rows={3} />
+      </div>
+    );
+  }
+  if (graph.isError) return null;
+  return (
+    <Panel title="Steps" className="mb-3">
+      {graph.data ? (
+        <FlowDiagram graph={graph.data} label={`Steps of ${flow.title}`} />
+      ) : (
+        <p className="p-4 text-xs text-muted">These steps can't be drawn. The API's log says why.</p>
+      )}
+    </Panel>
   );
 }
 

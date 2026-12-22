@@ -13,6 +13,11 @@ export type FlowSummary = {
   last_run_at: string | null;
 };
 
+/** GET /flows/{name}/graph: the flow as its code has it now. Edges name the nodes, and
+ * `__start__` and `__end__`; `when` is what the source's condition returns to take the edge,
+ * null for one always taken. */
+export type FlowGraph = { nodes: string[]; edges: { source: string; target: string; when: string | null }[] };
+
 /** A run whose job stopped part-way shows how (`interrupted`, `failed`, `cancelled`) and is
  * `resumable`; so is one whose node failed (`failed`). */
 export type FlowRunStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
@@ -73,11 +78,15 @@ export type FlowCall = {
 };
 
 /** GET /flows/runs/{id}: the whole input, the final state (`output`, null until it
- * completes), its checkpoints and calls. */
+ * completes), its checkpoints and calls. `graph` is the flow's when the run was queued or
+ * resumed (null for an older run, or a flow that can't be drawn), and `current_nodes` those
+ * running, or where the run failed or stopped. */
 export type FlowRunDetail = Omit<FlowRunSummary, "preview"> & {
   input: Record<string, unknown>;
   output: Record<string, unknown> | null;
   provider: string | null;
+  graph: FlowGraph | null;
+  current_nodes: string[];
   checkpoints: FlowCheckpoint[];
   calls: FlowCall[];
 };

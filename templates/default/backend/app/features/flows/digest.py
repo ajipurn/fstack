@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from pydantic import Field
 
-from app.features.flows.flow import Flow, Run
+from app.features.flows.flow import END, START, Flow, Run
 from app.schemas.models import Model
 
 if TYPE_CHECKING:
@@ -26,8 +26,6 @@ class Digest(TypedDict, total=False):
 
 
 def build(run: Run) -> "FlowEngine":
-    from llmfy import END, START  # here, not at the top: see flow.py
-
     def summarize(state: Digest) -> Digest:
         return {"summary": run.ask("flow-digest-summary", {"text": state["text"]}).text}
 

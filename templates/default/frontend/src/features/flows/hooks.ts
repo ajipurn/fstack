@@ -3,10 +3,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, del, get, getPage, post } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
-import type { FlowRunCreate, FlowRunDetail, FlowRunStatus, FlowRunSummary, FlowSummary } from "./types";
+import type { FlowGraph, FlowRunCreate, FlowRunDetail, FlowRunStatus, FlowRunSummary, FlowSummary } from "./types";
 
 const flowKeys = {
   flows: ["flows"] as const,
+  graph: (flow: string) => ["flow-graph", flow] as const,
   /** Every list of runs: one flow's, or ("") every flow's. */
   runs: ["flow-runs"] as const,
   flowRuns: (flow: string) => ["flow-runs", flow] as const,
@@ -20,6 +21,10 @@ export const isMoving = (status: FlowRunStatus) => status === "queued" || status
 
 /** The catalog: flows are code, so it changes only with their run counts. */
 export const useFlows = (enabled = true) => useQuery({ queryKey: flowKeys.flows, queryFn: () => get<FlowSummary[]>("/flows"), enabled });
+
+/** What the flow's page draws; null when the API can't read it from the code. */
+export const useFlowGraph = (flow: string) =>
+  useQuery({ queryKey: flowKeys.graph(flow), queryFn: () => get<FlowGraph | null>(`/flows/${encodeURIComponent(flow)}/graph`) });
 
 /** A page of runs, newest first, of one flow or (`flow` "") of every flow, and how many there
  *  are. Polled while one of them moves. */

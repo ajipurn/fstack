@@ -30,6 +30,8 @@ const run = (id: string, patch: Partial<FlowRunDetail>): FlowRunDetail => ({
   updated_at: at,
   finished_at: later(3),
   usage: { calls: 1, input_tokens: 120, output_tokens: 40, cost_usd: null },
+  graph: null,
+  current_nodes: [],
   input: { text: "Quarterly notes" },
   output: { text: "Quarterly notes", summary: "Short." },
   checkpoints: [
@@ -142,6 +144,51 @@ it("offers Resume once the run stopped part-way", async () => {
   await act(async () => button(host, "Resume")!.click());
   await settle();
   expect(requests).toEqual(["POST /api/flows/runs/stopped/resume"]);
+});
+
+const DRAWN = {
+  nodes: ["summarize", "headline", "key_points"],
+  edges: [
+    { source: "__start__", target: "summarize", when: null },
+    { source: "summarize", target: "headline", when: null },
+    { source: "summarize", target: "key_points", when: null },
+    { source: "headline", target: "__end__", when: null },
+    { source: "key_points", target: "__end__", when: null },
+  ],
+};
+/** The diagram's nodes, each with how it stands, without Start and End. */
+const drawnNodes = () =>
+  [...host.querySelectorAll("figure li")].map((li) => li.textContent!.replace(/, then .*/, "")).filter((text) => text !== "Start" && text !== "End");
+
+it.each([
+  ["running", ["headline", "key_points"], ["summarize, Done", "headline, Running", "key_points, Running"]],
+  ["failed", ["key_points"], ["summarize, Done", "headline, Not finished", "key_points, Failed"]],
+  ["cancelled", ["headline"], ["summarize, Done", "headline, Stopped", "key_points, Not finished"]],
+  // Queued to resume: it is at none of the nodes it stopped at.
+  ["queued", ["key_points"], ["summarize, Done", "headline, Waiting", "key_points, Waiting"]],
+  ["completed", [], ["summarize, Done", "headline, Not run", "key_points, Not run"]],
+] as const)("draws how each node of a %s run stands", async (status, current, expected) => {
+  runs.drawn = run("drawn", { status, graph: DRAWN, current_nodes: [...current] });
+  await render("drawn");
+  expect(drawnNodes()).toEqual(expected);
+});
+
+it("opens a finished node's last result from the diagram, and no other node", async () => {
+  const [first] = runs.done.checkpoints;
+  const again = { ...first, id: "c2", step: 2, updates: { summary: "Shorter." }, created_at: later(2) };
+  runs.drawn = run("drawn", { graph: DRAWN, checkpoints: [first, again] });
+  await render("drawn");
+  const nodes = [...host.querySelectorAll<HTMLButtonElement>("figure button")];
+  expect(nodes.map((node) => node.textContent)).toEqual(["summarize, Done 2 times, then headline, key_points"]);
+  await act(async () => nodes[0].click());
+  await settle();
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('"summary": "Shorter."');
+});
+
+it("shows a run with no graph without a diagram", async () => {
+  await render("done");
+  expect(host.querySelector("figure")).toBeNull();
+  expect(host.textContent).toContain("summarize");
 });
 
 it("lists each finished step, opens what it returned, and calls an unpriced run so", async () => {

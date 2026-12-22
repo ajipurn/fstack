@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../../lib/query";
 import { signIn } from "../../test/session";
 import { FlowPage } from "./FlowPage";
-import type { FlowRunDetail, FlowSummary } from "./types";
+import type { FlowGraph, FlowRunDetail, FlowSummary } from "./types";
 
 vi.mock("../../lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -38,6 +38,8 @@ const RUN: FlowRunDetail = {
   updated_at: at,
   finished_at: null,
   usage: { calls: 0, input_tokens: 0, output_tokens: 0, cost_usd: null },
+  graph: null,
+  current_nodes: [],
   input: { text: "Quarterly notes" },
   output: null,
   checkpoints: [],
@@ -49,11 +51,14 @@ let root: Root;
 let posted: unknown[];
 /** What POST /flows/digest/runs answers. */
 let answer: () => Response;
+/** What GET /flows/digest/graph answers. */
+let graph: FlowGraph | null;
 
 beforeEach(() => {
   signIn();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   posted = [];
+  graph = null;
   answer = () => Response.json(RUN, { status: 201 });
   vi.stubGlobal(
     "fetch",
@@ -63,6 +68,7 @@ beforeEach(() => {
         return answer();
       }
       if (url.startsWith("/api/flows/runs")) return Response.json([], { headers: { "X-Total-Count": "0" } });
+      if (url === "/api/flows/digest/graph") return Response.json(graph);
       if (url === "/api/flows") return Response.json([DIGEST]);
       if (url === "/api/providers") return Response.json([{ id: "p1", name: "OpenAI", kind: "openai", base_url: "", enabled: true, models: ["gpt-5.4-mini"] }]);
       if (url === "/api/providers/p1/models") return Response.json([{ id: "gpt-5.4-mini", name: null, context: null, input: null, output: null, reasoning: false }]);
@@ -100,6 +106,9 @@ async function render() {
   await settle();
 }
 
+/** The graph is asked for once the flow is there, so it comes later than the page. */
+const drawn = () => act(async () => void (await vi.waitFor(() => expect(host.textContent).toContain("Steps"))));
+
 const run = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Run flow")!;
 async function type(text: string) {
   const field = host.querySelector("textarea")!;
@@ -131,4 +140,30 @@ it("shows on the form why the API turned the input down, until the input changes
   expect(host.querySelector("[data-where]")).toBeNull();
   await type("Quarterly notes, again");
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("draws the flow's nodes, where each leads and what a condition returns to take an edge", async () => {
+  graph = {
+    nodes: ["write", "review"],
+    edges: [
+      { source: "__start__", target: "write", when: null },
+      { source: "write", target: "review", when: null },
+      { source: "review", target: "write", when: "needs work" },
+      { source: "review", target: "__end__", when: "__end__" },
+    ],
+  };
+  await render();
+  await drawn();
+  const figure = host.querySelector('figure[aria-label="Steps of Digest"]')!;
+  expect([...figure.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Start, then write", "write, then review", "review, then write on needs work, End", "End"]);
+  expect(figure.querySelector("[title='needs work']")).not.toBeNull();
+  expect(figure.querySelectorAll("button")).toHaveLength(0); // nothing to open, or to edit
+});
+
+it("says so when the flow can't be drawn, and still offers to run it", async () => {
+  await render();
+  await drawn();
+  expect(host.querySelector("figure")).toBeNull();
+  expect(host.textContent).toContain("These steps can't be drawn.");
+  expect(run()).toBeDefined();
 });

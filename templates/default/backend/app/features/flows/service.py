@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from app.core.exceptions import Cancelled, Conflict, NotFound, Unprocessable
 from app.core.utils import dumps, loads, stamp, uid
 from app.db.session import Connection, transaction
-from app.features.flows import catalog
+from app.features.flows import catalog, graph
 from app.features.flows.flow import STOPPED, Flow, Run
 from app.features.flows.schemas import FlowRunCreate
 from app.llm.errors import scrub
@@ -64,6 +64,14 @@ def list_flows(db: Connection) -> list[dict[str, Any]]:
     ]
 
 
+def flow_graph(name: str) -> graph.Graph | None:
+    """The flow's nodes and edges as its code has them now; None when they can't be read."""
+    flow = _flow(name)
+    if flow is None:
+        raise NotFound(f"There's no flow named {name}.")
+    return graph.read(flow)
+
+
 def _problems(invalid: ValidationError) -> str:
     return "; ".join(
         f"{'.'.join(str(p) for p in error['loc']) or 'input'}: {error['msg']}"
@@ -84,15 +92,17 @@ def start(db: Connection, actor: dict[str, Any], name: str, body: FlowRunCreate)
     if not provider["enabled"]:
         raise Conflict(f"Provider '{provider['name']}' is disabled.")
     run_id = uid()
+    drawn = graph.read(flow)
     job = jobs.enqueue(db, JOB_KIND, {"run_id": run_id}, actor["id"])
     now = stamp()
     db.execute(
-        "INSERT INTO trans_flow_runs (id, flow, input, provider_id, model, status, job_id,"
-        " created_by, created_at, updated_at) VALUES (?,?,?,?,?,'queued',?,?,?,?)",
+        "INSERT INTO trans_flow_runs (id, flow, input, graph, provider_id, model, status, job_id,"
+        " created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,'queued',?,?,?,?)",
         (
             run_id,
             name,
             dumps(state),
+            dumps(drawn) if drawn else None,
             body.provider_id,
             body.model,
             job["id"],
@@ -142,7 +152,7 @@ def list_runs(
 
 def _row(db: Connection, run_id: str) -> dict[str, Any]:
     row = db.execute(
-        f"SELECT {SUMMARY}, r.input, r.output FROM trans_flow_runs r"
+        f"SELECT {SUMMARY}, r.input, r.output, r.graph, r.current_nodes FROM trans_flow_runs r"
         " LEFT JOIN trans_jobs j ON j.id = r.job_id WHERE r.id=?",
         (run_id,),
     ).fetchone()
@@ -152,13 +162,17 @@ def _row(db: Connection, run_id: str) -> dict[str, Any]:
 
 
 def run_detail(db: Connection, run_id: str) -> dict[str, Any]:
-    """The run with its input, output, checkpoints (oldest first, what each node returned
-    without the whole state) and its model calls (its job's, every attempt's)."""
+    """The run with its input, output, its flow's graph (None for a run older than the
+    column), the nodes it is at (running now, or where it failed or stopped), checkpoints
+    (oldest first, what each node returned without the whole state) and its model calls
+    (its job's, every attempt's)."""
     row = _row(db, run_id)
     item = _public(row, calls.by_job(db, [row["job_id"]])[row["job_id"]])
     del item["preview"]
     item["input"] = loads(row["input"], {})
     item["output"] = loads(row["output"])
+    item["graph"] = loads(row["graph"])
+    item["current_nodes"] = loads(row["current_nodes"], [])
     provider = db.execute(
         "SELECT name FROM master_providers WHERE id=?", (row["provider_id"],)
     ).fetchone()
@@ -235,18 +249,27 @@ def _fenced(ctx: JobContext) -> tuple[str, tuple[str, str]]:
     )
 
 
-def _close(ctx: JobContext, run_id: str, *, output: Any = None, error: str | None = None) -> object:
+def _close(
+    ctx: JobContext,
+    run_id: str,
+    *,
+    output: Any = None,
+    error: str | None = None,
+    failed_at: list[str] | None = None,
+) -> object:
     """The run's outcome and its job's, in one transaction: completed with its output, or
-    failed with `error`, its job failed too, so Resume can requeue it."""
+    failed with `error` at the node `failed_at` names, its job failed too, so Resume can
+    requeue it."""
     now = stamp()
     with transaction(ctx.database_url) as db:
         db.execute(
-            "UPDATE trans_flow_runs SET status=?, output=?, error=?, updated_at=?,"
-            " finished_at=? WHERE id=? AND status IN ('queued','running')",
+            "UPDATE trans_flow_runs SET status=?, output=?, error=?, current_nodes=?,"
+            " updated_at=?, finished_at=? WHERE id=? AND status IN ('queued','running')",
             (
                 "failed" if error else "completed",
                 None if error else dumps(output),
                 error[:1000] if error else None,
+                dumps(failed_at or []),
                 now,
                 now,
                 run_id,
@@ -289,8 +312,8 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
         ]
         clause, fence = _fenced(ctx)
         db.execute(
-            f"UPDATE trans_flow_runs SET status='running', updated_at=? WHERE id=?"
-            f" AND EXISTS (SELECT 1{clause})",
+            f"UPDATE trans_flow_runs SET status='running', current_nodes='[]', updated_at=?"
+            f" WHERE id=? AND EXISTS (SELECT 1{clause})",
             (stamp(), run_id, *fence),
         )
     flow = _flow(run["flow"])
@@ -303,9 +326,15 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
         engine = flow.build(Run(run_id, run["provider_id"], run["model"], ctx, checkpoints))
         if not engine.is_built:
             engine.build()
+        with transaction(ctx.database_url) as db:
+            db.execute(
+                f"UPDATE trans_flow_runs SET graph=? WHERE id=? AND EXISTS (SELECT 1{clause})",
+                (dumps(engine.notes.graph()), run_id, *fence),
+            )
         state = asyncio.run(engine.invoke(loads(run["input"], {}), session_id=uid()))
     except Exception as failed:
         if _stopped(failed):
             raise Cancelled(STOPPED) from None
-        return _close(ctx, run_id, error=scrub(str(failed)) or type(failed).__name__)
+        error = scrub(str(failed)) or type(failed).__name__
+        return _close(ctx, run_id, error=error, failed_at=checkpoints.failed_at(failed))
     return _close(ctx, run_id, output=state)

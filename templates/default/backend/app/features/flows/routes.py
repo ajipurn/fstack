@@ -1,4 +1,4 @@
-"""Flows' API under /api/flows: the catalog, a flow's runs, and a run under
+"""Flows' API under /api/flows: the catalog, a flow's graph and runs, and a run under
 /api/flows/runs/{run_id}."""
 
 from fastapi import APIRouter, Query, Response
@@ -34,6 +34,13 @@ def list_runs(
 @router.get("/runs/{run_id}", dependencies=[allowed(FlowPermission.VIEW)])
 def get_run(run_id: str, db: DB, _: Actor):
     return service.run_detail(db, run_id)
+
+
+@router.get("/{name}/graph", dependencies=[allowed(FlowPermission.VIEW)])
+def get_graph(name: str, _: Actor):
+    """The flow's nodes and edges (`when`: what a condition returns to take the edge), as
+    its code has them now; null when they can't be read. A run keeps its own."""
+    return service.flow_graph(name)
 
 
 @router.post("/{name}/runs", status_code=201, dependencies=[allowed(FlowPermission.RUN)])

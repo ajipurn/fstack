@@ -2,18 +2,19 @@
 
 A flow's `build(run)` makes its llmfy FlowEngine with `run.engine(State)`, adds its nodes
 and edges, and returns it (built or not). Each node is a plain function of the state that
-returns its updates, and asks a model with `run.ask(prompt_key, variables)`. Import llmfy
-inside `build`, as digest.py does: `import llmfy` loads every provider SDK it finds, and
-the API, which reads the catalog as it starts, otherwise loads one only when it calls it.
+returns its updates, and asks a model with `run.ask(prompt_key, variables)`.
 
     def build(run: Run) -> "FlowEngine":
-        from llmfy import END, START
-
         flow = run.engine(State)
         flow.add_node("summarize", lambda s: {"summary": run.ask("x", {"text": s["text"]}).text})
         flow.add_edge(START, "summarize")
         flow.add_edge("summarize", END)
         return flow
+
+START and END are this module's. Import anything else of llmfy's (RetryPolicy, Send) inside
+`build`: `import llmfy` loads every provider SDK it finds, and the API, which reads the
+catalog as it starts, otherwise loads one only when it calls it. `build` only adds nodes and
+edges, since the API calls it too, to draw the flow (graph.py).
 
 Every model call goes through `runs.run_prompt`, never through llmfy's models.
 """
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 
     from app.features.flows.engine import Checkpoints
 
+START, END = "__start__", "__end__"  # llmfy's, here so that a flow needn't import it
 STOPPED = "Run stopped."
 
 

@@ -1,5 +1,5 @@
-"""Flows' tables are its own revision's, 0018 (alembic/versions/flows/): a branch of its own
-on 0014, beside the core's."""
+"""Flows' tables are its own revisions', 0018 and 0021 (alembic/versions/flows/): a branch of
+its own on 0014, beside the core's."""
 
 import io
 from pathlib import Path
@@ -27,15 +27,15 @@ def test_alembic_heads_lists_flows_beside_the_core() -> None:
     config = alembic_config()
     config.stdout = io.StringIO()
     command.heads(config)
-    assert "0018 (flows) (head)" in config.stdout.getvalue().splitlines()
+    assert "0021 (flows) (head)" in config.stdout.getvalue().splitlines()
 
 
-def test_a_new_database_gets_flows_tables_from_0018(tmp_path: Path) -> None:
+def test_a_new_database_gets_flows_tables_from_its_revisions(tmp_path: Path) -> None:
     url = f"sqlite:///{tmp_path / 'new.db'}"
     command.upgrade(alembic_config(url), "0014")  # the core's revisions
     assert not TABLES & tables(url)
     migrate(url)
-    assert tables(url) >= TABLES and "0018" in versions(url)
+    assert tables(url) >= TABLES and "0021" in versions(url)
     check_schema(url)
     assert schema_diff(url) == []  # as tables.py has them
 
@@ -46,6 +46,8 @@ def test_a_database_that_has_flows_tables_keeps_them(tmp_path: Path) -> None:
     with engine_for(url).begin() as connection:
         for name in sorted(TABLES, reverse=True):  # runs first: checkpoints refer to it
             metadata.tables[name].create(connection)
+        for column in ("graph", "current_nodes"):  # 0021's: such a database is older
+            connection.execute(sa.text(f"ALTER TABLE trans_flow_runs DROP COLUMN {column}"))
         connection.execute(
             sa.text(
                 "INSERT INTO trans_flow_runs (id, flow, input, provider_id, model, status,"
@@ -55,7 +57,7 @@ def test_a_database_that_has_flows_tables_keeps_them(tmp_path: Path) -> None:
         )
     migrate(url)
     check_schema(url)
-    assert "0018" in versions(url)
+    assert "0021" in versions(url)
     with engine_for(url).connect() as connection:
         kept = connection.execute(sa.text("SELECT id FROM trans_flow_runs")).scalars().all()
     assert kept == ["kept"]
