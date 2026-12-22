@@ -1,4 +1,4 @@
-import { Button, ButtonLink } from "pui/button";
+import { Button, ButtonLink } from "@/components/pui/button/button";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useCan } from "../../app/session";

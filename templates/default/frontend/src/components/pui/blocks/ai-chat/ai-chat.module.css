@@ -1,0 +1,1323 @@
+/* AI chat. The header spans the card; the thread and the composer share one centred column. */
+
+/* The card, and a ChatComposer drawn outside one, share these tokens, the type and the control resets below. */
+.root,
+.composerRoot {
+  color-scheme: var(--_pui-scheme, inherit);
+  --_ghost: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+  --_ghost-press: color-mix(in oklab, var(--pui-foreground) 9%, transparent);
+  --_composer: var(--pui-radius-surface);
+  color: var(--pui-foreground);
+  font: 400 var(--pui-text-md) / var(--pui-leading-body) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+}
+
+.root {
+  --_column: var(--chat-column, 760px);
+  --_gutter: calc(7 * var(--pui-unit));
+  --_bubble: var(--pui-radius-panel);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--chat-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+  container: chat / inline-size;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-surface);
+  background: var(--pui-surface);
+}
+
+/* Fill mode: the block takes its parent's height, such as a flex column panel. */
+.root[data-fill] {
+  height: 100%;
+}
+
+:is(.root, .composerRoot) button {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Shared states: a ghost wash on hover, a small press, the shared focus ring. */
+.chip,
+.headerButton,
+.action,
+.thought,
+.toolChip,
+.labelButton,
+.roundButton,
+.suggestion,
+.attachmentRemove,
+.jump,
+.send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pui-text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--pui-duration-instant) var(--pui-ease-standard), color var(--pui-duration-fast) var(--pui-ease-standard),
+    scale var(--pui-duration-press) var(--pui-ease-standard), opacity var(--pui-duration-fast) var(--pui-ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover,
+  .headerButton:hover,
+  .action:not(:disabled):hover,
+  .thought:hover,
+  .labelButton:hover,
+  .roundButton:hover,
+  .attachmentRemove:hover {
+    background: var(--_ghost);
+    color: var(--pui-foreground);
+  }
+  .toolChip:is(button):hover,
+  .suggestion:hover {
+    background: var(--pui-surface-muted);
+    color: var(--pui-foreground);
+  }
+}
+.chip[data-state="open"] {
+  background: var(--_ghost);
+  color: var(--pui-foreground);
+}
+.headerButton:active,
+.action:not(:disabled):active,
+.roundButton:active,
+.labelButton:active,
+.suggestion:active,
+.send:not(:disabled):active,
+.jump:active {
+  scale: 0.96;
+}
+.chip:active,
+.thought:active,
+.toolChip:is(button):active {
+  background: var(--_ghost-press);
+}
+:is(.root, .composerRoot) :is(button, a, pre, textarea):focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+}
+:is(.root, .composerRoot) :is(button, a, pre):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Header */
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: calc(13 * var(--pui-unit));
+  padding: 0 var(--pui-space-2-5) 0 calc(4.5 * var(--pui-unit));
+}
+
+.spacer {
+  flex: 1 1 0;
+  min-width: var(--pui-space-2);
+}
+
+/* Header controls sit on the sm control size with the theme's corners, so a modelPicker sized sm lines up with them. */
+.chip {
+  flex: 0 1 auto;
+  gap: var(--pui-space-1-5);
+  min-width: 0;
+  height: var(--pui-control-height-sm);
+  padding: 0 var(--pui-space-2) 0 var(--pui-space-2-5);
+  border-radius: var(--pui-radius-sm);
+  color: var(--pui-foreground);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+}
+.chip[data-kind="title"] {
+  margin-left: calc(-2.5 * var(--pui-unit));
+  font-weight: 500;
+}
+.chip[data-kind="model"] {
+  flex-shrink: 0;
+}
+
+/* The title as plain text, where there is no chat menu. */
+.title {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--pui-foreground);
+  font-size: var(--pui-text-sm);
+  font-weight: 500;
+  line-height: var(--pui-leading-compact);
+}
+
+.chipChevron {
+  flex: none;
+  color: var(--pui-text-muted);
+  transition: rotate var(--pui-duration-spring) var(--pui-ease-spring);
+}
+.chip[data-state="open"] .chipChevron {
+  rotate: 180deg;
+}
+
+.titleSlot {
+  min-width: 0;
+}
+.titleText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipMark {
+  display: grid;
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.chipMark > svg,
+.replyMark > svg,
+.sourceMark > svg,
+.toolMark > svg,
+.suggestionIcon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Doubled with .header: the shared .action rule, later in this file, would otherwise size it as a reply action. */
+.header .headerButton {
+  flex: none;
+  width: var(--pui-control-height-sm);
+  height: var(--pui-control-height-sm);
+  border-radius: var(--pui-radius-sm);
+}
+
+.menu {
+  min-width: min(calc(64 * var(--pui-unit)), 100vw - var(--pui-space-4));
+}
+
+/* Label crossfade: the layers share one grid cell while the slot springs to the new width. */
+
+.swap {
+  display: inline-grid;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: top;
+}
+.swapItem {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  min-width: 0;
+  white-space: nowrap;
+}
+.swapItem[data-phase="enter"] {
+  animation: label-in var(--pui-duration-fast) var(--pui-ease-enter) both;
+}
+.swapItem[data-phase="exit"] {
+  animation: label-out var(--pui-duration-instant) var(--pui-ease-exit) both;
+}
+@keyframes label-in {
+  from {
+    opacity: 0;
+    translate: 0 2px;
+  }
+}
+@keyframes label-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.glyph {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+.glyphItem {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+}
+.glyphItem[data-phase="enter"] {
+  animation: glyph-in var(--pui-duration-standard) var(--pui-ease-spring) both;
+}
+.glyphItem[data-phase="exit"] {
+  animation: glyph-out var(--pui-duration-instant) var(--pui-ease-exit) both;
+}
+@keyframes glyph-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes glyph-out {
+  to {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+/* Body: the scroller fills it, the jump button floats over its bottom edge. */
+
+.body {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.pane {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  /* Backwards, not both: a finished animation that still holds its end leaves its travel as scrollable overflow. */
+  animation: pane-in var(--pui-duration-fast) var(--pui-ease-enter) backwards;
+  transition: opacity var(--pui-duration-instant) var(--pui-ease-exit);
+}
+.pane[data-leaving] {
+  opacity: 0;
+}
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: calc(7 * var(--pui-unit));
+  box-sizing: border-box;
+  width: min(100%, calc(var(--_column) + 2 * var(--_gutter)));
+  margin-inline: auto;
+  padding: var(--pui-space-6) var(--_gutter) var(--pui-space-3);
+}
+
+/* The last turn fills the view, so a new question starts at its top and its reply streams below it. */
+.turn[data-last] {
+  min-height: calc(var(--chat-viewport, 0px) - var(--pui-space-6) - var(--pui-space-3));
+}
+
+.turnBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pui-space-3-5);
+  animation: turn-in var(--pui-duration-considered) var(--pui-ease-enter) both;
+}
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* User turn */
+
+.userRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--pui-space-1-5);
+}
+.userLine {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--pui-space-1);
+  width: 100%;
+}
+.userActions {
+  display: flex;
+  flex: none;
+  padding-bottom: var(--pui-space-1);
+}
+.bubble {
+  max-width: 75%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: var(--pui-space-2-5) var(--pui-space-4);
+  border-radius: var(--_bubble);
+  background: var(--pui-surface-muted);
+}
+.bubbleText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sentAttachments,
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pui-space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sentAttachments {
+  align-items: flex-end;
+  justify-content: flex-end;
+  max-width: 85%;
+}
+.sentImage {
+  display: block;
+  width: auto;
+  max-width: min(100%, calc(60 * var(--pui-unit)));
+  height: calc(24 * var(--pui-unit));
+  box-sizing: border-box;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-content);
+  background: var(--pui-surface-muted);
+  object-fit: cover;
+}
+
+.editCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pui-space-2);
+  box-sizing: border-box;
+  width: min(100%, 85%);
+  padding: var(--pui-space-3) var(--pui-space-3) var(--pui-space-2) var(--pui-space-4);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--_bubble);
+  background: var(--pui-surface);
+  box-shadow: var(--pui-shadow-resting);
+  animation: turn-in var(--pui-duration-standard) var(--pui-ease-enter) both;
+}
+.editCard:focus-within {
+  border-color: var(--pui-border-strong);
+}
+.editActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pui-space-1);
+}
+
+/* Assistant turn */
+
+.reply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pui-space-2-5);
+  min-width: 0;
+}
+
+.replyHead {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  min-height: var(--pui-space-8);
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-tight);
+}
+.replyHead[data-unmarked] {
+  margin-left: -6px;
+}
+.replyHead[hidden] {
+  display: none;
+}
+/* With the head hidden and no status line open, the block takes no room, not even the reply's gap. */
+.reasoning:not(:has(> .replyHead:not([hidden]), > .fold[data-open])) {
+  margin-bottom: calc(-1 * var(--pui-space-2-5));
+}
+.replyMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  box-sizing: border-box;
+}
+.markDot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-text-muted);
+}
+
+.thought,
+.thoughtStatic {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: calc(7 * var(--pui-unit));
+  line-height: var(--pui-leading-tight);
+  padding: 0 var(--pui-space-1-5);
+  border-radius: var(--pui-radius-pill);
+}
+.thoughtStatic {
+  color: var(--pui-text-secondary);
+}
+.thoughtLabel {
+  vertical-align: middle;
+}
+.thoughtChevron {
+  flex: none;
+  color: var(--pui-text-muted);
+  transition: rotate var(--pui-duration-spring) var(--pui-ease-spring);
+}
+.thought[aria-expanded="true"] .thoughtChevron {
+  rotate: 90deg;
+}
+/* The status line, such as a queued run, under the head while the reply is on its way. The clock sits under the mark. */
+.statusLine {
+  display: grid;
+  grid-template-columns: 22px auto;
+  align-items: center;
+  justify-items: center;
+  column-gap: var(--pui-space-3);
+  justify-content: start;
+  margin: 0;
+  padding-top: 2px;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+}
+.statusLine > :last-child {
+  justify-self: start;
+}
+.replyHead:is([data-unmarked], [hidden]) + .fold .statusLine {
+  grid-template-columns: 13px auto;
+  column-gap: var(--pui-space-1-5);
+}
+.statusIcon {
+  flex: none;
+}
+
+.reasoningText {
+  margin: var(--pui-space-1) 0 var(--pui-space-1) 10px;
+  padding: 2px 0 2px calc(4.5 * var(--pui-unit));
+  border-left: 1px solid var(--pui-border);
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-prose);
+}
+/* Reasoning is markdown too, such as the bold part titles a reasoning summary opens with. They and headings read as
+ * titles at the text's own size. */
+.reasoningText .markdown {
+  gap: var(--pui-space-2);
+}
+.reasoningText .heading {
+  font-size: inherit;
+}
+.reasoningText :is(.strong, .heading) {
+  color: var(--pui-text-secondary);
+}
+
+/* Folds open by height on a spring with no bounce. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--pui-duration-considered) var(--pui-ease-spring), opacity var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.foldInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Tools */
+
+.tools {
+  display: grid;
+  gap: var(--pui-space-1-5);
+}
+.tool {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+.toolChip {
+  gap: var(--pui-space-2);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: calc(7.5 * var(--pui-unit));
+  padding: 0 var(--pui-space-3) 0 var(--pui-space-2-5);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-surface);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+  cursor: default;
+}
+button.toolChip {
+  cursor: pointer;
+}
+button.toolChip[aria-expanded="true"] {
+  border-color: var(--pui-border-strong);
+}
+.toolIcon {
+  width: var(--pui-icon-xs);
+  height: var(--pui-icon-xs);
+}
+.toolName {
+  min-width: 0;
+}
+.toolError {
+  color: var(--pui-danger);
+}
+.toolWaiting {
+  color: var(--pui-warning);
+}
+/* A tool waiting for approval: the chip, then Approve and Deny. */
+.toolRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pui-space-2);
+  max-width: 100%;
+}
+.approval {
+  display: inline-flex;
+  gap: var(--pui-space-1);
+}
+/* Once one is clicked, the other waits too. */
+.approval [aria-disabled="true"]:not([data-loading]) {
+  opacity: 0.5;
+  cursor: default;
+}
+.toolMarks {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+.toolMark {
+  display: grid;
+  width: 13px;
+  height: 13px;
+}
+.toolSummary {
+  flex: none;
+  color: var(--pui-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.spinner {
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.toolDetail {
+  display: grid;
+  gap: var(--pui-space-2);
+  margin-top: var(--pui-space-1-5);
+  width: min(100%, calc(130 * var(--pui-unit)));
+}
+.sourceList {
+  display: grid;
+  margin: 0;
+  padding: var(--pui-space-1);
+  border: 1px solid var(--pui-border-subtle);
+  border-radius: var(--pui-radius-panel);
+  list-style: none;
+}
+.sourceRow {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2);
+  min-height: calc(8.5 * var(--pui-unit));
+  padding: 0 var(--pui-space-2);
+  border-radius: calc(var(--pui-radius-panel) - var(--pui-unit));
+  color: var(--pui-foreground);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+  text-decoration: none;
+  transition: background-color var(--pui-duration-instant) var(--pui-ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sourceRow:hover {
+    background: var(--pui-surface-muted);
+  }
+}
+.sourceRowIndex {
+  flex: none;
+  width: 14px;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.sourceRowTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sourceRowDomain {
+  flex: none;
+  margin-left: auto;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+.io {
+  display: grid;
+  gap: var(--pui-space-1);
+}
+.ioLabel {
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  font-weight: 500;
+}
+.ioPre {
+  margin: 0;
+  padding: var(--pui-space-2) var(--pui-space-3);
+  overflow-x: auto;
+  border: 1px solid var(--pui-border-subtle);
+  border-radius: var(--pui-radius-content);
+  background: color-mix(in oklab, var(--pui-surface-muted) 60%, var(--pui-surface));
+  font: 400 var(--pui-text-xs) / 1.6 var(--pui-font-mono);
+  letter-spacing: 0;
+  white-space: pre;
+}
+
+/* Markdown */
+
+.markdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pui-space-3);
+  min-width: 0;
+  line-height: var(--pui-leading-prose);
+}
+.paragraph,
+.heading,
+.list {
+  margin: 0;
+}
+.heading {
+  font-size: var(--pui-text-lg);
+  font-weight: 600;
+  line-height: var(--pui-leading-compact);
+}
+.list {
+  display: grid;
+  gap: var(--pui-space-1-5);
+  padding-left: 1.5em;
+}
+.list > li {
+  padding-left: 2px;
+}
+.list > li::marker {
+  color: var(--pui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.strong {
+  font-weight: 600;
+}
+.inlineCode {
+  padding: 0.07em 0.32em;
+  border-radius: var(--pui-radius-sm);
+  background: color-mix(in oklab, var(--pui-foreground) 6.5%, transparent);
+  font-family: var(--pui-font-mono);
+  font-size: 0.86em;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Each revealed chunk fades in once; reduced motion zeroes the duration. */
+.chunk {
+  animation: chunk-in var(--pui-duration-fast) var(--pui-ease-standard) both;
+}
+@keyframes chunk-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.cites {
+  white-space: nowrap;
+}
+.cite {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-surface-muted);
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: 0.12em;
+  transition: background-color var(--pui-duration-instant) var(--pui-ease-standard), color var(--pui-duration-instant) var(--pui-ease-standard);
+}
+a.cite:hover,
+a.cite:focus-visible,
+a.cite[data-state="delayed-open"],
+a.cite[data-state="instant-open"] {
+  background: var(--pui-foreground);
+  color: var(--pui-surface);
+}
+
+.sourceCard {
+  composes: surface from "../../lib/popup-motion.module.css";
+  --_start-scale: 0.97;
+  z-index: var(--pui-menu-z-index, 60);
+  display: grid;
+  gap: var(--pui-space-1);
+  box-sizing: border-box;
+  width: min(calc(80 * var(--pui-unit)), 100vw - var(--pui-space-6));
+  padding: var(--pui-space-3) var(--pui-space-3-5);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-panel);
+  background: var(--pui-surface-raised);
+  box-shadow: var(--pui-shadow-floating);
+  color: var(--pui-foreground);
+  font: 400 var(--pui-text-sm) / 1.45 var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  transform-origin: var(--radix-tooltip-content-transform-origin);
+}
+.sourceHead {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+.sourceMark {
+  display: grid;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.sourceDomain {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sourceIndex {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.sourceTitle {
+  font-weight: 600;
+}
+.sourceSnippet {
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-body);
+}
+
+.codeBlock {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--pui-border-subtle);
+  border-radius: var(--pui-radius-surface);
+  background: color-mix(in oklab, var(--pui-surface-muted) 55%, var(--pui-surface));
+}
+.codeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--pui-space-10);
+  padding: 0 var(--pui-space-1) 0 var(--pui-space-3-5);
+  border-bottom: 1px solid var(--pui-border-subtle);
+  color: var(--pui-text-muted);
+}
+.codeLang {
+  font: 400 var(--pui-text-xs) / 1 var(--pui-font-mono);
+  letter-spacing: 0;
+}
+.labelButton {
+  gap: var(--pui-space-1-5);
+  height: var(--pui-space-8);
+  padding: 0 var(--pui-space-2);
+  border-radius: var(--pui-radius-lg);
+  font-size: var(--pui-text-xs);
+}
+.codePre {
+  margin: 0;
+  padding: var(--pui-space-3) var(--pui-space-3-5) var(--pui-space-3-5);
+  overflow-x: auto;
+  font: 400 var(--pui-text-xs) / 1.65 var(--pui-font-mono);
+  letter-spacing: 0;
+  tab-size: 2;
+}
+.tokKeyword {
+  color: var(--pui-tone-sky);
+}
+.tokNumber {
+  color: var(--pui-tone-amber);
+}
+.tokString {
+  color: var(--pui-tone-green);
+}
+.tokComment {
+  color: var(--pui-text-muted);
+}
+
+/* Errors and stops say so in words as well as colour. */
+.error {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  padding: var(--pui-space-2-5) var(--pui-space-3);
+  border: 1px solid color-mix(in oklab, var(--pui-danger) 24%, var(--pui-border));
+  border-radius: var(--pui-radius-panel);
+  background: color-mix(in oklab, var(--pui-danger) 5%, var(--pui-surface));
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-body);
+}
+.errorIcon {
+  flex: none;
+  color: var(--pui-danger);
+}
+.errorText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.errorTitle {
+  font-weight: 600;
+}
+.errorMessage {
+  color: var(--pui-text-secondary);
+}
+.stopped {
+  margin: 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+}
+
+/* Actions: shown on hover, on keyboard focus, under the latest reply, and always on touch screens. */
+
+/* Top-aligned, so a meta that grows (stats opening their details) never pulls the buttons down its middle. */
+.actions {
+  --_action: calc(7.5 * var(--pui-unit));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px var(--pui-space-1);
+  margin: -2px 0 0 -6px;
+}
+/*
+ * The app's meta, such as stats or a link to the run: muted, never hidden behind hover. It takes the rest of the row
+ * and ends at its end, so content as wide as its box (GenerationStats inline) runs from the actions to the end.
+ */
+.meta {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--pui-space-3);
+  min-width: 0;
+  min-height: var(--_action);
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+  /* Bare text gets one line as tall as the buttons, so it sits on their centre. */
+  line-height: var(--_action);
+}
+/*
+ * Every child's first line is centred on the buttons, and anything taller grows downwards. A child that draws its own
+ * first line declares its height in --pui-first-line (GenerationStats inline does) and moves by half the difference;
+ * any other child becomes a centred row at least as tall as the buttons.
+ */
+.meta > :where(*) {
+  display: flex;
+  align-items: center;
+  /* A child that declares its first line keeps that height; centring it in a taller box would offset it twice. */
+  min-height: var(--pui-first-line, var(--_action));
+  line-height: var(--pui-leading-compact);
+}
+.meta > * {
+  margin-block-start: calc((var(--_action) - var(--pui-first-line, var(--_action))) / 2);
+}
+.meta :where(a) {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .meta :where(a):hover {
+    color: var(--pui-foreground);
+  }
+}
+.actionGroup {
+  display: flex;
+}
+.action {
+  flex: none;
+  width: var(--_action, calc(7.5 * var(--pui-unit)));
+  height: var(--_action, calc(7.5 * var(--pui-unit)));
+  border-radius: var(--pui-radius-lg);
+  color: var(--pui-text-muted);
+}
+.action[aria-pressed="true"] {
+  color: var(--pui-foreground);
+}
+.action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.versions {
+  display: flex;
+  align-items: center;
+}
+.versionCount {
+  min-width: 3ch;
+  padding: 0 2px;
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hoverable {
+  opacity: 0;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-standard);
+}
+.userLine:hover .hoverable,
+.reply:hover .hoverable,
+.turn[data-last] .actionGroup,
+.hoverable:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .hoverable {
+    opacity: 1;
+  }
+}
+
+/* Empty state */
+
+.empty {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pui-space-5);
+  padding: var(--pui-space-10) var(--pui-space-5);
+}
+.greeting {
+  margin: 0;
+  font-size: var(--pui-text-2xl);
+  font-weight: 600;
+  letter-spacing: var(--pui-tracking-display);
+  line-height: var(--pui-leading-display);
+  text-align: center;
+}
+.suggestions {
+  display: grid;
+  gap: var(--pui-space-2);
+  width: max-content;
+  max-width: 100%;
+}
+.suggestion {
+  justify-content: flex-start;
+  gap: var(--pui-space-2-5);
+  min-height: calc(8.5 * var(--pui-unit));
+  padding: var(--pui-space-1-5) var(--pui-space-3);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-lg);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+  text-align: left;
+}
+.suggestionIcon {
+  display: grid;
+  flex: none;
+  width: var(--pui-icon-sm);
+  height: var(--pui-icon-sm);
+  color: var(--pui-text-muted);
+}
+
+/* Jump to latest */
+
+.jump {
+  position: absolute;
+  bottom: var(--pui-space-3);
+  left: 50%;
+  width: calc(8.5 * var(--pui-unit));
+  height: calc(8.5 * var(--pui-unit));
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-surface-raised);
+  box-shadow: var(--pui-shadow-raised);
+  color: var(--pui-foreground);
+  opacity: 0;
+  translate: -50% 4px;
+  pointer-events: none;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-standard), translate var(--pui-duration-standard) var(--pui-ease-enter),
+    scale var(--pui-duration-press) var(--pui-ease-standard);
+}
+.jump[data-visible] {
+  opacity: 1;
+  translate: -50% 0;
+  pointer-events: auto;
+}
+
+/* Composer */
+
+.dock {
+  flex: none;
+  box-sizing: border-box;
+  width: min(100%, calc(var(--_column) + 2 * var(--_gutter) - 2 * var(--pui-space-2)));
+  margin-inline: auto;
+  padding: var(--pui-space-1-5) var(--pui-space-5) var(--pui-space-3);
+}
+.composer {
+  display: flex;
+  flex-direction: column;
+  padding: 7px;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--_composer);
+  background: var(--pui-surface);
+  box-shadow: var(--pui-shadow-resting);
+  transition: border-color var(--pui-duration-fast) var(--pui-ease-standard);
+}
+.composer:focus-within {
+  border-color: var(--pui-border-strong);
+}
+.composer[data-dropping] {
+  border-color: var(--pui-accent);
+  background: color-mix(in oklab, var(--pui-accent) 6%, var(--pui-surface));
+}
+.attachments {
+  padding: 2px 2px var(--pui-space-2);
+}
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  max-width: calc(60 * var(--pui-unit));
+  height: var(--pui-space-8);
+  padding: 0 var(--pui-space-1) 0 var(--pui-space-2);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-md);
+  background: var(--pui-surface);
+  font-size: var(--pui-text-xs);
+  line-height: 1;
+}
+.sentAttachments .attachment {
+  padding-right: var(--pui-space-2);
+}
+.attachment:has(.attachmentThumb) {
+  padding-left: var(--pui-space-1);
+}
+.attachment[data-status="failed"] {
+  border-color: color-mix(in oklab, var(--pui-danger) 40%, var(--pui-border));
+  background: color-mix(in oklab, var(--pui-danger) 5%, var(--pui-surface));
+}
+/* The icon, the thumbnail and the upload spinner share one cell. */
+.attachmentLead {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.attachmentLead > * {
+  grid-area: 1 / 1;
+}
+.attachmentThumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--pui-radius-sm);
+  object-fit: cover;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-standard);
+}
+.attachment[data-status="uploading"] .attachmentThumb {
+  opacity: 0.4;
+}
+.attachmentBusy {
+  color: var(--pui-foreground);
+}
+.attachmentError {
+  color: var(--pui-danger);
+}
+.attachmentIcon {
+  flex: none;
+  color: var(--pui-text-muted);
+}
+.attachmentName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachmentSize {
+  flex: none;
+  color: var(--pui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.attachmentRemove {
+  flex: none;
+  width: var(--pui-space-6);
+  height: var(--pui-space-6);
+  border-radius: var(--pui-radius-sm);
+  color: var(--pui-text-muted);
+}
+.composerRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pui-space-1);
+}
+.roundButton {
+  flex: none;
+  width: calc(8.5 * var(--pui-unit));
+  height: calc(8.5 * var(--pui-unit));
+  margin-bottom: 1px;
+  border-radius: var(--pui-radius-pill);
+}
+
+/* The field grows with its text: a hidden copy of the text sizes the grid cell the textarea shares. */
+.field {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.field::after,
+.input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  max-height: calc(50 * var(--pui-unit));
+  margin: 0;
+  padding: var(--pui-space-1-5) var(--pui-space-1);
+  border: 0;
+  font: inherit;
+  font-size: max(var(--pui-text-field-floor), var(--pui-text-md));
+  line-height: var(--pui-leading-prose);
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.field::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+  overflow: hidden;
+}
+.input {
+  resize: none;
+  overflow-y: auto;
+  outline: none;
+  background: transparent;
+  color: var(--pui-foreground);
+}
+:is(.root, .composerRoot) .input:focus-visible {
+  outline: none;
+}
+.input::placeholder {
+  color: var(--pui-text-muted);
+}
+.editField .input,
+.editField::after {
+  padding-inline: 0;
+}
+
+.send {
+  flex: none;
+  width: calc(9 * var(--pui-unit));
+  height: calc(9 * var(--pui-unit));
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-surface-muted);
+  color: var(--pui-text-muted);
+}
+.send[data-state="ready"],
+.send[data-state="stop"] {
+  background: var(--pui-accent);
+  color: var(--pui-accent-foreground);
+}
+.send:disabled {
+  cursor: default;
+}
+@media (hover: hover) and (pointer: fine) {
+  .send[data-state="ready"]:hover,
+  .send[data-state="stop"]:hover {
+    background: var(--pui-accent-hover);
+  }
+}
+
+/* Narrow cards: tighter gutters, wider bubbles, a smaller greeting. */
+@container chat (max-width: 560px) {
+  .thread,
+  .dock {
+    --_gutter: var(--pui-space-4);
+  }
+  .header {
+    padding-left: var(--pui-space-4);
+  }
+  .bubble {
+    max-width: 85%;
+  }
+  .dock {
+    padding-inline: var(--pui-space-3);
+  }
+  .sourceRowDomain {
+    display: none;
+  }
+  .meta {
+    flex-basis: 100%;
+    margin-left: 6px;
+  }
+}
+@container chat (max-width: 340px) {
+  .modelName {
+    display: none;
+  }
+  .editCard {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+:global([data-pui-motion="reduced"]) .spinner {
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .bubble,
+  .toolChip,
+  .cite {
+    border: 1px solid CanvasText;
+  }
+}

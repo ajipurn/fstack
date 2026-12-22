@@ -1,5 +1,5 @@
-/** Every source file, as text, for the tests that hold the code to a convention. */
-export const SOURCES = import.meta.glob<string>(["../**/*.tsx", "!../**/*.test.tsx"], { query: "?raw", import: "default", eager: true });
+/** Every source file of ours (not pui's), as text, for the tests that hold the code to a convention. */
+export const SOURCES = import.meta.glob<string>(["../**/*.tsx", "!../**/*.test.tsx", "!../components/pui/**"], { query: "?raw", import: "default", eager: true });
 
 /** The opening tag that starts at `from`: up to the first `>` outside braces and quotes. */
 export function openingTag(source: string, from: number): string {

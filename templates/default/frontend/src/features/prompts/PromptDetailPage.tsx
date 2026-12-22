@@ -1,9 +1,9 @@
 import { Comments, TrashBin } from "../../ui/icons";
-import { Breadcrumb } from "pui/breadcrumb";
-import { Button, ButtonLink } from "pui/button";
-import { ConfirmDialog } from "pui/dialog";
-import type { Effort } from "pui/model-picker";
-import { PromptStudio, type PromptRunHandler } from "pui/prompt-studio";
+import { Breadcrumb } from "@/components/pui/breadcrumb/breadcrumb";
+import { Button, ButtonLink } from "@/components/pui/button/button";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
+import type { Effort } from "@/components/pui/blocks/model-picker/model-picker";
+import { PromptStudio, type PromptRunHandler } from "@/components/pui/blocks/prompt-studio/prompt-studio";
 import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {

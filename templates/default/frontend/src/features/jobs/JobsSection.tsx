@@ -1,6 +1,6 @@
 import { ArrowRotateLeft, Xmark } from "../../ui/icons";
-import { Button } from "pui/button";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Button } from "@/components/pui/button/button";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useCan } from "../../app/session";
 import { ago, count } from "../../lib/format";
 import { useCancelJob, useJobs, useRequeueJob } from "../../lib/hooks";

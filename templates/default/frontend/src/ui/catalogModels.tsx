@@ -1,6 +1,6 @@
-/** How a provider's models map onto pui's ModelPicker (`pui/model-picker`). */
-import { MODEL_MARKS, modelMark, type ModelMarkKey } from "pui/model-marks";
-import type { Effort, PickerMark, PickerModel, PickerProvider } from "pui/model-picker";
+/** How a provider's models map onto pui's ModelPicker. */
+import { MODEL_MARKS, modelMark, type ModelMarkKey } from "@/components/pui/model-marks/model-marks";
+import type { Effort, PickerMark, PickerModel, PickerProvider } from "@/components/pui/blocks/model-picker/model-picker";
 import { platformOf, type Platform } from "../lib/platforms";
 import type { Provider, ProviderKind, ProviderModel } from "../lib/types";
 
@@ -51,7 +51,7 @@ export function pickerModels(providerId: string, models: ProviderModel[], kind?:
   }));
 }
 
-/** The logo of each platform pui draws one for (`pui/model-marks`). */
+/** The logo of each platform pui draws one for. */
 const PLATFORM_MARK: Record<Exclude<Platform, "compatible">, ModelMarkKey> = {
   openai: "openai",
   anthropic: "anthropic",

@@ -1,0 +1,63 @@
+.nav { min-width: 0; }
+/* The gap between crumbs matches the gap inside one, so every chevron sits centered between its two labels. */
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(.5 * var(--pui-unit)) calc(1.5 * var(--pui-unit));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--pui-text-muted);
+  font: 400 var(--pui-text-sm)/var(--pui-leading-body) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+}
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(1.5 * var(--pui-unit));
+  min-width: 0;
+  white-space: nowrap;
+  transition: opacity var(--pui-duration-exit), translate var(--pui-duration-standard) var(--pui-ease-enter);
+}
+@starting-style {
+  .crumb { opacity: 0; translate: calc(-2 * var(--pui-unit)) 0; }
+}
+.arrow { flex: none; color: var(--pui-border-strong); }
+.arrow:dir(rtl) { transform: scaleX(-1); }
+/* Each crumb reserves the width of its medium-weight label, so becoming the current page never shifts the path. */
+.link, .label {
+  display: inline-flex;
+  flex-direction: column;
+  padding: var(--pui-unit) calc(.5 * var(--pui-unit));
+  border-radius: var(--pui-radius-sm);
+}
+.link::after, .label::after {
+  height: 0;
+  overflow: hidden;
+  font-weight: 500;
+  visibility: hidden;
+  content: attr(data-label);
+  user-select: none;
+  pointer-events: none;
+}
+.link {
+  margin: 0;
+  border: none;
+  background: none;
+  color: var(--pui-text-secondary);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: var(--pui-unit);
+  cursor: pointer;
+  transition: color var(--pui-duration-fast) var(--pui-ease-standard), text-decoration-color var(--pui-duration-fast) var(--pui-ease-standard),
+    scale var(--pui-duration-standard) var(--pui-ease-enter);
+}
+.link:active { transition-duration: var(--pui-duration-press); scale: calc(1 - .025 * var(--pui-motion-distance)); }
+.link:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: var(--pui-focus-outline-offset); }
+@media (hover: hover) and (pointer: fine) {
+  .link:hover { color: var(--pui-accent-strong); text-decoration-color: color-mix(in oklab, currentColor 45%, transparent); }
+}
+.list [aria-current="page"] { color: var(--pui-accent-strong); font-weight: 500; }

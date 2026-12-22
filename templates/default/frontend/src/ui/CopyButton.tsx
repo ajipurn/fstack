@@ -2,8 +2,8 @@ import { Check, Copy } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notify";
-import { Button, IconButton, type ButtonSize } from "pui/button";
-import { Tooltip } from "pui/tooltip";
+import { Button, IconButton, type ButtonSize } from "@/components/pui/button/button";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { cn } from "./cn";
 
 /** Copy to clipboard; the icon turns into a check for a moment (the tooltip closes on the

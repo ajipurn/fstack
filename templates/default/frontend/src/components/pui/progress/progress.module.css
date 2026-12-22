@@ -1,0 +1,42 @@
+.progress {
+  display: grid;
+  gap: var(--pui-space-2);
+  font: 500 var(--pui-text-sm)/var(--pui-leading-compact) var(--pui-font-body);
+  color: var(--pui-foreground);
+  min-width: 0;
+}
+.row { display: flex; justify-content: space-between; gap: var(--pui-space-2); overflow-wrap: anywhere; }
+.value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pui-space-1);
+  color: var(--pui-detail);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.track {
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-border);
+  overflow: hidden;
+  height: var(--pui-progress-height, var(--pui-space-2));
+  box-shadow: inset 0 1px 1px color-mix(in oklab, var(--pui-foreground) 6%, transparent);
+}
+/* RTL mirrors the track so the fill grows from the inline start. */
+.track:dir(rtl) { scale: -1 1; }
+/* A full-width fill slides in from the start: translate composites, and the track's pill clip keeps both ends round. */
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pui-glaze), var(--pui-progress-color, var(--pui-detail));
+  transition: translate var(--pui-duration-considered) var(--pui-ease-spring), background-color var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.progress:not([aria-valuenow]) .fill { width: 36%; margin-inline: auto; animation: scan 1.2s var(--pui-ease-in-out) infinite alternate; }
+@keyframes scan { from { transform: translateX(-89%); } to { transform: translateX(89%); } }
+:global([data-pui-motion="reduced"]) .progress:not([aria-valuenow]) .fill { animation: none; }
+@media (prefers-reduced-motion: reduce) { .progress:not([aria-valuenow]) .fill { animation: none; } }
+@media (forced-colors: active) { .track { outline: 1px solid CanvasText; } .fill { background: Highlight; forced-color-adjust: none; } }
+
+.value svg { animation: complete var(--pui-duration-spring) var(--pui-ease-spring); }
+@keyframes complete { from { opacity: 0; scale: .55; rotate: -12deg; } }
+.progress[data-complete] .fill { background-color: var(--pui-progress-color, var(--pui-success)); }
+.progress[data-complete] .value { color: var(--pui-success); }

@@ -1,8 +1,8 @@
 import { ArrowLeft, PencilToSquare, Persons, Play, TrashBin } from "../../ui/icons";
-import { Button, ButtonLink, IconButton } from "pui/button";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "pui/tabs";
-import { Tooltip } from "pui/tooltip";
+import { Button, ButtonLink, IconButton } from "@/components/pui/button/button";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/pui/tabs/tabs";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useCan } from "../../app/session";

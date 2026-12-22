@@ -1,0 +1,121 @@
+/* From Arc UI (https://uiarc.dev), MIT License. See THIRD_PARTY_NOTICES.md. */
+/* pui: tokens carry the --pui- prefix; the label, shell and focus follow the field in control.module.css so every pui field reads alike. */
+/* No row gap: grid tracks clamp a negative margin at zero, so a closed message row would still pay the gap. Each row carries its own space instead. */
+/* Steps follow the control height so they keep an even inset; the value respects the mobile text floor, so iOS never zooms on focus.
+   pui: each size takes its height and radius from the scale and its steps are the next size down, 4px clear of the outer edge all round. */
+/* pui: the rows keep their own height when a form grid stretches the field. */
+.field {
+  font-family: var(--pui-font-body);
+  --nf-height: var(--pui-control-height-md); --nf-radius: var(--pui-radius-md); --nf-step: var(--pui-control-height-sm);
+  --nf-text: var(--pui-text-field); --nf-width: var(--number-field-width, calc(49 * var(--pui-unit)));
+  /* The steps sit an even inset inside the 1px border, whatever the density does to the two heights. */
+  --nf-inset: calc((var(--nf-height) - 2px - var(--nf-step)) / 2);
+  --nf-limit: light-dark(color-mix(in oklab, var(--pui-warning) 72%, var(--pui-foreground)), color-mix(in oklab, var(--pui-warning) 88%, var(--pui-foreground)));
+  display: grid; align-content: start; min-width: 0;
+}
+.field[data-size="sm"] { --nf-height: var(--pui-control-height-sm); --nf-radius: var(--pui-radius-sm); --nf-step: var(--pui-control-height-xs); --nf-text: max(var(--pui-text-sm), var(--pui-text-field-floor)); --nf-width: var(--number-field-width, calc(41 * var(--pui-unit))); }
+.field[data-size="lg"] { --nf-height: var(--pui-control-height-lg); --nf-radius: var(--pui-radius-lg); --nf-step: var(--pui-control-height-md); --nf-text: max(var(--pui-text-lg), var(--pui-text-field-floor)); --nf-width: var(--number-field-width, calc(57 * var(--pui-unit))); }
+/* The label row matches the control's width, so the limit note sits over the stepper it answers. */
+.head { display: flex; width: var(--nf-width); max-width: 100%; align-items: baseline; justify-content: space-between; gap: var(--pui-space-3); margin-bottom: var(--pui-field-gap); }
+.label { min-width: 0; color: var(--pui-foreground); font-size: var(--pui-text-sm); font-weight: 500; line-height: var(--pui-leading-body); letter-spacing: var(--pui-tracking-body); }
+.limit { flex: none; color: var(--nf-limit); font-size: var(--pui-text-xs); font-weight: 500; line-height: var(--pui-leading-body); letter-spacing: var(--pui-tracking-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A scrubbable label says so with its cursor. Vertical pans still scroll the page on touch. */
+.label[data-scrub] { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* The shell wears the field treatment from control.module.css: a strong hairline, the detail border and ring while the value has focus.
+   A typed value past a limit tints it with the warning role instead, calm rather than alarming. Set --number-field-width to resize it. */
+.control {
+  display: flex;
+  align-items: center;
+  /* pui: a width with a percentage cap, not min(100%, …), so a field in a flex row still asks for its full width. */
+  width: var(--nf-width);
+  max-width: 100%;
+  min-height: var(--nf-height);
+  gap: 2px;
+  border: 1px solid var(--pui-border-strong);
+  border-radius: var(--nf-radius);
+  padding: var(--nf-inset);
+  background: var(--pui-surface);
+  box-shadow: var(--pui-shadow-control);
+  transition-property: border-color, background-color, box-shadow, opacity;
+  transition-duration: var(--pui-duration-standard);
+  transition-timing-function: var(--pui-ease-enter);
+}
+@media (hover: hover) and (pointer: fine) { .control:hover, .field:has(.label[data-scrub]:hover) .control { border-color: color-mix(in oklab, var(--pui-text-muted) 55%, var(--pui-border)); } }
+.control[data-scrubbing] { border-color: var(--pui-detail); }
+.control:has(input:focus) { border-color: var(--pui-detail); box-shadow: 0 0 0 3px var(--pui-focus-ring), var(--pui-shadow-resting); }
+.control[data-warn], .control[data-warn]:hover { border-color: color-mix(in oklab, var(--pui-warning) 55%, var(--pui-border)); background: color-mix(in oklab, var(--pui-warning) 5%, var(--pui-surface)); }
+.control[data-warn]:has(input:focus) { border-color: color-mix(in oklab, var(--pui-warning) 80%, var(--pui-border)); --pui-focus-ring: color-mix(in oklab, var(--pui-warning) 14%, transparent); --pui-focus-outline: var(--nf-limit); }
+.control[data-disabled] { opacity: .5; background: var(--pui-surface-muted); }
+/* Radius steps in by the shell's inset, so the fill sits concentric with the shell. */
+.step {
+  display: grid;
+  width: var(--nf-step);
+  height: var(--nf-step);
+  flex: 0 0 var(--nf-step);
+  place-items: center;
+  border: 0;
+  border-radius: max(0px, calc(var(--nf-radius) - var(--nf-inset) - 1px));
+  padding: 0;
+  background: var(--pui-wash);
+  color: var(--pui-detail);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--pui-duration-fast) var(--pui-ease-standard), color var(--pui-duration-fast) var(--pui-ease-standard), opacity var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.field[data-size="sm"] .icon svg { width: var(--pui-icon-sm); height: var(--pui-icon-sm); }
+.field[data-size="lg"] .icon svg { width: var(--pui-icon-lg); height: var(--pui-icon-lg); }
+.icon { display: grid; place-items: center; }
+.icon svg { width: var(--pui-icon-md); height: var(--pui-icon-md); transition: transform var(--pui-duration-spring) var(--pui-ease-spring); }
+/* Hover and press deepen the wash in the step's own hue. */
+@media (hover: hover) and (pointer: fine) { .step:hover:not(:disabled, [aria-disabled="true"]) { background: color-mix(in oklab, var(--pui-detail) 14%, var(--pui-surface)); } }
+/* Quick press, spring release: the fill deepens and the glyph sinks. A held button stays pressed for as long as it repeats. */
+.step:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) { background: color-mix(in oklab, var(--pui-detail) 22%, var(--pui-surface)); transition-duration: var(--pui-duration-press); }
+.step:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) svg { transform: scale(calc(1 - .18 * var(--pui-motion-distance))); transition: transform var(--pui-duration-press) var(--pui-ease-standard); }
+.step:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: var(--pui-focus-outline-offset); }
+/* At a limit the button dims and refuses, but stays in the tab order; pressing it strains the value toward the limit and it shakes once. */
+.step:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
+.control[data-strain="max"] .step[aria-disabled="true"]:last-child, .control[data-strain="min"] .step[aria-disabled="true"]:first-child { opacity: .6; color: var(--nf-limit); transition: opacity var(--pui-duration-instant) linear, color var(--pui-duration-instant) linear; }
+.valueWrap { position: relative; display: flex; min-width: 0; flex: 1; align-self: stretch; align-items: center; justify-content: center; cursor: text; }
+.control[data-disabled] .valueWrap { cursor: not-allowed; }
+/* The number, its prefix, and its suffix travel as one centered group. Tabular digits keep every column the same width. */
+.value { display: inline-flex; align-items: center; white-space: nowrap; color: var(--pui-foreground); font-size: var(--nf-text); transition: color var(--pui-duration-standard) var(--pui-ease-standard); font-weight: 400; line-height: var(--pui-leading-tight); letter-spacing: var(--pui-tracking-body); font-variant-numeric: tabular-nums; }
+.affix { display: inline-flex; color: var(--pui-text-secondary); font-weight: 400; }
+.char { display: inline-block; overflow-x: clip; white-space: pre; }
+/* The rolling digits and the real input share one cell. The input only draws the caret and selection; its text is always painted by a span
+   (the digits, or the draft mirror while typing), so the value keeps one weight and position whether it is rolling or being edited. */
+.number { position: relative; display: inline-grid; align-items: center; }
+.display { display: inline-flex; grid-area: 1 / 1; }
+.display[data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
+.mirror { grid-area: 1 / 1; white-space: pre; }
+/* pui: an empty field (allowEmpty, value null) shows its placeholder where the number would be. */
+.placeholder { color: var(--pui-text-muted); white-space: pre; }
+.input { position: absolute; z-index: 1; top: 0; left: 0; width: calc(100% + 1em); height: 100%; margin: 0; border: 0; padding: 0; background: transparent; color: transparent; caret-color: var(--pui-foreground); font: inherit; font-variant-numeric: inherit; letter-spacing: inherit; line-height: inherit; text-align: left; outline: none; }
+.input:focus-visible { outline: none; }
+.input::selection { background: color-mix(in oklab, var(--pui-foreground) 16%, transparent); color: transparent; }
+.input:disabled { cursor: not-allowed; }
+/* Each digit is a wheel whose window reaches a little past the line box and feathers out, so a turning digit fades at the edge instead of being cut.
+   The window clips vertically only: a column opening its width shows its whole digit fading in, never a sliver. */
+.column { --feather: .2em; position: relative; display: inline-block; overflow-x: visible; overflow-y: clip; margin-block: calc(var(--feather) * -1); padding-block: var(--feather); mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--feather) * 1.5), #000 calc(100% - var(--feather) * 1.5), transparent); mask-repeat: repeat-x; mask-clip: no-clip; }
+.sizer { visibility: hidden; }
+.glyph { position: absolute; inset: var(--feather) 0; text-align: center; }
+.symbol { display: inline-block; overflow-x: clip; white-space: pre; }
+/* The row's space is padding inside the clipped slot, so the height animates from a true zero. */
+.messageSlot { display: block; overflow: hidden; }
+.hint { display: block; padding-top: var(--pui-field-gap); color: var(--pui-text-secondary); font-size: var(--pui-text-sm); line-height: var(--pui-leading-body); letter-spacing: var(--pui-tracking-body); font-variant-numeric: tabular-nums; }
+/* Words are measured against their slot when they pop out to leave, so the slot must be the positioned parent. */
+.words { position: relative; display: block; }
+.wordSlot { position: relative; display: inline-block; vertical-align: top; white-space: pre; }
+.wordSizer { position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre; }
+.word { display: inline-block; white-space: pre; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Reduced motion: no travel. The value changes at once and a press at a limit answers with a brief warning tint instead of a strain. */
+@media (prefers-reduced-motion: reduce) {
+  .step:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) svg, .icon svg { transform: none; transition: none; }
+  .control[data-strain] .value { color: var(--nf-limit); transition: none; }
+}

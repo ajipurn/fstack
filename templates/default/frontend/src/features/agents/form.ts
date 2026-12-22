@@ -1,4 +1,4 @@
-import type { Effort } from "pui/model-picker";
+import type { Effort } from "@/components/pui/blocks/model-picker/model-picker";
 import type { AgentSettings } from "./types";
 
 /** An agent's settings as its form holds them: numbers as typed, "" for the model's default. */

@@ -88,6 +88,19 @@ uv run templates/default/tasks.py dev
 To see a project the way `fstack new` makes it from this checkout, uncommitted changes
 included, run `uv run fstack new my-app --dir /tmp/my-app`.
 
+pui's components are copied into the default template
+(`templates/default/frontend/src/components/pui/`), never edited there. To take another
+release of [pui](https://github.com/ajipurn/pui), or after the template's code imports a
+component it didn't have:
+
+```bash
+uv run python scripts/pui.py v0.5.6
+```
+
+It replaces the copies with that release's, through the shadcn CLI, names the release in the
+template's docs, and says which npm packages `frontend/package.json` should list. A
+component that only one feature imports belongs in that feature's `paths`.
+
 Next to the files, `fstack-template.toml` says what the template is. It is never copied
 into projects:
 

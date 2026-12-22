@@ -1,6 +1,6 @@
-import { Button } from "pui/button";
-import { NumberField } from "pui/number-field";
-import { Switch } from "pui/switch";
+import { Button } from "@/components/pui/button/button";
+import { NumberField } from "@/components/pui/number-field/number-field";
+import { Switch } from "@/components/pui/switch/switch";
 import type { ReactNode } from "react";
 import { ArrowRotateLeft } from "../../ui/icons";
 import { PARAMETERS, RETRIES, TOOL_NAMES, type ChatSettings } from "./settings";

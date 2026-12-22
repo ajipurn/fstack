@@ -1,6 +1,6 @@
-import { IconButton } from "pui/button";
-import { DropdownMenu, type DropdownEntry } from "pui/dropdown-menu";
-import type { DataTableColumn } from "pui/sortable-data-table";
+import { IconButton } from "@/components/pui/button/button";
+import { DropdownMenu, type DropdownEntry } from "@/components/pui/dropdown-menu/dropdown-menu";
+import type { DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import type { SyntheticEvent } from "react";
 import { Ellipsis } from "../../ui/icons";
 

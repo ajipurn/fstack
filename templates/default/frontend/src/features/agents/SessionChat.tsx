@@ -1,5 +1,5 @@
-import { AiChat, type AiChatMessage, type ChatRespond } from "pui/ai-chat";
-import { Button } from "pui/button";
+import { AiChat, type AiChatMessage, type ChatRespond } from "@/components/pui/blocks/ai-chat/ai-chat";
+import { Button } from "@/components/pui/button/button";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCan } from "../../app/session";
 import { errorMessage } from "../../lib/api";

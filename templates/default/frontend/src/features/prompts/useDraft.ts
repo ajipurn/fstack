@@ -1,4 +1,4 @@
-import type { PromptSaveState, PromptTemplate } from "pui/prompt-studio";
+import type { PromptSaveState, PromptTemplate } from "@/components/pui/blocks/prompt-studio/prompt-studio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../lib/api";
 import { useSaveDraft } from "../../lib/hooks";

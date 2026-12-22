@@ -1,7 +1,7 @@
 /* One entry point: foundations → kit → layout. Our components never import CSS (pui's do). */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
-/* pui (pui/*) names Geist and Inter, in the weights it uses. */
+/* pui (components/pui) names Geist and Inter, in the weights it uses. */
 @import "@fontsource/geist/400.css";
 @import "@fontsource/geist/500.css";
 @import "@fontsource/geist/600.css";
@@ -17,6 +17,7 @@
 @import "./pui.css";
 
 @source "../";
+@source not "../components/pui"; /* it has CSS of its own */
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

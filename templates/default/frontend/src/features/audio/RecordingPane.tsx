@@ -1,8 +1,8 @@
 import { ArrowDownToLine, ArrowRotateRight, TrashBin } from "../../ui/icons";
-import { Button, buttonClass } from "pui/button";
-import { Input } from "pui/input";
-import { Progress } from "pui/progress";
-import { Select } from "pui/select";
+import { Button, buttonClass } from "@/components/pui/button/button";
+import { Input } from "@/components/pui/input/input";
+import { Progress } from "@/components/pui/progress/progress";
+import { Select } from "@/components/pui/select/select";
 import { Fragment, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { useCan } from "../../app/session";

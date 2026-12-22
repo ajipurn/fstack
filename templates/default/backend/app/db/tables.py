@@ -257,11 +257,31 @@ llm_calls = sa.Table(
     sa.Column("request", large_text(), nullable=True),  # only with APP_LOG_LLM_PAYLOADS
     sa.Column("response", large_text(), nullable=True),
     ts("created_at"),
-    sa.Index("ix_llm_calls_created_at", "created_at"),
+    # Every column Usage's figures read (calls.summary), newest first: MySQL answers them
+    # from the index, however wide the rows are (payloads). A column added there goes here.
+    sa.Index(
+        "ix_llm_calls_usage",
+        "created_at",
+        "status",
+        "capability",
+        "provider_id",
+        "provider_name",
+        "model",
+        "prompt_key",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cost_usd",
+        "latency_ms",
+        "audio_seconds",
+        "characters",
+    ),
     sa.Index("ix_llm_calls_prompt_key", "prompt_key", "created_at"),
     sa.Index("ix_llm_calls_model", "model", "created_at"),
     sa.Index("ix_llm_calls_job_id", "job_id"),  # a job's calls (calls.by_job)
     sa.Index("ix_llm_calls_run_id", "run_id"),
+    # How many calls each version of a prompt answered (prompts.get_prompt).
+    sa.Index("ix_llm_calls_prompt_version_id", "prompt_version_id"),
     sa.CheckConstraint("status IN ('ok','error')", name="valid_status"),
     **MYSQL,
 )

@@ -1,0 +1,98 @@
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: calc(var(--_pui-inset) / 2);
+  background-color: var(--pui-button-background, var(--_pui-fill));
+  color: var(--pui-button-color, var(--_pui-ink));
+  border-color: var(--_pui-edge, transparent);
+  border-radius: var(--pui-button-radius, var(--_pui-corner));
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  touch-action: manipulation;
+}
+.content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  transition: opacity var(--pui-duration-exit), scale var(--pui-duration-standard) var(--pui-ease-enter);
+}
+.action:where([data-loading]) { cursor: progress; }
+.action[data-loading] .content { opacity: 0; scale: .94; }
+.primary {
+  --_pui-fill: var(--pui-accent);
+  --_pui-ink: var(--pui-accent-foreground);
+  --_pui-hover: var(--pui-accent-hover);
+}
+.danger {
+  --_pui-fill: var(--pui-danger);
+  --_pui-ink: var(--pui-accent-foreground);
+  --_pui-hover: color-mix(in oklab, var(--_pui-fill) 86%, var(--pui-foreground));
+}
+/* Every variant casts the drop of --pui-shadow-control: 1px and 2px under the box, nothing above it, so buttons in one
+   row read as one height. A solid fill only tints it in its own hue. */
+.primary, .danger {
+  --_pui-edge: color-mix(in oklab, var(--_pui-fill) 88%, black);
+  background-image: var(--pui-glaze);
+  box-shadow: var(--pui-bevel), 0 1px 1px color-mix(in oklab, var(--pui-shadow-ink) 8%, transparent),
+    0 1px 2px -1px color-mix(in oklab, var(--_pui-fill) 36%, transparent);
+}
+.secondary {
+  --_pui-fill: var(--pui-surface);
+  --_pui-ink: var(--pui-foreground);
+  --_pui-hover: var(--pui-surface-muted);
+  --_pui-edge: var(--pui-border);
+  box-shadow: var(--pui-shadow-control);
+  background-image: linear-gradient(transparent 45%, color-mix(in oklab, var(--pui-foreground) 3%, transparent));
+}
+.ghost, .ghost-danger {
+  --_pui-fill: transparent;
+  --_pui-ink: var(--pui-foreground);
+  --_pui-hover: color-mix(in oklab, var(--_pui-ink) 5%, transparent);
+}
+.ghost-danger { --_pui-ink: var(--pui-danger); }
+.icon { width: var(--_pui-height); padding: 0; }
+.action :where(svg) { flex-shrink: 0; }
+/* Only standalone line icons participate. Leave artwork and nested content at their own dimensions. */
+.action > :where(svg:global(.tabler-icon), svg[data-pui-icon]),
+.content > :where(svg:global(.tabler-icon), svg[data-pui-icon]) {
+  display: block;
+  stroke-width: var(--pui-icon-stroke);
+  width: var(--_pui-icon);
+  height: var(--_pui-icon);
+}
+@media (hover: hover) and (pointer: fine) {
+  .action:where(:hover:not(:disabled, [aria-disabled="true"])) {
+    background-color: var(--pui-button-hover, var(--_pui-hover));
+  }
+}
+.action:where(:active:not(:disabled, [aria-disabled="true"], [aria-haspopup], :focus-visible)) {
+  transition-duration: var(--pui-duration-press);
+  box-shadow: none;
+  /* The same press as ActionSwap: .97 over the instant duration. The scale property composes with layout animation. */
+  scale: calc(1 - .03 * var(--pui-motion-distance));
+  background-color: var(--pui-button-hover, var(--_pui-hover));
+}
+.loader {
+  position: absolute;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: spin 650ms linear infinite, arrive var(--pui-duration-standard) var(--pui-ease-enter);
+}
+@keyframes arrive { from { opacity: 0; scale: .65; } }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .loader { animation: none; } }
+:global([data-pui-motion="reduced"]) .loader { animation: none; }
+@media (pointer: coarse) {
+  .action::after { content: ""; position: absolute; inset: min(0px, (100% - 44px) / 2) 0; }
+  .icon::after { inset-inline: min(0px, (100% - 44px) / 2); }
+}

@@ -1,0 +1,763 @@
+.root {
+  color-scheme: var(--_pui-scheme, inherit);
+  /* Colours follow the inherited color-scheme; .dark / .light ancestors pin it. */
+  --gs-pad: var(--pui-panel-padding);
+
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  color: var(--pui-foreground);
+  font-family: var(--pui-font-body);
+  font-size: var(--pui-text-sm);
+  letter-spacing: var(--pui-tracking-body);
+  line-height: var(--pui-leading-compact);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Card */
+.card {
+  display: grid;
+  max-width: 760px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head toggle"
+    "stats stats"
+    "error error"
+    "panel panel";
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-panel);
+  background: var(--pui-panel-sheen) var(--pui-surface);
+  box-shadow: var(--pui-shadow-control);
+}
+
+.head {
+  display: flex;
+  grid-area: head;
+  min-width: 0;
+  min-height: calc(var(--pui-control-height-sm) + 16px);
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  padding: var(--pui-space-2) 0 0 var(--gs-pad);
+}
+
+.mark {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--pui-foreground);
+}
+
+.model {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  line-height: var(--pui-leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Status: the word and its icon, crossfading in place */
+.status {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.statusInner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  white-space: nowrap;
+}
+
+.statusInner[data-phase="enter"] {
+  animation: gs-in var(--pui-duration-fast) var(--pui-ease-enter) both;
+}
+
+.statusInner[data-phase="exit"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  animation: gs-out var(--pui-duration-instant) var(--pui-ease-enter) both;
+  pointer-events: none;
+}
+
+@keyframes gs-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@keyframes gs-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.statusIcon {
+  display: grid;
+  width: var(--pui-icon-xs);
+  height: var(--pui-icon-xs);
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--pui-text-muted);
+}
+
+.statusIcon svg {
+  display: block;
+}
+
+.statusIcon[data-status="done"] {
+  color: var(--pui-success);
+}
+
+.statusIcon[data-status="error"] {
+  color: var(--pui-danger);
+}
+
+.statusLabel {
+  display: block;
+}
+
+.spinner {
+  animation: gs-spin 0.8s linear infinite;
+}
+
+@keyframes gs-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* The done check draws itself once, on a critically damped spring (ω ≈ 49 rad/s) after a 50ms beat. */
+.check {
+  animation: gs-draw var(--pui-duration-spring) linear(0, 0.127, 0.349, 0.552, 0.705, 0.813, 0.884, 0.929, 0.957, 0.974, 0.985, 0.991, 0.995, 0.997, 0.998, 0.999, 0.999, 1, 1, 1, 1) var(--pui-duration-instant) both;
+}
+
+@keyframes gs-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Buttons */
+.button {
+  position: relative;
+  display: inline-flex;
+  min-height: var(--pui-control-height-sm);
+  align-items: center;
+  justify-content: center;
+  gap: var(--pui-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--pui-radius-sm);
+  padding: 0 var(--pui-space-3);
+  font: inherit;
+  font-size: var(--pui-text-sm);
+  font-weight: 500;
+  letter-spacing: inherit;
+  line-height: var(--pui-leading-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--pui-duration-fast) var(--pui-ease-enter),
+    background-color var(--pui-duration-fast) var(--pui-ease-enter),
+    box-shadow var(--pui-duration-fast) var(--pui-ease-enter),
+    scale var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.ghost {
+  color: var(--pui-text-secondary);
+  background: none;
+  border-color: transparent;
+}
+
+.secondary {
+  color: var(--pui-foreground);
+  background: var(--pui-surface);
+  border-color: var(--pui-border);
+  box-shadow: var(--pui-shadow-control);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ghost:hover,
+  .copy:hover {
+    color: var(--pui-foreground);
+    background: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+  }
+
+  .secondary:hover {
+    background: var(--pui-surface-muted);
+  }
+}
+
+.ghost:active,
+.copy:active {
+  color: var(--pui-foreground);
+  background: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+}
+
+.secondary:active {
+  background: var(--pui-surface-muted);
+  box-shadow: none;
+}
+
+.button:active,
+.copy:active {
+  scale: 0.98;
+  transition-duration: var(--pui-duration-press);
+}
+
+@media (pointer: coarse) {
+  .button::after {
+    position: absolute;
+    inset: -6px 0;
+    content: "";
+  }
+}
+
+.labelPhase {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pui-space-2);
+  white-space: nowrap;
+}
+
+.labelPhase svg {
+  flex: 0 0 auto;
+}
+
+.button:focus-visible,
+.copy:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+}
+
+.toggle {
+  grid-area: toggle;
+  align-self: center;
+  margin: var(--pui-space-2) var(--pui-space-2) 0 0;
+  padding-inline: var(--pui-space-3) var(--pui-space-2-5);
+}
+
+.chevron {
+  flex: 0 0 auto;
+  transition: transform var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+.root[data-open] .chevron {
+  transform: rotate(180deg);
+}
+
+/* The four stats */
+.stats {
+  display: grid;
+  grid-area: stats;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: var(--pui-space-2) var(--gs-pad) var(--pui-space-4);
+}
+
+.cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--pui-unit);
+  padding-inline: var(--pui-space-4);
+  border-left: 1px solid var(--pui-border-subtle);
+}
+
+.cell:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.cell:last-child {
+  padding-right: 0;
+}
+
+.label {
+  overflow: hidden;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  display: flex;
+  min-width: 0;
+  min-height: var(--pui-space-6);
+  align-items: center;
+  gap: var(--pui-space-1);
+  margin: 0;
+  color: var(--pui-foreground);
+  font-size: var(--pui-text-md);
+  line-height: var(--pui-leading-tight);
+  white-space: nowrap;
+}
+
+.root:is([data-status="error"], [data-status="idle"], [data-status="stopped"]) .value {
+  color: var(--pui-text-secondary);
+}
+
+.unit {
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+}
+
+.unitInline {
+  display: none;
+}
+
+.spark {
+  display: block;
+  flex: 0 0 auto;
+  margin-left: 8px;
+  overflow: visible;
+}
+
+.sparkBase {
+  stroke: var(--pui-border-subtle);
+  stroke-width: 1;
+}
+
+.sparkLine {
+  stroke: var(--pui-detail);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sparkDot {
+  fill: var(--pui-detail);
+}
+
+.root:is([data-status="error"], [data-status="stopped"]) .sparkLine {
+  stroke: var(--pui-text-muted);
+}
+
+.root:is([data-status="error"], [data-status="stopped"]) .sparkDot {
+  fill: var(--pui-text-muted);
+}
+
+/* Error row */
+.errorClip {
+  grid-area: error;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.error {
+  display: flex;
+  min-height: calc(var(--pui-control-height-sm) + 16px);
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  margin: 0 var(--pui-space-2) var(--pui-space-2);
+  border-radius: var(--pui-radius-md); /* between the card's corner and the Retry button's, so the three step down */
+  padding: var(--pui-space-2) var(--pui-space-2) var(--pui-space-2) var(--pui-space-3);
+  background: color-mix(in oklab, var(--pui-danger) 7%, var(--pui-surface));
+}
+
+.errorIcon {
+  flex: 0 0 auto;
+  color: var(--pui-danger);
+}
+
+.errorText {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--pui-foreground);
+  line-height: var(--pui-leading-body);
+}
+
+.retry {
+  flex: 0 0 auto;
+  gap: var(--pui-space-1-5);
+  padding-inline: var(--pui-space-3);
+}
+
+/* Breakdown */
+.panelClip {
+  grid-area: panel;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.panel {
+  display: grid;
+  gap: var(--pui-space-4);
+  border-top: 1px solid var(--pui-border-subtle);
+  padding: var(--pui-space-4) var(--gs-pad) var(--pui-space-3);
+}
+
+.latency {
+  min-width: 0;
+}
+
+.bar {
+  display: flex;
+  height: 6px;
+  gap: 2px;
+}
+
+.segTtft,
+.segGen {
+  min-width: 4px;
+  flex-basis: 0;
+  border-radius: var(--pui-radius-pill);
+}
+
+.segTtft,
+.swatchTtft {
+  background: color-mix(in oklab, var(--pui-text-muted) 50%, transparent);
+}
+
+.segGen,
+.swatchGen {
+  background: var(--pui-detail);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pui-space-1) var(--pui-space-5);
+  margin: var(--pui-space-3) 0 0;
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+}
+
+.legendItem dt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  color: var(--pui-text-muted);
+}
+
+.legendItem dd {
+  margin: 0;
+  color: var(--pui-foreground);
+}
+
+.swatchTtft,
+.swatchGen {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: var(--pui-radius-pill);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--pui-text-sm);
+}
+
+.table th,
+.table td {
+  height: 32px; /* size-ok: table row */
+  padding: 0 0 0 var(--pui-space-6);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child {
+  width: 100%;
+  padding-left: 0;
+  text-align: left;
+}
+
+.table thead th {
+  height: 28px; /* size-ok: table header row */
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  box-shadow: inset 0 -1px 0 var(--pui-border-subtle);
+}
+
+.table tbody th {
+  color: var(--pui-text-secondary);
+}
+
+.table td {
+  color: var(--pui-foreground);
+}
+
+.table .rateCol {
+  color: var(--pui-text-muted);
+}
+
+.table tfoot th,
+.table tfoot td {
+  color: var(--pui-foreground);
+  box-shadow: inset 0 1px 0 var(--pui-border-subtle);
+}
+
+.foot {
+  display: flex;
+  min-height: var(--pui-control-height-sm);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-3);
+}
+
+.note {
+  min-width: 0;
+  margin: 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+  text-wrap: pretty;
+}
+
+/* Copy button: icon only, plain */
+.copy {
+  display: inline-flex;
+  width: var(--pui-control-height-sm);
+  height: var(--pui-control-height-sm);
+  min-height: var(--pui-control-height-sm);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -8px 0 auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--pui-radius-sm);
+  background: transparent;
+  color: var(--pui-text-secondary);
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: inherit;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--pui-duration-fast) var(--pui-ease-enter),
+    color var(--pui-duration-fast) var(--pui-ease-enter),
+    scale var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.glyph {
+  position: relative;
+  display: grid;
+  width: var(--pui-icon-md);
+  height: var(--pui-icon-md);
+  place-items: center;
+  color: inherit;
+  transition: color var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.glyph[data-state="copied"] {
+  color: var(--pui-success);
+}
+
+.glyphLayer {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-enter),
+    transform var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+.glyphLayer svg {
+  display: block;
+  overflow: visible;
+}
+
+.glyph[data-state="idle"] [data-layer="done"],
+.glyph[data-state="copied"] [data-layer="copy"] {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.copyTick {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--pui-duration-spring) var(--pui-ease-enter);
+}
+
+.glyph[data-state="copied"] .copyTick {
+  stroke-dashoffset: 0;
+}
+
+/* Inline: one quiet wrapping line under a chat message */
+.inline {
+  display: flex;
+  max-width: 760px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--pui-space-3);
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+/* Containers that centre a row on its first line, such as AiChat's reply meta, read its height here. */
+.inline { --pui-first-line: var(--pui-control-height-sm); }
+.inline .head {
+  min-height: var(--pui-control-height-sm);
+  gap: var(--pui-space-2);
+  padding: 0;
+}
+
+.inline .model {
+  color: var(--pui-foreground);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.inline .stats {
+  display: contents;
+}
+
+.inline[data-status="done"] .status,
+.inline .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.inline .cell {
+  flex-direction: row;
+  padding: 0;
+  border: 0;
+}
+
+.inline .value {
+  height: var(--pui-control-height-sm);
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.inline .unit,
+.inline .unitInline {
+  display: inline;
+  margin-left: 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+
+.inline .spark {
+  margin-left: 6px;
+}
+
+.inline .toggle {
+  width: var(--pui-control-height-sm);
+  min-height: var(--pui-control-height-sm);
+  margin: 0 0 0 -8px;
+  padding: 0;
+}
+
+.inline .toggleLabel {
+  display: none;
+}
+
+.inline .errorClip,
+.inline .panelClip {
+  flex: 1 0 100%;
+}
+
+.inline .error {
+  margin: var(--pui-space-1-5) 0 0;
+}
+
+.inline .panel {
+  margin-top: var(--pui-space-1-5);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-panel);
+  padding: var(--pui-space-3) var(--pui-space-4) var(--pui-space-2);
+  background: var(--pui-surface);
+}
+
+/* Two by two below 600px, so the speed cell keeps room for its sparkline */
+@container (max-width: 600px) {
+  .card .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--pui-space-4);
+  }
+
+  .card .cell:nth-child(2n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .card .cell:nth-child(2n) {
+    padding-right: 0;
+  }
+}
+
+/* Below 440px Details keeps only its chevron and the Rate column hides */
+@container (max-width: 440px) {
+  .card .spark {
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .rateCol {
+    display: none;
+  }
+
+  .card .toggle {
+    width: 32px;
+    padding: 0;
+  }
+
+  .card .toggleLabel {
+    display: none;
+  }
+
+  .head,
+  .panel,
+  .stats {
+    --gs-pad: var(--pui-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .check,
+  .statusInner[data-phase] {
+    animation: none;
+  }
+}
+
+:global([data-pui-motion="reduced"]) .spinner {
+  animation: none;
+}

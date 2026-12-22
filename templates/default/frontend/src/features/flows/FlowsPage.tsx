@@ -1,4 +1,4 @@
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useNavigate } from "react-router";
 import { ago } from "../../lib/format";
 import { Empty, PageHeader, Panel, SectionHeader, TablePager, useLocalTable } from "../../ui";

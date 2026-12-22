@@ -1,0 +1,75 @@
+/* From Arc UI (https://uiarc.dev), MIT License. See THIRD_PARTY_NOTICES.md. */
+/* pui: Arc tokens carry the --pui- prefix; the last rule draws the keyboard focus outline that Arc's pages add globally. */
+/* Set --elastic-thumb and --elastic-track to resize. The rail is inset by half a thumb, so a thumb at either limit stays inside the box. */
+.root { --elastic-thumb: 24px; --elastic-track: 8px; display: grid; width: 100%; min-width: 0; gap: var(--pui-space-2); color: var(--pui-foreground); font-size: var(--pui-text-sm); line-height: var(--pui-leading-body); letter-spacing: var(--pui-tracking-body); user-select: none; -webkit-user-select: none; }
+.header { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: var(--pui-space-4); }
+.label { min-width: 0; font-weight: 500; }
+/* pui: hideLabel keeps the header for assistive tech only, out of the grid's flow so it takes no row and no gap. */
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.readout {
+  flex: none;
+  color: var(--pui-detail);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 var(--pui-space-2);
+  border-radius: var(--pui-radius-sm);
+  background: var(--pui-wash);
+  line-height: var(--pui-space-6);
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-standard);
+}
+/* While the tag rides the thumb it carries the value, so the readout steps back instead of competing with it. */
+.root[data-tag] .readout { opacity: 0; }
+.body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.start, .end { display: flex; color: var(--pui-text-muted); }
+.start { grid-area: 1 / 1; margin-right: var(--pui-space-3); }
+.end { grid-area: 1 / 3; margin-left: var(--pui-space-3); }
+/* The whole row takes the press; vertical pans still scroll the page on touch. */
+.control { position: relative; grid-area: 1 / 2; height: var(--pui-control-height-md); cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.rail { position: absolute; top: 50%; right: calc(var(--elastic-thumb) / 2); left: calc(var(--elastic-thumb) / 2); height: var(--elastic-track); margin-top: calc(var(--elastic-track) / -2); }
+/* Only the band stretches. Ticks, thumb, and tag ride along without distorting. */
+.track { position: absolute; inset: 0; border-radius: var(--pui-radius-pill); background: var(--pui-control-track); }
+.fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--pui-control-fill), var(--pui-detail));
+}
+.tick { position: absolute; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: var(--pui-radius-pill); background: color-mix(in oklab, var(--pui-foreground) 32%, transparent); pointer-events: none; transition: background-color var(--pui-duration-fast) var(--pui-ease-standard); }
+.tick[data-on] { background: color-mix(in oklab, var(--pui-control-glyph) 60%, transparent); }
+.thumbs { position: absolute; inset: 0 calc(var(--elastic-thumb) / 2); container-type: inline-size; pointer-events: none; }
+/* Each layer is as wide as the rail and slides by a percentage of itself, so placing the thumb needs no measuring. */
+.layer { position: absolute; inset: 0; }
+.shift { position: absolute; inset: 0; }
+.thumb {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  box-sizing: border-box;
+  width: var(--elastic-thumb);
+  height: var(--elastic-thumb);
+  translate: 50% -50%;
+  border: 0;
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-control-thumb);
+  box-shadow: inset 0 0 0 2px var(--pui-detail), var(--pui-control-thumb-shadow);
+  pointer-events: auto;
+  cursor: grab;
+  outline: none;
+}
+/* A generous invisible hit area for fingertips. */
+.thumb::after { content: ""; position: absolute; inset: -12px; border-radius: inherit; }
+.root[data-dragging], .root[data-dragging] .control, .root[data-dragging] .thumb { cursor: grabbing; }
+/* The tag centers on the thumb until it would pass the component's edge, then holds there. It hangs from its bottom edge, so a swing pivots on the thumb. */
+.bubbleAnchor { --edge: calc(var(--elastic-thumb) / 2); --x: calc(var(--at, 0) * 1cqw); position: absolute; right: 0; bottom: calc(50% + var(--elastic-thumb) / 2 + var(--pui-space-2)); display: flex; translate: clamp(calc(100% - var(--edge) - var(--x)), 50%, calc(100cqw + var(--edge) - var(--x))) 0; pointer-events: none; }
+@media (pointer: coarse) { .bubbleAnchor { bottom: calc(50% + var(--elastic-thumb) / 2 + var(--pui-space-5)); } }
+.bubble { display: inline-flex; min-height: 1.75rem; align-items: center; padding: 0 var(--pui-space-3); border-radius: var(--pui-radius-pill); background: var(--pui-foreground); color: var(--pui-background); box-shadow: var(--pui-shadow-raised); font-size: var(--pui-text-sm); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; transform-origin: 50% 130%; } /* size-ok: the value tag riding the thumb, a label not a control */
+.marks { position: relative; grid-area: 2 / 2; height: 1.25rem; margin: 0 calc(var(--elastic-thumb) / 2); color: var(--pui-text-muted); font-size: var(--pui-text-xs); font-variant-numeric: tabular-nums; } /* size-ok: one line of tick labels */
+.markLabel { position: absolute; top: 0; translate: -50% 0; white-space: nowrap; cursor: pointer; transition: color var(--pui-duration-fast) var(--pui-ease-standard); }
+.markLabel[data-edge="start"] { translate: max(-50%, calc(var(--elastic-thumb) / -2)) 0; }
+.markLabel[data-edge="end"] { translate: min(-50%, calc(-100% + var(--elastic-thumb) / 2)) 0; }
+.markLabel[data-on] { color: var(--pui-foreground); }
+@media (hover: hover) and (pointer: fine) { .markLabel:hover { color: var(--pui-foreground); } }
+.root[data-disabled] { opacity: .5; }
+.root[data-disabled] .control, .root[data-disabled] .thumb, .root[data-disabled] .markLabel { cursor: not-allowed; }
+/* pui: Arc's pages draw a global keyboard focus outline over the `outline: none` above, and pui's foundation leaves that outline out, so the thumb draws its own. */
+.thumb:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: var(--pui-focus-outline-offset); }

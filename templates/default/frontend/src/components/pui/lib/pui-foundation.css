@@ -1,0 +1,224 @@
+/* PUI foundations. Application rules outrank these defaults regardless of load order. */
+:where(:root) {
+  color-scheme: light dark;
+  --pui-scale: 1;
+  --pui-row-adjust: 0rem;
+  --pui-rounding: 1;
+  --pui-font-body: "Geist Variable", Geist, "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --pui-font-display: "Geist Variable", Geist, var(--pui-font-body);
+  --pui-font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --pui-icon-stroke: 2;
+  --pui-tracking-display: -0.034em;
+  --pui-tracking-body: -0.011em;
+  /* The font's own line box (1.3 for Geist). A shorter one leaves negative leading, which browsers round upwards: the label then sits 1px high in its control. */
+  --pui-leading-tight: normal;
+  --pui-leading-compact: 1.4;
+  --pui-leading-body: 1.5;
+  --pui-leading-prose: 1.6;
+  --pui-leading-display: 1.15;
+  --pui-text-field-floor: 0px;
+  --pui-focus-outline-width: 2px;
+  --pui-focus-outline-offset: 2px;
+
+  /* One easing per intent. Durations live with the derived values so reduced motion can zero them. */
+  --pui-ease-smooth: linear(0 0%, 0.0213 2.77778%, 0.0739 5.55556%, 0.1443 8.33333%, 0.2235 11.1111%, 0.305 13.8889%, 0.3849 16.6667%, 0.4606 19.4444%, 0.5305 22.2222%, 0.594 25%, 0.6508 27.7778%, 0.7011 30.5556%, 0.7452 33.3333%, 0.7836 36.1111%, 0.8168 38.8889%, 0.8454 41.6667%, 0.8699 44.4444%, 0.8907 47.2222%, 0.9084 50%, 0.9234 52.7778%, 0.9361 55.5556%, 0.9467 58.3333%, 0.9557 61.1111%, 0.9632 63.8889%, 0.9694 66.6667%, 0.9747 69.4444%, 0.979 72.2222%, 0.9826 75%, 0.9857 77.7778%, 0.9882 80.5556%, 0.9902 83.3333%, 0.992 86.1111%, 0.9934 88.8889%, 0.9946 91.6667%, 0.9955 94.4444%, 0.9963 97.2222%, 1 100%);
+  --pui-ease-standard: ease;
+  --pui-ease-enter: cubic-bezier(.22, 1, .36, 1);
+  --pui-ease-exit: cubic-bezier(.2, 0, .4, 1);
+  --pui-ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --pui-ease-spring: cubic-bezier(.16, 1, .3, 1);
+
+  /* Graphite neutrals: one hue, lightness steps chosen for contrast, chroma that fades toward the extremes. */
+  --pui-gray-hue: 264;
+  --pui-background: light-dark(oklch(98.6% .002 var(--pui-gray-hue)), oklch(17% .004 var(--pui-gray-hue)));
+  --pui-surface: light-dark(oklch(100% 0 0), oklch(20.5% .005 var(--pui-gray-hue)));
+  --pui-surface-raised: light-dark(oklch(100% 0 0), oklch(23.2% .006 var(--pui-gray-hue)));
+  --pui-surface-muted: light-dark(oklch(96.6% .003 var(--pui-gray-hue)), oklch(25% .006 var(--pui-gray-hue)));
+  --pui-foreground: light-dark(oklch(19.5% .01 var(--pui-gray-hue)), oklch(96.8% .003 var(--pui-gray-hue)));
+  --pui-text-secondary: light-dark(oklch(42% .012 var(--pui-gray-hue)), oklch(81% .008 var(--pui-gray-hue)));
+  --pui-text-muted: light-dark(oklch(50.5% .012 var(--pui-gray-hue)), oklch(69% .01 var(--pui-gray-hue)));
+  --pui-border-subtle: light-dark(oklch(94.2% .004 var(--pui-gray-hue)), oklch(26.2% .006 var(--pui-gray-hue)));
+  --pui-border: light-dark(oklch(91% .005 var(--pui-gray-hue)), oklch(30.2% .007 var(--pui-gray-hue)));
+  --pui-border-strong: light-dark(oklch(84.5% .007 var(--pui-gray-hue)), oklch(40.5% .009 var(--pui-gray-hue)));
+  --pui-tone-rose: light-dark(#c22a50, #ff95ac);
+  --pui-tone-teal: light-dark(#00716a, #65ddce);
+  --pui-tone-sky: light-dark(#1d5fbc, #8cc1ff);
+  --pui-tone-orchid: light-dark(#953998, #eb9ff5);
+  --pui-tone-violet: light-dark(#6541cc, #bda8ff);
+  --pui-tone-amber: light-dark(#975006, #ffbe70);
+  --pui-tone-green: light-dark(#047553, #6adfb4);
+  --pui-series-1: light-dark(#3868e8, #8baaff);
+  --pui-series-2: light-dark(#00967f, #50d8b5);
+  --pui-series-3: light-dark(#e18b17, #ffbc69);
+  --pui-series-4: light-dark(#a554da, #dc99fc);
+
+  /* Elevation: a tight contact shadow plus a wide ambient one. Dark mode adds a lit top edge instead of more blur. */
+  --pui-shadow-ink: light-dark(oklch(22% .03 var(--pui-gray-hue)), oklch(0% 0 0));
+  --pui-edge-light: inset 0 1px 0 light-dark(oklch(100% 0 0 / 0), oklch(100% 0 0 / .055));
+  --pui-shadow-resting: 0 1px 1px color-mix(in oklab, var(--pui-shadow-ink) 5%, transparent),
+    0 1px 3px -1px color-mix(in oklab, var(--pui-shadow-ink) 7%, transparent);
+  --pui-shadow-raised: var(--pui-edge-light), 0 1px 2px color-mix(in oklab, var(--pui-shadow-ink) 5%, transparent),
+    0 4px 10px -3px color-mix(in oklab, var(--pui-shadow-ink) 7%, transparent),
+    0 14px 30px -12px color-mix(in oklab, var(--pui-shadow-ink) 12%, transparent);
+  --pui-shadow-floating: var(--pui-edge-light), 0 1px 3px color-mix(in oklab, var(--pui-shadow-ink) 6%, transparent),
+    0 8px 20px -6px color-mix(in oklab, var(--pui-shadow-ink) 11%, transparent),
+    0 26px 56px -18px color-mix(in oklab, var(--pui-shadow-ink) 20%, transparent);
+  --pui-control-thumb-shadow: 0 0 0 .5px color-mix(in oklab, var(--pui-shadow-ink) 10%, transparent),
+    0 1px 3px color-mix(in oklab, var(--pui-shadow-ink) 22%, transparent);
+  --pui-control-thumb: white;
+  --pui-control-track: light-dark(oklch(66% .012 var(--pui-gray-hue)), oklch(50% .012 var(--pui-gray-hue)));
+  --pui-control-track-hover: light-dark(oklch(58% .012 var(--pui-gray-hue)), oklch(57% .012 var(--pui-gray-hue)));
+}
+
+:where(:root.light, :root[data-theme="light"], [data-pui-appearance="light"]) { color-scheme: light; }
+:where(:root.dark, :root[data-theme="dark"], [data-pui-appearance="dark"]) { color-scheme: dark; }
+:where([data-pui-appearance="system"]) { color-scheme: light dark; }
+
+/* Honor a host's nested theme classes without styling its containers. An explicit
+   PuiTheme closer to a component or on a portal wins over an outer class. */
+:where(.light, [data-theme="light"], [data-pui-appearance="light"]) { --_pui-scheme: light; }
+:where(.dark, [data-theme="dark"], [data-pui-appearance="dark"]) { --_pui-scheme: dark; }
+:where([data-pui-appearance="system"]) { --_pui-scheme: light dark; }
+
+:where(:root, [data-pui-accent="graphite"]) {
+  --pui-accent: light-dark(oklch(25.5% .008 var(--pui-gray-hue)), oklch(93% .004 var(--pui-gray-hue)));
+}
+:where([data-pui-accent="iris"]) { --pui-accent: light-dark(oklch(53% .224 284), oklch(79% .119 278)); }
+:where([data-pui-accent="blue"]) { --pui-accent: light-dark(oklch(53% .217 262), oklch(78% .12 250)); }
+:where([data-pui-accent="jade"]) { --pui-accent: light-dark(oklch(49% .118 166), oklch(80% .14 168)); }
+:where([data-pui-accent="amber"]) { --pui-accent: light-dark(oklch(52% .14 54), oklch(82% .15 73)); }
+:where([data-pui-accent="rose"]) { --pui-accent: light-dark(oklch(53% .205 10), oklch(79% .13 5)); }
+
+:where([data-pui-density="compact"]) { --pui-row-adjust: -.25rem; }
+:where([data-pui-density="default"]) { --pui-row-adjust: 0rem; }
+:where([data-pui-density="comfortable"]) { --pui-row-adjust: .25rem; }
+:where([data-pui-radius="none"]) { --pui-rounding: 0; }
+:where([data-pui-radius="small"]) { --pui-rounding: .5; }
+:where([data-pui-radius="medium"]) { --pui-rounding: 1; }
+:where([data-pui-radius="large"], [data-pui-radius="full"]) { --pui-rounding: 1.5; }
+
+/* Recompute derived values at each boundary so scoped inputs affect every size. */
+:where(:root, [data-pui-theme]) {
+  --pui-success: var(--pui-tone-green);
+  --pui-danger: var(--pui-tone-rose);
+  --pui-warning: var(--pui-tone-amber);
+  --pui-info: var(--pui-tone-sky);
+  --pui-detail: var(--pui-accent);
+  --pui-accent-foreground: light-dark(#ffffff, oklch(19.5% .01 var(--pui-gray-hue)));
+  --pui-accent-strong: color-mix(in oklab, var(--pui-accent) 84%, var(--pui-foreground));
+  --pui-accent-hover: var(--pui-accent-strong);
+  --pui-accent-subtle: color-mix(in oklab, var(--pui-accent) 11%, transparent);
+  --pui-control-on: var(--pui-accent);
+  --pui-control-glyph: var(--pui-accent-foreground);
+  --pui-control-thumb-on: var(--pui-control-glyph);
+  --pui-control-fill: var(--pui-accent);
+  --pui-control-on-subtle: var(--pui-accent-subtle);
+  /* Dark menus sit on the raised surface, so the wash lifts from there and a little further to stay visible. */
+  --pui-wash: light-dark(color-mix(in oklab, var(--pui-detail) 7%, var(--pui-surface)), color-mix(in oklab, var(--pui-detail) 12%, var(--pui-surface-raised)));
+  --pui-line: color-mix(in oklab, var(--pui-detail) 30%, var(--pui-border));
+  --pui-focus-ring: color-mix(in oklab, var(--pui-detail) 16%, transparent);
+  /* Solid fills catch light along the top edge and settle into a slightly deeper base. */
+  --pui-glaze: linear-gradient(180deg, oklch(100% 0 0 / .14), oklch(100% 0 0 / 0) 48%, oklch(0% 0 0 / .05));
+  --pui-bevel: inset 0 1px 0 oklch(100% 0 0 / .2), inset 0 -1px 0 oklch(0% 0 0 / .08);
+  --pui-shadow-control: inset 0 1px 0 light-dark(oklch(100% 0 0), oklch(100% 0 0 / .045)),
+    0 1px 1px color-mix(in oklab, var(--pui-shadow-ink) 4%, transparent),
+    0 1px 2px -1px color-mix(in oklab, var(--pui-shadow-ink) 8%, transparent);
+  --pui-panel-sheen: linear-gradient(170deg, color-mix(in oklab, var(--pui-detail) 3.5%, transparent), transparent 40%);
+  --pui-focus-outline: var(--pui-accent);
+  /* Behind modal surfaces. --pui-dialog-scrim still overrides it. */
+  --pui-scrim: var(--pui-dialog-scrim, light-dark(color-mix(in oklab, var(--pui-shadow-ink) 34%, transparent), color-mix(in oklab, var(--pui-shadow-ink) 64%, transparent)));
+  --pui-gradient-from: color-mix(in oklab, var(--pui-accent) 27%, var(--pui-surface));
+  --pui-gradient-to: color-mix(in oklab, var(--pui-accent) 7%, var(--pui-surface));
+  --pui-gradient: linear-gradient(125deg, var(--pui-gradient-from), var(--pui-gradient-to));
+
+  --pui-unit: calc(.25rem * var(--pui-scale));
+  --pui-space-1: calc(1 * var(--pui-unit));
+  --pui-space-1-5: calc(1.5 * var(--pui-unit));
+  --pui-space-2: calc(2 * var(--pui-unit));
+  --pui-space-2-5: calc(2.5 * var(--pui-unit));
+  --pui-space-3: calc(3 * var(--pui-unit));
+  --pui-space-3-5: calc(3.5 * var(--pui-unit));
+  --pui-space-4: calc(4 * var(--pui-unit));
+  --pui-space-5: calc(5 * var(--pui-unit));
+  --pui-space-6: calc(6 * var(--pui-unit));
+  --pui-space-8: calc(8 * var(--pui-unit));
+  --pui-space-10: calc(10 * var(--pui-unit));
+  --pui-space-12: calc(12 * var(--pui-unit));
+  --pui-space-16: calc(16 * var(--pui-unit));
+  --pui-space-20: calc(20 * var(--pui-unit));
+  --pui-space-24: calc(24 * var(--pui-unit));
+  /* Density changes vertical rhythm without changing icon spacing or the unit used for artwork. */
+  --_pui-spacing-adjust: calc(var(--pui-row-adjust) * var(--pui-scale));
+  --pui-field-gap: calc(var(--pui-space-1-5) + var(--_pui-spacing-adjust) / 2);
+  --pui-stack-gap: calc(var(--pui-space-4) + var(--_pui-spacing-adjust));
+  --pui-panel-padding: calc(var(--pui-space-5) + var(--_pui-spacing-adjust));
+  --pui-control-height-xs: max(1.5rem, calc((1.5rem + var(--pui-row-adjust)) * var(--pui-scale)));
+  --pui-control-height-sm: max(1.5rem, calc((2rem + var(--pui-row-adjust)) * var(--pui-scale)));
+  --pui-control-height-md: calc((2.5rem + var(--pui-row-adjust)) * var(--pui-scale));
+  --pui-control-height-lg: calc((3rem + var(--pui-row-adjust)) * var(--pui-scale));
+  /* Whole-pixel corners that nest: a menu (12) holds 8px items at a 4px inset, a panel (14) at 6px, a surface (18) at 10px. */
+  --pui-radius-content: calc(2 * var(--pui-unit) * var(--pui-rounding));
+  --pui-radius-control: var(--pui-radius-content);
+  --pui-radius-xs: calc(var(--pui-radius-control) * .5);
+  --pui-radius-sm: calc(var(--pui-radius-control) * .75);
+  --pui-radius-md: var(--pui-radius-control);
+  --pui-radius-lg: calc(var(--pui-radius-control) * 1.25);
+  /* Insets scale with spacing, independent of the corner preset. Keep containers finite even with pill controls. */
+  --_pui-radius-step: calc(var(--pui-unit) * clamp(0, 2 * var(--pui-rounding), 1));
+  --pui-radius-menu: calc(var(--pui-radius-content) + var(--_pui-radius-step));
+  --pui-radius-panel: calc(var(--pui-radius-content) + 1.5 * var(--_pui-radius-step));
+  --pui-radius-surface: calc(var(--pui-radius-content) + 2.5 * var(--_pui-radius-step));
+  --pui-radius-pill: 9999px;
+  /* A row inside a menu, concentric with the menu at its 4px inset. */
+  --pui-radius-menu-item: max(0px, var(--pui-radius-menu) - var(--pui-unit));
+  /* Match the control type ramp. Density affects the hit area independently. */
+  --pui-icon-xs: var(--pui-space-3-5);
+  --pui-icon-sm: calc(3.75 * var(--pui-unit));
+  --pui-icon-md: var(--pui-space-4);
+  --pui-icon-lg: calc(4.5 * var(--pui-unit));
+  --pui-icon-xl: var(--pui-space-5);
+
+  --pui-text-2xs: calc(0.6875rem * var(--pui-scale));
+  --pui-text-xs: calc(0.75rem * var(--pui-scale));
+  --pui-text-sm: calc(0.8125rem * var(--pui-scale));
+  --pui-text-base: calc(0.875rem * var(--pui-scale));
+  --pui-text-md: calc(0.9375rem * var(--pui-scale));
+  --pui-text-lg: calc(1rem * var(--pui-scale));
+  --pui-text-xl: calc(1.25rem * var(--pui-scale));
+  --pui-text-2xl: calc(1.5rem * var(--pui-scale));
+  --pui-text-3xl: calc(1.75rem * var(--pui-scale));
+  --pui-text-4xl: calc(2.125rem * var(--pui-scale));
+  --pui-text-5xl: calc(2.5rem * var(--pui-scale));
+  --pui-text-field: max(var(--pui-text-field-floor), var(--pui-text-base));
+
+  /* Every duration scales with the motion distance, so a reduced scope stops movement in one place. */
+  --pui-motion-distance: 1;
+  --pui-duration-instant: calc(100ms * var(--pui-motion-distance));
+  --pui-duration-fast: calc(150ms * var(--pui-motion-distance));
+  --pui-duration-press: var(--pui-duration-instant);
+  --pui-duration-exit: calc(150ms * var(--pui-motion-distance));
+  --pui-duration-standard: calc(200ms * var(--pui-motion-distance));
+  --pui-duration-spring: calc(250ms * var(--pui-motion-distance));
+  --pui-duration-considered: calc(300ms * var(--pui-motion-distance));
+  --pui-duration-slow: calc(450ms * var(--pui-motion-distance));
+}
+
+/* A hovered solid accent steps one shade toward the foreground. An accent already next to the foreground, such as
+   graphite, has no shade left there and steps back instead. */
+@supports (color: oklch(from light-dark(white, black) calc(l + .1) c h)) {
+  :where(:root, [data-pui-theme]) {
+    --pui-accent-hover: light-dark(
+      oklch(from var(--pui-accent) calc(l + clamp(-.053, (.36 - l) * 100, .065)) calc(c * .86) h),
+      oklch(from var(--pui-accent) calc(l - clamp(-.035, (l - .88) * 100, .05)) calc(c * .86) h)
+    );
+  }
+}
+:where([data-pui-radius="full"]) { --pui-radius-control: var(--pui-radius-pill); }
+:where([data-pui-theme]) { color: var(--pui-foreground); font-family: var(--pui-font-body); }
+@media (max-width: 640px) {
+  :where(:root) { --pui-text-field-floor: max(1rem, 16px); }
+}
+:where([data-pui-motion="reduced"]) { --pui-motion-distance: 0; }
+@media (prefers-reduced-motion: reduce) {
+  :where(:root, [data-pui-theme]) { --pui-motion-distance: 0; }
+}

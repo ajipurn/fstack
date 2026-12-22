@@ -1,4 +1,4 @@
-import { ButtonLink } from "pui/button";
+import { ButtonLink } from "@/components/pui/button/button";
 import type { ReactNode } from "react";
 import { dateTime, ms, tokens, usd } from "../../lib/format";
 import { useCall } from "../../lib/hooks";

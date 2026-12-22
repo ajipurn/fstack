@@ -1,6 +1,6 @@
 import { Gear, Person, Sparkles, TriangleExclamation } from "../../ui/icons";
-import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Drawer, DrawerContent, useDrawerItem } from "@/components/pui/drawer/drawer";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useMemo, useState } from "react";
 import { ago, clock, count, dateTime, ms, perMillion, tokens, usageOf, usd } from "../../lib/format";
 import { formatJson, locateInputs } from "../../lib/highlight";

@@ -1,0 +1,109 @@
+/* The same metrics put a button and a field on one optical baseline. */
+.xs {
+  --_pui-icon: var(--pui-icon-xs);
+  --_pui-height: var(--pui-control-height-xs);
+  --_pui-corner: var(--pui-radius-xs);
+  --_pui-type: var(--pui-text-xs);
+  --_pui-inset: var(--pui-space-2);
+}
+.sm {
+  --_pui-icon: var(--pui-icon-sm);
+  --_pui-height: var(--pui-control-height-sm);
+  --_pui-corner: var(--pui-radius-sm);
+  --_pui-type: var(--pui-text-sm);
+  --_pui-inset: calc(2.5 * var(--pui-unit));
+}
+.md {
+  --_pui-icon: var(--pui-icon-md);
+  --_pui-height: var(--pui-control-height-md);
+  --_pui-corner: var(--pui-radius-md);
+  --_pui-type: var(--pui-text-base);
+  --_pui-inset: var(--pui-space-3);
+}
+.lg {
+  --_pui-icon: var(--pui-icon-lg);
+  --_pui-height: var(--pui-control-height-lg);
+  --_pui-corner: var(--pui-radius-lg);
+  --_pui-type: var(--pui-text-lg);
+  --_pui-inset: var(--pui-space-4);
+}
+
+.control {
+  box-sizing: border-box;
+  position: relative;
+  margin: 0;
+  height: var(--_pui-height);
+  border: 1px solid transparent;
+  border-radius: var(--_pui-corner);
+  padding: 0 var(--_pui-inset);
+  font: 400 var(--_pui-type)/var(--pui-leading-tight) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  -webkit-tap-highlight-color: transparent;
+  transition-property: background-color, border-color, box-shadow, color, transform, scale, translate;
+  transition-timing-function: var(--pui-ease-standard);
+  transition-duration: var(--pui-duration-fast);
+}
+.focus:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+}
+.control:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.control:where(:focus-visible:not(.input)) { transition-duration: 0ms; }
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-self: start;
+  align-content: start;
+  min-width: 0;
+  gap: var(--pui-field-gap);
+  font: 400 var(--pui-text-sm)/var(--pui-leading-body) var(--pui-font-body);
+  text-align: start;
+  color: var(--pui-foreground);
+}
+.label {
+  font-weight: 500;
+  letter-spacing: var(--pui-tracking-body);
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.message { color: var(--pui-text-secondary); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.error { color: var(--pui-danger); animation: explain var(--pui-duration-standard) var(--pui-ease-enter); }
+@keyframes explain { from { opacity: .35; translate: 0 calc(-1 * var(--pui-unit)); } }
+.input {
+  appearance: none;
+  transition-timing-function: var(--pui-ease-enter);
+  transition-duration: var(--pui-duration-standard);
+  width: 100%;
+  min-width: 0;
+  background: var(--pui-field-background, var(--pui-surface));
+  color: var(--pui-foreground);
+  border-color: var(--pui-field-border, var(--pui-border-strong));
+  box-shadow: var(--pui-shadow-control);
+}
+@media (hover: hover) and (pointer: fine) {
+  .input:enabled:hover:not(:focus, [data-state="open"]) { border-color: color-mix(in oklab, var(--pui-text-muted) 55%, var(--pui-border)); }
+}
+.input:is(:focus, [data-state="open"]) {
+  border-color: var(--pui-detail);
+  box-shadow: 0 0 0 3px var(--pui-focus-ring), var(--pui-shadow-resting);
+}
+/* Fields show focus once: the detail border and its ring. Text inputs match :focus-visible on click too, so an outline would stack a third ring. */
+.input:focus-visible { outline: none; }
+/* Forced colors drop box shadows, so the ring returns as a system outline. */
+@media (forced-colors: active) { .input:focus-visible { outline: 2px solid Highlight; outline-offset: 0; } }
+.input.input[aria-invalid="true"] {
+  border-color: var(--pui-danger);
+  --pui-focus-outline: var(--pui-danger);
+  --pui-focus-ring: color-mix(in oklab, var(--pui-danger) 12%, transparent);
+}
+.input:disabled { background: var(--pui-surface-muted); }

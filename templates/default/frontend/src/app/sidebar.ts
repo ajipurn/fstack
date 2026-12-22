@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { NavSidebarItem, NavSidebarLink } from "pui/nav-sidebar";
+import type { NavSidebarItem, NavSidebarLink } from "@/components/pui/nav-sidebar/nav-sidebar";
 import type { Tab } from "./NavTabs";
 
 /** A page in the sidebar's panel. */

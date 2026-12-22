@@ -11,9 +11,9 @@ import {
   VolumeXmark,
 } from "../ui/icons";
 import { IconLock } from "@tabler/icons-react";
-import { ButtonLink } from "pui/button";
-import { UserMenu } from "pui/user-menu";
-import { Tooltip } from "pui/tooltip";
+import { ButtonLink } from "@/components/pui/button/button";
+import { UserMenu } from "@/components/pui/user-menu/user-menu";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useState } from "react";
 import { Navigate, Outlet, useLocation, type Location } from "react-router";
 import { CONFIGURE_PAGES } from "../features/configure/pages";

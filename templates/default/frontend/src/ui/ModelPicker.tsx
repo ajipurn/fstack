@@ -1,5 +1,5 @@
-import { Combobox, type ComboboxSize } from "pui/combobox";
-import { Input } from "pui/input";
+import { Combobox, type ComboboxSize } from "@/components/pui/combobox/combobox";
+import { Input } from "@/components/pui/input/input";
 import { useMemo } from "react";
 
 /** Searchable pick from a provider's model list (often thousands: pui's Combobox windows

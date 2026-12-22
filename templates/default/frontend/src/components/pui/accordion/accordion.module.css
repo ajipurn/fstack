@@ -1,0 +1,92 @@
+/* A flat list: hairlines between the rows and none around them, so it sits in any surface. */
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--pui-border);
+  color: var(--pui-foreground);
+  font: 400 var(--pui-text-sm)/var(--pui-leading-body) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+}
+.section { border-bottom: 1px solid var(--pui-border); }
+.heading { margin: 0; font: inherit; }
+.toggle {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(11 * var(--pui-unit));
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(4.5 * var(--pui-unit));
+  margin: 0;
+  padding: var(--pui-space-2) 0;
+  border: 0;
+  border-radius: var(--pui-radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: var(--pui-tracking-display);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--pui-duration-fast) var(--pui-ease-standard);
+}
+.title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toggle:disabled { cursor: not-allowed; opacity: .5; }
+.toggle:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: var(--pui-focus-outline-offset); }
+.chevron {
+  flex: none;
+  color: var(--pui-text-muted);
+  transition: rotate var(--pui-duration-spring) var(--pui-ease-spring), color var(--pui-duration-fast) var(--pui-ease-standard);
+}
+.toggle[data-state="open"] .chevron { rotate: 180deg; color: var(--pui-foreground); }
+@media (hover: hover) and (pointer: fine) {
+  .toggle:hover:enabled { color: var(--pui-text-secondary); }
+  .toggle:hover:enabled .chevron { color: var(--pui-foreground); }
+}
+/* The panel opens on its row track; the copy drops in from 6px above and comes into focus. */
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--pui-duration-considered) var(--pui-ease-spring),
+    opacity var(--pui-duration-standard) var(--pui-ease-enter), visibility var(--pui-duration-standard);
+}
+.panel[data-state="closed"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition-duration: var(--pui-duration-considered), var(--pui-duration-fast), var(--pui-duration-fast);
+}
+.inner {
+  min-height: 0;
+  overflow: hidden;
+  color: var(--pui-text-secondary);
+  overflow-wrap: anywhere;
+  transition: translate var(--pui-duration-considered) var(--pui-ease-spring), filter var(--pui-duration-standard) var(--pui-ease-enter);
+}
+.panel[data-state="closed"] .inner { translate: 0 calc(-1.5 * var(--pui-unit)); filter: blur(1px); }
+/* Room under the copy, inside the clipped track, so a closing panel reaches a true zero. */
+.inner::after { display: block; height: calc(4.5 * var(--pui-unit)); content: ""; }
+.inner > :first-child { margin-top: 0; }
+.root:not([data-size="lg"]) .inner { padding-inline-end: var(--pui-space-6); }
+
+.root[data-size="sm"] .toggle { min-height: var(--pui-control-height-sm); padding-block: var(--pui-space-1); }
+.root[data-size="sm"] .inner::after { height: var(--pui-space-3); }
+.root[data-size="lg"] .toggle {
+  min-height: calc(19 * var(--pui-unit));
+  gap: var(--pui-space-8);
+  padding-block: var(--pui-space-5);
+  font-size: var(--pui-text-lg);
+  letter-spacing: var(--pui-tracking-body);
+}
+.root[data-size="lg"] .panel { font-size: var(--pui-text-base); line-height: var(--pui-leading-prose); }
+.root[data-size="lg"] .inner { max-width: 62ch; padding-inline-end: var(--pui-space-12); }
+.root[data-size="lg"] .inner::after { height: var(--pui-space-6); }
+@media (max-width: 520px) {
+  .root[data-size="lg"] .toggle { min-height: calc(17 * var(--pui-unit)); font-size: var(--pui-text-base); }
+  .root[data-size="lg"] .panel { font-size: var(--pui-text-sm); }
+  .root[data-size="lg"] .inner { padding-inline-end: var(--pui-space-6); }
+}

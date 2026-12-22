@@ -202,16 +202,26 @@ Docker, mount a volume at `/data` for the API and the worker, or set `APP_S3_BUC
 
 ## pui components
 
-The dashboard's components come from [pui](https://github.com/ajipurn/pui), a React
-component library, pinned to a release tag in `frontend/package.json`. Import each
-component from its own path (`import { Breadcrumb } from "pui/breadcrumb"`); its CSS comes
-with it. It follows the dashboard's light and dark theme and draws with its tokens (the `--pui-*`
-block at the end of `frontend/src/styles/tokens.css`), and its links go through React Router
-(`PuiProvider` in `frontend/src/app/Root.tsx`). Every control and overlay in the
-dashboard is pui's; `frontend/AGENTS.md` lists them. To move to another release:
-`bun add "pui@git+https://github.com/ajipurn/pui.git#vX.Y.Z"` in `frontend/`. The
-repository is public: `bun install` fetches it with git over HTTPS, with no key, on your
-machine, in GitHub Actions and in `docker build frontend` alike.
+The dashboard's components come from [pui](https://github.com/ajipurn/pui), a React design
+system that is a [shadcn registry](https://ui.shadcn.com/docs/registry): their source is in
+`frontend/src/components/pui/`, and it is yours to change. Import each from its own path
+(`import { Button } from "@/components/pui/button/button"`); its CSS comes with it. pui
+follows the dashboard's light and dark theme and draws with its tokens (the `--pui-*` block
+at the end of `frontend/src/styles/tokens.css`), and its links go through React Router
+(`PuiProvider` in `frontend/src/app/Root.tsx`). Every control and overlay in the dashboard
+is pui's; `frontend/AGENTS.md` lists them.
+
+The project has the components the dashboard uses. Add another in `frontend/`, from the
+release the others came from:
+
+```sh
+npx shadcn@latest add "ajipurn/pui/<name>#v0.5.6"
+```
+
+A component that animates also raises `motion` to 15 in `package.json`, which pui doesn't
+need and `notch-toast` doesn't take yet: set it back to `^14.10.1` and install again.
+`fstack update` brings the components of newer pui releases, merged with your changes. Keep
+`THIRD_PARTY_NOTICES.md` in that folder: it holds the licences of code pui borrows.
 
 ## Updating from fstack
 

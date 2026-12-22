@@ -1,8 +1,8 @@
 import { ArrowRotateLeft, Microphone, PersonSpeaker, Square } from "../../ui/icons";
-import { Button, ButtonLink } from "pui/button";
-import { Input } from "pui/input";
-import { Select } from "pui/select";
-import { Textarea } from "pui/textarea";
+import { Button, ButtonLink } from "@/components/pui/button/button";
+import { Input } from "@/components/pui/input/input";
+import { Select } from "@/components/pui/select/select";
+import { Textarea } from "@/components/pui/textarea/textarea";
 import { errorMessage } from "../../lib/api";
 import { clock, count, ms, usd } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";

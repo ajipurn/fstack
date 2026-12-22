@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { ApiError, get, post, setCsrf, SIGNED_OUT } from "../lib/api";
 import { keys, queryClient } from "../lib/query";
@@ -15,6 +15,9 @@ async function fetchSession(): Promise<Session | null> {
   }
 }
 
+/** Who is signed in. `main.tsx` asks before the first render, while the page's chunk loads. */
+export const sessionQuery = queryOptions({ queryKey: keys.session, queryFn: fetchSession, staleTime: Infinity, retry: false });
+
 export function clearSession() {
   setCsrf("");
   queryClient.setQueryData(keys.session, null);
@@ -26,7 +29,7 @@ export function useSession() {
     window.addEventListener(SIGNED_OUT, clearSession);
     return () => window.removeEventListener(SIGNED_OUT, clearSession);
   }, []);
-  return useQuery({ queryKey: keys.session, queryFn: fetchSession, staleTime: Infinity, retry: false });
+  return useQuery(sessionQuery);
 }
 
 /** Signs in. The shell opens once `enter` is called with the answer, so the sign-in page
@@ -46,7 +49,7 @@ export function enter(session: Session) {
 /** The session the shell runs under, read without fetching: pages render only under one
  *  (Root's gate), and with none every `useCan` is false. */
 function useSignedIn(): Session | null | undefined {
-  return useQuery({ queryKey: keys.session, queryFn: fetchSession, enabled: false, staleTime: Infinity }).data;
+  return useQuery({ ...sessionQuery, enabled: false }).data;
 }
 
 const NONE: readonly Permission[] = [];

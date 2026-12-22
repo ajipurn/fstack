@@ -1,4 +1,4 @@
-import type { GenerationProvider, GenerationStatsProps } from "pui/generation-stats";
+import type { GenerationProvider, GenerationStatsProps } from "@/components/pui/generation-stats/generation-stats";
 import type { PlaygroundReply } from "./types";
 
 /** `rates` and `first_token_ms` are missing from stats saved before replies carried them. */

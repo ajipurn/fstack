@@ -1,5 +1,5 @@
-import type { AgentTimelineRun, AgentTimelineSpan } from "pui/agent-timeline";
-import type { AiChatMessage } from "pui/ai-chat";
+import type { AgentTimelineRun, AgentTimelineSpan } from "@/components/pui/agent-timeline/agent-timeline";
+import type { AiChatMessage } from "@/components/pui/blocks/ai-chat/ai-chat";
 import { runReply } from "./chat";
 import { canCancel } from "./runs";
 import type { AgentSession, AgentSessionCall, AgentSessionRun, AgentStep, AgentUsage } from "./types";

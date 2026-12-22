@@ -4,7 +4,7 @@ The dashboard's rules. The project-wide ones are in `../AGENTS.md`.
 
 ## UI and UX
 
-PUI (`pui`) is the dashboard’s primary UI library. Start with the installed PUI components
+PUI (`src/components/pui`) is the dashboard’s primary UI library. Start with the installed PUI components
 and the shared compositions in `src/ui`. Match the interaction patterns on similar pages,
 including keyboard navigation, focus, loading, empty and error states. Use custom markup
 only for patterns those components do not cover, and use the shared theme tokens for them.
@@ -15,13 +15,18 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
 - Server state lives in TanStack Query. `lib/hooks.ts` owns the keys + endpoints that core
   pages or more than one feature use, and a feature's or module's own
   `features/<m>/hooks.ts` owns the rest. No global stores.
-- Controls and overlays come from pui (`pui/<component>`; prop tables in
-  `node_modules/pui/docs/components/`): Button, IconButton, ButtonLink and buttonClass
-  (`pui/button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
-  RadioGroup, SegmentedControl, NumberField (`allowEmpty` for a number that may be unset),
-  ElasticSlider and RulerSlider (`hideLabel` in a row that names them), PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`pui/dialog`), Drawer, Tooltip,
-  DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`pui/accordion`), Progress, FileDropzone and FileButton
-  (`pui/file-dropzone`), DataTable (`pui/sortable-data-table`), Pagination (`pui/pagination`, through `TablePager`), NavSidebar (the sidebar
+- Controls and overlays come from pui, a shadcn registry whose components are copied into
+  `src/components/pui/` (`@/components/pui/<name>/<name>`, and `blocks/<name>/<name>` for
+  the bigger ones; each file's types are its props, and usage is in
+  https://github.com/ajipurn/pui under `docs/`). Leave those files as they came, so updates
+  merge: what the dashboard changes goes in `styles/pui.css` or a composition in `src/ui`.
+  One that isn't there yet comes with `npx shadcn@latest add "ajipurn/pui/<name>#v0.5.6"`
+  (README, pui components). They are: Button, IconButton, ButtonLink and buttonClass
+  (`button`), Input, Textarea, Select, SearchField, Combobox, Checkbox, Switch,
+  SegmentedControl, NumberField (`allowEmpty` for a number that may be unset),
+  ElasticSlider and RulerSlider (`hideLabel` in a row that names them), PasswordField (a key or secret, with show and hide), Dialog and ConfirmDialog (`dialog`), Drawer, Tooltip,
+  DropdownMenu, UserMenu (the account menu, `AccountMenu` in `app/AppShell.tsx`), Tabs, Disclosure (`accordion`), Progress, FileDropzone and FileButton
+  (`file-dropzone`), DataTable (`sortable-data-table`), Pagination (`pagination`, through `TablePager`), NavSidebar (the sidebar
   layout's panel beside `app/RailSidebar.tsx`'s rail, fed by `app/sidebar.ts`; its hover
   and current row glide, `app/SidebarGlide.tsx`),
   PromptStudio (a prompt's page, fed by `features/prompts/studio.ts`), AiChat (the
@@ -41,8 +46,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   `hideLabel` when the label shouldn't show; `Field` only names a control that has no label
   of its own (a SegmentedControl, a row of Checkboxes). pui draws with the dashboard's tokens
   (the `--pui-*` block at the end of `styles/tokens.css`). Always give it real data: several
-  pui components play a demo when `status` or `data` is missing. Tests load pui through Vite
-  (`vite.config.ts`).
+  pui components play a demo when `status` or `data` is missing.
 - The app's own compositions (`src/ui/index.ts`): Panel, Card, PageHeader, SectionHeader,
   Field, Chip, Dot, Kbd, Empty, Skeleton and its shapes (pui's SkeletonMorph: `Skeleton`
   for one piece, `lines` or a block, that morphs into its `children`; `PageSkeleton`,
@@ -57,6 +61,12 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   of model ids: a prompt's test run), TablePager (pui's Pagination at a
   table's foot, with `usePager` and `useLocalTable`), SelectionBar (pui's SelectionToolbar,
   `inverted`, floating at the window's foot while rows are ticked), SaveBar.
+- A page loads only what it uses. `sideEffects` in `package.json` says that importing a module
+  of ours does nothing by itself, so the build drops what a page doesn't use from
+  `src/ui/index.ts`. A module imported only for what it does (`import "./x"`) has to be
+  listed there, or the build leaves it out; stylesheets and `src/main.tsx` are.
+  pui's CSS for `src/ui` stays in the first load, before `src/styles` (`kitCss` in
+  `vite.config.ts`).
 - Providers uses a compact connection list with a shared Panel, PUI menus and a TablePager
   when there are multiple pages. Keep each connection keyboard accessible.
 - Other lists are a `DataTable` (a grid: arrow keys, Enter opens a row) with `columns` (`key`,
@@ -142,7 +152,7 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
 - Workspace-wide preferences are `services/settings.py` keys with a default, read with
-  `useSettings()`; Configure → Appearance edits them: the navigation (a sidebar by default)
+  `useSettings()`; Configure → Appearance edits them: the navigation (on top by default)
   and pui's theme options, the accent (the project's own, or one of pui's), density, corners
   and scale, and the time zone. `app/look.ts` puts the theme on `<html>` as `data-accent`, `data-density`,
   `data-radius` and `data-scale` (index.html too, from the remembered settings, before the

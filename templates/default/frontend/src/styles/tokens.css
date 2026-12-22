@@ -28,7 +28,7 @@
   --radius-sm: 6px;
   --radius-md: 8px;
 
-  /* One size scale for every control, pui's (pui/* and the app's own nav items, crumbs,
+  /* One size scale for every control, pui's (components/pui) and the app's own nav items, crumbs,
      status pills): xs 24 · sm 28 · md 36 · lg 44 px, with pui's text, padding and radius
      per size. Page headers take md, panel/section heads and toolbars sm, panel feet xs. */
   --control-h-xs: var(--pui-control-height-xs);
@@ -176,7 +176,7 @@
   --sheet-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.4);
 }
 
-/* pui (pui/*) draws with the dashboard's colours and fonts, in both themes: its own sit in
+/* pui (components/pui) draws with the dashboard's colours and fonts, in both themes: its own sit in
    :where(), so these win. Sizes and radii stay pui's, at the workspace's appearance
    (Configure → Appearance, the attributes below): by default its default density, a 100%
    scale and large corners, 1½ times its own rounding (controls xs 24 / sm 32 / md 40 /

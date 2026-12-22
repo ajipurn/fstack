@@ -1,11 +1,11 @@
 import { IconBorderRadius, IconClock, IconLineHeight, IconTextSize } from "@tabler/icons-react";
-import { Button } from "pui/button";
-import { Tooltip } from "pui/tooltip";
+import { Button } from "@/components/pui/button/button";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { Check, glyph, LayoutSideContentLeft, Palette } from "../../ui/icons";
-import { Combobox, type ComboboxOption } from "pui/combobox";
-import { ElasticSlider } from "pui/elastic-slider";
-import { RulerSlider } from "pui/ruler-slider";
-import { SegmentedControl } from "pui/segmented-control";
+import { Combobox, type ComboboxOption } from "@/components/pui/combobox/combobox";
+import { ElasticSlider } from "@/components/pui/elastic-slider/elastic-slider";
+import { RulerSlider } from "@/components/pui/ruler-slider/ruler-slider";
+import { SegmentedControl } from "@/components/pui/segmented-control/segmented-control";
 import { useMemo, useState, type ReactNode } from "react";
 import { LOOK_DEFAULTS } from "../../app/look";
 import { useCan } from "../../app/session";
@@ -20,8 +20,8 @@ const DensityIcon = glyph(IconLineHeight);
 const TextSize = glyph(IconTextSize);
 
 const NAVIGATIONS = [
-  { value: "side", label: "Sidebar" },
   { value: "top", label: "Top navigation" },
+  { value: "side", label: "Sidebar" },
 ] as const satisfies readonly { value: NavPosition; label: string }[];
 
 function Setting({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
@@ -158,7 +158,7 @@ export function AppearancePage() {
                 label="Navigation"
                 size="sm"
                 fullWidth
-                value={current.nav_position ?? "side"}
+                value={current.nav_position ?? "top"}
                 onValueChange={(nav_position) => save.mutate({ nav_position })}
                 options={NAVIGATIONS}
               />

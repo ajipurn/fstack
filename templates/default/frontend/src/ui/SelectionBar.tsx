@@ -1,4 +1,4 @@
-import { SelectionToolbar, type SelectionToolbarProps } from "pui/selection-toolbar";
+import { SelectionToolbar, type SelectionToolbarProps } from "@/components/pui/blocks/selection-toolbar/selection-toolbar";
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 

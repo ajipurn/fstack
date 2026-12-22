@@ -24,11 +24,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - uses: oven-sh/setup-bun@v2
       - run: cd backend && uv sync --locked
-      # bun fetches pui from GitHub's API, which limits unsigned requests per address;
-      # runners share theirs.
       - run: cd frontend && bun install --frozen-lockfile
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
       - name: Migrate against real MySQL
         run: cd backend && uv run alembic upgrade heads
       - run: uv run tasks.py check

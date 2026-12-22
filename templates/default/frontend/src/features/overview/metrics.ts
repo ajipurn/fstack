@@ -1,5 +1,5 @@
-/** How the request log's days map onto pui's Metric explorer (`pui/metric-explorer`). */
-import type { Metric, Range } from "pui/metric-explorer";
+/** How the request log's days map onto pui's Metric explorer. */
+import type { Metric, Range } from "@/components/pui/blocks/metric-explorer/metric-explorer";
 import { count, ms, usd } from "../../lib/format";
 import type { UsageSummary } from "../../lib/types";
 

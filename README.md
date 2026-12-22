@@ -262,11 +262,11 @@ features: a project has the ones picked with [`fstack new`](#fstack-new).
 - **Usage**: cost, requests and tokens over time by model and prompt, with a drawer per
   call
 - **Configure**: providers, models and pricing, and the appearance for the whole
-  workspace: a sidebar or navigation on top, and pui's accent, density, corners and scale
-- pui components (fetched from its GitHub repository), TanStack Query and a code-split
-  data router
-- A sidebar (a rail of spaces, and a panel with your agents and prompts) beside an inset
-  page sheet, or a two-row header with gliding tabs; a logo and favicon drawn from the
+  workspace: navigation on top or a sidebar, and pui's accent, density, corners and scale
+- pui components (their source, copied from its shadcn registry), TanStack Query and a
+  code-split data router
+- A two-row header with gliding tabs, or a sidebar (a rail of spaces, and a panel with your
+  agents and prompts) beside an inset page sheet; a logo and favicon drawn from the
   project's name and accent; refined button anatomy, 13px type, dark mode with a
   view-transition cross-fade, and reduced motion respected
 

@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "pui/dialog";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
 import { useDeletePrompts } from "../../lib/hooks";
 import type { PromptSummary } from "../../lib/types";
 

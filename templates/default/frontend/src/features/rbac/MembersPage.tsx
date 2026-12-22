@@ -1,8 +1,8 @@
-import { Button } from "pui/button";
-import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
-import { Input } from "pui/input";
-import { Select, type SelectOption } from "pui/select";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Button } from "@/components/pui/button/button";
+import { ConfirmDialog, Dialog, DialogContent } from "@/components/pui/dialog/dialog";
+import { Input } from "@/components/pui/input/input";
+import { Select, type SelectOption } from "@/components/pui/select/select";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useMemo, useState } from "react";
 import { useSignedInAs } from "../../app/session";
 import { errorMessage } from "../../lib/api";

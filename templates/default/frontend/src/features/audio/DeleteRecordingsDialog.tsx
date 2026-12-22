@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "pui/dialog";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
 import { useDeleteRecordings } from "./hooks";
 import type { Recording } from "./types";
 

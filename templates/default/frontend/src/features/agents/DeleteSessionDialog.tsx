@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "pui/dialog";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
 import { useDeleteAgentSessions } from "./hooks";
 
 /** Asks before deleting sessions, one or many: each goes with its runs and can't be brought

@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter
 
 from app.api.deps import DB, Actor, DatabaseUrl, allowed
@@ -13,7 +15,9 @@ router = APIRouter(prefix="/api/models", tags=["models"])
 @router.get("", dependencies=[allowed()])
 def search(
     db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100, deleted: bool = False
-):
+) -> dict[str, Any]:
+    # The page holds the whole catalog. With the return type pydantic writes its JSON, many
+    # times faster than FastAPI's own encoder, which untyped routes go through.
     return {
         "summary": pricing.catalog_summary(db),
         "catalogs": pricing.list_catalogs(db),

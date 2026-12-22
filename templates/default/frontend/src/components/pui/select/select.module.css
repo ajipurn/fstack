@@ -1,0 +1,68 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2);
+  text-align: start;
+  cursor: pointer;
+}
+.trigger[data-variant="quiet"]:where(:not(:hover, :focus, [data-state="open"])) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trigger[data-placeholder] .value { color: var(--pui-text-muted); }
+.trigger svg {
+  color: var(--pui-detail);
+  flex: none;
+}
+.popup {
+  composes: surface from "../lib/popup-motion.module.css";
+  z-index: var(--pui-select-z-index, 1000);
+  box-sizing: border-box;
+  min-width: min(var(--radix-select-trigger-width), var(--radix-select-content-available-width));
+  max-width: var(--radix-select-content-available-width);
+  max-height: min(22rem, var(--radix-select-content-available-height));
+  background: var(--pui-surface-raised);
+  border: 1px solid var(--pui-border);
+  color: var(--pui-foreground);
+  border-radius: var(--pui-radius-menu);
+  font: 400 var(--pui-text-base)/var(--pui-leading-compact) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  box-shadow: var(--pui-shadow-floating);
+  transform-origin: var(--radix-select-content-transform-origin);
+  overflow: hidden;
+  /* OverlayScrollbars moves this padding onto the scrolling list. */
+  padding: var(--pui-space-1);
+}
+.list { overscroll-behavior: contain; }
+.option {
+  display: flex;
+  box-sizing: border-box;
+  gap: var(--pui-space-2);
+  min-height: var(--pui-control-height-sm);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--pui-space-1) var(--pui-space-2);
+  /* Concentric with the menu: its corner minus the 4px inset. */
+  border-radius: var(--pui-radius-menu-item);
+  user-select: none;
+  outline: none;
+  cursor: pointer;
+  transition: background-color var(--pui-duration-press) var(--pui-ease-standard);
+}
+.option[data-highlighted] {
+  background: var(--pui-wash);
+}
+.option[data-disabled] { opacity: .5; cursor: not-allowed; }
+.copy { display: grid; overflow-wrap: anywhere; }
+.detail { font-size: var(--pui-text-xs); color: var(--pui-text-secondary); }
+.check {
+  display: flex;
+  flex: none;
+  color: var(--pui-detail);
+}
+@media (forced-colors: active) { .option[data-highlighted] { outline: 2px solid Highlight; outline-offset: -2px; } }
+
+:is(.trigger, .check) :where(svg:global(.tabler-icon)) { stroke-width: var(--pui-icon-stroke); }

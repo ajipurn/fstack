@@ -1,10 +1,10 @@
 import { IconMaximize, IconPlus } from "@tabler/icons-react";
-import { Button, IconButton } from "pui/button";
-import { Dialog, DialogContent } from "pui/dialog";
-import { Input } from "pui/input";
-import { SegmentedControl } from "pui/segmented-control";
-import { Textarea } from "pui/textarea";
-import { Tooltip } from "pui/tooltip";
+import { Button, IconButton } from "@/components/pui/button/button";
+import { Dialog, DialogContent } from "@/components/pui/dialog/dialog";
+import { Input } from "@/components/pui/input/input";
+import { SegmentedControl } from "@/components/pui/segmented-control/segmented-control";
+import { Textarea } from "@/components/pui/textarea/textarea";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useState } from "react";
 import { glyph, TrashBin } from "../../ui/icons";
 import { VARIABLE, type ChatSettings, type PromptMessage } from "./settings";

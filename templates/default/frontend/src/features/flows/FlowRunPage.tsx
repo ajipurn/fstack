@@ -1,8 +1,8 @@
-import { Breadcrumb } from "pui/breadcrumb";
-import { Button, ButtonLink } from "pui/button";
-import { ConfirmDialog } from "pui/dialog";
-import { Drawer, DrawerContent, useDrawerItem } from "pui/drawer";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Breadcrumb } from "@/components/pui/breadcrumb/breadcrumb";
+import { Button, ButtonLink } from "@/components/pui/button/button";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
+import { Drawer, DrawerContent, useDrawerItem } from "@/components/pui/drawer/drawer";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useCan } from "../../app/session";

@@ -1,0 +1,111 @@
+/* From Panelo UI (https://www.paneloui.com), MIT License. See THIRD_PARTY_NOTICES.md. */
+/* pui: the CRM company screen's sheet.module.css for NavSidebarSheet: fixed over the viewport, or absolute inside a `container`
+   (data-contained); the sheet is the sidebar's ground and floating shadow from the --pui-* tokens, 280px wide. */
+
+/* UI SDK's sheet motion: the sheet slides on a spring and travels its width plus 32px, so its shadow leaves too; the
+   backdrop fades on a spring of its own. These are the preview's Web Animations, sampled per frame as linear() easings, now
+   played over --pui-duration-slow on both edges (reduced motion zeroes it, so the sheet arrives and leaves at once).
+   A swipe follows the finger, and its release speed scales the exit. */
+.backdrop,
+.viewport {
+  --sheet-slide: linear(0 0%, 0.0107 1.69%, 0.0387 3.39%, 0.0789 5.08%, 0.1272 6.78%, 0.1805 8.47%, 0.2363 10.17%, 0.2929 11.86%, 0.3489 13.56%, 0.4033 15.25%, 0.4555 16.95%, 0.5049 18.64%, 0.5513 20.34%, 0.5945 22.03%, 0.6346 23.73%, 0.6714 25.42%, 0.7052 27.12%, 0.7361 28.81%, 0.7641 30.51%, 0.7895 32.2%, 0.8125 33.9%, 0.8332 35.59%, 0.8518 37.29%, 0.8685 38.98%, 0.8834 40.68%, 0.8968 42.37%, 0.9087 44.07%, 0.9193 45.76%, 0.9288 47.46%, 0.9372 49.15%, 0.9446 50.85%, 0.9512 52.54%, 0.9571 54.24%, 0.9622 55.93%, 0.9668 57.63%, 0.9708 59.32%, 0.9744 61.02%, 0.9775 62.71%, 0.9803 64.41%, 0.9827 66.1%, 0.9849 67.8%, 0.9868 69.49%, 0.9884 71.19%, 0.9899 72.88%, 0.9911 74.58%, 0.9922 76.27%, 0.9932 77.97%, 0.9941 79.66%, 0.9948 81.36%, 0.9955 83.05%, 0.9961 84.75%, 0.9966 86.44%, 0.997 88.14%, 0.9974 89.83%, 0.9977 91.53%, 0.998 93.22%, 0.9983 94.92%, 0.9985 96.61%, 0.9987 98.31%, 1 100%);
+  --sheet-fade-in: linear(0 0%, 0 3.33%, 0.0496 6.67%, 0.1684 10%, 0.291 13.33%, 0.4071 16.67%, 0.5114 20%, 0.6021 23.33%, 0.679 26.67%, 0.7431 30%, 0.7958 33.33%, 0.8386 36.67%, 0.8731 40%, 0.9006 43.33%, 0.9225 46.67%, 0.9397 50%, 0.9533 53.33%, 0.9639 56.67%, 0.9721 60%, 0.9786 63.33%, 0.9835 66.67%, 0.9874 70%, 0.9903 73.33%, 0.9926 76.67%, 0.9944 80%, 0.9957 83.33%, 0.9967 86.67%, 0.9975 90%, 0.9981 93.33%, 0.9986 96.67%, 0.9986 100%);
+  --sheet-fade-out: linear(0 0%, 0.0422 3.33%, 0.1385 6.67%, 0.2573 10%, 0.3799 13.33%, 0.496 16.67%, 0.6003 20%, 0.691 23.33%, 0.7679 26.67%, 0.832 30%, 0.8847 33.33%, 0.9275 36.67%, 0.962 40%, 0.9895 43.33%, 1 46.67%, 1 50%, 1 53.33%, 1 56.67%, 1 60%, 1 63.33%, 1 66.67%, 1 70%, 1 73.33%, 1 76.67%, 1 80%, 1 83.33%, 1 86.67%, 1 90%, 1 93.33%, 1 96.67%, 1 100%);
+}
+
+.backdrop,
+.viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.backdrop[data-contained],
+.viewport[data-contained] {
+  position: absolute;
+}
+
+.backdrop {
+  background-color: color-mix(in oklab, var(--pui-shadow-ink) 10%, transparent);
+  opacity: calc(1 - var(--drawer-swipe-progress));
+  transition: opacity var(--pui-duration-slow) var(--sheet-fade-in);
+}
+
+.backdrop[data-ending-style] {
+  transition-duration: calc(var(--drawer-swipe-strength) * var(--pui-duration-slow));
+  transition-timing-function: var(--sheet-fade-out);
+}
+
+@supports (backdrop-filter: blur(0)) {
+  .backdrop {
+    backdrop-filter: blur(4px);
+  }
+}
+
+.backdrop[data-starting-style],
+.backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.viewport {
+  pointer-events: none;
+  display: flex;
+  flex-direction: row;
+}
+
+.viewport[data-side="left"] {
+  justify-content: flex-start;
+}
+
+.viewport[data-side="right"] {
+  justify-content: flex-end;
+}
+
+/* The sidebar inside fills the sheet (--nav-sidebar-width). */
+.popup {
+  --nav-sidebar-width: 100%;
+  box-sizing: border-box;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  width: 280px;
+  max-width: 85%;
+  height: 100%;
+  flex-direction: column;
+  background-color: var(--pui-surface-muted);
+  color: var(--pui-foreground);
+  box-shadow: var(--pui-shadow-floating);
+  outline: none;
+  transition-property: translate, transform;
+  transition-duration: var(--pui-duration-slow);
+  transition-timing-function: var(--sheet-slide);
+}
+
+.popup[data-swiping] {
+  transition-duration: 0s;
+}
+
+.popup[data-ending-style] {
+  transition-duration: calc(var(--drawer-swipe-strength) * var(--pui-duration-slow));
+}
+
+.popup[data-side="left"]:is([data-starting-style], [data-ending-style]) {
+  translate: calc(-100% - 32px) 0;
+}
+
+.popup[data-side="right"]:is([data-starting-style], [data-ending-style]) {
+  translate: calc(100% + 32px) 0;
+}
+
+/* Named for assistive tech only; the sidebar's own header is what shows. */
+.title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

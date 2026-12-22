@@ -1,11 +1,11 @@
 import { ArrowsRotateRight, ArrowUturnCcwLeft, TrashBin } from "../../ui/icons";
-import { Button, IconButton } from "pui/button";
-import { ConfirmDialog } from "pui/dialog";
-import { SearchField } from "pui/search-field";
-import { SegmentedControl } from "pui/segmented-control";
-import { Select } from "pui/select";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { Tooltip } from "pui/tooltip";
+import { Button, IconButton } from "@/components/pui/button/button";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
+import { SearchField } from "@/components/pui/search-field/search-field";
+import { SegmentedControl } from "@/components/pui/segmented-control/segmented-control";
+import { Select } from "@/components/pui/select/select";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { useCan } from "../../app/session";
 import { ago, perMillion, tokens } from "../../lib/format";

@@ -1,0 +1,53 @@
+/* From Arc UI (https://uiarc.dev), MIT License. See THIRD_PARTY_NOTICES.md. */
+/* pui: Arc tokens carry the --pui- prefix; the last rule draws the keyboard focus outline that Arc's pages add globally. */
+/* Set --ruler-height to resize. Tick spacing and label rhythm come from the `spacing` and `majorEvery` props. */
+.root { --ruler-height: calc(18 * var(--pui-unit)); --tick: color-mix(in oklab, var(--pui-foreground) 20%, transparent); --tick-major: color-mix(in oklab, var(--pui-foreground) 48%, transparent); display: grid; width: 100%; min-width: 0; justify-items: center; gap: var(--pui-space-1); color: var(--pui-foreground); font-size: var(--pui-text-sm); line-height: var(--pui-leading-body); letter-spacing: var(--pui-tracking-body); user-select: none; -webkit-user-select: none; }
+.label { color: var(--pui-text-secondary); font-weight: 500; }
+/* pui: hideLabel keeps the label for assistive tech only, out of the grid's flow so it takes no row and no gap. */
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.readout { display: inline-flex; align-items: baseline; gap: var(--pui-space-2); margin-bottom: var(--pui-space-3); font-size: var(--pui-text-2xl); font-weight: 500; line-height: 1.1; letter-spacing: var(--pui-tracking-display); font-variant-numeric: tabular-nums; }
+.unit { color: var(--pui-detail); font-size: var(--pui-text-base); letter-spacing: var(--pui-tracking-body); }
+/* The tape is the whole control: drag, flick, or tap it. Vertical pans still scroll the page on touch. */
+.viewport {
+  position: relative;
+  width: 100%;
+  height: var(--ruler-height);
+  overflow: hidden;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-control);
+  background: linear-gradient(90deg, transparent 30%, var(--pui-wash), transparent 70%) var(--pui-surface);
+  cursor: grab;
+  outline: none;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: var(--pui-shadow-control);
+}
+.root[data-dragging] .viewport { cursor: grabbing; }
+/* Ticks fade toward the edges, so the eye stays on the needle and the tape reads as continuing past view. */
+.fade { position: absolute; inset: 0; mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent); }
+/* The tape starts at the needle, offset half a tick so a one pixel tick centers exactly under it. */
+.tape { position: absolute; top: 0; bottom: 0; left: calc(50% - .5px); will-change: transform; } /* token-ok: every drag and flick frame moves this strip, up to thousands of px of gradient, so it keeps its own layer */
+.ticks { position: absolute; top: 0; right: 0; left: 0; height: calc(7 * var(--pui-unit)); background-image: linear-gradient(to right, var(--tick-major) 0 1px, transparent 1px), linear-gradient(to right, var(--tick) 0 1px, transparent 1px), linear-gradient(to right, var(--tick) 0 1px, transparent 1px); background-repeat: repeat-x; background-size: var(--major) calc(7 * var(--pui-unit)), var(--half) calc(5 * var(--pui-unit)), var(--spacing) calc(3 * var(--pui-unit)); } /* size-ok: tick geometry */
+.tickLabel { position: absolute; top: calc(9 * var(--pui-unit)); translate: -50% 0; color: var(--pui-text-muted); font-size: var(--pui-text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.needle {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(9 * var(--pui-unit));
+  border-radius: 0 0 var(--pui-radius-pill) var(--pui-radius-pill);
+  background: var(--pui-detail);
+  pointer-events: none;
+  box-shadow: 0 0 0 3px var(--pui-focus-ring);
+} /* size-ok: needle geometry */
+.root[data-disabled] { opacity: .5; }
+.root[data-disabled] .viewport { cursor: not-allowed; }
+/* Rolling digits: each column is a strip of 0 to 9 that slides to its digit on a transition, so fast changes retarget instead of restarting. */
+.rolling { display: inline-flex; }
+.column { position: relative; display: inline-block; height: 1.1em; overflow: hidden; mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent); }
+.sizer { display: block; visibility: hidden; }
+.strip { position: absolute; top: 0; right: 0; left: 0; display: flex; flex-direction: column; text-align: center; transform: translateY(calc(var(--digit) * -1.1em)); transition: transform var(--pui-duration-standard) var(--pui-ease-standard); }
+.strip > span { height: 1.1em; }
+.symbol { display: inline-block; overflow: hidden; white-space: pre; }
+/* pui: Arc's pages draw a global keyboard focus outline over the `outline: none` above, and pui's foundation leaves that outline out, so the tape draws its own. */
+.viewport:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: var(--pui-focus-outline-offset); }

@@ -204,6 +204,33 @@ def _days_of(
 
 
 _SUMMED = ("calls", "cost_usd", "tokens", "errors", "latency_ms", "audio_seconds", "characters")
+_SUMS = (
+    "COUNT(*) AS calls, COALESCE(SUM(cost_usd),0) AS cost_usd,"
+    " COALESCE(SUM(input_tokens + output_tokens),0) AS tokens,"
+    " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
+    " COALESCE(SUM(latency_ms),0) AS latency_ms,"
+    " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
+    " COALESCE(SUM(characters),0) AS characters"
+)
+# What the breakdowns group by, together.
+_MIX = ("provider_id", "provider_name", "model", "prompt_key", "capability")
+_TOTALLED = (*_SUMMED, "input_tokens", "output_tokens", "cache_read_tokens", "unpriced")
+
+
+def _breakdown(mixes: list[dict[str, Any]], *by: str) -> list[dict[str, Any]]:
+    """`mixes` added up by the columns `by`, the most expensive first, then the most called."""
+    groups: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for row in mixes:
+        key = tuple(row[column] for column in by)
+        group = groups.setdefault(key, dict.fromkeys(_SUMMED, 0))
+        for name in _SUMMED:
+            group[name] += row[name] or 0
+    out = []
+    for key, group in groups.items():
+        latency = group.pop("latency_ms")
+        average = latency / group["calls"]
+        out.append(_num({**dict(zip(by, key, strict=True)), **group, "avg_latency_ms": average}))
+    return sorted(out, key=lambda row: (-row["cost_usd"], -row["calls"]))
 
 
 def summary(
@@ -235,19 +262,22 @@ def summary(
     if capability:
         scope += " AND capability=?"
         params += (capability,)
-    totals = db.execute(
-        "SELECT COUNT(*) AS calls,"
-        " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
-        " COALESCE(SUM(input_tokens),0) AS input_tokens,"
-        " COALESCE(SUM(output_tokens),0) AS output_tokens,"
-        " COALESCE(SUM(cache_read_tokens),0) AS cache_read_tokens,"
-        " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
-        " COALESCE(SUM(characters),0) AS characters,"
-        " COALESCE(SUM(cost_usd),0) AS cost_usd,"
-        " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
-        f" FROM trans_llm_calls WHERE {scope}",
-        params,
-    ).fetchone()
+    # One pass over the period for the totals and every breakdown: a row per mix of what they
+    # group by, added up here. Every column these queries read is in ix_llm_calls_usage, so
+    # MySQL answers from the index alone (tests/test_usage.py holds them to it).
+    mixes = [
+        dict(row)
+        for row in db.execute(
+            f"SELECT {', '.join(_MIX)}, {_SUMS},"
+            " COALESCE(SUM(input_tokens),0) AS input_tokens,"
+            " COALESCE(SUM(output_tokens),0) AS output_tokens,"
+            " COALESCE(SUM(cache_read_tokens),0) AS cache_read_tokens,"
+            " SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced"
+            f" FROM trans_llm_calls WHERE {scope} GROUP BY {', '.join(_MIX)}",
+            params,
+        ).fetchall()
+    ]
+    totals = {key: sum(row[key] or 0 for row in mixes) for key in _TOTALLED}
     latencies = [
         r["latency_ms"]
         for r in db.execute(
@@ -256,47 +286,13 @@ def summary(
             params,
         ).fetchall()
     ]
-    group = (
-        "COUNT(*) AS calls, COALESCE(SUM(cost_usd),0) AS cost_usd,"
-        " COALESCE(SUM(input_tokens + output_tokens),0) AS tokens,"
-        " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
-        " COALESCE(AVG(latency_ms),0) AS avg_latency_ms,"
-        " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
-        " COALESCE(SUM(characters),0) AS characters"
-    )
     # Stored times are UTC: count ten-minute slots here, and add them up into the zone's days.
     slots = db.execute(
-        "SELECT SUBSTR(created_at, 1, 15) AS slot, COUNT(*) AS calls,"
-        " COALESCE(SUM(cost_usd),0) AS cost_usd,"
-        " COALESCE(SUM(input_tokens + output_tokens),0) AS tokens,"
-        " SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS errors,"
-        " COALESCE(SUM(latency_ms),0) AS latency_ms,"
-        " COALESCE(SUM(audio_seconds),0) AS audio_seconds,"
-        " COALESCE(SUM(characters),0) AS characters"
+        f"SELECT SUBSTR(created_at, 1, 15) AS slot, {_SUMS}"
         f" FROM trans_llm_calls WHERE {scope} GROUP BY SUBSTR(created_at, 1, 15)",
         params,
     ).fetchall()
-    by_model = db.execute(
-        f"SELECT model, provider_name, {group} FROM trans_llm_calls WHERE {scope}"
-        " GROUP BY model, provider_name ORDER BY cost_usd DESC, calls DESC LIMIT 20",
-        params,
-    ).fetchall()
-    by_provider = db.execute(
-        f"SELECT provider_id, provider_name, {group} FROM trans_llm_calls WHERE {scope}"
-        " GROUP BY provider_id, provider_name ORDER BY cost_usd DESC, calls DESC",
-        params,
-    ).fetchall()
-    by_prompt = db.execute(
-        f"SELECT prompt_key, {group} FROM trans_llm_calls WHERE {scope}"
-        " GROUP BY prompt_key ORDER BY cost_usd DESC, calls DESC LIMIT 20",
-        params,
-    ).fetchall()
-    by_capability = db.execute(
-        f"SELECT capability, {group} FROM trans_llm_calls WHERE {scope}"
-        " GROUP BY capability ORDER BY cost_usd DESC, calls DESC",
-        params,
-    ).fetchall()
-    calls = int(totals["calls"] or 0)
+    calls = int(totals["calls"])
     return {
         "days": (last - first).days + 1,
         "since": since,
@@ -305,23 +301,23 @@ def summary(
         "generated_at": stamp(),
         "totals": {
             "calls": calls,
-            "errors": int(totals["errors"] or 0),
-            "error_rate": (int(totals["errors"] or 0) / calls) if calls else 0,
+            "errors": int(totals["errors"]),
+            "error_rate": (int(totals["errors"]) / calls) if calls else 0,
             "input_tokens": int(totals["input_tokens"]),
             "output_tokens": int(totals["output_tokens"]),
             "cache_read_tokens": int(totals["cache_read_tokens"]),
-            "audio_seconds": round(float(totals["audio_seconds"] or 0), 3),
+            "audio_seconds": round(float(totals["audio_seconds"]), 3),
             "characters": int(totals["characters"]),
-            "cost_usd": float(totals["cost_usd"] or 0),
-            "unpriced_calls": int(totals["unpriced"] or 0),
+            "cost_usd": float(totals["cost_usd"]),
+            "unpriced_calls": int(totals["unpriced"]),
             "p50_latency_ms": _percentile(latencies, 0.5),
             "p95_latency_ms": _percentile(latencies, 0.95),
         },
         "by_day": _days_of([dict(r) for r in slots], zone, first, last),
-        "by_model": [_num(dict(r)) for r in by_model],
-        "by_provider": [_num(dict(r)) for r in by_provider],
-        "by_prompt": [_num(dict(r)) for r in by_prompt],
-        "by_capability": [_num(dict(r)) for r in by_capability],
+        "by_model": _breakdown(mixes, "model", "provider_name")[:20],
+        "by_provider": _breakdown(mixes, "provider_id", "provider_name"),
+        "by_prompt": _breakdown(mixes, "prompt_key")[:20],
+        "by_capability": _breakdown(mixes, "capability"),
     }
 
 

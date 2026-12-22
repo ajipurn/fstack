@@ -1,0 +1,799 @@
+.root {
+  color-scheme: var(--_pui-scheme, inherit);
+  /* Colours follow the inherited color-scheme; .dark / .light ancestors pin it. Override --series-1…4 to recolour agents. */
+  --at-secondary: var(--pui-text-secondary);
+  --at-series-1: var(--series-1, var(--pui-series-1));
+  --at-series-2: var(--series-2, var(--pui-series-2));
+  --at-series-3: var(--series-3, var(--pui-series-3));
+  --at-series-4: var(--series-4, var(--pui-series-4));
+  --at-shine: light-dark(color-mix(in oklab, var(--pui-surface) 62%, transparent), color-mix(in oklab, var(--pui-foreground) 22%, transparent));
+  --label-w: 176px;
+  --edge: 20px;
+
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-surface);
+  background: var(--pui-surface);
+  color: var(--pui-foreground);
+  font-family: var(--pui-font-body);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+  letter-spacing: var(--pui-tracking-body);
+  container-type: inline-size;
+}
+
+.inner {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--edge) 0;
+}
+
+/* Header */
+.header {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 var(--edge);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pui-font-display);
+  font-size: var(--pui-text-md);
+  font-weight: 600;
+  line-height: var(--pui-leading-tight);
+}
+
+.status {
+  display: grid;
+  min-width: 0;
+  color: var(--at-secondary);
+}
+
+.layer {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--pui-duration-instant) var(--pui-ease-enter),
+    visibility 0s linear var(--pui-duration-instant);
+}
+
+.layer[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-spring),
+    visibility 0s;
+}
+
+.word {
+  display: inline-grid;
+  min-width: 0;
+  min-height: 0;
+  vertical-align: top;
+}
+
+.wordItem {
+  grid-area: 1 / 1;
+  color: var(--pui-foreground);
+  opacity: 0;
+  transition: opacity var(--pui-duration-instant) var(--pui-ease-enter);
+}
+
+.wordItem[data-on] {
+  opacity: 1;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+.sep {
+  color: var(--pui-text-muted);
+}
+
+.part {
+  color: var(--pui-foreground);
+  white-space: nowrap;
+}
+
+.count {
+  display: inline-grid;
+  min-width: 0;
+  min-height: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.countSizer,
+.countValue {
+  grid-area: 1 / 1;
+}
+
+.countSizer {
+  visibility: hidden;
+}
+
+.countValue {
+  justify-self: end;
+}
+
+.unit {
+  color: var(--at-secondary);
+}
+
+.doneIcon {
+  width: var(--pui-icon-md);
+  height: var(--pui-icon-md);
+  margin-right: 6px;
+  color: var(--pui-success);
+  vertical-align: -3px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Chart */
+.scroller {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.labels {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  min-width: 0;
+  padding: var(--pad) 12px var(--axis-h) var(--edge);
+  background: var(--pui-surface);
+  transition: box-shadow var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.scroller[data-scrolled] .labels {
+  box-shadow: 1px 0 0 var(--pui-border);
+}
+
+.label {
+  display: grid;
+  grid-template-areas: "dot name" ". model";
+  grid-template-columns: 8px minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  column-gap: 10px;
+  height: var(--row);
+  min-width: 0;
+  min-height: 0;
+}
+
+.dot {
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--c) 15%, transparent);
+}
+
+.label .dot {
+  grid-area: dot;
+}
+
+.labelText {
+  display: contents;
+}
+
+.name {
+  grid-area: name;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model {
+  grid-area: model;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--at-secondary);
+}
+
+.mark svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+.modelName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  min-width: calc(300px + 12px + var(--edge));
+  padding: 0 var(--edge) 0 12px;
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  height: calc(var(--rows-h) + var(--axis-h));
+}
+
+.grid {
+  position: absolute;
+  inset: 0 0 var(--axis-h);
+  pointer-events: none;
+}
+
+.gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--pui-border-subtle);
+}
+
+.links,
+.ports {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.links {
+  z-index: 1;
+}
+
+.ports {
+  z-index: 3;
+}
+
+/* A handoff elbow: dispatches drop from the source and turn into the target, results run along and rise. */
+.link {
+  position: absolute;
+  border: 0 solid var(--c);
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.link[data-shape="out"] {
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+  border-bottom-left-radius: 7px;
+}
+
+.link[data-shape="in"] {
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  border-bottom-right-radius: 7px;
+}
+
+.link[data-draw][data-dir="down"] {
+  animation: draw-down var(--pui-duration-slow) var(--pui-ease-enter) backwards;
+}
+
+.link[data-draw][data-dir="up"] {
+  animation: draw-up var(--pui-duration-slow) var(--pui-ease-enter) backwards;
+}
+
+@keyframes draw-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes draw-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.port {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1.5px var(--pui-surface);
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.port[data-draw] {
+  animation: port-in var(--pui-duration-fast) var(--pui-ease-spring) var(--delay) backwards;
+}
+
+@keyframes port-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.plot[data-path] .link:not([data-hot]),
+.plot[data-path] .port:not([data-hot]) {
+  opacity: 0.16;
+}
+
+.row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: var(--row);
+  pointer-events: none;
+}
+
+/* Spans read the clock from --now, so they grow every frame without React. */
+.span {
+  --tint: light-dark(color-mix(in oklab, var(--c) 24%, var(--pui-surface)), color-mix(in oklab, var(--c) 34%, var(--pui-surface)));
+  --tint-hover: light-dark(color-mix(in oklab, var(--c) 34%, var(--pui-surface)), color-mix(in oklab, var(--c) 44%, var(--pui-surface)));
+  --edge-color: var(--c);
+
+  position: absolute;
+  top: calc((var(--row) - var(--bar)) / 2);
+  left: calc(var(--s) / var(--axis) * 100% + 0.75px);
+  display: grid;
+  place-items: center;
+  width: max(0px, calc(min(var(--now) - var(--s), var(--d)) / var(--axis) * 100% - 1.5px));
+  height: var(--bar);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: var(--tint);
+  color: var(--pui-surface);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-enter),
+    background-color var(--pui-duration-fast) var(--pui-ease-enter),
+    box-shadow var(--pui-duration-fast) var(--pui-ease-enter),
+    border-radius var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.span[data-kind="tool"] {
+  --edge-color: color-mix(in oklab, var(--c) 70%, var(--pui-foreground));
+  background: var(--c);
+}
+
+.span[data-kind="waiting"] {
+  background-color: color-mix(in oklab, var(--c) 5%, var(--pui-surface));
+  background-image: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--c) 30%, transparent) 0 1px, transparent 1px 5px);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 24%, transparent);
+}
+
+.span[data-failed] {
+  background: color-mix(in oklab, var(--pui-danger) 14%, var(--pui-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pui-danger) 55%, transparent);
+  color: var(--pui-danger);
+}
+
+.span[data-state="active"] {
+  border-radius: 5px 1.5px 1.5px 5px;
+  box-shadow: inset -2px 0 0 var(--edge-color);
+}
+
+.span[data-state="active"][data-kind="waiting"] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--c) 24%, transparent),
+    inset -2px 0 0 var(--edge-color);
+}
+
+.span[data-state="active"]:not([data-kind="waiting"])::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--at-shine), transparent) no-repeat;
+  background-size: 28px 100%;
+  animation: shine 1.5s var(--pui-ease-in-out) infinite;
+  content: "";
+}
+
+@keyframes shine {
+  0% {
+    background-position-x: -28px;
+  }
+  70%,
+  100% {
+    background-position-x: calc(100% + 28px);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .span[data-kind="thinking"]:hover {
+    background: var(--tint-hover);
+  }
+
+  .span[data-kind="tool"]:not([data-failed]):hover {
+    background: color-mix(in oklab, var(--c) 86%, var(--pui-foreground));
+  }
+}
+
+.span[data-dim] {
+  opacity: 0.28;
+}
+
+.span:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+}
+
+.spanIcon {
+  display: block;
+  width: 11px;
+  height: 11px;
+  animation: appear var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: var(--axis-h);
+  left: calc(var(--now) / var(--axis) * 100%);
+  z-index: 4;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--pui-detail);
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+.playhead[data-settled] {
+  opacity: 0;
+}
+
+.axis {
+  position: absolute;
+  top: var(--rows-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  border-top: 1px solid var(--pui-border);
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.tick {
+  position: absolute;
+  top: 9px;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.knob {
+  position: absolute;
+  top: -1px;
+  left: calc(var(--now) / var(--axis) * 100%);
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--pui-detail);
+  box-shadow: 0 0 0 2px var(--pui-surface), 0 0 0 5px var(--pui-focus-ring);
+  transition: transform var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .axis:hover .knob {
+    transform: scale(1.3);
+  }
+}
+
+.knob:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+  transform: scale(1.3);
+}
+
+/* Footer */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-width: 0;
+  padding: 0 var(--edge);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.glyph {
+  display: grid;
+  width: var(--pui-icon-md);
+  height: var(--pui-icon-md);
+}
+
+.glyph svg {
+  grid-area: 1 / 1;
+  width: var(--pui-icon-md);
+  height: var(--pui-icon-md);
+  transition: opacity var(--pui-duration-instant) var(--pui-ease-enter);
+}
+
+.glyphPlay {
+  transform: translateX(0.5px);
+}
+
+.glyphPause,
+.glyph[data-playing] .glyphPlay {
+  opacity: 0;
+}
+
+.glyph[data-playing] .glyphPause {
+  opacity: 1;
+  transition-duration: var(--pui-duration-fast);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--at-secondary);
+  font-size: var(--pui-text-xs);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.swatch {
+  display: block;
+  width: 14px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.swatch[data-kind="thinking"] {
+  background: color-mix(in oklab, var(--at-secondary) 28%, var(--pui-surface));
+}
+
+.swatch[data-kind="tool"] {
+  background: var(--at-secondary);
+}
+
+.swatch[data-kind="waiting"] {
+  background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--at-secondary) 40%, transparent) 0 1px, transparent 1px 4px);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--at-secondary) 30%, transparent);
+}
+
+.legendIcon,
+.legendFailed {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+.legendIcon {
+  color: var(--pui-text-muted);
+}
+
+.legendFailed {
+  color: var(--pui-danger);
+}
+
+/* Span card */
+.cardLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  width: min(280px, calc(100% - 16px));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--pui-duration-instant) var(--pui-ease-enter),
+    visibility 0s linear var(--pui-duration-instant);
+}
+
+.cardLayer[data-open] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-spring),
+    visibility 0s;
+}
+
+.card {
+  position: relative;
+  box-sizing: content-box;
+  overflow: hidden;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-menu);
+  background: var(--pui-surface-raised);
+  box-shadow: var(--pui-shadow-floating);
+}
+
+.cardBody {
+  display: grid;
+  gap: 4px;
+  padding: var(--pui-space-3) var(--pui-space-4);
+  animation: card-in var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.cardBody p {
+  margin: 0;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--pui-text-xs);
+}
+
+.cardAgent {
+  flex: none;
+  font-weight: 500;
+}
+
+.cardLabel {
+  overflow-wrap: break-word;
+}
+
+.cardModel {
+  overflow: hidden;
+  color: var(--pui-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 2px !important;
+  color: var(--at-secondary);
+  font-size: var(--pui-text-xs);
+}
+
+.cardTool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cardMeta .sep {
+  color: var(--pui-text-muted);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.cardNote,
+.cardFailed {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 2px !important;
+  color: var(--at-secondary);
+  font-size: var(--pui-text-xs);
+}
+
+.cardFailed {
+  color: var(--pui-danger);
+}
+
+.cardNote svg,
+.cardFailed svg {
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+}
+
+/* Narrow: the label column keeps the dot and name; the model moves into the span card. */
+@container (max-width: 519.98px) {
+  .header,
+  .footer {
+    --edge: 16px;
+  }
+
+  .labels,
+  .track {
+    --edge: 16px;
+  }
+
+  .body {
+    --label-w: 132px;
+  }
+
+  .model {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link[data-draw],
+  .port[data-draw],
+  .spanIcon,
+  .cardBody,
+  .span[data-state="active"]::after {
+    animation: none;
+  }
+
+  .span[data-state="active"]::after {
+    content: none;
+  }
+}
+
+:global([data-pui-motion="reduced"]) .span[data-state="active"]::after {
+  content: none;
+}

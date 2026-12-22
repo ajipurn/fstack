@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { PuiProvider, type PuiLinkProps } from "pui/pui-provider";
+import { PuiProvider, type PuiLinkProps } from "@/components/pui/pui-provider/pui-provider";
 import { Spinner } from "../ui";
 import { AppShell } from "./AppShell";
 import { useSession } from "./session";

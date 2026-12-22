@@ -1,6 +1,6 @@
-import { Input } from "pui/input";
-import { ModelPicker, type Effort } from "pui/model-picker";
-import { Select } from "pui/select";
+import { Input } from "@/components/pui/input/input";
+import { ModelPicker, type Effort } from "@/components/pui/blocks/model-picker/model-picker";
+import { Select } from "@/components/pui/select/select";
 import { useId, useMemo } from "react";
 import { useProvidersModels } from "../lib/hooks";
 import type { Provider } from "../lib/types";

@@ -1,0 +1,959 @@
+.root {
+  color-scheme: var(--_pui-scheme, inherit);
+  --ar-hover: color-mix(in oklab, var(--pui-foreground) 5%, transparent);
+
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 720px;
+  overflow: clip;
+  container-type: inline-size;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-surface);
+  background: var(--pui-surface);
+  box-shadow: var(--pui-shadow-resting);
+  color: var(--pui-foreground);
+  font-family: var(--pui-font-body);
+  font-size: var(--pui-text-sm);
+  font-weight: 400;
+  line-height: var(--pui-leading-compact);
+  letter-spacing: var(--pui-tracking-body);
+  tab-size: 4;
+}
+
+.root code {
+  font-family: var(--pui-font-mono);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Header */
+
+.header {
+  display: grid;
+  gap: var(--pui-space-1);
+  min-width: 0;
+  min-height: 0;
+  /* The icon button on the end carries its own 8px inset, so its glyph ends on the 20px inset the steps keep. */
+  padding: var(--pui-space-4) var(--pui-space-3) var(--pui-space-4) var(--pui-space-5);
+  border-bottom: 1px solid var(--pui-border-subtle);
+  background-image: var(--pui-panel-sheen);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-3);
+  min-width: 0;
+}
+
+.task {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--pui-text-md);
+  font-weight: 600;
+  line-height: var(--pui-leading-tight);
+  text-wrap: balance;
+}
+
+.iconButton {
+  flex: 0 0 auto;
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-3);
+  min-width: 0;
+  padding: 0 var(--pui-space-2) 0 0;
+  color: var(--pui-text-muted);
+}
+
+.model {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.modelMark {
+  display: flex;
+  flex: 0 0 auto;
+  color: rgb(217, 119, 87); /* token-ok: Claude brand mark */
+}
+
+.modelMark svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.statusLine {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--pui-space-2-5);
+}
+
+.status {
+  display: flex;
+  color: var(--pui-text-secondary);
+  line-height: var(--pui-leading-tight);
+}
+
+.status[data-status="waiting"] {
+  color: var(--pui-foreground);
+}
+
+.statusIcon {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--pui-text-muted);
+}
+
+.status[data-status="working"] .statusIcon {
+  color: var(--pui-text-secondary);
+}
+
+.status[data-status="waiting"] .statusIcon {
+  color: var(--pui-warning);
+}
+
+.status[data-status="done"] .statusIcon {
+  color: var(--pui-success);
+}
+
+.status[data-status="failed"],
+.status[data-status="failed"] .statusIcon {
+  color: var(--pui-danger);
+}
+
+.timer {
+  display: block;
+  min-width: 4ch;
+  color: var(--pui-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  line-height: var(--pui-leading-tight);
+}
+
+.spin {
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Crossfading labels */
+
+.swap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  min-height: 0;
+  white-space: nowrap;
+}
+
+.swapItem {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  white-space: nowrap;
+}
+
+.swapItem[data-phase="enter"] {
+  animation: swapIn var(--pui-duration-fast) var(--pui-ease-spring) both;
+}
+
+.swapItem[data-phase="exit"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  animation: swapOut var(--pui-duration-instant) ease-out forwards;
+}
+
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@keyframes swapOut {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Steps */
+
+.stepsArea {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--pui-space-2);
+}
+
+.collapse,
+.listWrap {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+
+.steps {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  overflow: clip;
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 var(--pui-space-3);
+  border: 0;
+  /* Concentric with the panel: its corner less the steps area inset. */
+  border-radius: calc(var(--pui-radius-surface) - var(--pui-space-2));
+  background: transparent;
+  color: var(--pui-foreground);
+  font: inherit;
+  line-height: var(--pui-leading-tight);
+  letter-spacing: inherit;
+  text-align: left;
+  transition: background-color var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+button.stepHead {
+  cursor: pointer;
+}
+
+div.stepHead {
+  outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.stepHead:hover,
+  .fold:hover {
+    background-color: var(--ar-hover);
+  }
+}
+
+.stepHead:focus-visible,
+.fold:focus-visible,
+.fileTab:focus-visible,
+.panel:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: calc(-1 * var(--pui-focus-outline-width));
+}
+
+.stepHead:focus:not(:focus-visible),
+.fold:focus:not(:focus-visible),
+.fileTab:focus:not(:focus-visible),
+.panel:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.stepIcon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--pui-detail);
+  transition: color var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+.stepIcon svg {
+  display: block;
+}
+
+.step[data-status="running"] .stepIcon {
+  color: var(--pui-text-secondary);
+}
+
+.step[data-status="waiting"] .stepIcon {
+  color: var(--pui-warning);
+}
+
+.brandMark {
+  width: 14px;
+  height: 14px;
+}
+
+.brandMark[data-brand="npm"] {
+  color: rgb(203, 56, 55); /* token-ok: npm brand mark */
+}
+
+.brandMark[data-brand="typescript"] {
+  color: rgb(49, 120, 198); /* token-ok: TypeScript brand mark */
+}
+
+.brandMark[data-brand="github"] {
+  color: var(--pui-foreground);
+}
+
+.stepLabel {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pui-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+.step:is([data-status="running"], [data-status="waiting"]) .stepLabel {
+  color: var(--pui-foreground);
+}
+
+.verb {
+  vertical-align: top;
+}
+
+.verb:not(:last-child) {
+  margin-right: 0.28em;
+}
+
+.target {
+  white-space: nowrap;
+}
+
+.target q {
+  quotes: "“" "”";
+}
+
+.count {
+  margin-left: 0.4em;
+  color: var(--pui-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.countValue {
+  display: inline-block;
+  text-align: right;
+}
+
+.stepTime {
+  flex: 0 0 auto;
+  min-width: 3.5ch;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.stepState {
+  display: flex;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--pui-success);
+}
+
+.stepState svg {
+  display: block;
+}
+
+.step[data-status="rejected"] .stepState {
+  color: var(--pui-text-muted);
+}
+
+.checkPath {
+  animation: draw var(--pui-duration-considered) var(--pui-ease-enter) both;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+.chevronSlot {
+  display: flex;
+  flex: 0 0 auto;
+  width: 16px;
+  color: var(--pui-text-muted);
+}
+
+.chevron {
+  display: block;
+  transition: transform var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Step details */
+
+.stepBody {
+  min-width: 0;
+  padding: 2px var(--pui-space-3) var(--pui-space-3) 38px;
+}
+
+.details {
+  display: grid;
+  gap: var(--pui-space-2);
+  min-width: 0;
+}
+
+.thought {
+  margin: 0;
+  color: var(--pui-text-secondary);
+  text-wrap: pretty;
+}
+
+.io {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-content);
+  font-family: var(--pui-font-mono);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-prose);
+  letter-spacing: normal;
+}
+
+.ioInput {
+  display: block;
+  padding: var(--pui-space-1-5) var(--pui-space-3);
+  overflow: auto;
+  border-bottom: 1px solid var(--pui-border);
+  background: var(--pui-surface-muted);
+  white-space: pre;
+}
+
+.ioOutput {
+  display: grid;
+  padding: var(--pui-space-1-5) var(--pui-space-3);
+  overflow: auto;
+  color: var(--pui-text-secondary);
+}
+
+.ioOutput code {
+  display: block;
+  white-space: pre;
+}
+
+/* Proposed change */
+
+.changeBody {
+  display: grid;
+  gap: var(--pui-space-2-5);
+  min-width: 0;
+}
+
+.changeSummary {
+  margin: 0;
+  color: var(--pui-text-secondary);
+  text-wrap: pretty;
+}
+
+.diffCard {
+  overflow: hidden;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-surface);
+  background: var(--pui-surface);
+}
+
+.fileTabs {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--pui-space-1-5);
+  overflow: auto;
+  border-bottom: 1px solid var(--pui-border);
+  scrollbar-width: none;
+}
+
+.fileTab {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--pui-space-2);
+  min-height: 30px;
+  margin: 0;
+  padding: 0 var(--pui-space-2-5);
+  border: 0;
+  border-radius: var(--pui-radius-md);
+  background: transparent;
+  color: var(--pui-text-secondary);
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--pui-duration-fast) var(--pui-ease-enter),
+    color var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.fileTab[aria-selected="true"] {
+  background: var(--pui-surface-muted);
+  color: var(--pui-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fileTab:hover {
+    color: var(--pui-foreground);
+  }
+}
+
+.fileName {
+  font-family: var(--pui-font-mono);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+  letter-spacing: normal;
+}
+
+.diffCount {
+  display: flex;
+  gap: var(--pui-space-1-5);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+  font-variant-numeric: tabular-nums;
+}
+
+.add {
+  color: var(--pui-success);
+}
+
+.del {
+  color: var(--pui-danger);
+}
+
+.panels {
+  display: grid;
+  min-width: 0;
+}
+
+.panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: auto;
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-spring),
+    visibility 0s;
+}
+
+.panel:not([data-active]) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--pui-duration-instant) var(--pui-ease-enter),
+    visibility 0s linear var(--pui-duration-instant);
+}
+
+.code {
+  display: grid;
+  width: max-content;
+  min-width: 100%;
+  padding: var(--pui-space-1-5) 0;
+  font-family: var(--pui-font-mono);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-prose);
+  letter-spacing: normal;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 3.4em 1.6em 1fr;
+  padding: 0 var(--pui-space-4) 0 0;
+}
+
+.line[data-type="add"] {
+  background-color: color-mix(in oklab, var(--pui-success) 11%, transparent);
+}
+
+.line[data-type="del"] {
+  background-color: color-mix(in oklab, var(--pui-danger) 10%, transparent);
+}
+
+.num {
+  padding: 0 var(--pui-space-2) 0 0;
+  color: var(--pui-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.marker {
+  text-align: center;
+  user-select: none;
+}
+
+.line[data-type="add"] .marker {
+  color: var(--pui-success);
+}
+
+.line[data-type="del"] .marker {
+  color: var(--pui-danger);
+}
+
+.src {
+  white-space: pre;
+}
+
+.line[data-type="ctx"] .src {
+  color: var(--pui-text-secondary);
+}
+
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  margin: 0;
+  color: var(--pui-text-secondary);
+}
+
+.verdict svg {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--pui-text-muted);
+}
+
+.verdict[data-tone="approved"] svg {
+  color: var(--pui-success);
+}
+
+.verdict q {
+  quotes: "“" "”";
+}
+
+/* Decision footer */
+
+.autoHeight {
+  overflow: clip;
+}
+
+.decideStage {
+  position: relative;
+  border-top: 1px solid var(--pui-border);
+}
+
+.decideSwap {
+  display: grid;
+  width: 100%;
+  white-space: normal;
+}
+
+.decideSwap > * {
+  display: block;
+  width: 100%;
+}
+
+.decide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2) var(--pui-space-3);
+  padding: var(--pui-space-2-5) var(--pui-space-2-5) var(--pui-space-2-5) var(--pui-space-3-5);
+}
+
+.decideNote {
+  margin: 0;
+  color: var(--pui-text-muted);
+}
+
+.decideActions {
+  display: flex;
+  gap: var(--pui-space-2);
+  margin-left: auto;
+}
+
+.reasonForm {
+  display: grid;
+  gap: var(--pui-space-2-5);
+  margin: 0;
+  padding: var(--pui-space-3) var(--pui-space-2-5) var(--pui-space-2-5) var(--pui-space-3-5);
+}
+
+.reasonForm .decideActions {
+  justify-self: end;
+}
+
+/* Folded steps and result */
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  width: 100%;
+  min-height: var(--pui-control-height-md);
+  margin: 0;
+  padding: 0 var(--pui-space-3);
+  border: 0;
+  /* Concentric with the panel: its corner less the steps area inset. */
+  border-radius: calc(var(--pui-radius-surface) - var(--pui-space-2));
+  background: transparent;
+  color: var(--pui-text-secondary);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.fold > span {
+  flex: 1 1 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.startRow {
+  display: flex;
+  padding: var(--pui-space-1-5) var(--pui-space-2) var(--pui-space-2-5);
+}
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pui-space-4);
+  min-width: 0;
+  padding: var(--pui-space-4) var(--pui-space-5);
+  border-top: 1px solid var(--pui-border);
+}
+
+.summary {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.chunk {
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+/* A failed run's summary reads as an error: a soft danger panel with the alert mark, the text in the foreground. */
+.failure {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pui-space-2-5);
+  margin: 0;
+  padding: var(--pui-space-2-5) var(--pui-space-3);
+  border: 1px solid color-mix(in oklab, var(--pui-danger) 28%, var(--pui-border));
+  border-radius: var(--pui-radius-content);
+  background: color-mix(in oklab, var(--pui-danger) 7%, var(--pui-surface));
+  text-wrap: pretty;
+}
+
+.failureIcon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--pui-danger);
+}
+
+.chunk[data-shown="false"] {
+  opacity: 0;
+}
+
+.files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pui-space-2);
+}
+
+.filesHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-3);
+  margin: 0;
+  color: var(--pui-text-secondary);
+}
+
+.filesHead .diffCount {
+  color: var(--pui-text-secondary);
+}
+
+.fileList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-content);
+}
+
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  min-height: var(--pui-control-height-md);
+  padding: 0 var(--pui-space-3-5);
+}
+
+.fileRow + .fileRow {
+  border-top: 1px solid var(--pui-border);
+}
+
+.fileIcon {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--pui-text-muted);
+}
+
+.filePath {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--pui-font-mono);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+  letter-spacing: normal;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.diffBar {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.diffBar > span {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px; /* token-ok: diffstat block, squared like a data mark */
+  background: var(--pui-border);
+}
+
+.diffBar > [data-kind="add"] {
+  background: var(--pui-success);
+}
+
+.diffBar > [data-kind="del"] {
+  background: var(--pui-danger);
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pui-space-1-5) var(--pui-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--pui-text-secondary);
+}
+
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+}
+
+.checks svg {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--pui-success);
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pui-space-2);
+}
+
+.ghMark {
+  display: block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+/* Below 520px: tighter padding, no durations, no detail indent, no diffstat blocks, full-width approval buttons. */
+@container (width < 520px) {
+  .header {
+    padding: var(--pui-space-3) var(--pui-space-2) var(--pui-space-3) var(--pui-space-4);
+  }
+
+  .stepsArea {
+    padding: var(--pui-space-1);
+  }
+
+  .stepHead,
+  .fold {
+    padding: 0 var(--pui-space-3);
+    border-radius: calc(var(--pui-radius-surface) - var(--pui-space-1));
+  }
+
+  .stepBody {
+    padding: 2px var(--pui-space-2) var(--pui-space-3) var(--pui-space-3);
+  }
+
+  .stepTime,
+  .diffBar {
+    display: none;
+  }
+
+  .decideNote {
+    flex: 0 1 100%;
+  }
+
+  .decide .decideActions {
+    flex: 1 1 0%;
+    margin-left: 0;
+  }
+
+  .decide .decideActions > * {
+    flex: 1 1 0%;
+  }
+
+  .fileRow {
+    padding: 0 var(--pui-space-3);
+  }
+}
+
+/* Duration tokens already zero under reduced motion; the endless spin stops and a leaving swap face drops out at once. */
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .checkPath,
+  .swapItem[data-phase="enter"] {
+    animation: none;
+  }
+
+  .swapItem[data-phase="exit"] {
+    display: none;
+  }
+}
+
+:global([data-pui-motion="reduced"]) :is(.spin, .checkPath, .swapItem[data-phase="enter"]) {
+  animation: none;
+}
+
+:global([data-pui-motion="reduced"]) .swapItem[data-phase="exit"] {
+  display: none;
+}

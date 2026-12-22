@@ -1,0 +1,14 @@
+/* The field's own corner and inline inset; the block inset gives back the half-leading so the first line sits as far in as the text starts. */
+.area.area {
+  display: block;
+  height: auto;
+  border-radius: min(var(--_pui-corner), var(--_pui-height) / 2);
+  min-height: var(--_pui-height);
+  max-width: 100%;
+  line-height: var(--pui-leading-body);
+  font-size: max(var(--_pui-type), var(--pui-text-field-floor));
+  padding-block: calc(var(--_pui-inset) - var(--pui-unit));
+  caret-color: var(--pui-detail);
+}
+.area::placeholder { color: var(--pui-text-muted); opacity: 1; }
+.area::selection { background: color-mix(in oklab, var(--pui-detail) 23%, transparent); }

@@ -1,7 +1,7 @@
 import { Pause, Play } from "./icons";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type PointerEvent, type Ref } from "react";
 import { clock } from "../lib/format";
-import { IconButton } from "pui/button";
+import { IconButton } from "@/components/pui/button/button";
 import { cn } from "./cn";
 import { moveTo, playAlone, useSharedAudio } from "./sharedAudio";
 

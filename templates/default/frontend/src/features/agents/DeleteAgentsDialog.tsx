@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "pui/dialog";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
 import { useDeleteAgents } from "./hooks";
 import type { AgentSummary } from "./types";
 

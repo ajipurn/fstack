@@ -1,7 +1,7 @@
-import { NumberField } from "pui/number-field";
-import { Select } from "pui/select";
-import { Switch } from "pui/switch";
-import { Textarea } from "pui/textarea";
+import { NumberField } from "@/components/pui/number-field/number-field";
+import { Select } from "@/components/pui/select/select";
+import { Switch } from "@/components/pui/switch/switch";
+import { Textarea } from "@/components/pui/textarea/textarea";
 import { useMemo } from "react";
 import type { Provider } from "../../lib/types";
 import { CatalogModelPicker, type ModelRef } from "../../ui";

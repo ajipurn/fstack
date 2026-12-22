@@ -1,10 +1,10 @@
 import { ArrowUpFromLine, Microphone, TrashBin } from "../../ui/icons";
 import { useEffect, useMemo, useState } from "react";
-import { Button, IconButton } from "pui/button";
-import { FileButton, FileDropzone } from "pui/file-dropzone";
-import { SegmentedControl } from "pui/segmented-control";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { Tooltip } from "pui/tooltip";
+import { Button, IconButton } from "@/components/pui/button/button";
+import { FileButton, FileDropzone } from "@/components/pui/file-dropzone/file-dropzone";
+import { SegmentedControl } from "@/components/pui/segmented-control/segmented-control";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useSearchParams } from "react-router";
 import { useCan } from "../../app/session";
 import { ago, clock, count } from "../../lib/format";

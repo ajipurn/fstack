@@ -1,0 +1,15 @@
+/* OverlayScrollbars theme: thin until hovered, drawn from PUI tokens. */
+.scrollbar {
+  --os-size: 10px;
+  --os-padding-perpendicular: 2px;
+  --os-padding-axis: 4px;
+  --os-track-border-radius: 10px;
+  --os-handle-border-radius: 10px;
+  --os-handle-interactive-area-offset: 4px;
+  --os-handle-perpendicular-size: 60%;
+  --os-handle-perpendicular-size-hover: 100%;
+  --os-handle-perpendicular-size-active: 100%;
+  --os-handle-bg: color-mix(in oklab, var(--pui-foreground) 24%, transparent);
+  --os-handle-bg-hover: color-mix(in oklab, var(--pui-foreground) 38%, transparent);
+  --os-handle-bg-active: color-mix(in oklab, var(--pui-foreground) 50%, transparent);
+}

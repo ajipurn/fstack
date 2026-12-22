@@ -1,0 +1,90 @@
+/*
+ * Colours are tokens on the root. Restyle with --mascot-body, --mascot-eye, --mascot-dot, --mascot-shade
+ * or --mascot-ground; the defaults sit in :where() so a className always wins.
+ */
+:where(.root) {
+  --mascot-body: var(--pui-detail);
+  --mascot-eye: var(--pui-accent-foreground);
+  --mascot-dot: var(--pui-detail);
+  --mascot-shade: color-mix(in oklab, var(--mascot-body) 85%, black);
+  --mascot-ground: color-mix(in oklab, var(--pui-foreground) 9%, transparent);
+}
+
+/* The foreground ink with background eyes. */
+:where(.root[data-tone="ink"]) {
+  --mascot-body: var(--pui-foreground);
+  --mascot-eye: var(--pui-accent-foreground);
+  --mascot-dot: var(--pui-foreground);
+}
+
+/* A muted surface with a hairline and foreground eyes. */
+:where(.root[data-tone="soft"]) {
+  --mascot-body: var(--pui-border-subtle);
+  --mascot-eye: var(--pui-foreground);
+  --mascot-dot: var(--pui-foreground);
+  --mascot-shade: color-mix(in oklab, var(--mascot-body) 94%, black);
+}
+
+.root {
+  color-scheme: var(--_pui-scheme, inherit);
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.svg {
+  display: block;
+  overflow: visible;
+  color: var(--mascot-body);
+}
+
+.ground {
+  fill: var(--mascot-ground);
+}
+
+.line {
+  fill: none;
+  stroke: var(--mascot-dot);
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--mascot-dot);
+}
+
+.glint {
+  fill: var(--mascot-eye);
+}
+
+.shade {
+  fill: var(--mascot-shade);
+}
+
+.outline {
+  fill: none;
+  stroke: var(--pui-border);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.eyes {
+  fill: none;
+  stroke: var(--mascot-eye);
+  stroke-linecap: round;
+}
+
+.srOnly {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

@@ -7,7 +7,7 @@ import { Root } from "./Root";
 
 vi.mock("./session", () => ({ useSession: () => ({ isPending: false, data: { csrf_token: "" } }) }));
 vi.mock("./AppShell", async () => {
-  const { Breadcrumb } = await import("pui/breadcrumb");
+  const { Breadcrumb } = await import("@/components/pui/breadcrumb/breadcrumb");
   const { Outlet } = await import("react-router");
   return {
     AppShell: () => (

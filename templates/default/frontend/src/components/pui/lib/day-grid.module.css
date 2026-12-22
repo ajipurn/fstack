@@ -1,0 +1,90 @@
+.grid {
+  min-width: 0;
+  color: var(--pui-foreground);
+  /* A 20px line box keeps every row on the 4px grid. */
+  font: 400 var(--pui-text-sm)/calc(5 * var(--pui-unit)) var(--pui-font-body);
+  font-variant-numeric: tabular-nums;
+}
+.nav, .titles, .months { display: flex; align-items: center; }
+.nav {
+  gap: var(--pui-space-1);
+  margin-bottom: var(--pui-space-2);
+  background: var(--pui-wash);
+  border-radius: var(--pui-radius-menu);
+  padding: var(--pui-unit);
+  /* The month buttons' hover follows the bar's corner, inset by its padding. */
+  --pui-button-radius: var(--pui-radius-menu-item);
+  color: var(--pui-detail);
+}
+.nav:dir(rtl) svg { transform: scaleX(-1); }
+.titles { flex: 1; text-align: center; gap: var(--pui-space-4); font-weight: 600; font-size: var(--pui-text-base); }
+.titles span, .month { flex: 1 1 0; min-width: 0; }
+/* The month and the year in a title each open their own picker. */
+.part {
+  height: var(--pui-control-height-sm);
+  margin: 0;
+  padding: 0 var(--pui-space-1);
+  border: 0;
+  border-radius: var(--pui-button-radius);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--pui-duration-fast) var(--pui-ease-standard),
+    scale var(--pui-duration-press) var(--pui-ease-standard);
+}
+.part:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: calc(var(--pui-focus-outline-offset) - 1px); }
+@media (hover: hover) and (pointer: fine) { .part:hover { background: color-mix(in oklab, var(--pui-foreground) 5%, transparent); } }
+.part:active { scale: calc(1 - .03 * var(--pui-motion-distance)); }
+.day[data-outside] { color: var(--pui-text-muted); }
+.months { gap: var(--pui-space-4); align-items: flex-start; }
+.month { table-layout: fixed; width: 100%; border-spacing: 0 var(--pui-unit); }
+.month th { font-size: var(--pui-text-xs); font-weight: 500; color: var(--pui-text-secondary); overflow: hidden; white-space: nowrap; }
+.month td, .month th { padding: 0; text-align: center; }
+.month td { height: var(--pui-day-size, var(--pui-control-height-sm)); }
+/* Twelve months or years fill the height of the six weeks they replace, so the panel never jumps. */
+.picks { --_pui-rows: 4; }
+.picks[data-columns="4"] { --_pui-rows: 3; }
+.picks td {
+  height: calc((12 * var(--pui-unit) + 6 * var(--pui-day-size, var(--pui-control-height-sm))) / var(--_pui-rows) - var(--pui-unit));
+}
+.day {
+  display: block;
+  width: 100%;
+  height: inherit;
+  padding: 0;
+  border: 0;
+  border-radius: min(var(--pui-radius-md), 50%);
+  font: inherit;
+  line-height: var(--pui-leading-tight);
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+}
+.day[aria-current] {
+  box-shadow: inset 0 0 0 1px var(--pui-line);
+  font-weight: 600;
+  color: var(--pui-detail);
+}
+.day[aria-disabled] { opacity: .5; cursor: not-allowed; }
+.month td[aria-selected="true"] {
+  background: var(--pui-wash);
+}
+.month td:is([data-start], :first-child) { border-start-start-radius: var(--pui-radius-md); border-end-start-radius: var(--pui-radius-md); }
+.month td:is([data-end], :last-child) { border-start-end-radius: var(--pui-radius-md); border-end-end-radius: var(--pui-radius-md); }
+.month :is([data-start], [data-end]) .day {
+  background: var(--pui-detail);
+  color: var(--pui-accent-foreground);
+  font-weight: 600;
+  box-shadow: none;
+}
+.day:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: calc(var(--pui-focus-outline-offset) - 1px); }
+@media (hover: hover) and (pointer: fine) { .month td:not([data-start], [data-end]) .day:not([aria-disabled]):hover { background: color-mix(in oklab, var(--pui-foreground) 6%, transparent); } }
+@media (forced-colors: active) { .month td[aria-selected="true"] { outline: 1px solid Highlight; } }
+
+.day, .month td {
+  transition: background-color var(--pui-duration-exit) var(--pui-ease-enter),
+    color var(--pui-duration-exit) var(--pui-ease-standard),
+    scale var(--pui-duration-press) var(--pui-ease-standard);
+}
+.day:not([aria-disabled]):active { scale: calc(1 - .03 * var(--pui-motion-distance)); }

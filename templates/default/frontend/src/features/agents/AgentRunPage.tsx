@@ -1,7 +1,7 @@
 import { ArrowRotateRight, Xmark } from "../../ui/icons";
-import { AgentRun } from "pui/agent-run";
-import { Breadcrumb } from "pui/breadcrumb";
-import { Button, ButtonLink } from "pui/button";
+import { AgentRun } from "@/components/pui/blocks/agent-run/agent-run";
+import { Breadcrumb } from "@/components/pui/breadcrumb/breadcrumb";
+import { Button, ButtonLink } from "@/components/pui/button/button";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ago, count, dateTime, tokens, usd } from "../../lib/format";

@@ -1,0 +1,97 @@
+/*
+ * One formula tints every tone and colour, so they read as one set in both themes:
+ *   background  the tone mixed into the surface (10% light, 12% dark)
+ *   text        the tone deepened toward the foreground (84% light) or nearly pure (94% dark)
+ *   mark        the icon or dot, closer to the pure tone
+ *   edge        transparent unless `outline` draws a hairline of the tone
+ */
+.badge {
+  --_tone: var(--pui-text-secondary);
+  --_height: calc(6 * var(--pui-unit));
+  --_corner: calc(1.5 * var(--pui-unit) * var(--pui-rounding));
+  --_pad: calc(2.5 * var(--pui-unit));
+  --_gap: calc(1.25 * var(--pui-unit));
+  --_icon: calc(3.5 * var(--pui-unit));
+  --_dot: calc(1.5 * var(--pui-unit));
+  --_mark: color-mix(in oklab, var(--_tone) 88%, var(--pui-foreground));
+  --_edge: transparent;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  min-height: var(--_height);
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  padding: 0 var(--_pad);
+  border: 1px solid var(--_edge);
+  border-radius: var(--_corner);
+  color: var(--pui-badge-color, light-dark(color-mix(in oklab, var(--_tone) 84%, var(--pui-foreground)), color-mix(in oklab, var(--_tone) 94%, var(--pui-foreground))));
+  background: var(--pui-badge-background, light-dark(color-mix(in oklab, var(--_tone) 10%, var(--pui-surface)), color-mix(in oklab, var(--_tone) 12%, var(--pui-surface))));
+  font: 500 var(--pui-text-xs)/1 var(--pui-font-body);
+  letter-spacing: -.005em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* Clip keeps the corners clean while the badge springs around swapped content. */
+  overflow: clip;
+  transition: border-color var(--pui-duration-standard) var(--pui-ease-standard),
+    background-color var(--pui-duration-standard) var(--pui-ease-standard), color var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.badge[data-outline] { --_edge: light-dark(color-mix(in oklab, var(--_tone) 14%, var(--pui-border)), color-mix(in oklab, var(--_tone) 22%, var(--pui-border))); }
+/* Sizes on the four point grid: 20, 24 and 28px tall with 11, 12 and 13px text. */
+.badge[data-size="sm"] {
+  --_height: calc(5 * var(--pui-unit));
+  --_corner: calc(1.25 * var(--pui-unit) * var(--pui-rounding));
+  --_pad: var(--pui-space-2);
+  --_gap: var(--pui-unit);
+  --_icon: var(--pui-space-3);
+  --_dot: calc(1.25 * var(--pui-unit));
+  font-size: var(--pui-text-2xs);
+}
+.badge[data-size="lg"] {
+  --_height: calc(7 * var(--pui-unit));
+  --_corner: calc(1.75 * var(--pui-unit) * var(--pui-rounding));
+  --_pad: var(--pui-space-3);
+  --_gap: calc(1.5 * var(--pui-unit));
+  --_icon: var(--pui-space-4);
+  --_dot: calc(1.75 * var(--pui-unit));
+  font-size: var(--pui-text-sm);
+}
+.badge[data-pill] { --_corner: var(--pui-radius-pill); }
+/* The leading edge tightens beside a mark, so the visual padding matches the trailing edge. */
+.badge[data-mark="icon"] { padding-inline-start: calc(var(--_pad) - 2px); }
+.badge[data-mark="dot"] { padding-inline-start: calc(var(--_pad) - 1px); }
+
+.badge[data-tone="success"] { --_tone: var(--pui-success); }
+.badge[data-tone="info"] { --_tone: var(--pui-info); }
+.badge[data-tone="warning"] { --_tone: var(--pui-warning); }
+.badge[data-tone="danger"] { --_tone: var(--pui-danger); }
+.badge[data-tone="teal"] { --_tone: var(--pui-tone-teal); }
+.badge[data-tone="sky"] { --_tone: var(--pui-tone-sky); }
+.badge[data-tone="orchid"] { --_tone: var(--pui-tone-orchid); }
+.badge[data-tone="violet"] { --_tone: var(--pui-tone-violet); }
+.badge[data-tone="rose"] { --_tone: var(--pui-tone-rose); }
+.badge[data-tone="amber"] { --_tone: var(--pui-tone-amber); }
+
+/* Flex all the way down: an inline box would sit on a text baseline and push the label off centre. */
+.content { position: relative; display: flex; align-items: center; }
+.layer { display: flex; width: max-content; align-items: center; gap: var(--_gap); }
+/* Trim the line box to cap height and baseline, so the letters sit on the optical centre at every size. */
+.label { display: block; text-box: trim-both cap alphabetic; }
+.icon { display: inline-flex; flex: none; color: var(--_mark); line-height: 0; }
+.icon > svg { width: var(--_icon); height: var(--_icon); }
+.dot { width: var(--_dot); height: var(--_dot); flex: none; border-radius: 50%; background: var(--_mark); }
+
+/* A new label rises in out of a short blur while the old one lifts away; the badge width springs between them. */
+.layer[data-phase="enter"] { animation: rise var(--pui-duration-standard) var(--pui-ease-enter) both; }
+.layer[data-phase="exit"] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  pointer-events: none;
+  animation: lift var(--pui-duration-fast) var(--pui-ease-standard) forwards;
+}
+@keyframes rise { from { opacity: 0; translate: 0 .3em; filter: blur(2px); } }
+@keyframes lift { to { opacity: 0; translate: 0 -.3em; filter: blur(1px); } }
+.dot, .icon { animation: mark var(--pui-duration-spring) var(--pui-ease-spring); }
+@keyframes mark { from { opacity: 0; scale: .6; } }

@@ -1,4 +1,4 @@
-import type { Effort } from "pui/model-picker";
+import type { Effort } from "@/components/pui/blocks/model-picker/model-picker";
 import type { RunResult } from "../../lib/types";
 
 /** A tool a model may call (GET /playground/tools). Only read-only ones run in the Playground. */

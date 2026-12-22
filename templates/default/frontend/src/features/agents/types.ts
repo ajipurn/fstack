@@ -1,4 +1,4 @@
-import type { Effort } from "pui/model-picker";
+import type { Effort } from "@/components/pui/blocks/model-picker/model-picker";
 import type { Job, StoredFile } from "../../lib/types";
 
 /** A tool an agent may be given (GET /agents/tools). `read_only: false` ones change

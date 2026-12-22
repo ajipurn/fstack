@@ -9,13 +9,13 @@ import {
   type ChatRespond,
   type ChatSuggestion,
   type ChatTool,
-} from "pui/ai-chat";
-import { Button, ButtonLink } from "pui/button";
-import { Dialog, DialogContent } from "pui/dialog";
-import { DropdownMenu } from "pui/dropdown-menu";
-import { GenerationStats } from "pui/generation-stats";
-import { Input } from "pui/input";
-import type { Effort } from "pui/model-picker";
+} from "@/components/pui/blocks/ai-chat/ai-chat";
+import { Button, ButtonLink } from "@/components/pui/button/button";
+import { Dialog, DialogContent } from "@/components/pui/dialog/dialog";
+import { DropdownMenu } from "@/components/pui/dropdown-menu/dropdown-menu";
+import { GenerationStats } from "@/components/pui/generation-stats/generation-stats";
+import { Input } from "@/components/pui/input/input";
+import type { Effort } from "@/components/pui/blocks/model-picker/model-picker";
 import { createElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";

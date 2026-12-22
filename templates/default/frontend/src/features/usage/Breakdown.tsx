@@ -1,7 +1,7 @@
-import { modelMark } from "pui/model-marks";
-import type { PickerMark } from "pui/model-picker";
-import { SegmentedControl } from "pui/segmented-control";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { modelMark } from "@/components/pui/model-marks/model-marks";
+import type { PickerMark } from "@/components/pui/blocks/model-picker/model-picker";
+import { SegmentedControl } from "@/components/pui/segmented-control/segmented-control";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useMemo, useState } from "react";
 import { clock, count, ms, percent, tokens, usd } from "../../lib/format";
 import { useProviders } from "../../lib/hooks";

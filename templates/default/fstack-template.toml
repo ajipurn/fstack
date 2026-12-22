@@ -32,6 +32,8 @@ paths = [
   "backend/alembic/versions/agents",
   "backend/tests/agents",
   "frontend/src/features/agents",
+  "frontend/src/components/pui/agent-timeline",
+  "frontend/src/components/pui/blocks/agent-run",
 ]
 was = ["backend/app/api/routes/agents.py"]
 
@@ -43,6 +45,8 @@ paths = [
   "backend/alembic/versions/audio",
   "backend/tests/audio",
   "frontend/src/features/audio",
+  "frontend/src/components/pui/file-dropzone",
+  "frontend/src/components/pui/progress",
 ]
 python = ["av", "numpy"]
 was = ["backend/app/api/routes/audio.py"]

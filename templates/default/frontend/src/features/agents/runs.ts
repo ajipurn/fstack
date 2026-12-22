@@ -1,4 +1,4 @@
-import type { AgentRunState, ChangedFile, RunResult, RunStatus, RunStep } from "pui/agent-run";
+import type { AgentRunState, ChangedFile, RunResult, RunStatus, RunStep } from "@/components/pui/blocks/agent-run/agent-run";
 import type { Tone } from "../../ui";
 import type { AgentRunDetail, AgentRunStatus, AgentStep, AgentToolCall } from "./types";
 

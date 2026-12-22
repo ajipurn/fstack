@@ -1,4 +1,4 @@
-import { type DateRange, type DateRangePreset, defaultDateRangePresets } from "pui/date-range-picker";
+import { type DateRange, type DateRangePreset, defaultDateRangePresets } from "@/components/pui/date-range-picker/date-range-picker";
 import { dayIn } from "../../lib/format";
 import type { Capability, DayRange } from "../../lib/types";
 

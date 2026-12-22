@@ -1,6 +1,6 @@
 import { TriangleExclamation } from "./icons";
 import { useEffect, type ReactNode } from "react";
-import { Button } from "pui/button";
+import { Button } from "@/components/pui/button/button";
 import { Morph } from "./Morph";
 import { Dot } from "./surfaces";
 import { useHideInert } from "./useHideInert";

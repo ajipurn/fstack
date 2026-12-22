@@ -1,7 +1,7 @@
 import { ArrowRotateRight, Persons, Plus, TrashBin, Xmark } from "../../ui/icons";
-import { AgentTimeline } from "pui/agent-timeline";
-import { Breadcrumb } from "pui/breadcrumb";
-import { Button, ButtonLink } from "pui/button";
+import { AgentTimeline } from "@/components/pui/agent-timeline/agent-timeline";
+import { Breadcrumb } from "@/components/pui/breadcrumb/breadcrumb";
+import { Button, ButtonLink } from "@/components/pui/button/button";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useCan } from "../../app/session";

@@ -1,0 +1,78 @@
+.row {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--pui-space-2);
+  font: 500 var(--pui-text-base)/var(--pui-leading-body) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  color: var(--pui-foreground);
+  text-align: start;
+}
+.box {
+  --_pui-side: calc(4.5 * var(--pui-unit));
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--_pui-side);
+  height: var(--_pui-side);
+  flex: none;
+  padding: 0;
+  margin: 0;
+  vertical-align: middle;
+  cursor: pointer;
+  background: var(--pui-surface);
+  color: var(--pui-control-glyph);
+  border: 1px solid var(--pui-text-muted);
+  border-radius: min(var(--pui-radius-sm), 32%);
+  transition: background-color 0s, border-color var(--pui-duration-fast) var(--pui-ease-standard),
+    box-shadow var(--pui-duration-fast) var(--pui-ease-standard), scale var(--pui-duration-press) var(--pui-ease-standard);
+  box-shadow: var(--pui-shadow-control);
+}
+.box[data-size="sm"] { --_pui-side: var(--pui-space-4); }
+.box[data-size="lg"] { --_pui-side: var(--pui-space-5); }
+.row .box { margin-top: calc((var(--pui-text-base) * 1.5 - var(--_pui-side)) / 2); }
+/* A 4px band around the box widens the hit area without growing the box. */
+.box::after { content: ""; position: absolute; inset: calc(-1 * var(--pui-space-1)); }
+.box:where(:not([data-state="unchecked"])) {
+  background: var(--pui-control-on);
+  border-color: var(--pui-control-on);
+  box-shadow: var(--pui-bevel), var(--pui-shadow-resting);
+}
+/* The fill grows over a light box. The box takes the colour when the fill lands, so at rest it paints as a filled box. */
+.box[data-filling] { background-color: var(--pui-surface); }
+/* The fill grows from the centre on check and shrinks away on uncheck. */
+.box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--pui-control-on);
+  opacity: 0;
+  scale: .6;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-standard), scale var(--pui-duration-spring) var(--pui-ease-spring),
+    visibility 0s;
+}
+.box:where(:not([data-state="unchecked"]))::before {
+  opacity: 1;
+  scale: none;
+  transition-duration: var(--pui-duration-press), var(--pui-duration-spring), 0s;
+}
+/* Once grown, the fill hides and leaves the box's own colour, so nothing is layered at rest. */
+.box:where(:not([data-state="unchecked"], [data-filling]))::before { visibility: hidden; }
+.box:active:enabled { scale: calc(1 - .06 * var(--pui-motion-distance)); }
+/* One pixel inside the border on every side: a whole-pixel mark (12px in a 16px box) centred on whole pixels. */
+.box svg { position: absolute; width: calc(100% - 2px); height: calc(100% - 2px); }
+.copy { display: grid; }
+.copy label { cursor: pointer; }
+.hint { color: var(--pui-text-secondary); font-size: var(--pui-text-sm); font-weight: 400; }
+.box:disabled, .box:disabled + .copy { opacity: .5; cursor: not-allowed; }
+.box:disabled + .copy label { cursor: inherit; }
+/* Hover rings an empty box and deepens a filled one, as a Switch track does. */
+@media (hover: hover) and (pointer: fine) {
+  .box[data-state="unchecked"]:hover:enabled { border-color: var(--pui-accent); box-shadow: 0 0 0 3px var(--pui-accent-subtle), var(--pui-shadow-control); }
+  .box:not([data-state="unchecked"], [data-filling]):hover:enabled { background-color: var(--pui-accent-hover); border-color: var(--pui-accent-hover); }
+}
+@media (forced-colors: active) {
+  .box[aria-checked]:not([aria-checked="false"]) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .box::before { content: none; }
+}

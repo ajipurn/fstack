@@ -1,5 +1,5 @@
-import { ButtonLink } from "pui/button";
-import { MetricExplorer } from "pui/metric-explorer";
+import { ButtonLink } from "@/components/pui/button/button";
+import { MetricExplorer } from "@/components/pui/blocks/metric-explorer/metric-explorer";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { useCan } from "../../app/session";

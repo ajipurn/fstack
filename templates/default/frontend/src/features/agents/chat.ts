@@ -1,4 +1,4 @@
-import type { ChatStreamEvent, ChatTool } from "pui/ai-chat";
+import type { ChatStreamEvent, ChatTool } from "@/components/pui/blocks/ai-chat/ai-chat";
 import type { AgentRunDetail, AgentStep } from "./types";
 
 /** What a run shows in pui's AiChat as it stands: its tool calls and approvals as chips, a

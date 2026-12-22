@@ -1,4 +1,4 @@
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ago, tokens, usd } from "../../lib/format";

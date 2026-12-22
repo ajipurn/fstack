@@ -1,0 +1,169 @@
+.wrapper {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--pui-surface);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-panel);
+  font: 400 var(--pui-text-sm)/var(--pui-leading-body) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  color: var(--pui-foreground);
+  box-shadow: var(--pui-shadow-resting);
+}
+/* DataTable draws an overlay scrollbar, which makes the frame a flex row: the scroller fills it and may shrink. */
+.scroller { flex: 1 1 auto; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
+.table {
+  width: 100%;
+  min-width: var(--pui-table-min-width, 100%);
+  border-spacing: 0;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+}
+.table :is(td,th) {
+  box-sizing: border-box;
+  padding: var(--pui-space-2) var(--pui-space-3);
+  height: var(--pui-table-row-height, var(--pui-control-height-lg));
+  border-bottom: 1px solid var(--pui-border-subtle);
+  text-align: start;
+  vertical-align: middle;
+}
+.table th { height: var(--pui-control-height-md); background: var(--pui-surface-muted); color: var(--pui-text-secondary); font-weight: 500; }
+.table th[data-sortable] { padding: 0; }
+.table [data-primary] { font-weight: 500; }
+.table [data-numeric] { text-align: end; font-variant-numeric: tabular-nums; }
+/* Padding, not a width, holds the checkbox column at the large control height: auto layout shrinks a cell's width to its content. */
+.table :is(td,th).selectCell { padding: 0 calc((var(--pui-control-height-lg) - var(--pui-space-4)) / 2); text-align: center; }
+.selectCol { width: var(--pui-control-height-lg); }
+/* A block box sits in the cell's exact middle; inline, it would ride the text line and land a fraction low. */
+.table .selectCell > [data-slot="checkbox"] { display: grid; margin-inline: auto; }
+
+/* Pinned cells stay at the start while the table scrolls. They paint the row's tint over the surface, so a ticked or
+   hovered row reads the same across them; the last one casts a soft edge once the table has scrolled. */
+.table tbody tr { --_tint: transparent; }
+.table :is(td,th)[data-pinned] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: linear-gradient(var(--_tint), var(--_tint)), var(--pui-surface);
+}
+.table th[data-pinned] { z-index: 2; background: var(--pui-surface-muted); }
+.table :is(td,th)[data-pin-edge] { transition: box-shadow var(--pui-duration-fast) var(--pui-ease-standard); }
+.scroller[data-scrolled] .table :is(td,th)[data-pin-edge] {
+  box-shadow: 8px 0 8px -8px color-mix(in oklab, var(--pui-shadow-ink) 22%, transparent);
+}
+.scroller[data-scrolled] .table:dir(rtl) :is(td,th)[data-pin-edge] {
+  box-shadow: -8px 0 8px -8px color-mix(in oklab, var(--pui-shadow-ink) 22%, transparent);
+}
+
+/* Like the data grid, a table whose columns can resize, or have set widths, keeps each cell on one line and ends text
+   that doesn't fit with an ellipsis, so narrowing a column shortens its text instead of making rows taller. */
+.table:is([data-fixed], [data-resizable]) :is(td,th) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.table:is([data-fixed], [data-resizable]) :is(.sortInner, .sortLabel, .headLabel) { min-width: 0; max-width: 100%; }
+.sortLabel, .headLabel { overflow: hidden; text-overflow: ellipsis; }
+
+/* Short separators between the columns' headers; a resizable column's handle draws over its own. */
+.table thead th[data-column]:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  width: 1px;
+  height: var(--pui-space-4);
+  translate: 0 -50%;
+  background: var(--pui-border);
+  pointer-events: none;
+}
+
+/* The resize handle sits inside the header's trailing edge, so fixed widths, which clip a header, never cut it off;
+   a hairline on that edge shows on hover and while dragging. */
+.table th { position: relative; }
+.table th[data-pinned] { position: sticky; }
+.resizer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 3;
+  width: var(--pui-space-2);
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--pui-space-2);
+  inset-inline-end: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--pui-detail);
+  opacity: 0;
+  transform: scaleY(.5);
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-enter),
+    transform var(--pui-duration-standard) var(--pui-ease-spring);
+}
+.resizer[data-active]::after { opacity: 1; transform: none; }
+.table[data-resizing], .table[data-resizing] * { cursor: col-resize; user-select: none; }
+.headLabel { display: inline-block; vertical-align: middle; border-radius: var(--pui-radius-xs); outline: none; }
+.headLabel:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: 2px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A flex box centres the label on the row, whichever side the arrow takes. */
+.sortButton {
+  display: flex;
+  align-items: center;
+  height: var(--pui-control-height-md);
+  padding: 0 var(--pui-space-3);
+  width: 100%;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  border: none;
+  background: transparent;
+  transition: color var(--pui-duration-fast) var(--pui-ease-standard);
+}
+[data-numeric] .sortButton { justify-content: flex-end; }
+.sortInner { white-space: nowrap; display: flex; align-items: center; gap: var(--pui-space-1); }
+[data-numeric] .sortInner { flex-direction: row-reverse; }
+.arrow { flex: none; color: var(--pui-text-muted); transition: color var(--pui-duration-fast) var(--pui-ease-standard); }
+.table th:is([aria-sort="ascending"], [aria-sort="descending"]) :is(.sortButton, .arrow) { color: var(--pui-foreground); }
+.table tbody tr:last-child td { border: none; }
+.table:is([data-selectable], [data-actions]) tbody tr:not([data-skeleton]) { cursor: pointer; user-select: none; }
+.table tr[data-selected] {
+  --_tint: var(--pui-wash);
+  background: var(--pui-wash);
+}
+/* Inset, because the wrapper clips what falls outside it. */
+.table tr:focus-visible, .sortButton:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: calc(-1 * var(--pui-focus-outline-width));
+}
+.summary {
+  border-top: 1px solid var(--pui-border);
+  padding: var(--pui-space-2) var(--pui-space-3);
+  display: flex;
+  gap: var(--pui-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  background-image: var(--pui-panel-sheen);
+}
+.summary, .emptyState { color: var(--pui-text-secondary); }
+.emptyState { text-align: center; margin: 0; padding: var(--pui-space-6); }
+.wrapper[data-busy] tbody { opacity: .5; transition: opacity var(--pui-duration-standard) var(--pui-duration-exit); }
+.skeletonBar { display: block; height: var(--pui-space-3); max-width: 9rem; border-radius: var(--pui-radius-xs); background: var(--pui-border); }
+@media (hover: hover) and (pointer: fine) {
+  .table tbody tr:not([data-selected], [data-skeleton]):hover {
+    --_tint: color-mix(in oklab, var(--pui-foreground) 3%, transparent);
+    background: var(--_tint);
+  }
+  .resizer:hover::after { opacity: .6; transform: none; }
+  .sortButton:hover { color: var(--pui-foreground); }
+  .sortButton:hover .arrow { color: var(--pui-text-secondary); }
+}
+
+.table th:is([aria-sort="ascending"], [aria-sort="descending"]) .arrow {
+  animation: turn var(--pui-duration-spring) var(--pui-ease-spring);
+}
+@keyframes turn { from { opacity: .4; rotate: -90deg; } }

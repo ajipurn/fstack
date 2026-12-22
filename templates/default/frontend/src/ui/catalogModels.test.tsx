@@ -1,4 +1,4 @@
-import { MODEL_MARKS } from "pui/model-marks";
+import { MODEL_MARKS } from "@/components/pui/model-marks/model-marks";
 import { expect, it } from "vitest";
 import type { Provider, ProviderKind } from "../lib/types";
 import { bare, catalogModels, effortOf, letterMark, modelRefOf, pickerId, pickerModels, pickerProvider, providerMark } from "./catalogModels";

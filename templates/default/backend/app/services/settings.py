@@ -13,7 +13,7 @@ from app.schemas.models import SettingsUpdate
 from app.services import audit
 
 DEFAULTS: dict[str, Any] = {
-    "nav_position": "side",  # "side": sidebar on the left; "top": header with tabs
+    "nav_position": "top",  # "top": header with tabs; "side": sidebar on the left
     # Appearance: pui's theme options for the whole dashboard (Configure → Appearance).
     "accent": "project",  # the project's own (`fstack new --accent`), or one of pui's
     "density": "default",  # control heights: compact −4px, default, comfortable +4px

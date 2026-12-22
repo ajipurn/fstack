@@ -1,6 +1,6 @@
-import { Checkbox } from "pui/checkbox";
-import { Input } from "pui/input";
-import { Select } from "pui/select";
+import { Checkbox } from "@/components/pui/checkbox/checkbox";
+import { Input } from "@/components/pui/input/input";
+import { Select } from "@/components/pui/select/select";
 import { useMemo, type ReactNode } from "react";
 import type { Provider } from "../../lib/types";
 import { CatalogModelPicker, Chip, Field, Skeleton } from "../../ui";

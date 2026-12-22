@@ -1,10 +1,10 @@
 import { Ellipsis, TrashBin } from "../../ui/icons";
-import { IconButton } from "pui/button";
-import { type DateRange, DateRangePicker } from "pui/date-range-picker";
-import { ConfirmDialog } from "pui/dialog";
-import { DropdownMenu } from "pui/dropdown-menu";
-import { SegmentedControl } from "pui/segmented-control";
-import { Select } from "pui/select";
+import { IconButton } from "@/components/pui/button/button";
+import { type DateRange, DateRangePicker } from "@/components/pui/date-range-picker/date-range-picker";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
+import { DropdownMenu } from "@/components/pui/dropdown-menu/dropdown-menu";
+import { SegmentedControl } from "@/components/pui/segmented-control/segmented-control";
+import { Select } from "@/components/pui/select/select";
 import { useState } from "react";
 import { useCan } from "../../app/session";
 import { useCalls, useClearUsage, usePrompts, useProviders, useUsage } from "../../lib/hooks";

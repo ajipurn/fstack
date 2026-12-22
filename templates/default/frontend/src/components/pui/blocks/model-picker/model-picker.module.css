@@ -1,0 +1,409 @@
+/* The block's token set. */
+.root {
+  color-scheme: var(--_pui-scheme, inherit);
+  /* Every colour follows the inherited color-scheme, so one set of tokens covers both themes. */
+  /* The shared spring, sampled for CSS: 0.44 s, no overshoot. */
+
+  color: var(--pui-foreground);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 460px;
+  padding: var(--pui-space-6) var(--pui-space-4);
+  container-type: inline-size;
+  font-size: var(--pui-text-md);
+  line-height: var(--pui-leading-compact);
+  letter-spacing: var(--pui-tracking-body);
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--pui-space-5);
+  width: 100%;
+  max-width: 440px;
+}
+
+/* The pill */
+
+/* Its height, corners, inset and text come from the control ramp (control.module.css), so the theme's radius shapes it. */
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2);
+  max-width: 100%;
+  height: var(--_pui-height);
+  margin: 0;
+  padding: 0 var(--_pui-inset);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--_pui-corner);
+  outline: none;
+  background: var(--pui-surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--_pui-type);
+  line-height: var(--pui-leading-tight);
+  letter-spacing: var(--pui-tracking-body);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--pui-duration-instant) var(--pui-ease-enter),
+    border-color var(--pui-duration-fast) var(--pui-ease-enter),
+    box-shadow var(--pui-duration-fast) var(--pui-ease-enter);
+  box-shadow: var(--pui-shadow-control);
+}
+
+.trigger:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: var(--pui-focus-outline-offset);
+}
+
+.trigger[data-state="open"] {
+  border-color: var(--pui-border-strong);
+  background: var(--pui-surface-muted);
+}
+
+.trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .trigger:hover:not(:disabled) {
+    border-color: var(--pui-border-strong);
+    background: var(--pui-surface-muted);
+  }
+}
+
+.triggerMark {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.triggerMarkLayer {
+  display: grid;
+  grid-area: 1 / 1;
+}
+
+.mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.triggerText {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.triggerInner {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pui-space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.triggerInner[data-phase="exit"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* An invisible copy at its natural width; the visible text springs to it. */
+.measure {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.triggerName {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.placeholder {
+  color: var(--pui-text-muted);
+  font-weight: 400;
+}
+
+.triggerEffort {
+  flex: none;
+  color: var(--pui-text-muted);
+}
+
+.chevron {
+  flex: none;
+  width: var(--pui-icon-sm);
+  height: var(--pui-icon-sm);
+  color: var(--pui-text-muted);
+  stroke-width: var(--pui-icon-stroke);
+  transition: transform var(--pui-duration-slow) var(--pui-ease-smooth);
+}
+
+.trigger[data-state="open"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* The review */
+
+.summary {
+  display: grid;
+  justify-items: center;
+  gap: var(--pui-space-3);
+  width: 100%;
+  text-align: center;
+}
+
+.descriptionSlot {
+  display: grid;
+  align-items: start;
+  width: 100%;
+  max-width: 380px;
+  min-height: 45px;
+}
+
+.description {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-body);
+  text-wrap: balance;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  margin: var(--pui-space-1) 0 0;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-panel);
+  background: var(--pui-panel-sheen) var(--pui-surface);
+  box-shadow: var(--pui-shadow-resting);
+}
+
+.fact {
+  display: grid;
+  gap: var(--pui-space-1);
+  min-width: 0;
+  padding: var(--pui-space-3) var(--pui-space-2);
+}
+
+.fact + .fact {
+  border-left: 1px solid var(--pui-border-subtle);
+}
+
+.fact dt {
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  line-height: 1.3;
+}
+
+.fact dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--pui-text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Without effort the three facts share one row at every width. */
+.facts[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container (max-width: 400px) {
+  .facts[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .facts[data-count="4"] .fact:nth-child(n + 3) {
+    border-top: 1px solid var(--pui-border-subtle);
+  }
+
+  .facts[data-count="4"] .fact:nth-child(odd) {
+    border-left: 0;
+  }
+}
+
+.swap {
+  position: relative;
+  display: inline-grid;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.swap > [data-phase="exit"] {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+}
+
+.note {
+  margin: 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.changeSlot {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+
+.change {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  margin: 0;
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.change svg {
+  flex: none;
+  width: var(--pui-icon-xs);
+  height: var(--pui-icon-xs);
+  color: var(--pui-success);
+}
+
+/* A field sits in a form: no stage height or padding, the full width, the pill and the summary at the start. */
+.root[data-layout="field"] {
+  place-items: stretch;
+  min-height: 0;
+  padding: 0;
+}
+
+.root[data-layout="field"] .stage {
+  justify-items: start;
+  gap: var(--pui-space-3);
+  max-width: none;
+}
+
+.root[data-layout="field"] .summary {
+  justify-items: start;
+  gap: var(--pui-space-2);
+  text-align: start;
+}
+
+.root[data-layout="field"] .descriptionSlot {
+  max-width: none;
+  min-height: 0;
+}
+
+.root[data-layout="field"] .description {
+  text-wrap: pretty;
+}
+
+.root[data-layout="field"] .swap > [data-phase="exit"] {
+  text-align: start;
+}
+
+/* Inline, the pill sits in a row of controls, such as a card's header. It is as wide as its pill, with no stage,
+   padding or summary, and the pill is a quiet secondary button like PromptStudio's version chip: a hairline, no bevel,
+   the name at medium weight and the effort muted, with the theme's corners for its size. */
+.root[data-layout="inline"] {
+  display: inline-grid;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  container-type: normal;
+}
+
+.root[data-layout="inline"] .stage {
+  width: auto;
+  gap: 0;
+}
+
+.inline.inline {
+  gap: var(--pui-space-1-5);
+  max-width: 100%;
+  padding: 0 calc(var(--_pui-inset) - 1px);
+  border-color: var(--pui-border);
+  background-image: none;
+  box-shadow: none;
+  font-weight: 400;
+}
+
+.inline[data-state="open"] {
+  background-color: var(--pui-surface-muted);
+}
+
+.inline[data-state="open"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* The mark and the chevron follow the pill's size; md keeps the 16px mark. */
+[data-size="xs"] > :is(.triggerMark, .chevron) {
+  width: 12px;
+  height: 12px;
+}
+
+[data-size="sm"] > :is(.triggerMark, .chevron) {
+  width: 14px;
+  height: 14px;
+}
+
+[data-size="lg"] > :is(.triggerMark, .chevron) {
+  width: 18px;
+  height: 18px;
+}
+
+.srOnly {
+  position: absolute;
+  margin: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The marks and icons in pui's DropdownMenu rows, and the More models row's current model. */
+
+.menuMark {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.compactMark,
+.menuIcon {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.menuValue {
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

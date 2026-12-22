@@ -1,6 +1,6 @@
-import { AiMascot, type MascotStatus } from "pui/ai-mascot";
-import { Button } from "pui/button";
-import { PasswordField } from "pui/password-field";
+import { AiMascot, type MascotStatus } from "@/components/pui/ai-mascot/ai-mascot";
+import { Button } from "@/components/pui/button/button";
+import { PasswordField } from "@/components/pui/password-field/password-field";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage } from "../lib/api";
 import { APP_NAME } from "./brand";

@@ -1,0 +1,70 @@
+.strip {
+  --_pad: min(3px, calc(var(--_pui-height) * .075));
+  display: inline-flex;
+  vertical-align: middle;
+  box-sizing: border-box;
+  gap: 2px;
+  padding: var(--_pad);
+  background: var(--pui-segments-background, var(--pui-surface-muted));
+  border: 1px solid var(--pui-border-subtle);
+  border-radius: var(--_pui-corner);
+  max-width: 100%;
+  min-width: 0;
+  width: fit-content;
+  height: var(--_pui-height);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--pui-shadow-ink) 5%, transparent);
+}
+.option > :where(svg:global(.tabler-icon), svg[data-pui-icon]) {
+  flex: none;
+  stroke-width: var(--pui-icon-stroke);
+  width: var(--_pui-icon);
+  height: var(--_pui-icon);
+}
+.option {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pui-space-1);
+  padding: 0 calc(var(--_pui-inset) - .5 * var(--pui-unit));
+  min-width: max-content;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  border-radius: max(0px, var(--_pui-corner) - var(--_pad) - 1px);
+  color: var(--pui-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  font: 500 var(--_pui-type)/var(--pui-leading-tight) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  transition: color var(--pui-duration-exit) var(--pui-ease-standard), background-color var(--pui-duration-exit) var(--pui-ease-standard);
+}
+.strip[data-full] { width: 100%; }
+.strip[data-full] .option { flex: 1 0 0; }
+.option[aria-pressed="true"] {
+  color: var(--pui-detail);
+}
+.option[aria-pressed="false"] { z-index: 1; }
+.option::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: top left;
+  pointer-events: none;
+  z-index: -1;
+}
+.option[aria-pressed="true"]::after {
+  background: var(--pui-segment-selected, var(--pui-surface-raised));
+  box-shadow: var(--pui-shadow-control), 0 0 0 1px var(--pui-border);
+}
+.option:disabled { cursor: not-allowed; opacity: .5; }
+.option:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: -1px; }
+@media (hover: hover) and (pointer: fine) {
+  .option:enabled[aria-pressed="false"]:hover { color: var(--pui-foreground); background: color-mix(in oklab, var(--pui-foreground) 5%, transparent); }
+}
+@media (forced-colors: active) { .option[aria-pressed="true"] { border: 2px solid Highlight; } }

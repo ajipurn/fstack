@@ -1,0 +1,73 @@
+.row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pui-space-2);
+  min-height: var(--_pui-height);
+  font: 500 var(--_pui-type)/var(--pui-leading-body) var(--pui-font-body);
+  color: var(--pui-foreground);
+}
+.row label { cursor: pointer; }
+.track {
+  /* Snap before deriving the diameter. A half-pixel inset paints uneven gaps at 1x. */
+  --_pui-side: round(6 * var(--pui-unit), 1px);
+  --_pui-travel: round(4.5 * var(--pui-unit), 1px);
+  --_pui-pad: round(.75 * var(--pui-unit), 1px);
+  --_pui-knob: calc(var(--_pui-side) - 2 * var(--_pui-pad));
+  /* A press stretches the thumb toward the middle of the track, never past its end. */
+  --_pui-stretch: round(var(--_pui-knob) * .2 * var(--pui-motion-distance), 1px);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  box-sizing: border-box;
+  flex: none;
+  width: calc(var(--_pui-side) + var(--_pui-travel));
+  height: var(--_pui-side);
+  margin: 0;
+  padding: var(--_pui-pad);
+  border: 0;
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-control-track);
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--pui-shadow-ink) 12%, transparent);
+  cursor: pointer;
+  transition: background-color var(--pui-duration-fast);
+}
+.track[data-size="sm"] { --_pui-side: round(var(--pui-space-5), 1px); --_pui-travel: round(3.5 * var(--pui-unit), 1px); }
+.track[data-size="lg"] { --_pui-side: round(7 * var(--pui-unit), 1px); --_pui-travel: round(var(--pui-space-5), 1px); }
+/* A 4px band above and below widens the hit area without growing the track. */
+.track::after { content: ""; position: absolute; inset: calc(-1 * var(--pui-space-1)) 0; }
+.thumb {
+  flex: none;
+  box-sizing: border-box;
+  height: 100%;
+  width: var(--_pui-knob);
+  background: var(--pui-control-thumb);
+  border-radius: inherit;
+  box-shadow: var(--pui-bevel), var(--pui-control-thumb-shadow);
+  position: relative;
+  /* +1 when the track runs left to right. */
+  --_side: 1;
+  /* token-ok: a scaleX stretch turns the pill into an ellipse; this 18px width change relayouts only the thumb. */
+  transition: translate var(--pui-duration-spring) var(--pui-ease-spring), width var(--pui-duration-exit) var(--pui-ease-enter),
+    background-color var(--pui-duration-exit);
+}
+/* A press stretches the thumb toward the middle; a checked thumb steps back by the stretch so its outer end stays put. */
+.thumb:dir(rtl) { --_side: -1; }
+.track[data-state="checked"] { background: var(--pui-control-on); }
+.thumb[data-state="checked"] {
+  translate: calc(var(--_side) * var(--_pui-travel)) 0;
+  background-color: var(--pui-control-thumb-on);
+}
+.track:enabled:active .thumb { width: calc(var(--_pui-knob) + var(--_pui-stretch)); }
+.track:enabled:active .thumb[data-state="checked"] { translate: calc(var(--_side) * (var(--_pui-travel) - var(--_pui-stretch))) 0; }
+.track:disabled, .track:disabled + label { opacity: .5; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .track:enabled[data-state="unchecked"]:hover { background: var(--pui-control-track-hover); }
+  .track:enabled[data-state="checked"]:hover { background: var(--pui-accent-hover); }
+}
+@media (forced-colors: active) {
+  .track { outline: 1px solid ButtonText; forced-color-adjust: none; background: Canvas; }
+  .track[data-state="checked"] { background: Highlight; }
+  .thumb { background: ButtonText; }
+  .thumb[data-state="checked"] { background: HighlightText; }
+}

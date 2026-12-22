@@ -1,0 +1,24 @@
+/* Follow the placement chosen after collision detection. Leave transform to the positioner. */
+.surface { animation: open var(--pui-duration-standard) var(--pui-ease-enter); }
+.surface[data-side="top"] { --_slide-y: var(--pui-unit); }
+.surface[data-side="bottom"] { --_slide-y: calc(-1 * var(--pui-unit)); }
+.surface[data-side="right"] { --_slide-x: calc(-1 * var(--pui-unit)); }
+.surface[data-side="left"] { --_slide-x: var(--pui-unit); }
+.surface[data-state="closed"] {
+  animation: close var(--pui-duration-exit) var(--pui-ease-exit) both;
+  pointer-events: none;
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    translate: var(--_slide-x, 0) var(--_slide-y, 0);
+    scale: var(--_start-scale, .975);
+  }
+}
+@keyframes close {
+  to {
+    opacity: 0;
+    translate: var(--_slide-x, 0) var(--_slide-y, 0);
+    scale: .985;
+  }
+}

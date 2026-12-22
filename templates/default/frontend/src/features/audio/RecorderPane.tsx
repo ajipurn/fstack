@@ -1,7 +1,7 @@
-import { Button } from "pui/button";
-import { ConfirmDialog } from "pui/dialog";
-import { Input } from "pui/input";
-import { Select } from "pui/select";
+import { Button } from "@/components/pui/button/button";
+import { ConfirmDialog } from "@/components/pui/dialog/dialog";
+import { Input } from "@/components/pui/input/input";
+import { Select } from "@/components/pui/select/select";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 import { errorMessage } from "../../lib/api";

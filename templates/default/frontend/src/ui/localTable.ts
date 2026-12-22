@@ -1,4 +1,4 @@
-import type { DataTableColumn, SortState, SortValue } from "pui/sortable-data-table";
+import type { DataTableColumn, SortState, SortValue } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useMemo, useState } from "react";
 import { useColumnWidths } from "./columnWidths";
 import { pageRows, usePager } from "./pager";

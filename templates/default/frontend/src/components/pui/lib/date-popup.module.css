@@ -1,0 +1,66 @@
+/* Registered so it can transition. 1 covers the trigger's footprint, 0 is at rest. */
+@property --_pui-date-unfold { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+.position { z-index: var(--pui-date-z-index, 60); max-width: calc(100vw - 16px); }
+.panel {
+  box-sizing: border-box;
+  max-width: min(var(--available-width), 100vw - 16px);
+  max-height: min(var(--available-height), 100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--pui-border);
+  background: var(--pui-surface-raised);
+  color: var(--pui-foreground);
+  border-radius: var(--pui-radius-panel);
+  box-shadow: var(--pui-shadow-floating);
+  outline: none;
+  font: 400 var(--pui-text-sm)/calc(5 * var(--pui-unit)) var(--pui-font-body);
+  /* Unfold from the trigger's footprint without stretching the calendar type.
+     At rest the clip is a plain rectangle outside the shadow, and date-popup.tsx removes it once settled. */
+  --_u: var(--_pui-date-unfold);
+  --_fold-x: max(0px, 100% - var(--anchor-width));
+  --_fold-y: max(0px, 100% - var(--anchor-height));
+  --_top: 0px;
+  --_right: 0px;
+  --_bottom: 0px;
+  --_left: 0px;
+  --_lift-x: 0px;
+  --_lift-y: 0px;
+  clip-path: inset(
+    calc(var(--_top) * var(--_u) - 100px * (1 - var(--_u)))
+    calc(var(--_right) * var(--_u) - 100px * (1 - var(--_u)))
+    calc(var(--_bottom) * var(--_u) - 100px * (1 - var(--_u)))
+    calc(var(--_left) * var(--_u) - 100px * (1 - var(--_u)))
+    round min(var(--_u) * 10000px, var(--pui-radius-md) * var(--_u) + var(--pui-radius-panel) * (1 - var(--_u))));
+  transition: opacity var(--pui-duration-standard) var(--pui-ease-enter),
+    translate var(--pui-duration-spring) var(--pui-ease-enter),
+    --_pui-date-unfold var(--pui-duration-spring) var(--pui-ease-enter);
+}
+/* Main axis: start on top of the trigger. The 6px matches the positioner's sideOffset. */
+.panel[data-side="bottom"] { --_bottom: var(--_fold-y); --_lift-y: calc(-6px - var(--anchor-height)); }
+.panel[data-side="top"] { --_top: var(--_fold-y); --_lift-y: calc(6px + var(--anchor-height)); }
+.panel[data-side="right"] { --_right: var(--_fold-x); --_lift-x: calc(-6px - var(--anchor-width)); }
+.panel[data-side="left"] { --_left: var(--_fold-x); --_lift-x: calc(6px + var(--anchor-width)); }
+/* Cross axis: wherever the panel was aligned or shifted, open over the trigger. date-popup.tsx measures the offset. */
+.panel:is([data-side="top"], [data-side="bottom"]) {
+  --_left: max(0px, var(--_anchor-x, 0px));
+  --_right: max(0px, 100% - var(--_anchor-x, 0px) - var(--anchor-width));
+}
+.panel:is([data-side="left"], [data-side="right"]) {
+  --_top: max(0px, var(--_anchor-y, 0px));
+  --_bottom: max(0px, 100% - var(--_anchor-y, 0px) - var(--anchor-height));
+}
+.panel[data-settled] { clip-path: none; }
+.panel[data-starting-style] {
+  --_pui-date-unfold: 1;
+  opacity: 0;
+  translate: var(--_lift-x) var(--_lift-y);
+}
+.panel[data-ending-style] {
+  --_pui-date-unfold: 1;
+  opacity: 0;
+  translate: calc(var(--_lift-x) * .35) calc(var(--_lift-y) * .35);
+  transition-duration: var(--pui-duration-exit);
+  transition-timing-function: var(--pui-ease-exit);
+  pointer-events: none;
+}

@@ -1,0 +1,26 @@
+.trigger { max-width: 100%; }
+.trigger svg { color: var(--pui-detail); }
+.trigger [data-slot="content"] { min-width: 0; }
+.trigger [data-slot="content"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.popup { container-type: inline-size; width: calc(80 * var(--pui-unit)); }
+.popup:has([data-count="2"]) { width: calc(156 * var(--pui-unit)); }
+.popup:has([data-count="2"] .presets) { width: calc(192 * var(--pui-unit)); }
+.body { display: flex; }
+/* Small buttons (radius-sm) at an 8px inset sit concentric with the panel's corner. The status text lines up with the preset labels. */
+.presets { display: flex; flex-direction: column; gap: var(--pui-unit); padding: var(--pui-space-2); border-inline-end: 1px solid var(--pui-border-subtle); }
+.presets .choice { justify-content: flex-start; }
+.choice[aria-pressed="true"] { background: var(--pui-wash); color: var(--pui-detail); }
+/* The same 16px inset as the date picker's calendar. */
+.days { min-width: 0; flex: 1; padding: var(--pui-space-4); }
+.footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pui-space-2); padding: var(--pui-space-2); border-top: 1px solid var(--pui-border-subtle); }
+.footer > span { flex: 1 1 calc(40 * var(--pui-unit)); padding-inline: var(--pui-space-3); color: var(--pui-text-secondary); font-variant-numeric: tabular-nums; }
+@container (max-width: 43rem) {
+  .body { flex-direction: column; }
+  .presets { flex-direction: row; overflow-x: auto; border: none; border-bottom: 1px solid var(--pui-border-subtle); scrollbar-width: thin; }
+}
+@container (max-width: 33rem) {
+  .body[data-count="2"] .days { overflow-x: auto; }
+  .body[data-count="2"] [data-slot="day-grid"] { min-width: calc(136 * var(--pui-unit)); }
+  .footer > span { flex-basis: 100%; }
+  .footer { justify-content: flex-end; }
+}

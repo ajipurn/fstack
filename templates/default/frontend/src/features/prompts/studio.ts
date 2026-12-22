@@ -1,5 +1,5 @@
-/** How a prompt's versions and runs map onto pui's Prompt studio (`pui/prompt-studio`). */
-import type { PromptRunRequest, PromptRunStats, PromptVersion as StudioVersion } from "pui/prompt-studio";
+/** How a prompt's versions and runs map onto pui's Prompt studio. */
+import type { PromptRunRequest, PromptRunStats, PromptVersion as StudioVersion } from "@/components/pui/blocks/prompt-studio/prompt-studio";
 import type { PromptDetail, PromptVersion, RunInput, RunResult } from "../../lib/types";
 
 /** The versions as the studio lists them, newest first. A retired version is read-only, like a published one. */

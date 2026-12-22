@@ -5,6 +5,45 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased (minor)
+
+### Template (default)
+
+- **pui's source is in the project now.** pui became a shadcn registry, so the components the
+  dashboard uses are copied into `frontend/src/components/pui/` and imported as
+  `@/components/pui/button/button` (blocks as `@/components/pui/blocks/<name>/<name>`), with
+  `components.json` and the `@/` alias the shadcn CLI needs. The `pui` package is gone from
+  `package.json`, and the npm packages its components use are listed there. Agents' and
+  Audio's own components come with those features. `bun install`, `check.yml` and
+  `docker build frontend` no longer reach for a git repository. After `fstack update`, run
+  `bun install` in `frontend/`. If pages of your own import `pui/<name>`, add the components
+  the project lacks (README, pui components), then rewrite the imports in `frontend/`:
+
+  ```sh
+  perl -pi -e 's{"pui/([a-z-]+)"}{"\"\@/components/pui/" . (-d "src/components/pui/blocks/$1" ? "blocks/" : "") . "$1/$1\""}ge' $(grep -rl '"pui/' src)
+  ```
+- **Buttons look as pui draws them**: semibold labels, and an edge around the secondary ones.
+  The package's stylesheet had these rules in the wrong order.
+- **The dashboard opens with its navigation on top.** `nav_position` defaults to `"top"`
+  (`services/settings.py`), and Configure → Appearance lists Top navigation first. A workspace
+  that saved a layout keeps it; one that never did now gets the header, and Configure →
+  Appearance → Sidebar brings the sidebar back.
+- **Usage and a prompt's page open faster on a large ledger.** Core revision 0020 gives
+  `trans_llm_calls` an index that holds every column Usage's figures read, in place of
+  `ix_llm_calls_created_at`, and one on `prompt_version_id`; Usage reads the period once for
+  its totals and breakdowns, not once for each. With 200,000 calls on MySQL's default
+  128 MB buffer pool, 30 days of Usage went from 6.1 s to 0.4 s and a prompt's page from
+  3.3 s to 12 ms. After `fstack update`, run `uv run tasks.py migrate`.
+- **The first load is a third of what it was.** nginx compresses the dashboard's files and the
+  API's JSON (`frontend/nginx.conf`; the Playground's stream goes as it is), the build leaves
+  out the parts of `src/ui` a page doesn't use, fonts are files instead of text inside the
+  CSS, and the session is asked for before React starts. A cold load sends 451 KB instead of
+  1.4 MB: on slow 4G the Overview is ready in 3.4 s instead of 8.4 s.
+- **A module imported only for what it does has to be listed in `sideEffects`**
+  (`frontend/package.json`), or the build leaves it out. If your project has an
+  `import "./x"` of its own, add that file; stylesheets are covered.
+- **`GET /api/models` answers faster**: pydantic writes its JSON, not FastAPI's encoder.
+
 ## 0.14.0 — 2026-12-16
 
 ### fstack

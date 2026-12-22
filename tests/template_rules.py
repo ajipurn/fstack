@@ -158,6 +158,7 @@ def feature_imports(tree: merge.Tree, features: Mapping[str, Feature]) -> list[s
         elif rel.endswith((".ts", ".tsx")):
             specs = IMPORTED.findall(entry.data.decode("utf-8", "replace"))
             targets = [posixpath.normpath(posixpath.join(posixpath.dirname(rel), s)) for s in specs if s.startswith(".")]
+            targets += [f"frontend/src/{s[2:]}" for s in specs if s.startswith("@/")]
             named = {f.name for f in features.values() for target in targets if f.owns(target)}
         else:
             continue
@@ -166,7 +167,8 @@ def feature_imports(tree: merge.Tree, features: Mapping[str, Feature]) -> list[s
             problems.append(
                 f"{rel} imports feature {name}: reach it through the registries it fills"
                 " (backend/app/core/discover.py, frontend/src/app/modules.ts), so a project"
-                f" without {name} still runs"
+                f" without {name} still runs (a pui component it needs too leaves {name}'s"
+                " `paths` in the manifest)"
             )
     return problems
 

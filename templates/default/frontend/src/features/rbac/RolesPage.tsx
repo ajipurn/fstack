@@ -1,9 +1,9 @@
 import { IconUserShield } from "@tabler/icons-react";
-import { Button } from "pui/button";
-import { Checkbox } from "pui/checkbox";
-import { ConfirmDialog, Dialog, DialogContent } from "pui/dialog";
-import { Input } from "pui/input";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
+import { Button } from "@/components/pui/button/button";
+import { Checkbox } from "@/components/pui/checkbox/checkbox";
+import { ConfirmDialog, Dialog, DialogContent } from "@/components/pui/dialog/dialog";
+import { Input } from "@/components/pui/input/input";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { useMemo, useState } from "react";
 import { ago } from "../../lib/format";
 import type { Permission } from "../../lib/types";

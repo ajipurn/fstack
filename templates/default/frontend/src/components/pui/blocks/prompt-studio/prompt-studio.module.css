@@ -1,0 +1,1251 @@
+/* Tokens live on the block and on the portal layer that holds its menus, so both follow the theme. */
+.root,
+.layer {
+  --ps-fill-soft: color-mix(in oklab, var(--pui-surface-muted) 60%, transparent);
+  --ps-claude: rgb(217 119 87); /* token-ok: Claude brand mark */
+  --ps-series-1: var(--series-1, var(--pui-series-1));
+  /* The second variable takes the violet series and the fourth the teal, so the first three read blue, violet, amber. */
+  --ps-series-2: var(--series-2, var(--pui-series-4));
+  --ps-series-3: var(--series-3, var(--pui-series-3));
+  --ps-series-4: var(--series-4, var(--pui-series-2));
+  --ps-radius: var(--pui-radius-surface);
+  --ps-menu-radius: var(--pui-radius-panel);
+  /* Rows sit 6px inside the menu's 1px border, so their corner is the menu's less 7px. */
+  --ps-row-radius: max(0px, var(--ps-menu-radius) - var(--pui-space-1-5) - 1px);
+
+  color: var(--pui-foreground);
+  letter-spacing: var(--pui-tracking-body);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(.root, .layer) {
+  color-scheme: var(--_pui-scheme, inherit);
+}
+
+.root {
+  display: grid;
+  max-width: 100%;
+  padding: var(--pui-space-6) var(--pui-space-4);
+  container-type: inline-size;
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+}
+
+:where(.root, .layer) :where(button, input) {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Each variable reads its colour from its slot. */
+:where(.root, .layer) [data-tone="1"] {
+  --tone: var(--ps-series-1);
+}
+:where(.root, .layer) [data-tone="2"] {
+  --tone: var(--ps-series-2);
+}
+:where(.root, .layer) [data-tone="3"] {
+  --tone: var(--ps-series-3);
+}
+:where(.root, .layer) [data-tone="4"] {
+  --tone: var(--ps-series-4);
+}
+
+.card {
+  width: 100%;
+  min-width: 0;
+  max-width: 760px;
+  justify-self: center;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--ps-radius);
+  background: var(--pui-surface);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Header */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2) var(--pui-space-3);
+  padding: var(--pui-stack-gap) var(--pui-space-4) var(--pui-stack-gap) calc(var(--pui-space-4) + var(--pui-space-3));
+  border-bottom: 1px solid var(--pui-border);
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2-5);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--pui-text-md);
+  font-weight: 600;
+  line-height: var(--pui-leading-tight);
+  letter-spacing: var(--pui-tracking-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chip {
+  flex: none;
+  gap: var(--pui-space-1-5);
+}
+
+/* The version chip is a quiet small button: a hairline, no bevel, the label at body weight. Its corners are the theme's,
+   as the buttons beside it are: round only when the theme's radius is full. */
+.header .chip {
+  padding: 0 9px 0 11px;
+  border-color: var(--pui-border);
+  background-image: none;
+  box-shadow: none;
+  font-weight: 400;
+}
+
+.chipVersion {
+  margin-right: 2px;
+  font-weight: 500;
+}
+
+.chipState {
+  color: var(--pui-text-secondary);
+}
+
+.liveDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pui-success);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--pui-success) 14%, transparent); /* token-ok: halo around the live dot */
+}
+
+.draftDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--pui-text-secondary); /* token-ok: hollow draft dot */
+}
+
+.saveState {
+  display: flex;
+  flex: none;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  line-height: var(--pui-leading-tight);
+  white-space: nowrap;
+}
+
+.saveState[data-state="error"] {
+  color: var(--pui-danger);
+}
+
+.headerEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pui-space-2);
+  min-width: 0;
+}
+
+.chevron {
+  display: block;
+  flex: none;
+  width: var(--pui-icon-xs);
+  height: var(--pui-icon-xs);
+  color: var(--pui-text-muted);
+  stroke-width: var(--pui-icon-stroke);
+}
+
+/* Crossfading label: the box springs to the new width while the old text fades out under the new. */
+
+.swap {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.swapItem {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+}
+
+.swapItem[data-phase="enter"] {
+  animation: swap-in var(--pui-duration-fast) var(--pui-ease-enter) both;
+}
+
+.swapItem[data-phase="exit"] {
+  animation: swap-out var(--pui-duration-instant) ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@keyframes swap-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Editor */
+
+.editor {
+  padding: var(--pui-space-2-5) var(--pui-space-4) var(--pui-space-3);
+  border-bottom: 1px solid var(--pui-border);
+}
+
+/* System and User share one grey highlight, which glides between them on the tabs' own indicator. */
+.editorBar [data-slot="tabs-list"] {
+  gap: 2px;
+  box-shadow: none;
+}
+
+.editorBar [data-slot="tab"] {
+  isolation: isolate;
+  height: 30px;
+  padding: 0 var(--pui-space-3);
+  border-radius: var(--pui-radius-sm);
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+  font-weight: 400;
+}
+
+.editorBar [data-slot="tab"][aria-selected="true"] {
+  color: var(--pui-foreground);
+}
+
+.editorBar [data-slot="tab"]::after {
+  inset: 0;
+  z-index: -1;
+  height: auto;
+  border-radius: inherit;
+  background: var(--pui-surface-muted);
+}
+
+.editorBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2);
+  min-height: 36px;
+}
+
+.tabDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pui-foreground);
+  opacity: 0.55;
+}
+
+.corner {
+  display: grid;
+  align-items: center;
+}
+
+.cornerItem {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: var(--pui-space-2);
+  white-space: nowrap;
+  animation: fade-in var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.tokens {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1);
+  padding-right: 12px;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+
+/* Rolling digits: each column is a strip of 0-9 that slides to its digit. */
+
+.roll {
+  display: flex;
+  font-variant-numeric: tabular-nums;
+}
+
+.rollDigits {
+  display: flex;
+  overflow: hidden;
+}
+
+.rollCol {
+  height: 1lh;
+  overflow: hidden;
+}
+
+.rollStrip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d) * -10%));
+  transition: transform var(--pui-duration-standard) var(--pui-ease-enter);
+}
+
+.diffStats {
+  display: flex;
+  gap: var(--pui-space-2);
+  font-size: var(--pui-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.statAdd {
+  color: color-mix(in oklab, var(--pui-success) 72%, var(--pui-foreground));
+}
+
+.statRemove {
+  color: color-mix(in oklab, var(--pui-danger) 72%, var(--pui-foreground));
+}
+
+.autoHeight {
+  overflow: clip;
+}
+
+.editorStack {
+  display: grid;
+  min-height: 128px;
+  padding-top: var(--pui-space-1-5);
+}
+
+.pane,
+.diffPane {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.pane {
+  transition:
+    opacity var(--pui-duration-fast) var(--pui-ease-spring),
+    visibility var(--pui-duration-fast);
+}
+
+/* The editor sits right under the tabs: the shared tab panel's top padding is not wanted here. */
+.editorStack .pane {
+  padding-block-start: 0;
+}
+
+.pane[data-hidden] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.diffPane {
+  animation: fade-in var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+.editable,
+.diffText {
+  min-height: 100%;
+  padding: 2px var(--pui-space-3) var(--pui-space-1-5);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editable {
+  outline: none;
+  cursor: text;
+  caret-color: var(--pui-foreground);
+}
+
+.editable[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: var(--pui-text-muted);
+  pointer-events: none;
+}
+
+.varChip {
+  margin: 0 1px;
+  padding: 1px 5px;
+  border-radius: var(--pui-radius-sm);
+  background-color: color-mix(in oklab, var(--tone) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 22%, transparent); /* token-ok: hairline in the variable's tone */
+  color: color-mix(in oklab, var(--tone) 68%, var(--pui-foreground));
+  font-size: 0.93em;
+  line-height: 1.7;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+  transition:
+    background-color var(--pui-duration-fast) var(--pui-ease-enter),
+    box-shadow var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.varChip[data-static] {
+  cursor: default;
+}
+
+.varChip[data-active] {
+  background-color: color-mix(in oklab, var(--tone) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 45%, transparent); /* token-ok: hairline in the variable's tone */
+}
+
+.varChip[data-missing] {
+  background-color: transparent;
+  box-shadow: none;
+  /* token-ok: a dashed edge marks a variable with no value; it is not a focus ring. */
+  outline: 1px dashed color-mix(in oklab, var(--tone) 60%, transparent);
+  outline-offset: -1px; /* token-ok: the dashed edge sits on the chip's own border line */
+}
+
+.varChip[data-flash] {
+  animation: chip-flash 700ms var(--pui-ease-enter);
+}
+
+@keyframes chip-flash {
+  from {
+    background-color: color-mix(in oklab, var(--tone) 40%, transparent);
+  }
+}
+
+.added,
+.removed {
+  padding: 1px 3px;
+  border-radius: var(--pui-radius-xs);
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.added {
+  background: color-mix(in oklab, var(--pui-success) 14%, transparent);
+}
+
+.removed {
+  background: color-mix(in oklab, var(--pui-danger) 11%, transparent);
+  color: var(--pui-text-secondary);
+  text-decoration: line-through color-mix(in oklab, var(--pui-danger) 55%, transparent);
+}
+
+.diffLead {
+  white-space: nowrap;
+}
+
+.diffSign {
+  display: inline-block;
+  margin-right: 3px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.added .diffSign {
+  color: color-mix(in oklab, var(--pui-success) 72%, var(--pui-foreground));
+}
+
+.removed .diffSign {
+  color: color-mix(in oklab, var(--pui-danger) 72%, var(--pui-foreground));
+}
+
+.hint {
+  min-height: 22px;
+  padding: var(--pui-space-1-5) var(--pui-space-3) 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+
+.hintKey {
+  padding: 0 var(--pui-space-1);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-xs);
+  color: var(--pui-text-secondary);
+  font-family: var(--pui-font-mono);
+  font-size: var(--pui-text-2xs);
+  line-height: var(--pui-leading-compact);
+}
+
+.hintVersions {
+  margin-right: 4px;
+  color: var(--pui-text-secondary);
+}
+
+.legendAdd,
+.legendRemove {
+  padding: 0 5px;
+  border-radius: var(--pui-radius-xs);
+}
+
+.legendAdd {
+  background: color-mix(in oklab, var(--pui-success) 14%, transparent);
+  color: color-mix(in oklab, var(--pui-success) 72%, var(--pui-foreground));
+}
+
+.legendRemove {
+  background: color-mix(in oklab, var(--pui-danger) 12%, transparent);
+  color: color-mix(in oklab, var(--pui-danger) 72%, var(--pui-foreground));
+}
+
+/* Variables and the run row */
+
+.vars {
+  padding: var(--pui-stack-gap) var(--pui-space-4);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--pui-space-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--pui-field-gap);
+  min-width: 0;
+  cursor: default;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-enter);
+}
+
+.field[data-wide] {
+  grid-column: span 2;
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  min-width: 0;
+  padding-left: 12px;
+  color: color-mix(in oklab, var(--tone) 68%, var(--pui-foreground));
+  font-size: var(--pui-text-xs);
+}
+
+.fieldDot,
+.suggestDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.input {
+  text-overflow: ellipsis;
+}
+
+.field .input {
+  height: calc(9 * var(--pui-unit));
+  padding: 0 var(--pui-space-3);
+  border-color: var(--pui-border);
+  border-radius: var(--pui-radius-md);
+  background: var(--pui-surface);
+  box-shadow: none;
+}
+
+.field [data-slot="field"] {
+  gap: var(--pui-space-1-5);
+}
+
+.field [data-slot="label"] {
+  font-weight: 400;
+}
+
+/* Buttons inside the block's notes are as quiet as the version chip. */
+.hint button {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* The test cases: a hairline track with the theme's corners, a grey highlight under the chosen case. */
+.runRow .cases {
+  height: calc(9 * var(--pui-unit));
+  padding: 2px;
+  border-color: var(--pui-border);
+  border-radius: var(--pui-radius-md);
+  background: var(--pui-surface);
+  box-shadow: none;
+}
+
+.runRow .cases [data-slot="segment"] {
+  padding: 0 var(--pui-space-3);
+  border-radius: max(0px, calc(var(--pui-radius-md) - 2px));
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-sm);
+  font-weight: 400;
+}
+
+.runRow .cases [data-slot="segment"][aria-pressed="true"] {
+  color: var(--pui-foreground);
+}
+
+.runRow .cases [data-slot="segment"]::after {
+  box-shadow: none;
+}
+
+.runRow .cases [data-slot="segment"][aria-pressed="true"]::after {
+  background: var(--pui-surface-muted);
+  box-shadow: none;
+}
+
+.runRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2-5);
+  margin-top: var(--pui-space-3-5);
+}
+
+.run {
+  flex: none;
+  gap: var(--pui-space-2);
+}
+
+/* Run is as tall and as round as the cases beside it. */
+.runRow .run {
+  --pui-button-radius: var(--pui-radius-md);
+  height: calc(9 * var(--pui-unit));
+  padding: 0 var(--pui-space-3-5);
+}
+
+.runIcon,
+.runLabel {
+  display: grid;
+  align-items: center;
+}
+
+.runIcon {
+  width: 13px;
+  height: 13px;
+}
+
+.runIcon > svg,
+.runLabel > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity var(--pui-duration-instant) var(--pui-ease-enter);
+}
+
+.runIcon > svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+.runIcon > [data-on],
+.runLabel > [data-on] {
+  opacity: 1;
+  transition: opacity var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+.runKeys {
+  /* The symbols fall back past Inter; name the same fallback the original reaches. */
+  font-family: var(--pui-font-body);
+  font-size: var(--pui-text-xs);
+  font-weight: 400;
+  letter-spacing: 0.02em; /* token-ok: the key glyphs need air between them */
+  opacity: 0.62;
+}
+
+/* Output */
+
+.outputFrame {
+  border-top: 1px solid var(--pui-border);
+  border-radius: 0 0 calc(var(--ps-radius) - 1px) calc(var(--ps-radius) - 1px);
+  background: var(--pui-surface-muted);
+}
+
+.output {
+  padding: var(--pui-space-3) var(--pui-space-4);
+}
+
+.output:not([data-state="idle"]) {
+  padding-top: var(--pui-space-2-5);
+}
+
+.outputIdle {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--pui-space-3);
+  color: var(--pui-text-muted);
+}
+
+.idleCase {
+  color: var(--pui-text-secondary);
+}
+
+.outputHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2);
+  min-height: 32px;
+  padding-left: 12px;
+}
+
+.outputStatus {
+  color: var(--pui-text-secondary);
+}
+
+.outputStatusInner {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+}
+
+.statusIcon {
+  display: block;
+  flex: none;
+  width: var(--pui-icon-xs);
+  height: var(--pui-icon-xs);
+  stroke-width: 2;
+}
+
+.outputStatusInner[data-status="done"] .statusIcon {
+  color: var(--pui-success);
+}
+
+.outputStatusInner[data-status="error"] .statusIcon {
+  color: var(--pui-danger);
+}
+
+.outputStatusInner[data-status="stopped"] .statusIcon {
+  width: 11px;
+  height: 11px;
+  color: var(--pui-text-muted);
+  fill: currentColor;
+}
+
+.shimmer {
+  background: linear-gradient(90deg, var(--pui-text-muted) 0, var(--pui-text-muted) 38%, var(--pui-foreground) 50%, var(--pui-text-muted) 62%, var(--pui-text-muted) 100%);
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.outputCase {
+  color: var(--pui-text-muted);
+}
+
+.outputCase::before {
+  content: "·";
+  margin-right: 6px;
+}
+
+.outputCopy {
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--pui-duration-instant) var(--pui-ease-enter),
+    visibility 0s linear var(--pui-duration-instant);
+}
+
+.outputCopy[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--pui-duration-instant) var(--pui-ease-enter);
+}
+
+.outputBody {
+  display: grid;
+  padding: var(--pui-space-1) var(--pui-space-3) 0;
+}
+
+.outputBody > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.reply {
+  display: grid;
+  gap: 0.75em;
+  line-height: var(--pui-leading-prose);
+}
+
+.reply:empty {
+  display: none;
+}
+
+.replyParagraph {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.chunk {
+  animation: fade-in var(--pui-duration-fast) var(--pui-ease-spring) backwards;
+}
+
+.errorBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2-5) var(--pui-space-4);
+  padding: 2px 0 var(--pui-space-1);
+}
+
+.errorText {
+  flex: 1 1 256px;
+  margin: 0;
+  color: var(--pui-text-secondary);
+}
+
+.outputFoot {
+  min-height: 26px;
+  padding: var(--pui-space-2) var(--pui-space-3) 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.outputFootText {
+  max-width: 100%;
+}
+
+/* Menus, in the portal layer */
+
+.layer {
+  font-size: var(--pui-text-md);
+  line-height: var(--pui-leading-compact);
+}
+
+.popper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 80;
+  min-width: max-content;
+}
+
+.menu {
+  box-sizing: border-box;
+  min-width: 192px;
+  max-width: 352px;
+  padding: var(--pui-space-1-5);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--ps-menu-radius);
+  outline: none;
+  background: var(--pui-surface-raised);
+  box-shadow: var(--pui-shadow-floating);
+  animation:
+    pop-fade var(--pui-duration-fast) var(--pui-ease-spring),
+    pop-rise var(--pui-duration-standard) var(--pui-ease-spring);
+}
+
+.menu[data-state="closed"] {
+  animation:
+    pop-fade var(--pui-duration-fast) var(--pui-ease-spring) reverse forwards,
+    pop-sink var(--pui-duration-fast) var(--pui-ease-spring) forwards;
+  pointer-events: none;
+}
+
+@keyframes pop-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-rise {
+  from {
+    transform: translateY(-5px) scale(0.97);
+  }
+}
+
+@keyframes pop-sink {
+  to {
+    transform: translateY(-2.5px) scale(0.98);
+  }
+}
+
+.versionMenu {
+  width: 352px;
+}
+
+.publishMenu {
+  width: 320px;
+}
+
+.publishForm {
+  display: grid;
+  gap: var(--pui-space-3);
+  padding: var(--pui-space-2) var(--pui-space-2) var(--pui-space-1-5);
+  font-size: var(--pui-text-sm);
+  line-height: var(--pui-leading-compact);
+}
+
+.publishTitle {
+  margin: 0;
+  font-weight: 500;
+}
+
+.publishText {
+  margin: -6px 0 0;
+  color: var(--pui-text-secondary);
+  font-size: var(--pui-text-xs);
+}
+
+.publishToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-3);
+  cursor: pointer;
+}
+
+.publishActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pui-space-2);
+}
+
+.versionList,
+.menuActions {
+  display: grid;
+  gap: 2px;
+}
+
+.versionRow {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--pui-foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--pui-duration-instant) var(--pui-ease-enter);
+}
+
+.versionRow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--pui-space-2-5);
+  padding: var(--pui-space-2) var(--pui-space-2-5);
+  border-radius: var(--ps-row-radius);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .versionRow:hover {
+    background: var(--ps-fill-soft);
+  }
+}
+
+.versionRow[aria-checked="true"] {
+  background: var(--pui-surface-muted);
+}
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  overflow: hidden;
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-surface-muted);
+  font-size: var(--pui-text-2xs);
+  font-weight: 500;
+}
+
+.avatar > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.versionText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.versionMessage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versionMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2);
+  min-height: 22px;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+
+.versionMetaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versionLabel {
+  color: var(--pui-text-secondary);
+  font-weight: 500;
+}
+
+.versionSlot {
+  display: grid;
+  flex: none;
+}
+
+.draftMarker {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--pui-space-2);
+  border: 1px dashed var(--pui-border-strong);
+  border-radius: var(--pui-radius-pill);
+  color: var(--pui-text-secondary);
+  white-space: nowrap;
+}
+
+.prodMarker {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-1-5);
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--pui-space-2);
+  border: 1px solid color-mix(in oklab, var(--pui-success) 26%, var(--pui-border));
+  border-radius: var(--pui-radius-pill);
+  background: var(--pui-surface);
+  color: var(--pui-text-secondary);
+  white-space: nowrap;
+}
+
+.menuActions {
+  margin-top: var(--pui-space-1-5);
+  padding-top: var(--pui-space-1-5);
+  border-top: 1px solid var(--pui-border-subtle);
+}
+
+.menuAction {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.menuActions .menuAction {
+  --pui-button-radius: var(--ps-row-radius);
+  height: calc(9 * var(--pui-unit));
+  padding-inline: var(--pui-space-2-5);
+  gap: var(--pui-space-2);
+  font-weight: 400;
+}
+
+/* The button wraps its children in a content span, so the icon is a descendant, not a child. */
+.menuAction svg {
+  flex: none;
+  width: var(--pui-icon-md);
+  height: var(--pui-icon-md);
+  color: var(--pui-text-secondary);
+  stroke-width: var(--pui-icon-stroke);
+}
+
+.menuStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pui-space-2);
+  min-height: 40px;
+  margin-top: var(--pui-space-1-5);
+  padding: 2px 2px 0 var(--pui-space-2-5);
+  border-top: 1px solid var(--pui-border-subtle);
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+}
+
+.menuUndo {
+  animation: fade-in var(--pui-duration-fast) var(--pui-ease-spring);
+}
+
+/* The {{ list, fixed under the caret */
+
+.suggest {
+  position: fixed;
+  z-index: 90;
+  box-sizing: border-box;
+  width: 240px;
+  padding: var(--pui-space-1);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-menu);
+  background: var(--pui-surface-raised);
+  box-shadow: var(--pui-shadow-floating);
+  font-size: var(--pui-text-sm);
+  animation:
+    pop-fade var(--pui-duration-fast) var(--pui-ease-spring),
+    pop-rise var(--pui-duration-standard) var(--pui-ease-spring);
+}
+
+.suggestList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestOption {
+  display: flex;
+  align-items: center;
+  gap: var(--pui-space-2);
+  height: 34px;
+  padding: 0 var(--pui-space-2-5);
+  border-radius: var(--pui-radius-md);
+  cursor: pointer;
+}
+
+.suggestOption[aria-selected="true"] {
+  background: var(--pui-surface-muted);
+}
+
+.suggestDot {
+  width: 7px;
+  height: 7px;
+}
+
+.suggestIcon {
+  flex: none;
+  width: var(--pui-icon-xs);
+  height: var(--pui-icon-xs);
+  color: var(--pui-text-secondary);
+  stroke-width: var(--pui-icon-stroke);
+}
+
+.suggestOption:not([data-tone]) .suggestName {
+  color: var(--pui-foreground);
+}
+
+.suggestNew {
+  font-weight: 500;
+}
+
+.suggestName {
+  overflow: hidden;
+  color: color-mix(in oklab, var(--tone) 68%, var(--pui-foreground));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versionRow:focus-visible {
+  outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline);
+  outline-offset: calc(-1 * var(--pui-focus-outline-width));
+}
+
+.versionRow:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Narrow slots */
+
+@container (max-width: 559px) {
+  .header,
+  .editor,
+  .vars,
+  .output {
+    padding-inline: var(--pui-space-4);
+  }
+
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 479px) {
+  .runRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@container (max-width: 339px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field[data-wide] {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swapItem[data-phase],
+  .cornerItem,
+  .diffPane,
+  .chunk,
+  .menu,
+  .menu[data-state="closed"],
+  .suggest,
+  .menuUndo {
+    animation: none;
+  }
+
+  .shimmer {
+    animation: none;
+    background: none;
+    color: inherit;
+  }
+}
+
+:global([data-pui-motion="reduced"]) .shimmer {
+  animation: none;
+  background: none;
+  color: inherit;
+}
+
+/* A published version's hint: the read-only note and the way into a draft. */
+.readOnly {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pui-space-1) var(--pui-space-2-5);
+}
+
+/* pui's tab panels carry their own margin and type; the editor's panes stack without them. */
+.editorStack > .pane {
+  margin-top: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}

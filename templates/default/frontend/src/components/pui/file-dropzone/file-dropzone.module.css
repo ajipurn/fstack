@@ -1,0 +1,226 @@
+.root { position: relative; min-width: 0; }
+.root:not([data-region]) {
+  display: grid;
+  gap: var(--pui-space-3);
+  color: var(--pui-foreground);
+  font: 400 var(--pui-text-sm)/var(--pui-leading-body) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+}
+.root[data-region] { transition: background-color var(--pui-duration-standard) var(--pui-ease-standard); }
+.root[data-region][data-dragging] { outline: 2px solid var(--pui-detail); outline-offset: -2px; background: var(--pui-wash); }
+
+/* The target: a 24px surface with a drawn dashed edge. A folded prompt steps down to the panel corner. */
+.zone {
+  --_radius: var(--pui-radius-surface);
+  position: relative;
+  display: grid;
+  min-width: 0;
+  border-radius: var(--_radius);
+  background: var(--pui-surface);
+  transition: background-color var(--pui-duration-standard) var(--pui-ease-standard), border-radius var(--pui-duration-spring) var(--pui-ease-spring);
+}
+.zone[data-compact] { --_radius: var(--pui-radius-panel); }
+/* A stroked rect instead of a dashed border, so a drag can close the dashes into one line. */
+.edge { position: absolute; top: .5px; left: .5px; width: calc(100% - 1px); height: calc(100% - 1px); overflow: visible; pointer-events: none; }
+.edge rect {
+  rx: calc(var(--_radius) - .5px);
+  fill: none;
+  stroke: var(--pui-border-strong);
+  stroke-dasharray: 3.5 3.5;
+  transition: stroke var(--pui-duration-fast) var(--pui-ease-standard), stroke-dasharray var(--pui-duration-standard) var(--pui-ease-standard),
+    stroke-dashoffset var(--pui-duration-standard) var(--pui-ease-standard), rx var(--pui-duration-spring) var(--pui-ease-spring);
+}
+/* Light that follows a dragged file: a wash inside, and a brighter stretch of the edge nearest to it. */
+.wash, .glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.wash { background: radial-gradient(260px circle at var(--_px, 50%) var(--_py, 50%), color-mix(in oklab, var(--pui-accent) 6%, transparent), transparent 70%); }
+.glow {
+  padding: 1.5px;
+  background: radial-gradient(180px circle at var(--_px, 50%) var(--_py, 50%), var(--pui-accent), transparent 70%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.root[data-dragging] .zone {
+  background: color-mix(in oklab, var(--pui-accent) 2.5%, var(--pui-surface));
+  animation: breathe 2.2s var(--pui-ease-in-out) infinite;
+}
+@keyframes breathe { 50% { scale: calc(1 + .012 * var(--pui-motion-distance)); } }
+.root[data-dragging] :is(.wash, .glow) { opacity: 1; }
+.root[data-dragging] .edge rect { stroke: color-mix(in oklab, var(--pui-accent) 40%, var(--pui-border)); stroke-dasharray: 7 0; stroke-dashoffset: 1.75; }
+@media (hover: hover) and (pointer: fine) {
+  .zone:has(> .trigger:hover) { background: var(--pui-surface-muted); }
+  .zone:has(> .trigger:hover) .edge rect { stroke: var(--pui-text-muted); }
+}
+/* Color is the only press response: the target never scales. */
+.zone:has(> .trigger:active) { background: var(--pui-surface-muted); }
+
+.trigger, .files { position: relative; }
+.trigger {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  padding: calc(6.5 * var(--pui-unit)) var(--pui-space-5) calc(8.5 * var(--pui-unit));
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: padding var(--pui-duration-spring) var(--pui-ease-spring); /* token-ok: the padding folds with the slots; a transform cannot resize the target */
+}
+.zone[data-inside]:has(> .files) > .trigger { padding-bottom: calc(6.5 * var(--pui-unit)); }
+.zone[data-compact] > .trigger { padding-block: var(--pui-space-4); }
+.zone[data-compact][data-inside]:has(> .files) > .trigger { padding-bottom: var(--pui-space-2); }
+.trigger:focus-visible { outline: var(--pui-focus-outline-width) solid var(--pui-focus-outline); outline-offset: var(--pui-focus-outline-offset); }
+
+/* The illustration and the note fold away in a compact prompt; each slot carries its own space. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--pui-duration-spring) var(--pui-ease-spring), opacity var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.fold > * { display: grid; min-height: 0; overflow: hidden; }
+
+/* Three sheets of paper fan out on hover and spread wider under a file. The top margin is their room to lift. */
+.sheets {
+  position: relative;
+  justify-self: center;
+  width: calc(9 * var(--pui-unit));
+  height: calc(11 * var(--pui-unit));
+  margin: calc(2.5 * var(--pui-unit)) 0 calc(3.5 * var(--pui-unit));
+}
+.sheet {
+  --_turn: 0deg;
+  --_dx: 0px;
+  --_dy: 0px;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 5px;
+  border: 1px solid var(--pui-border);
+  border-radius: calc(1.75 * var(--pui-unit));
+  background: var(--pui-surface-raised);
+  box-shadow: var(--pui-shadow-resting);
+  color: var(--pui-text-muted);
+  transform-origin: 50% 100%;
+  translate: var(--_dx) var(--_dy);
+  rotate: var(--_turn);
+  transition: translate var(--pui-duration-considered) var(--pui-ease-spring), rotate var(--pui-duration-considered) var(--pui-ease-spring),
+    color var(--pui-duration-standard) var(--pui-ease-standard), border-color var(--pui-duration-standard) var(--pui-ease-standard);
+}
+/* Two lines of text on each sheet. */
+.sheet::before, .sheet::after {
+  position: absolute;
+  top: 8px;
+  left: 7px;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px; /* token-ok: a drawn line, not a control corner */
+  background: currentColor;
+  opacity: .3;
+  content: "";
+}
+.sheet::after { top: 13px; width: 11px; }
+.sheet > svg { transition: translate var(--pui-duration-considered) var(--pui-ease-spring); }
+.sheet[data-sheet="back"] { --_turn: -10deg; --_dx: -9px; --_dy: 2px; }
+.sheet[data-sheet="side"] { --_turn: 10deg; --_dx: 9px; --_dy: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .zone:has(> .trigger:hover) .sheet[data-sheet="back"] { --_turn: -15deg; --_dx: -13px; }
+  .zone:has(> .trigger:hover) .sheet[data-sheet="side"] { --_turn: 15deg; --_dx: 13px; }
+  .zone:has(> .trigger:hover) .sheet[data-sheet="front"] { --_dy: -2px; }
+}
+.root[data-dragging] .sheet { border-color: var(--pui-border-strong); color: var(--pui-text-secondary); }
+.root[data-dragging] .sheet[data-sheet="back"] { --_turn: -22deg; --_dx: -20px; --_dy: -2px; }
+.root[data-dragging] .sheet[data-sheet="side"] { --_turn: 22deg; --_dx: 20px; --_dy: -2px; }
+.root[data-dragging] .sheet[data-sheet="front"] { --_dy: -8px; }
+.root[data-dragging] .sheet > svg { translate: 0 -3px; }
+
+.label { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.hint { margin-top: calc(1.5 * var(--pui-unit)); color: var(--pui-text-secondary); }
+.note { padding-top: calc(1.5 * var(--pui-unit)); color: var(--pui-text-muted); font-size: var(--pui-text-xs); }
+
+.error { display: flex; align-items: flex-start; gap: calc(1.5 * var(--pui-unit)); color: var(--pui-danger); overflow-wrap: anywhere; }
+/* As tall as one line, so the glyph centers on the first line of a wrapped message. */
+.error svg { flex: none; height: 1lh; }
+
+.files {
+  display: grid;
+  gap: var(--pui-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container: dropzone-files / inline-size;
+}
+.zone[data-inside] > .files { padding: 0 var(--pui-space-3) var(--pui-space-3); }
+/* One card per file: a 40px tile, the name over its size and state, then the actions. */
+.file {
+  display: grid;
+  grid-template-columns: calc(10 * var(--pui-unit)) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--pui-space-3);
+  min-width: 0;
+  padding: var(--pui-space-2) var(--pui-space-2) var(--pui-space-2) calc(var(--pui-space-2) + 1px);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-panel);
+  background: var(--pui-surface);
+  transition: border-color var(--pui-duration-standard) var(--pui-ease-standard);
+}
+.file[data-state="failed"] { border-color: color-mix(in oklab, var(--pui-danger) 26%, var(--pui-border)); }
+.thumb, .fileIcon { display: grid; place-items: center; width: calc(10 * var(--pui-unit)); aspect-ratio: 1; }
+.thumb { position: relative; overflow: hidden; border-radius: calc(var(--pui-radius-panel) - var(--pui-unit)); background: var(--pui-surface-muted); }
+.thumb::after { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pui-foreground) 6%, transparent); content: ""; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.fileIcon { color: var(--pui-text-secondary); }
+.copy { display: grid; min-width: 0; }
+.name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--pui-text-muted);
+  font-size: var(--pui-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dot { padding-inline: calc(1.5 * var(--pui-unit)); }
+.state { display: inline-flex; align-items: center; gap: var(--pui-space-1); min-width: 0; }
+.state svg { flex: none; }
+.state[data-state="uploaded"] { color: var(--pui-text-secondary); }
+.state[data-state="uploaded"] svg { color: var(--pui-success); }
+.state[data-state="failed"] { color: var(--pui-danger); }
+.reason { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.bar { --pui-progress-height: var(--pui-unit); --pui-progress-color: var(--pui-accent); margin: calc(1.75 * var(--pui-unit)) 0 calc(.5 * var(--pui-unit)); }
+.actions { display: flex; align-items: center; gap: var(--pui-space-1); }
+.file .retry { padding-inline: calc(2.5 * var(--pui-unit)) var(--pui-space-3); font-size: var(--pui-text-xs); font-weight: 500; }
+.file .remove { --pui-button-radius: var(--pui-radius-pill); --pui-button-color: var(--pui-text-secondary); }
+@media (hover: hover) and (pointer: fine) { .file .remove:hover { --pui-button-color: var(--pui-foreground); } }
+/* Narrow lists keep only Retry's icon, so the failure reason keeps room to be read. */
+@container dropzone-files (max-width: 440px) {
+  .file .retry { width: var(--pui-control-height-sm); padding: 0; }
+  .retryLabel { display: none; }
+}
+/* The narrowest lists drop the type tile for the name and state. */
+@container dropzone-files (max-width: 300px) {
+  .file { grid-template-columns: minmax(0, 1fr) auto; padding-left: calc(3.5 * var(--pui-unit)); }
+  .thumb, .fileIcon { display: none; }
+}
+
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.file, .error, .state { animation: add var(--pui-duration-spring) var(--pui-ease-enter); }
+@keyframes add { from { opacity: 0; translate: 0 var(--pui-unit); } }
+@media (prefers-reduced-motion: reduce) { .root[data-dragging] .zone { animation: none; } }
+:global([data-pui-motion="reduced"]) .root[data-dragging] .zone { animation: none; }

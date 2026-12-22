@@ -1,6 +1,6 @@
 import { LayoutSideContentLeft } from "../ui/icons";
-import { NavSidebar, type NavSidebarGroup } from "pui/nav-sidebar";
-import { Tooltip } from "pui/tooltip";
+import { NavSidebar, type NavSidebarGroup } from "@/components/pui/nav-sidebar/nav-sidebar";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SidebarGlide } from "./SidebarGlide";
 

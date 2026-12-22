@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi.testclient import TestClient
 
 from app.core.utils import stamp
-from app.db.session import transaction
+from app.db.session import Connection, transaction
 from app.llm.backends import Usage
 from app.schemas.models import SettingsUpdate
 from app.services import calls, pricing, runs, settings, tools
@@ -132,6 +132,51 @@ def test_a_runs_failed_attempts_are_marked_when_a_later_one_succeeds(
     assert [marked[i] for i in result.call_ids] == [1, 1, 0]  # the two errors, then the answer
     others = [v for i, v in marked.items() if i not in result.call_ids]
     assert others == [0, 0, 0]
+
+
+def test_a_breakdown_adds_up_calls_that_differ_elsewhere(any_database: str) -> None:
+    with transaction(any_database) as db:
+        record(db, cost=0.001)
+        record(db, cost=0.002, status="error")
+        record(db, provider=OTHER, cost=0.004)
+        db.execute("UPDATE trans_llm_calls SET prompt_key='other' WHERE status='error'")
+        summary = calls.summary(db, 7)
+    figures = ("calls", "errors", "cost_usd", "avg_latency_ms")
+    by_provider = {r["provider_name"]: [r[f] for f in figures] for r in summary["by_provider"]}
+    assert by_provider == {"Other": [1, 0, 0.004, 40], "OpenAI": [2, 1, 0.003, 40]}
+    assert list(by_provider) == ["Other", "OpenAI"]  # the most expensive first
+    by_prompt = {r["prompt_key"]: [r[f] for f in figures] for r in summary["by_prompt"]}
+    assert by_prompt == {"rewrite": [2, 0, 0.005, 40], "other": [1, 1, 0.002, 40]}
+    assert [r["calls"] for r in summary["by_capability"]] == [3]
+
+
+class Explained(Connection):
+    """A connection that also keeps MySQL's plan for each query that reads the ledger."""
+
+    def __init__(self, connection) -> None:
+        super().__init__(connection)
+        self.plans: list[dict] = []
+
+    def execute(self, sql, values=()):
+        if "FROM trans_llm_calls" in sql:
+            plan = super().execute(f"EXPLAIN {sql}", values).fetchall()
+            self.plans += [dict(row) for row in plan]
+        return super().execute(sql, values)
+
+
+def test_usage_figures_never_read_the_rows_themselves(mysql_database: str) -> None:
+    """A row can hold a whole request and answer: MySQL reads the index instead."""
+    with transaction(mysql_database) as db:
+        for _ in range(200):
+            record(db)
+    with transaction(mysql_database) as db:
+        db.execute("ANALYZE TABLE trans_llm_calls").fetchall()
+        explained = Explained(db.connection)
+        for scope in ({}, {"provider_id": OPENAI["id"]}, {"capability": "text"}):
+            calls.summary(explained, 7, **scope)
+    assert explained.plans
+    for plan in explained.plans:
+        assert plan["key"] == "ix_llm_calls_usage" and "Using index" in plan["Extra"], plan
 
 
 def test_usage_can_be_narrowed_to_one_provider(any_database: str) -> None:

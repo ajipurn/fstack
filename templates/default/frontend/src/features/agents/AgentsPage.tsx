@@ -1,9 +1,9 @@
 import { Persons, Plus, TrashBin } from "../../ui/icons";
-import { Button, ButtonLink, IconButton } from "pui/button";
-import { Dialog, DialogContent } from "pui/dialog";
-import { DataTable, type DataTableColumn } from "pui/sortable-data-table";
-import { Textarea } from "pui/textarea";
-import { Tooltip } from "pui/tooltip";
+import { Button, ButtonLink, IconButton } from "@/components/pui/button/button";
+import { Dialog, DialogContent } from "@/components/pui/dialog/dialog";
+import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
+import { Textarea } from "@/components/pui/textarea/textarea";
+import { Tooltip } from "@/components/pui/tooltip/tooltip";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useCan } from "../../app/session";

@@ -1,4 +1,4 @@
-import { MorphBlock, SkeletonMorph } from "pui/skeleton-morph";
+import { MorphBlock, SkeletonMorph } from "@/components/pui/skeleton-morph/skeleton-morph";
 import type { ReactNode } from "react";
 
 /** A skeleton's corners: a control's, the way pui rounds its own (`--pui-radius-sm`). */

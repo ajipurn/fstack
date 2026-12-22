@@ -1,0 +1,4 @@
+.search::-webkit-search-cancel-button { display: none; }
+/* The input's end slot gives the button its size, shape and ink; the cross spins in when there is text to clear. */
+.clear svg { animation: showClear var(--pui-duration-standard) var(--pui-ease-spring); }
+@keyframes showClear { from { opacity: 0; rotate: -35deg; scale: .72; } }

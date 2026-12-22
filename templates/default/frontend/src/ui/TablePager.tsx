@@ -1,4 +1,4 @@
-import { Pagination } from "pui/pagination";
+import { Pagination } from "@/components/pui/pagination/pagination";
 import { useEffect } from "react";
 import { PAGE_SIZES } from "../lib/pageSize";
 import { lastPage, type Pager } from "./pager";

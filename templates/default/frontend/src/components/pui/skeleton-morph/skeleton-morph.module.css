@@ -1,0 +1,116 @@
+.root {
+  color-scheme: var(--_pui-scheme, inherit);
+  --sm-skeleton: color-mix(in oklab, var(--pui-detail) 6%, var(--pui-surface-muted));
+}
+
+.root,
+.shell {
+  position: relative;
+}
+
+.shell[data-easing] {
+  overflow: hidden;
+}
+
+.inner {
+  display: flow-root;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.block {
+  position: relative;
+  max-width: 100%;
+}
+
+.block[data-state="skeleton"] {
+  flex-shrink: 0;
+}
+
+.block[data-state="content"] {
+  width: fit-content;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+}
+
+.placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(105deg, var(--sm-skeleton) 10%, color-mix(in oklab, var(--sm-skeleton) 56%, var(--pui-surface)), var(--sm-skeleton) 90%);
+}
+
+.placeholder[data-lines] {
+  display: flex;
+  flex-direction: column;
+  background: none;
+}
+
+.line {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  height: var(--line, 20px);
+}
+
+.line::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: min(var(--pui-space-3), calc(var(--line, 20px) - 1.5 * var(--pui-unit)));
+  translate: 0 -50%;
+  border-radius: var(--pui-radius-sm);
+  background: var(--sm-skeleton);
+}
+
+.line[data-last] {
+  width: 62%;
+}
+
+/* A calm pulse on the skeletons while loading. */
+.block[data-state="skeleton"] .line,
+.block[data-state="skeleton"] .placeholder:not([data-lines]) {
+  animation: pulse 1.4s var(--pui-ease-in-out) infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* Same selectors as the pulse, so the reduced-motion rule wins on every skeleton. */
+@media (prefers-reduced-motion: reduce) {
+  .block[data-state="skeleton"] .line,
+  .block[data-state="skeleton"] .placeholder:not([data-lines]) {
+    animation: none;
+  }
+}
+
+:global([data-pui-motion="reduced"]) :is(.block[data-state="skeleton"] .line, .block[data-state="skeleton"] .placeholder:not([data-lines])) {
+  animation: none;
+}

@@ -1,0 +1,89 @@
+.veil, .panel {
+  position: fixed;
+  z-index: var(--pui-dialog-z-index, 52);
+  animation: fade var(--pui-duration-standard) var(--pui-ease-enter);
+}
+/* The page behind dims and softens, so the dialog reads as the only sharp surface. */
+.veil {
+  inset: 0;
+  background: var(--pui-scrim);
+  backdrop-filter: blur(var(--pui-scrim-blur, 4px));
+}
+@media (prefers-reduced-transparency: reduce) { .veil { backdrop-filter: none; } }
+.panel {
+  --_pui-gutter: min(6vw, var(--pui-panel-padding));
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* Keep fixed descendants positioned against the viewport after entrance. */
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: var(--pui-dialog-width, calc(27.5rem * var(--pui-scale)));
+  max-width: calc(100vw - var(--pui-space-6));
+  max-height: calc(100dvh - var(--pui-space-6));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--pui-surface-raised);
+  border: 1px solid var(--pui-border);
+  border-radius: var(--pui-radius-surface);
+  box-shadow: var(--pui-shadow-floating);
+  color: var(--pui-foreground);
+  font: 400 var(--pui-text-base)/calc(5 * var(--pui-unit)) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+  outline: none;
+  animation-name: reveal;
+  animation-duration: var(--pui-duration-spring);
+}
+.header {
+  padding: var(--_pui-gutter);
+  padding-inline-end: calc(var(--_pui-gutter) + var(--pui-control-height-sm));
+  overflow-wrap: anywhere;
+  flex: none;
+  background: var(--pui-panel-sheen);
+}
+.title {
+  font: 600 var(--pui-text-xl)/calc(6 * var(--pui-unit)) var(--pui-font-display);
+  letter-spacing: var(--pui-tracking-display);
+  margin: 0;
+}
+.description {
+  color: var(--pui-text-secondary);
+  margin: var(--pui-space-1) 0 0;
+}
+/* The body hosts the overlay scrollbar; OverlayScrollbars moves this padding onto the scrolling viewport. */
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--_pui-gutter) var(--_pui-gutter);
+  overflow: hidden;
+}
+.viewport { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pui-space-2);
+  justify-content: flex-end;
+  padding: var(--pui-stack-gap) var(--_pui-gutter);
+  border-top: 1px solid var(--pui-border-subtle);
+  background: color-mix(in oklab, var(--pui-surface-muted) 50%, transparent);
+}
+.panel .close {
+  position: absolute;
+  /* Centred on the title's 24px line. */
+  top: calc(var(--_pui-gutter) + (var(--pui-space-6) - var(--pui-control-height-sm)) / 2);
+  inset-inline-end: calc(var(--_pui-gutter) - var(--pui-space-1));
+  color: var(--pui-text-secondary);
+}
+.veil[data-state="closed"], .panel[data-state="closed"] {
+  animation: dismiss var(--pui-duration-exit) var(--pui-ease-exit) both;
+}
+.panel[data-state="closed"] { animation-name: recede; }
+@keyframes recede { to { opacity: 0; transform: translateY(var(--pui-unit)) scale(.985); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes dismiss { to { opacity: 0; } }
+@keyframes reveal {
+  from { opacity: .2; transform: translateY(var(--pui-space-2)) scale(.97); }
+}

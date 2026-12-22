@@ -1,4 +1,4 @@
-import type { Effort } from "pui/model-picker";
+import type { Effort } from "@/components/pui/blocks/model-picker/model-picker";
 
 /** A permission's id, as the API's registry names it (backend app/core/permissions.py, and a
  *  feature's permissions.py): "prompts.view". */

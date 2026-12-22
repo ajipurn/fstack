@@ -1,0 +1,57 @@
+/* An entry may tint the muted copy by setting --pui-shimmer-base on an ancestor. */
+.shimmer {
+  --ts-highlight: currentColor;
+  --ts-base: var(--pui-shimmer-base, color-mix(in oklab, currentColor 12%, var(--pui-text-muted)));
+  display: block;
+  white-space: nowrap;
+}
+
+.shimmer[data-display="inline"] {
+  display: inline;
+}
+
+.shimmer[data-display="inline-block"] {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.label {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(90deg, var(--ts-base), var(--ts-base));
+}
+
+.shimmer[data-state="idle"] .label {
+  background-image: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Truncating labels end in an ellipsis instead of overflowing their slot. */
+.shimmer[data-truncate] .stage,
+.shimmer[data-truncate] .label {
+  display: block;
+}
+
+.shimmer[data-truncate] .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .label {
+    background-image: none !important;
+    -webkit-text-fill-color: CanvasText;
+  }
+}

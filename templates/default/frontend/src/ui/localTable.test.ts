@@ -1,4 +1,4 @@
-import type { DataTableColumn } from "pui/sortable-data-table";
+import type { DataTableColumn } from "@/components/pui/sortable-data-table/sortable-data-table";
 import { expect, it } from "vitest";
 import { sortRows } from "./localTable";
 

@@ -1,0 +1,19 @@
+.tip {
+  composes: surface from "../lib/popup-motion.module.css";
+  --_start-scale: .96;
+  z-index: var(--pui-tooltip-z-index, 90);
+  max-width: min(20rem, var(--radix-tooltip-content-available-width));
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  /* A 16px line in 6px of padding: 28px tall on one line, still on whole pixels when it wraps. */
+  padding: calc(1.5 * var(--pui-unit)) calc(2.5 * var(--pui-unit));
+  color: var(--pui-tooltip-color, var(--pui-background));
+  background: var(--pui-tooltip-background, var(--pui-foreground));
+  border-radius: var(--pui-radius-content);
+  box-shadow: var(--pui-shadow-floating);
+  transform-origin: var(--radix-tooltip-content-transform-origin);
+  font: 500 var(--pui-text-xs)/calc(4 * var(--pui-unit)) var(--pui-font-body);
+  letter-spacing: var(--pui-tracking-body);
+}
+.tip:not([data-state="closed"]) { animation-duration: var(--pui-duration-exit); }
+.tip[data-instant]:not([data-state="closed"]) { animation: none; }
