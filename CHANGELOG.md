@@ -59,6 +59,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   is opened. Revision 0021 (branch `flows`) adds two columns to `trans_flow_runs`: after
   `fstack update`, run `uv run tasks.py migrate`.
 - **`GET /api/models` answers faster**: pydantic writes its JSON, not FastAPI's encoder.
+- **The backend tests pass on Starlette 1.11**, which a new project installs. It answers 404
+  to a path with a trailing `%0A`, which older ones route, and a sign-in test expected that.
 
 ## 0.14.0 — 2026-12-16
 

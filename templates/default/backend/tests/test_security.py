@@ -501,8 +501,12 @@ def test_oversized_bodies_are_refused_before_parsing(anonymous: TestClient) -> N
 def test_sign_in_bodies_are_capped_smaller(anonymous: TestClient, path: str) -> None:
     from app.main import MAX_SIGN_IN_BYTES
 
-    # Every spelling the router sends to sign-in, such as a trailing %0A, gets the cap.
-    assert anonymous.post(path, json={"key": "wrong-example-key"}).status_code == 401
+    # Every spelling the router sends to sign-in gets the cap. Starlette before 1.11 sends a
+    # trailing %0A there too; later ones answer 404, and no route reads the body.
+    answered = anonymous.post(path, json={"key": "wrong-example-key"}).status_code
+    if path.endswith("%0A") and answered == 404:
+        return
+    assert answered == 401
     padded = {"key": "wrong-example-key"} | {f"a{i}": 0 for i in range(MAX_SIGN_IN_BYTES // 6)}
     body = httpx.Request("POST", "http://test", json=padded).content
     assert len(body) > MAX_SIGN_IN_BYTES

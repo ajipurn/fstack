@@ -43,7 +43,7 @@ class BodyLimit:
     says so, else as soon as the bytes received pass the limit.
 
     The path is the one the router matches on (get_route_path), and a prefix covers
-    every spelling it routes to sign-in, such as a trailing %0A.
+    every spelling it routes to sign-in, such as a trailing %0A before Starlette 1.11.
 
     Plain ASGI for the same reason as OriginGuard: the client disconnect still
     reaches the endpoint."""
