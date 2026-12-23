@@ -65,7 +65,8 @@ rules; the project's are in `../../../../AGENTS.md`, and the pages' notes in
   twice. A flow must decide the same way on the same state for its replay to hold, and a
   dynamic fan-out (`Send`) runs all its branches again.
 - A node that fails leaves the run `failed` and its job failed, in one transaction, so
-  Resume can requeue it. A job that stops part-way shows how (interrupted, cancelled); a
-  cancelled run is final.
+  Resume can requeue it. **Run again** on that job, in the list of jobs, does the same as
+  Resume. A job that stops part-way shows how (interrupted, cancelled); a cancelled run is
+  final.
 - Deleting a run takes its checkpoints (their foreign key cascades); its model calls stay
   in Usage.

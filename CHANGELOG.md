@@ -5,6 +5,13 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **Run again on a failed flow run's job resumes the run**, as Resume does. Until now the job
+  ended without doing anything, and the run could no longer be resumed.
+
 ## 0.15.0 — 2026-12-22
 
 ### Template (default)

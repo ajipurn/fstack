@@ -124,6 +124,8 @@ def _public(row: dict[str, Any], usage: dict[str, Any]) -> dict[str, Any]:
     stopped = job_status in STOPPED_JOBS
     if item["status"] in ACTIVE and stopped:
         item["status"] = job_status
+    elif item["status"] == "failed" and job_status in ACTIVE:  # its job was run again
+        item.update(status=job_status, error=None, finished_at=None)
     item["resumable"] = row["status"] in (*ACTIVE, "failed") and stopped
     item["usage"] = usage
     return item
@@ -218,7 +220,9 @@ def resume(db: Connection, run_id: str) -> dict[str, Any]:
 
 def cancel(db: Connection, run_id: str) -> dict[str, Any]:
     run = _row(db, run_id)
-    if run["status"] not in ACTIVE:
+    if run["status"] not in ACTIVE and not (
+        run["status"] == "failed" and run["job_status"] in ACTIVE
+    ):
         raise Conflict("This run has finished already.")
     if run["job_status"] in ACTIVE:
         jobs.cancel(db, run["job_id"])
@@ -295,11 +299,12 @@ def _stopped(error: BaseException | None) -> bool:
 
 def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
     """The `flow.run` job: run the flow from its start on the run's input, replaying the
-    nodes an earlier attempt finished, until it ends or a node fails."""
+    nodes an earlier attempt finished, until it ends or a node fails. A failed run is here
+    when its job was run again from the list of jobs: that is a Resume."""
     run_id = payload["run_id"]
     with transaction(ctx.database_url) as db:
         run = db.execute("SELECT * FROM trans_flow_runs WHERE id=?", (run_id,)).fetchone()
-        if not run or run["status"] not in ACTIVE or run["job_id"] != ctx.job_id:
+        if not run or run["status"] not in (*ACTIVE, "failed") or run["job_id"] != ctx.job_id:
             status = run["status"] if run else "deleted"
             return ctx.finish(db, {"run_id": run_id, "status": status, "skipped": True})
         finished = [
@@ -312,8 +317,8 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
         ]
         clause, fence = _fenced(ctx)
         db.execute(
-            f"UPDATE trans_flow_runs SET status='running', current_nodes='[]', updated_at=?"
-            f" WHERE id=? AND EXISTS (SELECT 1{clause})",
+            f"UPDATE trans_flow_runs SET status='running', error=NULL, current_nodes='[]',"
+            f" updated_at=?, finished_at=NULL WHERE id=? AND EXISTS (SELECT 1{clause})",
             (stamp(), run_id, *fence),
         )
     flow = _flow(run["flow"])

@@ -189,6 +189,50 @@ def test_resume_replays_the_nodes_that_finished(
     assert client.post(f"/api/flows/runs/{run['id']}/resume").status_code == 409
 
 
+def test_run_again_on_the_job_is_a_resume(
+    client: TestClient, provider: dict, asked: Asked, database: str
+) -> None:
+    """The list of jobs offers it for the job of a run that failed."""
+
+    def before(key: str, variables: dict | None) -> None:
+        if key == "flow-digest-points":
+            wait_for_checkpoint(database, "headline")
+        failing("flow-digest-points")(key, variables)
+
+    asked.before = before
+    run = start(client, provider)
+    worker.process_one(database)
+    assert detail(client, run)["status"] == "failed"
+
+    assert client.post(f"/api/jobs/{run['job_id']}/requeue").status_code == 202
+    [listed] = client.get("/api/flows/runs").json()
+    for again in (detail(client, run), listed):
+        assert again["status"] == "queued" and again["error"] is None
+        assert again["finished_at"] is None and again["resumable"] is False
+    asked.before = lambda key, variables: None
+    asked.calls.clear()
+    worker.process_one(database)
+    done = detail(client, run)
+    assert done["status"] == "completed" and done["error"] is None and done["finished_at"]
+    assert asked.keys() == ["points"]  # the others came from their checkpoints
+
+
+def test_a_failed_run_whose_job_runs_again_can_be_cancelled(
+    client: TestClient, provider: dict, asked: Asked, database: str
+) -> None:
+    asked.before = failing("flow-digest-summary")
+    run = start(client, provider)
+    worker.process_one(database)
+    client.post(f"/api/jobs/{run['job_id']}/requeue")
+    cancelled = client.post(f"/api/flows/runs/{run['id']}/cancel")
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    # A cancelled run is final: its job, run again, leaves it as it is.
+    asked.calls.clear()
+    assert client.post(f"/api/jobs/{run['job_id']}/requeue").status_code == 202
+    worker.process_one(database)
+    assert detail(client, run)["status"] == "cancelled" and asked.calls == []
+
+
 def wait_for_checkpoint(database: str, node: str) -> None:
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:

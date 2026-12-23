@@ -301,7 +301,7 @@ export function useRequeueJob() {
   return useMutation({
     mutationFn: (id: string) => post<Job>(`/jobs/${id}/requeue`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.jobs });
+      void queryClient.invalidateQueries(); // the run it carries on has pages of its own
       notify.info("Queued again");
     },
   });
