@@ -1,19 +1,41 @@
 # Fstack Starter
 
+<!-- fstack:with backend frontend -->
 FastAPI · MySQL · the providers' SDKs · React 19 · Vite · TanStack Query · pui · Tailwind v4.
+<!-- fstack:end -->
+<!-- fstack:only backend -->
+FastAPI · MySQL · the providers' SDKs. An API with no dashboard of its own.
+<!-- fstack:end -->
+<!-- fstack:only frontend -->
+React 19 · Vite · TanStack Query · pui · Tailwind v4. fstack's dashboard, for an fstack API
+that runs elsewhere.
+<!-- fstack:end -->
 
 ## Run it
 
 ```bash
+# fstack:with backend
 uv run tasks.py db-up     # MySQL: Apple container or Docker, or the one already on :3306
 uv run tasks.py seed      # create the database if missing, migrate, prompts, prices
+# fstack:end
+# fstack:with backend frontend
 uv run tasks.py dev       # API :8710 + web :5710
+# fstack:end
+# fstack:only backend
+uv run tasks.py dev       # API :8710
+# fstack:end
+# fstack:only frontend
+uv run tasks.py dev       # web :5710, calling the API on :8710
+# fstack:end
+# fstack:with backend
 uv run tasks.py worker    # background jobs, in another terminal
+# fstack:end
 ```
 
 `tasks.py` runs the same on macOS, Linux and Windows; on macOS/Linux `make <task>` is a
 shortcut (`uv run tasks.py dev`). `uv run tasks.py help` lists every task.
 
+<!-- fstack:with backend -->
 `db-up` uses whichever runtime is running, Apple's `container` first (macOS). With Apple
 container every project shares one `mysql` container; with Docker each project runs its
 own from `compose.yaml`. If a MySQL already listens on 127.0.0.1:3306 (`DB_PORT`), from
@@ -35,6 +57,8 @@ password from the first one's `backend/.env`. Force a runtime with `DB_RUNTIME=d
 the environment; use a container with another name via `DB_CONTAINER=…`. `db-down` on Apple
 container stops the shared container for every project.
 
+<!-- fstack:end -->
+<!-- fstack:with backend frontend -->
 Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
 
 1. **Configure → Providers**: connect OpenAI (or an OpenAI-compatible URL), Anthropic,
@@ -52,10 +76,54 @@ Sign in with `APP_ACCESS_KEY` from `backend/.env`, then:
    with tokens, cost and latency, under the prompt version it started from or
    `:playground`.
 
+<!-- fstack:end -->
+<!-- fstack:only backend -->
+There is no dashboard here, so set up over the API, with `APP_ACCESS_KEY` from `backend/.env`:
+
+1. **Providers**: fill in `APP_BOOTSTRAP_PROVIDER_KIND` and the lines after it in
+   `backend/.env` before the first `uv run tasks.py seed`, or `POST /api/providers`.
+2. **Prompts**: add `backend/prompts/<key>.md` and run `uv run tasks.py seed`.
+
+http://127.0.0.1:8710/api/docs lists every route in development. For pages, add fstack's
+dashboard to this project with `fstack update --with frontend`, or make one beside it, on the
+ports this API expects and with the features it has (`features` in `.fstack.json`):
+
+```bash
+fstack new fstack-starter --only frontend --api-port 8710 --web-port 5710 --dir ../fstack-starter-web
+```
+
+A dashboard's address has to be in `APP_ALLOWED_ORIGINS`, or the API refuses what it sends.
+
+<!-- fstack:end -->
+<!-- fstack:only frontend -->
+Sign in with the API's `APP_ACCESS_KEY`. The API is the backend of an fstack project, with the
+features this dashboard has pages for (`features` in `.fstack.json`), and it answers only the
+dashboards whose address is in its `APP_ALLOWED_ORIGINS`.
+
+- **On this machine**: this makes one that fits as it is. For another, set `API_PORT`, and add
+  `http://127.0.0.1:5710` to its `APP_ALLOWED_ORIGINS`.
+
+  ```bash
+  fstack new fstack-starter --only backend --api-port 8710 --web-port 5710 --dir ../fstack-starter-api
+  ```
+
+- **Elsewhere**: `API_URL=https://api.example.com uv run tasks.py dev`. In PowerShell, run
+  `$env:API_URL = "https://api.example.com"` first, then `uv run tasks.py dev`.
+- **In Docker**: the image calls `http://api:8000`, a container named `api` on the same network.
+  `docker run -e API_URL=https://api.example.com …` points it elsewhere: a scheme and a host,
+  with no path. The API counts failed sign-ins per client only if it trusts this container's
+  address (`FORWARDED_ALLOW_IPS`, in the backend's Dockerfile).
+
+`fstack update --with backend` adds the API to this project.
+
+<!-- fstack:end -->
+<!-- fstack:with frontend -->
 A page of the project's own runs a prompt with `useRun()` (`lib/hooks.ts`):
 `run.mutate({ prompt_key, provider_id, model, variables })`, `run.stop()`, `run.retry()`;
 `useEnqueue()` queues the same as an `llm.run` job for long work.
 
+<!-- fstack:end -->
+<!-- fstack:with backend -->
 ## Calling a model from code
 
 ```python
@@ -200,6 +268,8 @@ Uploads stream to `/api/uploads/...` as raw bodies (`upload()` in `lib/api.ts`):
 is capped at `APP_IMAGE_MAX_MB` (20), and a feature's uploads at limits of their own. In
 Docker, mount a volume at `/data` for the API and the worker, or set `APP_S3_BUCKET`.
 
+<!-- fstack:end -->
+<!-- fstack:with frontend -->
 ## pui components
 
 The dashboard's components come from [pui](https://github.com/ajipurn/pui), a React design
@@ -223,6 +293,8 @@ need and `notch-toast` doesn't take yet: set it back to `^14.10.1` and install a
 `fstack update` brings the components of newer pui releases, merged with your changes. Keep
 `THIRD_PARTY_NOTICES.md` in that folder: it holds the licences of code pui borrows.
 
+<!-- fstack:end -->
+<!-- fstack:with backend -->
 ## Updating from fstack
 
 After `fstack update`, run `uv run tasks.py migrate`. If the update brought migrations and
@@ -231,9 +303,21 @@ the project has its own, Alembic has two heads: join them with
 new database runs your revisions before fstack's new ones, as your existing databases did;
 leave your applied revisions as they are.
 
+<!-- fstack:end -->
 ## Layout
 
+<!-- fstack:with backend frontend -->
 See [AGENTS.md](AGENTS.md) for conventions, and [frontend/AGENTS.md](frontend/AGENTS.md) for
 the dashboard's. A feature keeps its own README and notes in its folders,
 `backend/app/features/<f>/` and `frontend/src/features/<f>/`. `uv run tasks.py help` lists
 every task.
+<!-- fstack:end -->
+<!-- fstack:only backend -->
+See [AGENTS.md](AGENTS.md) for conventions. A feature keeps its own README and notes in its
+folder, `backend/app/features/<f>/`. `uv run tasks.py help` lists every task.
+<!-- fstack:end -->
+<!-- fstack:only frontend -->
+See [AGENTS.md](AGENTS.md) and [frontend/AGENTS.md](frontend/AGENTS.md) for conventions. A
+feature keeps its own notes in its folder, `frontend/src/features/<f>/`. `uv run tasks.py help`
+lists every task.
+<!-- fstack:end -->

@@ -42,7 +42,8 @@ checked out.
    starter tokens, and on a file that imports a feature it isn't part of
    (`feature_imports` in `tests/template_rules.py`). CI runs it on Linux and Windows, and
    builds and checks a new project from the default template: with every feature on both,
-   and on Linux with none and with each feature alone.
+   and on Linux with none, with each feature alone, and with its backend and its frontend
+   alone.
    - Windows has no file modes or easy symlinks: tests that need them use `@posix_only`.
    - Read and write text with `encoding="utf-8"` (and `newline="\n"` when writing): the
      Windows default is the local code page and CRLF.
@@ -106,11 +107,22 @@ into projects:
 
 ```toml
 description = "FastAPI + MySQL API on the providers' own SDKs, and a React dashboard"   # shown by `fstack doctor`
-answers = ["api_port", "web_port", "accent", "pm"]   # what `fstack new` asks; the rest stay as they are
+answers = ["api_port", "web_port"]   # what `fstack new` asks; the rest stay as they are
 install = [{ dir = "backend", run = "uv sync --compile-bytecode" }, { dir = "frontend", run = "{pm} install" }]
-next = [["uv run tasks.py dev", "api :{api_port} + web :{web_port}"]]   # printed after `fstack new`
+next = [["uv run tasks.py help", "every task"]]   # printed after `fstack new`
 # Optional: printed after `fstack update` when it touched a file matching `paths`.
 update = [{ paths = ["backend/migrations/*.sql"], run = "bun run db:migrate", comment = "new migrations" }]
+
+# Optional: a part that also makes a project by itself, one table each. `fstack new` asks for
+# all of them or one (`--only frontend`).
+[parts.frontend]
+title = "Frontend"   # the list shows "Frontend — <about>"
+about = "the dashboard alone, for an fstack API that runs elsewhere"
+paths = ["frontend"]   # files and folders it holds; an install step in them goes with it
+answers = ["accent", "pm"]   # what only it asks
+next = [["uv run tasks.py dev", "web :{web_port}"]]   # a command two parts have is printed once, with both comments
+alone = "it calls the API on :{api_port}"   # printed when the project has no other part
+launch = ["web"]   # its configurations in .claude/launch.json
 
 # Optional: a feature a project picks or leaves out, one table each, in the checklist's order.
 [features.audio]
@@ -123,6 +135,25 @@ was = ["backend/app/api/routes/audio.py"]   # where it was before: older project
 
 A new template is a new folder with that file, and the folder's name is the template's
 name.
+
+A file outside every part's `paths` is in every project. Give it what each project needs:
+
+- `tasks.py` lists a task only when the folder it works in is there (`@task("web", FRONTEND)`).
+- Other text files mark the lines that only some projects get. Each marker is a comment on a
+  line of its own, `# …` or `<!-- … -->`, and blocks don't nest:
+
+  ```yaml
+  # fstack:with frontend
+  - uses: oven-sh/setup-bun@v2
+  # fstack:end
+  ```
+
+  `fstack:with backend frontend` keeps the block in a project that has both parts,
+  `fstack:only backend` in one that has the backend and nothing else.
+
+A test in one part can't read the other's files, unless it is skipped without them
+(`HAS_REGISTRY` in `frontend/src/test/session.ts`). A new shared file goes in `SHARED`
+(`tests/test_templates.py`).
 
 A feature's `paths` must hold all of its files, and no other feature's. A project that
 leaves the feature out gets none of them, and none of its `python` requirements.

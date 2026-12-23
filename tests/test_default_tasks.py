@@ -1,6 +1,7 @@
 """templates/default/tasks.py: db-up leaves a MySQL that already listens alone, and creates
 one with root's password from DB_ROOT_PASSWORD or backend/.env, never a well-known one.
-migrate runs every Alembic head, and revision joins them first."""
+migrate runs every Alembic head, and revision joins them first. A project with only its
+backend or its frontend has only the tasks that work there."""
 
 import importlib.util
 import shutil
@@ -16,12 +17,16 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "default"
 TASKS = TEMPLATE / "tasks.py"
 
 
-@pytest.fixture
-def tasks():
-    spec = importlib.util.spec_from_file_location("default_tasks", TASKS)
+def _load(path: Path):
+    spec = importlib.util.spec_from_file_location("default_tasks", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture
+def tasks():
+    return _load(TASKS)
 
 
 @pytest.fixture
@@ -184,3 +189,70 @@ def test_revision_on_one_head_only_writes_it(tasks, alembic):
     ran = alembic("0014")
     tasks.revision(["add widgets"])
     assert ran == [("uv", "run", "alembic", "revision", "--autogenerate", "-m", "add widgets")]
+
+
+# ── a project with one part ──────────────────────────────────────────────────────────
+
+BOTH = {"help", "setup", "dev", "test", "lint", "check"}
+OF_BACKEND = {"db-up", "db-down", "migrate", "revision", "seed", "key", "prices", "api", "worker"}
+OF_FRONTEND = {"web", "build"}
+
+
+@pytest.fixture
+def project(monkeypatch, tmp_path):
+    """`project(*folders)`: tasks.py in a project that has those folders, and the commands it
+    runs, as (folder, command). `dev` runs its servers in `together`."""
+    for name in ("API_URL", "API_PORT", "PM"):
+        monkeypatch.delenv(name, raising=False)
+
+    def make(*folders: str):
+        shutil.copy(TASKS, tmp_path / "tasks.py")
+        for folder in folders:
+            (tmp_path / folder).mkdir()
+        module, ran = _load(tmp_path / "tasks.py"), []
+        monkeypatch.setattr(module, "sh", lambda *cmd, cwd, env=None: ran.append((cwd.name, *cmd)))
+        monkeypatch.setattr(module, "together", lambda *servers: ran.extend((cwd.name, *cmd, env) for cmd, cwd, env in servers))
+        return module, ran
+
+    return make
+
+
+@pytest.mark.parametrize(
+    ("folders", "listed"),
+    [
+        (("backend", "frontend"), BOTH | OF_BACKEND | OF_FRONTEND),
+        (("backend",), BOTH | OF_BACKEND),
+        (("frontend",), BOTH | OF_FRONTEND),
+    ],
+)
+def test_a_project_has_the_tasks_of_its_parts(project, folders, listed):
+    module, ran = project(*folders)
+    assert module.TASKS.keys() == listed
+    for name in ("setup", "check", "dev"):
+        ran.clear()
+        module.main([name])
+        assert {folder for folder, *_ in ran} == set(folders), name
+
+
+def test_web_calls_the_api_at_api_url_else_on_its_port(project, monkeypatch, capsys):
+    module, ran = project("frontend")
+    module.main(["dev"])
+    monkeypatch.setenv("API_URL", "")  # the Makefile exports it empty when unset
+    module.main(["dev"])
+    monkeypatch.setenv("API_URL", "https://api.example.com")
+    module.main(["dev"])
+    assert [command[-1] for command in ran] == [
+        {"API_URL": "http://127.0.0.1:8710"},
+        {"API_URL": "http://127.0.0.1:8710"},
+        {"API_URL": "https://api.example.com"},
+    ]
+    assert "calling the API at https://api.example.com" in capsys.readouterr().out
+
+
+def test_dev_says_so_when_the_dashboard_calls_another_api_than_the_projects(project, monkeypatch, capsys):
+    module, _ = project("backend", "frontend")
+    module.main(["dev"])
+    assert "calling the API" not in capsys.readouterr().out
+    monkeypatch.setenv("API_URL", "https://api.example.com")
+    module.main(["dev"])
+    assert "calling the API at https://api.example.com" in capsys.readouterr().out

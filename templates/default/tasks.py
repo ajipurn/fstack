@@ -9,6 +9,7 @@
 `uv run tasks.py help` lists them. Settings come from the environment:
 
     API_PORT, WEB_PORT   dev ports
+    API_URL              the API that `web` calls (default: http://127.0.0.1:API_PORT)
     PM                   bun or pnpm (default: frontend/package.json's packageManager)
     DB_RUNTIME           container (Apple, macOS) or docker; empty = whichever runs
     DB_ROOT_PASSWORD     root's password for the MySQL db-up creates; empty = the one
@@ -43,9 +44,13 @@ WINDOWS = os.name == "nt"
 TASKS: dict[str, Callable[[list[str]], None]] = {}
 
 
-def task(name: str):
+def task(name: str, needs: Path = ROOT):
+    """Lists a task, when the project has the folder it `needs`: `fstack new --only` leaves
+    out backend/ or frontend/."""
+
     def register(fn: Callable[[list[str]], None]) -> Callable[[list[str]], None]:
-        TASKS[name] = fn
+        if needs.is_dir():
+            TASKS[name] = fn
         return fn
 
     return register
@@ -268,14 +273,14 @@ def help_(_: list[str]) -> None:
 
 @task("setup")
 def setup(_: list[str]) -> None:
-    """Install backend + frontend dependencies"""
-    sh(
-        "uv", "sync", "--compile-bytecode", cwd=BACKEND
-    )  # .pyc up front: no third-party SyntaxWarnings
-    sh(pm(), "install", cwd=FRONTEND)
+    """Install dependencies"""
+    if BACKEND.is_dir():  # .pyc up front: no third-party SyntaxWarnings
+        sh("uv", "sync", "--compile-bytecode", cwd=BACKEND)
+    if FRONTEND.is_dir():
+        sh(pm(), "install", cwd=FRONTEND)
 
 
-@task("db-up")
+@task("db-up", BACKEND)
 def db_up(_: list[str]) -> None:
     """Start MySQL: Apple container (shared) or Docker, unless one already listens"""
     if _listening(DB_PORT):
@@ -288,7 +293,7 @@ def db_up(_: list[str]) -> None:
         sh("docker", "compose", "up", "-d", "--wait", "mysql", env=env)
 
 
-@task("db-down")
+@task("db-down", BACKEND)
 def db_down(_: list[str]) -> None:
     """Stop MySQL (Apple container: the shared one, for every project)"""
     if db_runtime() == "container":
@@ -297,14 +302,14 @@ def db_down(_: list[str]) -> None:
         sh("docker", "compose", "down", env={"DB_ROOT_PASSWORD": root_password()})
 
 
-@task("migrate")
+@task("migrate", BACKEND)
 def migrate(_: list[str]) -> None:
     """Apply Alembic migrations"""
     # Every head: the core's and each fstack feature's, until a join makes them one.
     sh("uv", "run", "alembic", "upgrade", "heads", cwd=BACKEND)
 
 
-@task("revision")
+@task("revision", BACKEND)
 def revision(args: list[str]) -> None:
     """New migration: revision add widgets"""
     if not args:
@@ -319,19 +324,19 @@ def revision(args: list[str]) -> None:
     sh("uv", "run", "alembic", "revision", "--autogenerate", "-m", " ".join(args), cwd=BACKEND)
 
 
-@task("seed")
+@task("seed", BACKEND)
 def seed(_: list[str]) -> None:
     """Migrate, prompts/*.md, task registry, models.dev prices"""
     sh("uv", "run", "python", "-m", "app.cli.seed", cwd=BACKEND)
 
 
-@task("key")
+@task("key", BACKEND)
 def key(_: list[str]) -> None:
     """Print a fresh access key (paste into APP_ACCESS_KEY, then restart the API)"""
     print(secrets.token_urlsafe(32))
 
 
-@task("prices")
+@task("prices", BACKEND)
 def prices(_: list[str]) -> None:
     """Refresh model prices from models.dev"""
     sh("uv", "run", "python", "-m", "app.cli.prices", cwd=BACKEND)
@@ -356,24 +361,28 @@ def _api() -> tuple[tuple[str, ...], Path, dict[str, str]]:
 
 
 def _web() -> tuple[tuple[str, ...], Path, dict[str, str]]:
-    return (pm(), "run", "dev"), FRONTEND, {"API_URL": f"http://127.0.0.1:{API_PORT}"}
+    elsewhere = os.environ.get("API_URL")
+    url = elsewhere or f"http://127.0.0.1:{API_PORT}"
+    if elsewhere or not BACKEND.is_dir():
+        print(f"calling the API at {url} (API_URL=… for another)", flush=True)
+    return (pm(), "run", "dev"), FRONTEND, {"API_URL": url}
 
 
-@task("api")
+@task("api", BACKEND)
 def api(_: list[str]) -> None:
     """FastAPI with reload on :API_PORT"""
     cmd, cwd, env = _api()
     sh(*cmd, cwd=cwd, env=env)
 
 
-@task("web")
+@task("web", FRONTEND)
 def web(_: list[str]) -> None:
     """Vite on :WEB_PORT (proxies /api)"""
     cmd, cwd, env = _web()
     sh(*cmd, cwd=cwd, env=env)
 
 
-@task("worker")
+@task("worker", BACKEND)
 def worker(_: list[str]) -> None:
     """Background job worker (run it as its own process)"""
     sh("uv", "run", "python", "-m", "app.workers.worker", cwd=BACKEND)
@@ -381,26 +390,31 @@ def worker(_: list[str]) -> None:
 
 @task("dev")
 def dev(_: list[str]) -> None:
-    """api + web together"""
-    together(_api(), _web())
+    """api and web together, or the one this project has"""
+    servers = [(BACKEND, _api), (FRONTEND, _web)]
+    together(*(server() for folder, server in servers if folder.is_dir()))
 
 
 @task("test")
 def test(_: list[str]) -> None:
-    """Backend tests (SQLite; MySQL too with TEST_DATABASE_URL) + frontend tests"""
-    sh("uv", "run", "pytest", "-q", cwd=BACKEND)
-    sh(pm(), "run", "test", cwd=FRONTEND)
+    """pytest (SQLite; MySQL too with TEST_DATABASE_URL) and vitest"""
+    if BACKEND.is_dir():
+        sh("uv", "run", "pytest", "-q", cwd=BACKEND)
+    if FRONTEND.is_dir():
+        sh(pm(), "run", "test", cwd=FRONTEND)
 
 
 @task("lint")
 def lint(_: list[str]) -> None:
-    """ruff + oxlint"""
-    sh("uv", "run", "ruff", "check", ".", "../tasks.py", cwd=BACKEND)
-    sh("uv", "run", "ruff", "format", "--check", ".", "../tasks.py", cwd=BACKEND)
-    sh(pm(), "run", "lint", cwd=FRONTEND)
+    """ruff and oxlint"""
+    if BACKEND.is_dir():
+        sh("uv", "run", "ruff", "check", ".", "../tasks.py", cwd=BACKEND)
+        sh("uv", "run", "ruff", "format", "--check", ".", "../tasks.py", cwd=BACKEND)
+    if FRONTEND.is_dir():
+        sh(pm(), "run", "lint", cwd=FRONTEND)
 
 
-@task("build")
+@task("build", FRONTEND)
 def build(_: list[str]) -> None:
     """Production frontend bundle"""
     sh(pm(), "run", "build", cwd=FRONTEND)
@@ -411,7 +425,8 @@ def check(args: list[str]) -> None:
     """Everything CI runs: lint, test, build"""
     lint(args)
     test(args)
-    build(args)
+    if FRONTEND.is_dir():
+        build(args)
 
 
 def main(argv: list[str]) -> None:

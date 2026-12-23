@@ -1,14 +1,31 @@
 # Fstack Starter — conventions
 
+<!-- fstack:with backend frontend -->
 Scaffolded with **fstack**. FastAPI + MySQL backend on the providers' own SDKs, React 19 + Vite dashboard.
+<!-- fstack:end -->
+<!-- fstack:only backend -->
+Scaffolded with **fstack**. FastAPI + MySQL backend on the providers' own SDKs. No dashboard
+here: `fstack update --with frontend` adds it. What these files say of the dashboard, and paths
+in `frontend/`, `app/*.ts` and `lib/*.ts`, are about a project that has one.
+<!-- fstack:end -->
+<!-- fstack:only frontend -->
+Scaffolded with **fstack**. React 19 + Vite dashboard for an fstack API that runs elsewhere
+(README): `fstack update --with backend` adds one here. Paths in `backend/` are in the API's
+project.
+<!-- fstack:end -->
 
 ## Layout
 
 ```
+# fstack:with backend
 backend/   FastAPI app (uv). app/{api,services,llm,db,core,workers,cli}, prompts/*.md, alembic/
+# fstack:end
+# fstack:with frontend
 frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
+# fstack:end
 ```
 
+<!-- fstack:with backend -->
 ## Backend rules
 
 - Dependencies flow `api → services → db/core/llm`. Routes hold no SQL and no business rules.
@@ -147,12 +164,16 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   capability)` says which providers can. A probe lists each capability's models
   (`master_providers.media_models`) beside the text ones.
 
+<!-- fstack:end -->
+<!-- fstack:with frontend -->
 ## Frontend rules
 
 In `frontend/AGENTS.md`, which agents load when they work under `frontend/`.
 
+<!-- fstack:end -->
 ## Features
 
+<!-- fstack:with backend -->
 A feature plugs into the app with modules named after the registries it fills, instead of
 editing them (`app/core/discover.py`), so `fstack update` never merges into the
 registries. A feature is a package, `backend/app/features/<f>/`, with an empty
@@ -199,6 +220,13 @@ the rest (its services, schemas, helpers) is the feature's own:
   calls `auth.end_sessions(db, member_id)` in the transaction that removes a member or gives
   them a new key. One feature at most has one; without one, only the owner's key opens
   anything, and a session that names a member is refused.
+<!-- fstack:end -->
+<!-- fstack:only frontend -->
+A feature plugs into the dashboard with one module, instead of editing it, so `fstack update`
+never merges into the shell:
+
+<!-- fstack:end -->
+<!-- fstack:with frontend -->
 - `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access }
   satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs right
   after the Playground (a tab's `useBranch` hook gives its sidebar row a count or the pages
@@ -206,7 +234,9 @@ the rest (its services, schemas, helpers) is the feature's own:
   (`router.test.ts`), and what each page needs (`app/access.ts`). It loads with the shell:
   pages behind `lazy`, icons with `createElement`, types imported as types. It also imports
   the feature's own stylesheet, `<f>.css` beside it (`frontend/AGENTS.md`, Styling).
+<!-- fstack:end -->
 
+<!-- fstack:with backend -->
 The API loads every feature as it starts, and the worker its job kinds, outputs and tools.
 A key or permission that two of them define, a second `keys.py`, a module without its
 `HANDLERS`, `OUTPUTS`, `TOOLS`, `PERMISSIONS`, `used_by` or keys functions, or one that reads
@@ -215,9 +245,20 @@ its registry while it is imported (an import cycle) stops them there.
 `test_security` holds every route, a feature's too, to the access key, `test_permissions` to
 a permission the registry lists, and `test_files` every large-body prefix to `/api/uploads/`.
 
+<!-- fstack:end -->
 A project has the fstack features it was made with, which `.fstack.json` lists, and
-`fstack update --with <f>` adds another of `agents`, `audio`, `flows` and `rbac`.
+`fstack update --with <f>` adds another of `agents`, `audio`, `flows` and
+`rbac`.
 
+<!-- fstack:only frontend -->
+A feature's pages call routes that the API has only with the same feature.
+
+fstack's features keep their own rules and notes in an `AGENTS.md` beside their code, with a
+`CLAUDE.md` that holds `@AGENTS.md`: `frontend/src/features/<f>/`. No other file imports one of
+them, another of them neither: a project may leave any of them out.
+
+<!-- fstack:end -->
+<!-- fstack:with backend -->
 fstack's features keep their backend tests in `backend/tests/<f>/`, and their own rules
 and notes in an `AGENTS.md` beside their code, with a `CLAUDE.md` that holds `@AGENTS.md`
 (as `frontend/` does): `backend/app/features/<f>/` and `frontend/src/features/<f>/`. No
@@ -248,10 +289,17 @@ Migrations:
   runs every head. `uv run tasks.py revision "…"` joins the heads first
   (`app.cli.merge_heads`) and migrates to the join, so your revision follows them all.
 
+<!-- fstack:end -->
 ## Commands
 
+<!-- fstack:with backend -->
 `uv run tasks.py setup · db-up · seed · dev · worker · test · lint · check` (see
 `uv run tasks.py help`); `make <task>` is the same on macOS/Linux. Backend tests run on
 SQLite; with `TEST_DATABASE_URL` (a `mysql://` server URL) the ones taking `any_database`
 or `mysql_database` also run on MySQL, each in a scratch database dropped afterwards.
 Commits follow Conventional Commits.
+<!-- fstack:end -->
+<!-- fstack:only frontend -->
+`uv run tasks.py setup · dev · test · lint · check` (see `uv run tasks.py help`); `make <task>`
+is the same on macOS/Linux. Commits follow Conventional Commits.
+<!-- fstack:end -->

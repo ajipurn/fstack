@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import tarfile
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 
@@ -35,8 +36,8 @@ class Source:
     files: frozenset[str] | None = None  # in a checkout: the files git doesn't ignore, relative to root
     local: bool = False  # `repo` is this fstack's own checkout (editable install), not a URL
 
-    def template(self, name: str) -> Template:
-        return load_template(self.root, name)
+    def template(self, name: str, parts: Collection[str] | None = None) -> Template:
+        return load_template(self.root, name, parts)
 
     def render(self, template: Template, answers: Answers) -> merge.Tree:
         """The project `answers` make from `template` as this fstack has it: in a checkout,

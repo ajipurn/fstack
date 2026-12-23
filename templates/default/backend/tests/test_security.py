@@ -195,14 +195,12 @@ def test_throttle_answers_429(anonymous: TestClient) -> None:
 
 def test_a_client_cannot_choose_its_throttle_address() -> None:
     """The image trusts X-Forwarded-For only from Docker's bridge networks, where the
-    frontend's nginx is, and nginx sets the header to the address it sees."""
+    frontend's nginx is, and nginx sets the header to the address it sees (the frontend's
+    src/test/nginx.test.ts)."""
     import asyncio
 
     from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-    nginx = (BACKEND_ROOT.parent / "frontend" / "nginx.conf").read_text()
-    assert "proxy_set_header X-Forwarded-For $remote_addr;" in nginx
-    assert "$proxy_add_x_forwarded_for" not in nginx
     dockerfile = (BACKEND_ROOT / "Dockerfile").read_text()
     allowed = re.search(r'FORWARDED_ALLOW_IPS="([^"]*)"', dockerfile)
     assert allowed

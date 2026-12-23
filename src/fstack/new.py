@@ -18,9 +18,10 @@ from fstack import __version__, merge
 from fstack.answers import ANSWER_FLAGS, HEX, Answers, Names, write_meta
 from fstack.output import FstackError, fail, ok, shown, step, styled, warn
 from fstack.source import installed_source
-from fstack.template import Template, known_features, write_tree
+from fstack.template import Template, known_features, known_parts, write_tree
 from fstack.tools import find, program
 
+ENV_EXAMPLE = "backend/.env.example"
 GENERATED = "generated"
 
 
@@ -52,7 +53,7 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
     Without --database-url the project connects to local MySQL as root with
     `password`; `make seed` creates the database.
     """
-    example = env_path(dest, "backend/.env.example")
+    example = env_path(dest, ENV_EXAMPLE)
     env = env_path(dest)
     if not example.is_file() or os.path.lexists(env):
         return False
@@ -78,6 +79,24 @@ def write_env(dest: Path, database_url: str | None, names: Names, password: str)
     return True
 
 
+def env_password(dest: Path, database_url: str | None = None) -> tuple[str, str]:
+    """The root password that a new backend/.env in `dest` needs, asked for before anything is
+    written, and where it came from: neither when that file exists or `database_url` has it.
+    A link there that leads out is refused now."""
+    if os.path.lexists(env_path(dest)) or database_url:
+        return "", ""
+    return root_password()
+
+
+def say_env(password_source: str) -> None:
+    ok("backend/.env created with fresh secrets (sign in with APP_ACCESS_KEY)")
+    if password_source == GENERATED:
+        ok("MySQL root password generated into backend/.env (APP_DATABASE_URL): db-up starts MySQL with it")
+        warn("for a MySQL that already runs, use its password: export DB_ROOT_PASSWORD before you run fstack, or edit backend/.env")
+    elif password_source:
+        ok(f"MySQL root password {password_source}")
+
+
 def run(cmd: list[str], cwd: Path, label: str) -> bool:
     step(label)
     # By full path: Windows runs `pnpm.cmd` only when named, not as `pnpm`.
@@ -88,9 +107,23 @@ def run(cmd: list[str], cwd: Path, label: str) -> bool:
     return True
 
 
+def ask_parts(template: Template) -> frozenset[str] | None:
+    """The parts picked from a list: every one (the first choice), or one alone; None after
+    Ctrl-C."""
+    import questionary  # only a terminal needs it, so only this and ask_features import it
+
+    together = f"Fullstack — {' and '.join(part.title.lower() for part in template.parts.values())} in one project"
+    choices = [questionary.Choice(together, value=frozenset(template.parts))]
+    choices += [questionary.Choice(f"{p.title} — {p.about}", value=frozenset({name})) for name, p in template.parts.items()]
+    try:
+        return questionary.select("Project", choices).unsafe_ask()
+    except KeyboardInterrupt:
+        return None
+
+
 def ask_features(template: Template) -> frozenset[str] | None:
     """The features ticked in a checklist that starts with none ticked; None after Ctrl-C."""
-    import questionary  # only a terminal needs it, so only this imports it
+    import questionary
 
     choices = [questionary.Choice(f"{f.title} — {f.about}", value=name) for name, f in template.features.items()]
     hint = "(space to tick, Enter when done; none = the core alone)"
@@ -100,6 +133,20 @@ def ask_features(template: Template) -> frozenset[str] | None:
         return None
 
 
+def on_a_terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def pick_parts(template: Template, only: frozenset[str] | None, ask: bool) -> frozenset[str] | None:
+    """The parts the project gets: the one --only names, else the ones picked from a list on a
+    terminal (when `ask`), else every one. None when the list was cancelled."""
+    if only is not None:
+        return only
+    if ask and template.parts and on_a_terminal():
+        return ask_parts(template)
+    return frozenset(template.parts)
+
+
 def pick_features(template: Template, named: frozenset[str] | None) -> frozenset[str] | None:
     """The features the project gets: the ones --with `named`, else the ones ticked in a
     checklist on a terminal, else none. None when the checklist was cancelled."""
@@ -107,7 +154,7 @@ def pick_features(template: Template, named: frozenset[str] | None) -> frozenset
         return named
     if not template.features:
         return frozenset()
-    if sys.stdin.isatty() and sys.stdout.isatty():
+    if on_a_terminal():
         return ask_features(template)
     names = ", ".join(template.features)
     step(f"no terminal, so no checklist: no features. --with <feature> adds one ({names}), now or in `fstack update`")
@@ -116,6 +163,8 @@ def pick_features(template: Template, named: frozenset[str] | None) -> frozenset
 
 def _summary(template: Template, answers: Answers) -> str:
     parts = [template.name]
+    if template.parts:
+        parts.append(" + ".join(name for name in template.parts if name in (answers.parts or template.parts)))
     parts += [f"api :{answers.api_port}"] if answers.api_port is not None else []
     parts += [f"web :{answers.web_port}"] if answers.web_port is not None else []
     parts += [f"pm {answers.pm}"] if answers.pm is not None else []
@@ -136,40 +185,38 @@ def cmd_new(args: argparse.Namespace) -> int:
         return 1
     source = installed_source()
     template = source.template(args.template)
+    only = known_parts(template, [args.only], "--only") if args.only else None
     named = known_features(template, args.features, "--with") if args.features else None
 
-    given = {key: getattr(args, key) for key in ANSWER_FLAGS}
-    for key, value in given.items():
-        if value is not None and key not in template.asks:
-            warn(f"the {template.name} template doesn't use {ANSWER_FLAGS[key]}: ignored")
-    asked = {key: value for key, value in given.items() if key in template.asks}
-
     print(f"\n  {styled('1', names.title)}  {styled('2', str(dest))}\n")
-    # Ask before writing anything, so Ctrl-C leaves no half-made project.
-    features = pick_features(template, named)
-    if features is None:
+    # Ask before writing anything, so Ctrl-C leaves no half-made project. --with alone is the
+    # whole template with those features: nothing to ask.
+    parts = pick_parts(template, only, ask=named is None)
+    features = None if parts is None else pick_features(template, named)
+    if parts is None or features is None:
         fail("cancelled: nothing was written")
         return 130
-    answers = Answers(names, **asked, features=features).with_defaults(template.asks)
+    template = source.template(args.template, parts)
+    given = {key: getattr(args, key) for key in ANSWER_FLAGS}
+    asker = f"the {template.name} template" if len(parts) == len(template.parts) else f"a project with only its {', '.join(parts)}"
+    for key, value in given.items():
+        if value is not None and key not in template.asks:
+            warn(f"{asker} doesn't use {ANSWER_FLAGS[key]}: ignored")
+    asked = {key: value for key, value in given.items() if key in template.asks}
+
+    answers = Answers(names, **asked, features=features, parts=parts or None).with_defaults(template.asks)
     tree = source.render(template, answers)
-    has_env = "backend/.env.example" in tree
+    has_env = ENV_EXAMPLE in tree
     if args.database_url and not has_env:
-        warn(f"the {template.name} template has no backend/.env: --database-url ignored")
-    env = env_path(dest) if has_env else None  # a link there that leads out is refused now
-    new_env = env is not None and not args.database_url and not os.path.lexists(env)
-    password, password_source = root_password() if new_env else ("", "")
+        warn(f"{asker} has no backend/.env: --database-url ignored")
+    password, password_source = env_password(dest, args.database_url) if has_env else ("", "")
     write_tree(tree, dest)
     dirty = template.name in source.dirty
     write_meta(dest, answers, template, source.commit, dirty)
     created_env = has_env and write_env(dest, args.database_url, names, password)
     ok(f"files written ({len(tree)})  {_summary(template, answers)}")
     if created_env:
-        ok("backend/.env created with fresh secrets (sign in with APP_ACCESS_KEY)")
-        if password_source == GENERATED:
-            ok("MySQL root password generated into backend/.env (APP_DATABASE_URL): db-up starts MySQL with it")
-            warn("for a MySQL that already runs, use its password: export DB_ROOT_PASSWORD before `fstack new`, or edit backend/.env")
-        elif password_source:
-            ok(f"MySQL root password {password_source}")
+        say_env(password_source)
     if source.commit is None:
         warn("can't tell which fstack commit this is: `fstack update` will need --from <rev>")
     elif dirty:
@@ -204,4 +251,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     for cmd, comment in steps:
         print(f"    {cmd:<{width}}  {styled('2', comment)}".rstrip())
     print()
+    if len(parts) == 1 < len(template.parts) and (note := template.parts[min(parts)].alone):
+        step(note.format_map(fields))
+        print()
     return 0

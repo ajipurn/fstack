@@ -1,16 +1,16 @@
 """fstack — scaffold new projects from templates (FastAPI + MySQL, React/Vite, …).
 
 Usage:
-    fstack new <name> [--template <name>] [--with <feature>…] [options]
-    fstack update [path] [--with <feature>…] [--dry-run] [--from <rev>] [--no-upgrade]
+    fstack new <name> [--template <name>] [--only <part>] [--with <feature>…] [options]
+    fstack update [path] [--with <feature or part>…] [--dry-run] [--from <rev>] [--no-upgrade]
     fstack doctor
 
 Each template under ``templates/<name>/`` is a runnable project called
 "fstack-starter", plus ``fstack-template.toml`` (what it asks, how to install it, the
-features a project may leave out). Scaffolding copies one with the features picked,
+parts and features a project may leave out). Scaffolding copies one with those picked,
 renames the starter tokens, writes a ``.env`` with fresh secrets when it has a backend,
 installs dependencies and makes the first commit. It also writes ``.fstack.json``
-(fstack version + commit + template + the answers, features too), which ``fstack update``
+(fstack version + commit + template + the answers, parts and features too), which ``fstack update``
 uses to rebuild the template the project started from and merge what changed since into
 the project.
 """
@@ -60,6 +60,11 @@ def main(argv: list[str] | None = None) -> int:
     new.add_argument("--api-port", type=int)
     new.add_argument("--web-port", type=int)
     new.add_argument(
+        "--only",
+        metavar="PART",
+        help="one part of the template alone, e.g. --only backend (without it a terminal asks; else every part)",
+    )
+    new.add_argument(
         "--with",
         dest="features",
         action="append",
@@ -85,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         dest="features",
         action="append",
         metavar="FEATURE",
-        help="add a feature of the template to the project (repeatable)",
+        help="add a feature of the template to the project, or a part it was made without, e.g. --with frontend (repeatable)",
     )
     upd.add_argument(
         "--allow-dirty",

@@ -74,7 +74,8 @@ export default defineConfig({
     port: 5710,
     strictPort: true,
     // Unproxied paths fall through to index.html with a 200 — keep every API prefix here.
-    proxy: { "/api": { target: API, changeOrigin: false, timeout: 0, proxyTimeout: 0 } },
+    // An API on HTTPS is one elsewhere, found by its own name in Host (nginx.conf does the same).
+    proxy: { "/api": { target: API, changeOrigin: API.startsWith("https:"), timeout: 0, proxyTimeout: 0 } },
     // Tests read the API's permission registry from its source (src/test/session.ts).
     fs: process.env.VITEST ? { allow: [".", "../backend/app"] } : undefined,
   },

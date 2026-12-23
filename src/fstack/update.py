@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fstack import __version__, merge
 from fstack.answers import META, SLUG, Answers, infer_answers, json_object, parse_answers, read_meta, write_meta
+from fstack.new import ENV_EXAMPLE, env_password, say_env, write_env
 from fstack.output import FstackError, ok, shown, step, styled, warn
 from fstack.source import (
     REV,
@@ -25,7 +26,7 @@ from fstack.source import (
     git_output,
     installed_source,
 )
-from fstack.template import DEFAULT_TEMPLATE, Template, known_features, read_entry, render_tree, snapshot
+from fstack.template import DEFAULT_TEMPLATE, Part, Template, known_choices, known_features, known_parts, read_entry, render_tree, snapshot
 from fstack.tools import find, program
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
@@ -61,12 +62,22 @@ def project_template(meta: dict[str, object] | None) -> str:
     return name
 
 
+def parts_in(root: Path, template: Template) -> frozenset[str]:
+    """The parts whose folders the project at `root` has files in: for one made before the
+    template had parts, whose team may have deleted one. Every part when that finds none."""
+    tracked = git_list(root, "ls-files", "-z")
+    found = {name for name, part in template.parts.items() if any(rel.startswith(f"{path}/") for path in part.paths for rel in tracked)}
+    return frozenset(found or template.parts)
+
+
 def resolve_base(
     root: Path, source: Source, template: Template, meta: dict[str, object] | None, from_rev: str | None, tmp: Path
 ) -> tuple[merge.Tree, Answers, str]:
     """The template as the project last got it, the project's answers, and a label for it.
     A project whose .fstack.json lists no features (made before fstack had them) has the ones
-    whose files the template it last got has: where each lives, or lived before."""
+    whose files the template it last got has: where each lives, or lived before. One that
+    lists no parts has the ones whose folders it still has, and the template it last got
+    counts without the others."""
     scaffold = scaffold_commit(root)
     scaffold_dir = tmp / "scaffold"
     if scaffold and not extract(root, scaffold[0], scaffold_dir):
@@ -88,6 +99,12 @@ def resolve_base(
     else:
         raise FstackError(f"no {META} and no `chore: scaffold … from fstack …` commit: pass --from <fstack rev>")
     answers = answers.with_defaults(template.asks)  # what the template asks since it was made
+    deleted: list[Part] = []  # the parts that a project from before parts did away with
+    if answers.parts is not None:
+        known_parts(template, answers.parts, META)
+    elif template.parts:
+        answers = replace(answers, parts=parts_in(root, template))
+        deleted = [part for name, part in template.parts.items() if name not in answers.parts]
     listed = meta is not None and "features" in meta
     if listed:
         known_features(template, answers.features, META)
@@ -125,6 +142,9 @@ def resolve_base(
         found = [name for name, feature in template.features.items() if feature.found_in(base)]
         answers = replace(answers, features=frozenset(found))
         step(f"{META} lists no features: the project has {', '.join(found) or 'none of them'}")
+    if deleted:
+        base = {rel: entry for rel, entry in base.items() if not any(part.owns(rel) for part in deleted)}
+        step(f"{META} lists no parts, and {', '.join(part.name for part in deleted)} isn't here: the project stays without it")
     return base, answers, label
 
 
@@ -155,7 +175,8 @@ def cmd_update(args: argparse.Namespace) -> int:
 def update(
     root: Path, *, dry_run: bool = False, from_rev: str | None = None, allow_dirty: bool = False, add: Collection[str] = ()
 ) -> int:
-    """Merge what the template gained into the project at `root`, and the features `add` names."""
+    """Merge what the template gained into the project at `root`, and the features and parts
+    that `add` names."""
     if not find("git"):
         raise FstackError("git is required")
     if not root.is_dir():
@@ -169,7 +190,7 @@ def update(
     meta = read_meta(root)
     source = installed_source()
     template = source.template(project_template(meta))
-    added = known_features(template, add, "--with")
+    added = known_choices(template, add, "--with")
     dirty = template.name in source.dirty
     if dirty and not (allow_dirty or dry_run):
         raise FstackError(
@@ -180,10 +201,13 @@ def update(
     with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
         base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
     base_label = shown(base_label)  # a version from .fstack.json or the scaffold commit: printed, and in conflict markers
-    if already := [name for name in template.features if name in added & answers.features]:
+    had = answers.features | (answers.parts or frozenset())
+    if already := [name for name in (*template.parts, *template.features) if name in added & had]:
         step(f"already in the project: {', '.join(already)}")
-    # The base has none of the added features' files: they come in as added.
-    answers = replace(answers, features=answers.features | added)
+    # The base has none of the files of what is added: they come in as added.
+    if template.parts:
+        answers = replace(answers, parts=(answers.parts or frozenset()) | added & template.parts.keys())
+    answers = replace(answers, features=answers.features | added & template.features.keys())
     new = source.render(template, answers)
     new_label = f"fstack {__version__}{_short(source.commit)}"
     tracked = set(git_list(root, "ls-files", "-z"))
@@ -210,11 +234,17 @@ def update(
         print(f"\n  {styled('2', 'Dry run: nothing written.')}\n")
         return 1 if conflicted else 0
 
+    started = [part for name, part in template.parts.items() if name in added - had]
+    new_backend = ENV_EXAMPLE in new and any(part.owns(ENV_EXAMPLE) for part in started)
+    password, password_source = env_password(root) if new_backend else ("", "")
     try:
         merge.apply(changes, root)
     except RuntimeError as exc:
         raise FstackError(shown(exc)) from exc
+    template = source.template(template.name, answers.parts)  # as the project's parts use it, from here
     write_meta(root, answers, template, source.commit, dirty)
+    if new_backend and write_env(root, None, answers.names, password):
+        say_env(password_source)
     if source.commit is None:
         warn("can't tell which fstack commit this is: the next `fstack update` will need --from <rev>")
     if attention:
@@ -240,11 +270,13 @@ def update(
             hints.append(("uv run --directory backend python -m app.cli.merge_heads", "# your revisions + the template's: one head again"))
         else:
             hints.append(("uv run --directory backend alembic heads", "# more than one? `alembic merge heads -m fstack`"))
-    if added_migrations:
+    if added_migrations and not new_backend:  # whose own steps make its database
         hints.append((f"{task} migrate", "# new migrations from the template"))
     hints.append(("git diff", "# review"))
     hints.append(("git add -A", ""))
     hints.append((f'git commit -m "chore: update from fstack {__version__}"', ""))
+    fields, starts = answers.fields(), {cmd for part in started for cmd, _ in part.next}
+    hints += [(cmd.format_map(fields), f"# {comment.format_map(fields)}") for cmd, comment in template.next if cmd in starts]
     width = max(len(cmd) for cmd, comment in hints if comment)
     print("\n  Next:")
     for cmd, comment in hints:

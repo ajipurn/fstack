@@ -1,4 +1,4 @@
-"""A project's answers (names, ports, accent, package manager, features) and `.fstack.json`,
+"""A project's answers (names, ports, accent, package manager, parts, features) and `.fstack.json`,
 where they are kept."""
 
 from __future__ import annotations
@@ -105,6 +105,7 @@ class Answers:
     # The pm version written into package.json, frozen per project so renders are reproducible.
     pm_version: str | None = None
     features: frozenset[str] = frozenset()  # the template's features the project has
+    parts: frozenset[str] | None = None  # the template's parts the project has; None = every one
 
     def replacements(self) -> list[tuple[re.Pattern[str], Callable[[re.Match[str]], str]]]:
         def literal(value: str) -> Callable[[re.Match[str]], str]:
@@ -155,6 +156,8 @@ class Answers:
         meta.update({key: getattr(self, key) for key in template.asks})
         if "pm" in template.asks:
             meta["pm_version"] = self.pm_version
+        if template.parts:
+            meta["parts"] = sorted(template.parts if self.parts is None else self.parts)
         if template.features:
             meta["features"] = sorted(self.features)
         if dirty:
@@ -166,7 +169,7 @@ class Answers:
         """Raises KeyError / ValueError for anything `fstack new` wouldn't have written."""
         slug, title = meta["name"], meta["title"]
         accent, pm, version = meta.get("accent"), meta.get("pm"), meta.get("pm_version")
-        features = meta.get("features", [])
+        features, parts = meta.get("features", []), meta.get("parts")
         if not isinstance(slug, str) or not SLUG.fullmatch(slug):
             raise ValueError(f"name {slug!r} isn't a slug like talent-review")
         if not isinstance(title, str) or not title.strip():
@@ -180,9 +183,11 @@ class Answers:
             raise ValueError(f"pm_version {version!r} isn't a version")
         if not isinstance(features, list) or not all(isinstance(name, str) for name in features):
             raise ValueError(f"features {features!r} isn't a list of feature names")
+        if parts is not None and not (isinstance(parts, list) and parts and all(isinstance(name, str) for name in parts)):
+            raise ValueError(f"parts {parts!r} isn't a list of part names")
         names = Names(slug=slug, snake=slug.replace("-", "_"), title=title)
         ports = {k: _port(meta[k], k) if meta.get(k) is not None else None for k in ("api_port", "web_port")}
-        return cls(names, ports["api_port"], ports["web_port"], accent, pm and str(pm), version, frozenset(features))
+        return cls(names, ports["api_port"], ports["web_port"], accent, pm and str(pm), version, frozenset(features), parts and frozenset(parts))
 
 
 def tool_version(tool: str) -> str | None:

@@ -35,6 +35,8 @@ fstack update              # later: take what the template has gained since
 - **Updates that respect your code.** Template changes are merged file by file against the
   version the project last got. Your edits stay, renames are followed, and real conflicts
   show up as ordinary `<<<<<<<` markers.
+- **The whole app, or half of it.** `fstack new` makes a backend and a dashboard in one
+  project, or either one alone, and `fstack update` can add the other half later.
 - **Production-shaped default template.** FastAPI + MySQL + React 19, with any LLM
   provider, versioned prompts, per-call cost tracking and background jobs
   ([details](#the-default-template)).
@@ -99,7 +101,9 @@ On macOS and Linux, `make <task>` is a shortcut for `uv run tasks.py <task>`.
 
 ```bash
 fstack new acme-console                            # ./acme-console, default template
-fstack new acme-console --with agents --with rbac  # two of its features, no checklist
+fstack new acme-console --with agents --with rbac  # two of its features, asking nothing
+fstack new acme --only backend --dir acme-api      # the API alone
+fstack new acme --only frontend --dir acme-web     # the dashboard alone, for that API
 fstack new "Acme Console" --pm pnpm --accent "#ffbe25"
 fstack new crm --database-url "mysql+pymysql://root:secret@127.0.0.1:3306/crm"
 fstack new reports -t <template>                   # another template (fstack doctor lists them)
@@ -109,13 +113,32 @@ It copies the template into `./<name>` and renames it in every spelling. It then
 ports, writes `backend/.env` and [`.fstack.json`](#fstackjson), installs dependencies and
 makes the first commit.
 
+The default template has two parts, and a project can be both or one of them:
+
+| Project | `--only` | What it is |
+|---|---|---|
+| Fullstack | | the API and the dashboard in one repository |
+| Backend | `backend` | the API alone. Providers and prompts are set up in `backend/.env`, `prompts/*.md` and the API |
+| Frontend | `frontend` | the dashboard alone, for an fstack API that runs elsewhere. It can't work without one |
+
+On a terminal, `fstack new` asks which one, before it writes anything. Without a terminal,
+or with `--with` and no `--only`, the project is fullstack. To add the other part later, run
+`fstack update --with frontend` or `--with backend`.
+
+A backend and a frontend made with the same name fit together on your machine as they are:
+they get the same ports, and the API accepts the dashboard's address. If you choose the ports,
+give both projects the same `--api-port` and `--web-port`. For an API elsewhere,
+run the dashboard with `API_URL=https://…`, and add the dashboard's address to the API's
+`APP_ALLOWED_ORIGINS`. The project's README has the details, Docker too.
+
 A project gets only the template's features that you pick. The default template has
-four: Agents (`agents`), Audio (`audio`), Flows (`flows`), and Members & roles (`rbac`). On
-a terminal, `fstack new` shows a checklist of them with none ticked, before it writes
-anything. Press Enter without ticking any to get the core alone. `--with <feature>` picks
-a feature without the checklist, and you can repeat it. Without a terminal and without
-`--with`, the project gets no features. To add a feature later, run
-`fstack update --with <feature>`.
+four: Agents (`agents`), Audio (`audio`), Flows (`flows`), and Members &
+roles (`rbac`). On a terminal, `fstack new` then shows a checklist of them with none ticked.
+Press Enter without ticking any to get the core alone. `--with <feature>` picks a feature
+without the checklist, and you can repeat it. Without a terminal and without `--with`, the
+project gets no features. To add a feature later, run `fstack update --with <feature>`. Each
+feature has code in both parts, and a project gets its part's: give a dashboard only features
+that its API has.
 
 | Flag | Default | |
 |---|---|---|
@@ -126,12 +149,14 @@ a feature without the checklist, and you can repeat it. Without a terminal and w
 | `--accent #hex` | `#2f3037` (graphite) | brand color; text on it gets a contrasting color |
 | `--database-url` | local MySQL as root; database = project name | `APP_DATABASE_URL` in `backend/.env` |
 | `--api-port`, `--web-port` | derived from the name | |
+| `--only backend\|frontend` | the list on a terminal, else both | one part of the template alone |
 | `--with <feature>` | the checklist on a terminal, else none | a feature to include (repeatable) |
 | `--no-install` | | skip installing dependencies |
 | `--no-git` | | skip `git init` and the first commit |
 | `--force` | | write into a non-empty directory |
 
-A template only asks for what it uses. Flags it doesn't use are ignored with a warning.
+A template only asks for what it uses, and a part for what that part uses. Flags they don't
+use are ignored with a warning.
 
 ### `fstack update`
 
@@ -139,6 +164,7 @@ A template only asks for what it uses. Flags it doesn't use are ignored with a w
 fstack update --dry-run    # see what would change
 fstack update              # apply it; nothing is committed for you
 fstack update --with audio # also add a feature the project doesn't have yet
+fstack update --with frontend # or the part it was made without
 ```
 
 Installed with `uv tool install`, fstack upgrades itself first (`uv tool upgrade fstack`) and
@@ -154,6 +180,10 @@ An update keeps the project's features. The files of a feature the project doesn
 never show up. `--with <feature>` adds a feature: its files come in as added, with its
 requirements in `backend/pyproject.toml` and its migrations, so run what fstack prints.
 fstack can't remove a feature.
+
+The same goes for parts. A backend never gets the dashboard's files until you add it with
+`--with frontend`, and the reverse. A part comes with the features the project has, and a
+new backend with its `backend/.env`. fstack can't remove a part.
 
 | Result | Meaning |
 |---|---|
@@ -187,7 +217,7 @@ flowchart LR
 ```
 
 Both template versions are rendered with the project's own answers (name, ports, accent,
-package manager, and features), so only real changes reach the merge. A file the template
+package manager, parts and features), so only real changes reach the merge. A file the template
 renamed is matched to the project's copy and moved along with your edits. If the project
 has Alembic migrations of its own and the template brings new ones, fstack prints the
 command that joins the heads (`python -m app.cli.merge_heads` in the default template's
@@ -202,12 +232,14 @@ the fstack commit it last got, and the answers it was made with:
 { "fstack": "0.15.0", "commit": "<fstack git sha>", "template": "default",
   "name": "acme-console", "title": "Acme Console", "api_port": 8410, "web_port": 5510,
   "accent": "#2f3037", "pm": "bun", "pm_version": "1.4.4",
-  "features": ["agents", "audio"] }
+  "parts": ["backend", "frontend"], "features": ["agents", "audio"] }
 ```
 
 `pm_version` pins `packageManager` as the project got it, so a collaborator's newer bun
-doesn't show up as a change. `features` lists the project's features, and `fstack update
---with` adds to it.
+doesn't show up as a change. `parts` and `features` list what the project has of each, and
+`fstack update --with` adds to them. A project without `parts` was made before 0.16.0, when
+there was no choice. Its next update writes down the parts whose folders it has: both, unless
+you deleted `backend/` or `frontend/`.
 
 Projects made with fstack 0.12.0 or older have no `features`. Their first update with a
 newer fstack gives them the features whose files they have. A project made with fstack
@@ -221,7 +253,8 @@ Projects made before fstack 0.2.0 have no `.fstack.json`. `fstack update` starts
 ## The default template
 
 A full-stack starting point for LLM-backed internal tools, distilled from several
-production FastAPI + React dashboards. Agents, Audio, Flows, and Members & roles are
+production FastAPI + React dashboards. Its backend and its frontend also make a project each
+([`fstack new`](#fstack-new)). Agents, Audio, Flows, and Members & roles are
 features: a project has the ones picked with [`fstack new`](#fstack-new).
 
 <table>

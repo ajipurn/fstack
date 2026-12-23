@@ -16,6 +16,7 @@ from fstack.answers import Answers, Names
 from fstack.source import installed_source
 from fstack.template import (
     DEFAULT_TEMPLATE,
+    LAUNCH,
     MANIFEST,
     PYPROJECT,
     Template,
@@ -37,14 +38,14 @@ STANDARD_TASKS = {"help", "setup", "db-up", "db-down", "migrate", "dev", "check"
 
 
 @functools.cache
-def _render(name: str, features: frozenset[str] | None = None) -> tuple[Template, merge.Tree]:
-    """Template `name` and a project made from it with `features` (default: every one), the
-    way `fstack new` renders it."""
-    template = load_template(ROOT, name)
+def _render(name: str, features: frozenset[str] | None = None, parts: frozenset[str] | None = None) -> tuple[Template, merge.Tree]:
+    """Template `name` and a project made from it with `features` and `parts` (default: every
+    one), the way `fstack new` renders it."""
+    template = load_template(ROOT, name, parts)
     names = Names("demo-app", "demo_app", "Demo App")
     pm = "bun" if "pm" in template.asks else None
     chosen = frozenset(template.features) if features is None else features
-    answers = Answers(names, 8123, 5123, "#ffbe25", pm, pm and "1.2.3", chosen)
+    answers = Answers(names, 8123, 5123, "#ffbe25", pm, pm and "1.2.3", chosen, parts)
     return template, installed_source().render(template, answers.with_defaults(template.asks))
 
 
@@ -52,9 +53,16 @@ def test_ships_the_default_template():
     assert DEFAULT_TEMPLATE in NAMES
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_template_renders_without_leftover_tokens(name):
-    template, tree = _render(name)
+# Each template whole, and with each of its parts alone.
+SHAPES = [(n, parts) for n in NAMES for parts in (None, *(frozenset({p}) for p in load_template(ROOT, n).parts))]
+each_shape = pytest.mark.parametrize(
+    ("name", "parts"), SHAPES, ids=lambda value: value if isinstance(value, str) else "+".join(value or ["whole"])
+)
+
+
+@each_shape
+def test_template_renders_without_leftover_tokens(name, parts):
+    template, tree = _render(name, parts=parts)
     assert template.description
     assert MANIFEST not in tree
     for where, _ in template.install:
@@ -70,6 +78,32 @@ def test_template_renders_without_leftover_tokens(name):
         for key, token in TOKENS.items():
             if key in template.asks:
                 assert token not in text, f"{name}: {token} left in {rel}"
+        assert not re.search(r"fstack:(with|only|end)\b", text), f"{name}: a part's block marker left in {rel}"
+
+
+# What a project from the default template has besides its parts' own files.
+SHARED = {
+    ".claude/launch.json", ".gitattributes", ".github/workflows/check.yml", ".gitignore",
+    "AGENTS.md", "CLAUDE.md", "Makefile", "README.md", "tasks.py",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("part", "other"), [("backend", "frontend"), ("frontend", "backend")])
+def test_a_project_with_one_part_has_nothing_of_the_other(part, other):
+    """The files of the default template's part and the shared ones, whose code and settings
+    don't name the folder that isn't there. A new file outside both parts goes in SHARED, once
+    what each project needs of it is settled."""
+    whole = _render(DEFAULT_TEMPLATE)[1]
+    template, tree = _render(DEFAULT_TEMPLATE, parts=frozenset({part}))
+
+    assert {rel for rel in whole if not any(p.owns(rel) for p in template.parts.values())} == SHARED
+    assert tree.keys() == SHARED | {rel for rel in whole if template.parts[part].owns(rel)}
+    workflow = tree[".github/workflows/check.yml"].data.decode("utf-8")
+    assert f"cd {part} " in workflow and other not in workflow
+    assert ("mysql" in workflow) is (part == "backend") and ("setup-bun" in workflow) is (part == "frontend")
+    assert tree["README.md"].data.decode("utf-8").count("\nuv run tasks.py dev ") == 1  # how to run it, once
+    launches = json.loads(tree[LAUNCH].data)["configurations"]
+    assert [c["runtimeArgs"][-1] for c in launches] == [{"backend": "api", "frontend": "web"}[part]]
 
 
 def _makefile(name: str) -> str:
@@ -88,8 +122,8 @@ def test_template_makefile_has_the_standard_tasks(name):
 def test_the_default_templates_features_plug_in_on_both_sides():
     """A feature plugs in as backend/app/features/<f>/ (backend/app/core/discover.py) and
     frontend/src/features/<f>/module.ts (frontend/src/app/modules.ts). The default template
-    has every feature fstack offers, each on both sides: Agents, Audio, Flows, and Members and
-    roles (rbac)."""
+    has every feature fstack offers, each on both sides: Agents, Audio, Flows, and Members
+    and roles (rbac)."""
     _, tree = _render(DEFAULT_TEMPLATE)
     backend = {m[1] for rel in tree if (m := re.fullmatch(r"backend/app/features/([^_/][^/]*)/__init__\.py", rel))}
     frontend = {m[1] for rel in tree if (m := re.fullmatch(r"frontend/src/features/([^/]+)/module\.ts", rel))}

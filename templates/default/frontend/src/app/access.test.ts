@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { EVERY_PERMISSION } from "../test/session";
+import { EVERY_PERMISSION, HAS_REGISTRY } from "../test/session";
 import { canOpen, PAGE_ACCESS, pageNeeds } from "./access";
 
 it("finds what a page needs by the longest listed start of its path", () => {
@@ -23,14 +23,14 @@ it("opens a page for a key holding any one of what it needs", () => {
 
 // The API's registry is the one list of permissions (EVERY_PERMISSION reads it). The dashboard
 // names them only to ask for one (useCan, PAGE_ACCESS, a module's access): each must be one
-// the registry lists.
+// the registry lists. A project with its frontend alone has no registry to hold them to.
 const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/*.test.ts", "!../**/*.test.tsx", "!../test/**"], {
   query: "?raw",
   import: "default",
   eager: true,
 });
 
-it("asks only for permissions the API's registry lists", () => {
+it.runIf(HAS_REGISTRY)("asks only for permissions the API's registry lists", () => {
   expect(EVERY_PERMISSION.length).toBeGreaterThan(10);
   expect(new Set(EVERY_PERMISSION).size).toBe(EVERY_PERMISSION.length);
   const asked = new Set(Object.values(PAGE_ACCESS).flat());

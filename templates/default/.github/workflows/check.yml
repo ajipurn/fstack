@@ -4,6 +4,7 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    # fstack:with backend
     services:
       mysql:
         image: mysql:8.4
@@ -19,12 +20,21 @@ jobs:
       # The backend tests taking any_database or mysql_database run on this server too,
       # each in a scratch database they create and drop.
       TEST_DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/
+    # fstack:end
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      # fstack:with frontend
       - uses: oven-sh/setup-bun@v2
+      # fstack:end
+      # fstack:with backend
       - run: cd backend && uv sync --locked
+      # fstack:end
+      # fstack:with frontend
       - run: cd frontend && bun install --frozen-lockfile
+      # fstack:end
+      # fstack:with backend
       - name: Migrate against real MySQL
         run: cd backend && uv run alembic upgrade heads
+      # fstack:end
       - run: uv run tasks.py check

@@ -22,8 +22,9 @@ jobs:
       - run: uv run pytest -q
 
   # A project from the default template, built and checked the way a teammate would: with
-  # every feature on Linux and Windows, and on Linux with none and with each one alone, so
-  # the core and each feature are seen to run without the others.
+  # every feature on Linux and Windows, and on Linux with none, with each one alone, and with
+  # the backend and the frontend alone, so the core, each feature and each part are seen to
+  # run without the others.
   project:
     name: project (${{ matrix.os }}, ${{ matrix.features }})
     strategy:
@@ -51,6 +52,12 @@ jobs:
           - os: ubuntu-latest
             features: rbac
             flags: --with rbac
+          - os: ubuntu-latest
+            features: backend alone
+            flags: --only backend --with agents --with audio --with flows --with rbac
+          - os: ubuntu-latest
+            features: frontend alone
+            flags: --only frontend --with agents --with audio --with flows --with rbac
     runs-on: ${{ matrix.os }}
     env:
       DB_ROOT_PASSWORD: ci-root
@@ -65,7 +72,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - uses: oven-sh/setup-bun@v2
       - run: uv tool install --editable .
-      # No terminal here, so no checklist: a project has the features `flags` names, or none.
+      # No terminal here, so nothing is asked: a project has the features `flags` names, or
+      # none, and both parts unless `flags` names one.
       - name: fstack new
         run: fstack new demo-app ${{ matrix.flags }} --dir "${{ runner.temp }}/demo-app"
       # Linux runners ship MySQL (root/root), stopped: with it the backend tests that take
@@ -78,6 +86,15 @@ jobs:
       - name: Check the project
         working-directory: ${{ runner.temp }}/demo-app
         run: uv run tasks.py check
+      # Its nginx writes the config as the container starts, so building it isn't enough.
+      - name: The dashboard's image starts
+        if: contains(matrix.flags, '--only frontend')
+        working-directory: ${{ runner.temp }}/demo-app/frontend
+        run: |
+          docker build -t dashboard .
+          docker run -d --name dashboard -p 127.0.0.1:8080:80 -e API_URL=https://api.example.com dashboard
+          curl -sf --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz || { docker logs dashboard; exit 1; }
+          curl -sf http://127.0.0.1:8080/ | grep -q "<title>"
       # Plain, the base is the scaffold commit. `--from HEAD` rebuilds it from fstack's
       # history instead, as later updates do, and must render what fstack new wrote. Bash
       # on Windows too, so a failing command fails the step, not only the last one.

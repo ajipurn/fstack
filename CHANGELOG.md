@@ -7,10 +7,42 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ## Unreleased
 
+### fstack
+
+- **`fstack new` makes a backend, a frontend, or both.** On a terminal it asks which, before
+  the features: Fullstack (as until now), Backend (the API alone) or Frontend (the dashboard
+  alone, for an fstack API that runs elsewhere). `--only backend` and `--only frontend` pick
+  one without asking. Without a terminal, or with `--with` alone, a project is fullstack, so
+  scripts keep working. A backend and a frontend made with the same name
+  (`--dir` keeps them apart) have the same ports unless you choose them, and the API accepts
+  the dashboard's address.
+- **`fstack update --with frontend`, or `--with backend`, adds the part a project was made
+  without**, with the features it has. A backend comes with its `backend/.env`, fresh secrets
+  in it, and fstack prints how to start it. `.fstack.json` lists a project's `parts`.
+- **A project that deleted `frontend/` or `backend/` stays without it.** The first update of a
+  project made before this release writes down the parts whose folders it has. Its README,
+  AGENTS.md and CI then lose what they said about the other one, which may conflict with your
+  own edits there.
+- **A manifest can describe parts**: `[parts.<name>]` tables, and `fstack:with`,
+  `fstack:only` and `fstack:end` lines in the files that parts share (CONTRIBUTING).
+
 ### Template (default)
 
+- **The dashboard's image takes the API's address from `API_URL`** (`http://api:8000` unless
+  you set it), and works outside a Docker network of its own: nginx uses the container's name
+  servers, not always Docker's. An API on HTTPS is called by its own name, and has to prove it
+  with a certificate that a public authority signed. nginx's entrypoint now writes the
+  config as the container starts, so `/etc/nginx/conf.d` has to be writable: with a read-only
+  root, mount a tmpfs there. If you changed `frontend/Dockerfile` or `frontend/nginx.conf`,
+  check that the first still copies the second to `/etc/nginx/templates/default.conf.template`.
+- **`API_URL=https://… uv run tasks.py dev`** (or `web`) runs the dashboard against another
+  API, which has to list the dashboard's address in `APP_ALLOWED_ORIGINS`. An `API_URL` that
+  your shell already exports now counts too: `dev` prints the address it uses.
 - **Run again on a failed flow run's job resumes the run**, as Resume does. Until now the job
   ended without doing anything, and the run could no longer be resumed.
+- **`tasks.py` lists the tasks of the folders it finds**, `backend/` and `frontend/`.
+- **The backend's tests no longer read `frontend/`**: `frontend/src/test/nginx.test.ts` checks
+  the address nginx sends. The frontend's tests run without `backend/` too.
 
 ## 0.15.0 — 2026-12-22
 

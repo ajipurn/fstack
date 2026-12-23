@@ -1,22 +1,48 @@
 # What `fstack new` (the default template) needs to know. Never copied into projects.
 description = "FastAPI + MySQL API on the providers' own SDKs, and a React dashboard"
 
-# Answers this template uses (besides the name and title): api_port, web_port, accent, pm.
-answers = ["api_port", "web_port", "accent", "pm"]
+# Answers every project from this template uses (besides the name and title); a part's own
+# are in its table.
+answers = ["api_port", "web_port"]
 
-# Run after the files are written, in order; {pm} is the chosen package manager.
+# Run after the files are written, in order, in the folders the project has; {pm} is the
+# chosen package manager.
 install = [
   { dir = "backend", run = "uv sync --compile-bytecode" },
   { dir = "frontend", run = "{pm} install" },
 ]
 
-# Printed under "Next:"; {api_port}, {web_port}, … are the project's answers.
-# `uv run tasks.py` runs on every OS; `make <task>` is the macOS/Linux shortcut.
+# What `fstack new` asks first: the whole project, or one of these alone (`--only <name>`);
+# `fstack update --with <name>` adds the other later. Without a part, its `paths` (files, and
+# folders with all they hold) aren't copied, its `answers` aren't asked, and .claude/launch.json
+# goes without its `launch` configurations. A file outside every part is in each project: what
+# only some of them need in it sits between `fstack:with <part>…` (the project has them all) or
+# `fstack:only <part>` (it has that one alone) and `fstack:end`, in `#` or `<!-- -->` comments.
+# tasks.py needs none: it has the tasks of the folders it finds.
+# `next` is printed under "Next:", a command that both have once, with both comments, and
+# `alone` after it when the project has no other part; {api_port}, {web_port}, {name}… are the
+# project's answers. `uv run tasks.py` runs on every OS; `make <task>` is the macOS/Linux
+# shortcut.
+[parts.backend]
+title = "Backend"
+about = "the API alone: FastAPI, MySQL, model providers, background jobs"
+paths = ["backend", "compose.yaml"]
 next = [
   ["uv run tasks.py db-up", "MySQL via Apple container or Docker, or the one already on 127.0.0.1:3306"],
   ["uv run tasks.py seed", "schema, prompts, prices; sign in with APP_ACCESS_KEY (backend/.env)"],
-  ["uv run tasks.py dev", "api :{api_port} + web :{web_port}"],
+  ["uv run tasks.py dev", "api :{api_port}"],
 ]
+alone = "it has no dashboard: `fstack new {name} --only frontend --api-port {api_port} --web-port {web_port} --dir {name}-web` makes one for it, `fstack update --with frontend` adds one here"
+launch = ["api"]
+
+[parts.frontend]
+title = "Frontend"
+about = "the dashboard alone, for an fstack API that runs elsewhere"
+paths = ["frontend"]
+answers = ["accent", "pm"]
+next = [["uv run tasks.py dev", "web :{web_port}"]]
+alone = "it calls the API on :{api_port}, which `fstack new {name} --only backend --api-port {api_port} --web-port {web_port} --dir {name}-api` makes; set API_URL for one elsewhere"
+launch = ["web"]
 
 # What a project may leave out, in the order `fstack new`'s checklist shows them. A project
 # gets the ones picked (`--with <name>`, or the checklist); `fstack update --with <name>` adds
