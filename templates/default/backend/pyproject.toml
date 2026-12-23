@@ -21,6 +21,7 @@ dependencies = [
     "av>=19,<20",
     "numpy>=2.5,<3",
     "llmfy>=0.14,<0.15",  # Flows' FlowEngine only; model calls go through runs.run_prompt
+    "regex>=2026.1",  # Evals' patterns: unlike re, it stops a slow one (timeout=)
     "tzdata>=2025.2",  # zone data for zoneinfo where the system has none (slim images)
 ]
 

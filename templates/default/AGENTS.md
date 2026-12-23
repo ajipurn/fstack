@@ -247,7 +247,7 @@ a permission the registry lists, and `test_files` every large-body prefix to `/a
 
 <!-- fstack:end -->
 A project has the fstack features it was made with, which `.fstack.json` lists, and
-`fstack update --with <f>` adds another of `agents`, `audio`, `flows` and
+`fstack update --with <f>` adds another of `agents`, `audio`, `evals`, `flows` and
 `rbac`.
 
 <!-- fstack:only frontend -->

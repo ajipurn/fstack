@@ -28,6 +28,17 @@ or template changes a project has to act on (a migration, a new dependency, a
 
 ### Template (default)
 
+- **A new feature, Evals** (`fstack new --with evals`, or `fstack update --with evals`):
+  collect cases for a prompt, say what makes an answer pass, and compare up to four
+  candidates on them, each a version of the prompt (the draft too) on a model. Rules grade
+  the answers (equals, contains, matches a pattern, has the expected JSON fields), and a judge
+  model grades what rules can't, with its reason. Cases come from a form or a CSV file. A
+  run's page puts the cases that got worse first. Resume asks only for the answers a run
+  lacks, so nothing is paid for twice. It brings revision 0022, the `eval-judge` prompt and
+  the `regex` package: after adding it, run `uv run tasks.py setup`, `migrate` and `seed`.
+- **`runs.run(..., version=)`** runs a prompt text that the caller kept, and a run whose JSON
+  never fits its schema raises `runs.InvalidAnswer`, an `Unprocessable` with the last answer
+  and its cost.
 - **The dashboard's image takes the API's address from `API_URL`** (`http://api:8000` unless
   you set it), and works outside a Docker network of its own: nginx uses the container's name
   servers, not always Docker's. An API on HTTPS is called by its own name, and has to prove it

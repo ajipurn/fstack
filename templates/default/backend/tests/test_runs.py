@@ -152,6 +152,25 @@ def test_a_run_can_use_a_draft(client: TestClient, fake_openai: FakeOpenAI) -> N
     ]
 
 
+def test_a_run_can_use_the_text_its_caller_kept(
+    client: TestClient, database: str, fake_openai: FakeOpenAI
+) -> None:
+    """Whatever the version says by then: a draft changes under its id."""
+    provider = add_provider(client)
+    prompt = client.post("/api/prompts/rewrite/draft", json={}).json()
+    kept = {**prompt["versions"][0], "system": "Kept.", "digest": "kept"}
+    client.delete("/api/prompts/rewrite/draft")
+    body = RunPrompt(
+        prompt_key="rewrite",
+        variables={"tone": "calm", "text": "hi"},
+        provider_id=provider["id"],
+        model="gpt-test-mini",
+    )
+    result = runs.run(body, database_url=database, version=kept)
+    assert fake_openai.requests[0]["messages"][0]["content"] == "Kept."
+    assert (result.prompt_version, result.prompt_digest) == (2, "kept")
+
+
 def test_job_runs_in_worker(client: TestClient, database: str, fake_openai: FakeOpenAI) -> None:
     provider = add_provider(client)
     payload = {

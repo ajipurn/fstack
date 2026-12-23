@@ -132,7 +132,7 @@ run the dashboard with `API_URL=https://…`, and add the dashboard's address to
 `APP_ALLOWED_ORIGINS`. The project's README has the details, Docker too.
 
 A project gets only the template's features that you pick. The default template has
-four: Agents (`agents`), Audio (`audio`), Flows (`flows`), and Members &
+five: Agents (`agents`), Audio (`audio`), Evals (`evals`), Flows (`flows`), and Members &
 roles (`rbac`). On a terminal, `fstack new` then shows a checklist of them with none ticked.
 Press Enter without ticking any to get the core alone. `--with <feature>` picks a feature
 without the checklist, and you can repeat it. Without a terminal and without `--with`, the
@@ -254,7 +254,7 @@ Projects made before fstack 0.2.0 have no `.fstack.json`. `fstack update` starts
 
 A full-stack starting point for LLM-backed internal tools, distilled from several
 production FastAPI + React dashboards. Its backend and its frontend also make a project each
-([`fstack new`](#fstack-new)). Agents, Audio, Flows, and Members & roles are
+([`fstack new`](#fstack-new)). Agents, Audio, Evals, Flows, and Members & roles are
 features: a project has the ones picked with [`fstack new`](#fstack-new).
 
 <table>
@@ -290,6 +290,8 @@ features: a project has the ones picked with [`fstack new`](#fstack-new).
 - **Flows**: multi-step model work in code on llmfy's FlowEngine (steps in order, side by
   side and joined, by condition), drawn as a diagram, each step a prompt run, resumable from
   what finished
+- **Evals**: a prompt's versions and other models on the same cases, side by side, graded by
+  rules or a judge model, with what got worse first
 - **Audio**: a recordings library with a waveform player, transcription with word times,
   and text-to-speech
 - **Prompts**: versions, editor, diff, publish and activate

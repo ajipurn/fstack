@@ -77,6 +77,18 @@ paths = [
 python = ["av", "numpy"]
 was = ["backend/app/api/routes/audio.py"]
 
+[features.evals]
+title = "Evals"
+about = "try prompt versions and models on the same cases, graded by rules or a judge"
+paths = [
+  "backend/app/features/evals",
+  "backend/alembic/versions/evals",
+  "backend/tests/evals",
+  "backend/prompts/eval-judge.md",
+  "frontend/src/features/evals",
+]
+python = ["regex"]
+
 [features.flows]
 title = "Flows"
 about = "multi-step model work: steps in order, side by side, by condition, resumable"

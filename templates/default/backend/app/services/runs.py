@@ -138,13 +138,20 @@ class RunResult:
         }
 
 
-def resolve(db: Connection, run: RunPrompt) -> Plan:
-    provider = providers.find_row(db, run.provider_id)
-    if not provider["enabled"]:
-        raise Conflict(f"Provider '{provider['name']}' is disabled.")
-    output = output_for(run.output or run.prompt_key)
-    if run.output and output is None:
-        raise Unprocessable(f"No output schema is listed for '{run.output}'.")
+class InvalidAnswer(Unprocessable):
+    """The model answered, and its answer didn't fit the prompt's schema after the correction
+    round-trip either: the prompt's or the model's doing, not a failure to reach it. It has
+    the last answer, and what the run cost."""
+
+    def __init__(self, detail: str, *, text: str, cost_usd: float | None, latency_ms: int) -> None:
+        super().__init__(detail)
+        self.text = text
+        self.cost_usd = cost_usd
+        self.latency_ms = latency_ms
+
+
+def _stored_version(db: Connection, run: RunPrompt) -> dict[str, Any]:
+    """The prompt version the run names, else its prompt's active one."""
     if run.prompt_version_id:
         version = db.execute(
             "SELECT * FROM master_prompt_versions WHERE id=? AND prompt_key=?",
@@ -152,18 +159,30 @@ def resolve(db: Connection, run: RunPrompt) -> Plan:
         ).fetchone()
         if not version:
             raise NotFound("That prompt version doesn't exist.")
-    else:
-        if not db.execute(
-            "SELECT 1 FROM master_prompts WHERE `key`=?", (run.prompt_key,)
-        ).fetchone():
-            raise NotFound(f"Prompt '{run.prompt_key}' not found.")
-        version = db.execute(
-            "SELECT v.* FROM master_prompts p"
-            " JOIN master_prompt_versions v ON v.id = p.active_version_id WHERE p.`key`=?",
-            (run.prompt_key,),
-        ).fetchone()
-        if not version:
-            raise Unprocessable(f"Prompt '{run.prompt_key}' has no active version. Publish one.")
+        return dict(version)
+    if not db.execute("SELECT 1 FROM master_prompts WHERE `key`=?", (run.prompt_key,)).fetchone():
+        raise NotFound(f"Prompt '{run.prompt_key}' not found.")
+    version = db.execute(
+        "SELECT v.* FROM master_prompts p"
+        " JOIN master_prompt_versions v ON v.id = p.active_version_id WHERE p.`key`=?",
+        (run.prompt_key,),
+    ).fetchone()
+    if not version:
+        raise Unprocessable(f"Prompt '{run.prompt_key}' has no active version. Publish one.")
+    return dict(version)
+
+
+def resolve(db: Connection, run: RunPrompt, version: dict[str, Any] | None = None) -> Plan:
+    """What `run` runs on. `version` is a prompt version's row as the caller kept it, for a run
+    on the text a draft had then: a draft changes under its id, and can be discarded."""
+    provider = providers.find_row(db, run.provider_id)
+    if not provider["enabled"]:
+        raise Conflict(f"Provider '{provider['name']}' is disabled.")
+    output = output_for(run.output or run.prompt_key)
+    if run.output and output is None:
+        raise Unprocessable(f"No output schema is listed for '{run.output}'.")
+    if version is None:
+        version = _stored_version(db, run)
     catalog_id = provider["catalog_id"] or default_catalog(provider["kind"], provider["base_url"])
     rates = pricing.find_rates(db, catalog_id, run.model)
     max_tokens = run.max_tokens
@@ -180,7 +199,7 @@ def resolve(db: Connection, run: RunPrompt) -> Plan:
             max_tokens=max_tokens,
             effort=run.reasoning_effort,
         ),
-        version=dict(version),
+        version=version,
         rates=rates,
     )
 
@@ -242,9 +261,12 @@ def run(
     job_id: str | None = None,
     stop: Stop = never,
     validate_output: ValidateOutput | None = None,
+    version: dict[str, Any] | None = None,
 ) -> RunResult:
+    """`run_prompt` on a request body. `version` (id, version, digest, system, user_template)
+    runs the text the caller kept, whatever that prompt version says now."""
     with transaction(database_url) as db:
-        plan = resolve(db, body)
+        plan = resolve(db, body, version)
     if validate_output is not None and plan.output is None:
         raise Unprocessable(
             f"Prompt '{plan.prompt_key}' answers in plain text: validate_output needs a schema."
@@ -343,7 +365,12 @@ def run(
                 call_ids=record.call_ids,
             )
         if not corrections:
-            raise Unprocessable(f"The model kept returning invalid JSON: {feedback}")
+            raise InvalidAnswer(
+                f"The model kept returning invalid JSON: {feedback}",
+                text=completion.text,
+                cost_usd=cost,
+                latency_ms=latency,
+            )
         corrections -= 1
 
 

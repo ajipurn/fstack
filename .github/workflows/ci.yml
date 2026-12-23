@@ -33,10 +33,10 @@ jobs:
         include:
           - os: ubuntu-latest
             features: every feature
-            flags: --with agents --with audio --with flows --with rbac
+            flags: --with agents --with audio --with evals --with flows --with rbac
           - os: windows-latest
             features: every feature
-            flags: --with agents --with audio --with flows --with rbac
+            flags: --with agents --with audio --with evals --with flows --with rbac
           - os: ubuntu-latest
             features: no feature
             flags: ""
@@ -47,6 +47,9 @@ jobs:
             features: audio
             flags: --with audio
           - os: ubuntu-latest
+            features: evals
+            flags: --with evals
+          - os: ubuntu-latest
             features: flows
             flags: --with flows
           - os: ubuntu-latest
@@ -54,10 +57,10 @@ jobs:
             flags: --with rbac
           - os: ubuntu-latest
             features: backend alone
-            flags: --only backend --with agents --with audio --with flows --with rbac
+            flags: --only backend --with agents --with audio --with evals --with flows --with rbac
           - os: ubuntu-latest
             features: frontend alone
-            flags: --only frontend --with agents --with audio --with flows --with rbac
+            flags: --only frontend --with agents --with audio --with evals --with flows --with rbac
     runs-on: ${{ matrix.os }}
     env:
       DB_ROOT_PASSWORD: ci-root
