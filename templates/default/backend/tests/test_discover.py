@@ -11,6 +11,7 @@ import sys
 import textwrap
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import ModuleType
 
@@ -48,6 +49,7 @@ PARTS = (
     "prompts",
     "keys",
 )
+AT_ONCE = 4  # fresh interpreters side by side
 
 PERMISSIONS = """
     from enum import StrEnum
@@ -619,24 +621,23 @@ print(json.dumps({
 
 
 def fresh(firsts: list[str], folder: str = "") -> dict[str, dict]:
-    """What FRESH reports for each module imported first, each in an interpreter of its own
-    (run side by side), with `folder`'s features beside the project's."""
-    running = {
-        first: subprocess.Popen(
+    """What FRESH reports for each module imported first, each in an interpreter of its own,
+    with `folder`'s features beside the project's. AT_ONCE run side by side: each loads the
+    whole app, and all of them together can fill a computer's memory."""
+
+    def report(first: str) -> dict:
+        done = subprocess.run(
             [sys.executable, "-c", FRESH, first, folder],
             cwd=BACKEND,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
+            timeout=120,
         )
-        for first in firsts
-    }
-    reports = {}
-    for first, process in running.items():
-        out, err = process.communicate(timeout=120)
-        assert process.returncode == 0, f"importing {first} first failed:\n{err}"
-        reports[first] = json.loads(out.strip().splitlines()[-1])
-    return reports
+        assert done.returncode == 0, f"importing {first} first failed:\n{done.stderr}"
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        return dict(zip(firsts, pool.map(report, firsts), strict=True))
 
 
 def assert_joined(first: str, report: dict) -> None:
