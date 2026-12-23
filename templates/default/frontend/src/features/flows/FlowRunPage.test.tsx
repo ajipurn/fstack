@@ -200,3 +200,15 @@ it("lists each finished step, opens what it returned, and calls an unpriced run 
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('"summary": "Short."');
   expect(host.textContent).toContain("unpriced");
 });
+
+it("says a run is gone once it was deleted elsewhere, and stops asking for it", async () => {
+  await render("going");
+  expect(host.textContent).toContain("Running");
+  delete runs.going;
+  const poll = () => act(async () => new Promise((resolve) => setTimeout(resolve, 1700)));
+  await poll();
+  expect(host.textContent).toContain("Run not found");
+  const asked = vi.mocked(fetch).mock.calls.length;
+  await poll();
+  expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
+});

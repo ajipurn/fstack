@@ -68,5 +68,8 @@ rules; the project's are in `../../../../AGENTS.md`, and the pages' notes in
   Resume can requeue it. **Run again** on that job, in the list of jobs, does the same as
   Resume. A job that stops part-way shows how (interrupted, cancelled); a cancelled run is
   final.
+- Take the job's row before the run's in a transaction that writes both (`cancel`, `resume`,
+  `delete`, `_close`): in two orders they could wait for each other, and MySQL fails one.
+  `tests/flows/test_locks.py` runs when `TEST_DATABASE_URL` names a MySQL server.
 - Deleting a run takes its checkpoints (their foreign key cascades); its model calls stay
   in Usage.

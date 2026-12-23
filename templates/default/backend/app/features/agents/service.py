@@ -608,7 +608,9 @@ def _step(ctx: JobContext, run_id: str, name: str, kind: str, output: Any, start
 
 
 def _close(ctx: JobContext, run_id: str, status: str, turns: int, **fields: Any) -> Any:
-    """The run's outcome and the job's success, in one transaction: both or neither."""
+    """The run's outcome and the job's success, in one transaction: both or neither. The
+    job's row first, as `cancel` and `delete_session` take them: in two orders they could
+    wait for each other."""
     now = stamp()
     values = {
         "status": status,
@@ -621,12 +623,13 @@ def _close(ctx: JobContext, run_id: str, status: str, turns: int, **fields: Any)
         "finished_at": None if status == "waiting" else now,
     }
     with transaction(ctx.database_url) as db:
+        finished = ctx.finish(db, {"run_id": run_id, "status": status})
         db.execute(
             f"UPDATE trans_agent_runs SET {', '.join(f'{k}=?' for k in values)}"
             " WHERE id=? AND status IN ('queued','running')",
             (*values.values(), run_id),
         )
-        return ctx.finish(db, {"run_id": run_id, "status": status})
+    return finished
 
 
 def _unusable(reply: Reply) -> str | None:
@@ -713,7 +716,7 @@ def advance(payload: dict[str, Any], ctx: JobContext) -> Any:
             return ctx.finish(db, {"run_id": run_id, "status": run["status"], "skipped": True})
         agent = db.execute("SELECT * FROM master_agents WHERE id=?", (run["agent_id"],)).fetchone()
         version = db.execute(
-            "SELECT id, prompt_key, version, digest, system, user_template"
+            "SELECT id, prompt_key, version, digest, `system`, user_template"
             " FROM master_prompt_versions WHERE id=?",
             (run["prompt_version_id"],),
         ).fetchone()

@@ -263,9 +263,16 @@ def _close(
 ) -> object:
     """The run's outcome and its job's, in one transaction: completed with its output, or
     failed with `error` at the node `failed_at` names, its job failed too, so Resume can
-    requeue it."""
+    requeue it. The job's row first, as `cancel`, `delete` and `resume` take them: in two
+    orders they could wait for each other."""
     now = stamp()
     with transaction(ctx.database_url) as db:
+        if not error:
+            ctx.finish(db, {"run_id": run_id, "status": "completed"})
+        elif not jobs.finish(
+            db, ctx.job_id, ctx.lease_token, error=error, progress=ctx.pending_progress()
+        ):
+            raise Cancelled("The job was cancelled or interrupted; nothing was saved.")
         db.execute(
             "UPDATE trans_flow_runs SET status=?, output=?, error=?, current_nodes=?,"
             " updated_at=?, finished_at=? WHERE id=? AND status IN ('queued','running')",
@@ -279,13 +286,7 @@ def _close(
                 run_id,
             ),
         )
-        if not error:
-            return ctx.finish(db, {"run_id": run_id, "status": "completed"})
-        if not jobs.finish(
-            db, ctx.job_id, ctx.lease_token, error=error, progress=ctx.pending_progress()
-        ):
-            raise Cancelled("The job was cancelled or interrupted; nothing was saved.")
-        return FINISHED
+    return FINISHED
 
 
 def _stopped(error: BaseException | None) -> bool:

@@ -5,6 +5,19 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **Agents run on MySQL 8.** Every run failed there with a syntax error, since Agents came in:
+  a query named a column with a word that MySQL reserves (`system`). The tests ran on SQLite,
+  which allows it; some of them now run on MySQL too.
+- **Cancelling or deleting a flow's or an agent's run as it finishes no longer fails on
+  MySQL.** The two could wait for each other's rows until MySQL ended one of them with a
+  deadlock error.
+- **A flow run's page says the run is gone when it was deleted elsewhere**, instead of showing
+  it as running and asking for it again every 1.5 seconds.
+
 ## 0.16.0 — 2026-12-23
 
 ### fstack

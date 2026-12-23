@@ -11,7 +11,7 @@ import { useHealth } from "../../lib/hooks";
 import { Card, CodeBlock, CopyButton, Dot, Empty, Morph, PageHeader, PageSkeleton, Panel, SectionHeader, TablePager, useLocalTable } from "../../ui";
 import { ArrowRotateRight, Sparkles, TrashBin, TriangleExclamation, Xmark } from "../../ui/icons";
 import { FlowDiagram, type NodeState } from "./FlowDiagram";
-import { isMoving, useCancelFlowRun, useDeleteFlowRun, useFlowRun, useResumeFlowRun } from "./hooks";
+import { isGone, isMoving, useCancelFlowRun, useDeleteFlowRun, useFlowRun, useResumeFlowRun } from "./hooks";
 import { RunStatusChip } from "./RunStatusChip";
 import type { FlowCall, FlowCheckpoint, FlowRunDetail, FlowRunStatus } from "./types";
 
@@ -37,7 +37,7 @@ function RunView({ name, runId }: { name: string; runId: string }) {
   const back = `/flows/${encodeURIComponent(name)}`;
 
   if (run.isPending) return <PageSkeleton />;
-  if (!run.data) {
+  if (!run.data || isGone(run.error)) {
     return (
       <Empty
         title="Run not found"

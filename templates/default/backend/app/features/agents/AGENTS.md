@@ -35,6 +35,9 @@ These are its own rules; the project's are in `../../../../AGENTS.md`, and the p
   `waiting`, the decision is a step of its own, and a new job carries on. Keep a tool that
   writes idempotent per `(run, step)`: `ToolContext.step` names the step, and `save_note`
   keeps one note per step.
+- Take the job's row before the run's in a transaction that writes both (`cancel`, `_close`):
+  in two orders they could wait for each other, and MySQL fails one. `tests/agents/test_mysql.py`
+  has this and a run's whole way on MySQL, when `TEST_DATABASE_URL` names a server.
 - A job that lost its lease is `interrupted` and never resumes by itself (its model turn may
   already be billed): Resume requeues it under its id.
 - `agents.run` attaches (its `Spec`): a role that may run agents may send them images

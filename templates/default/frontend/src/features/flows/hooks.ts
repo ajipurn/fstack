@@ -39,14 +39,17 @@ export const useFlowRuns = (flow: string, page: { limit: number; offset: number 
     refetchInterval: (query) => (query.state.data?.items.some((run) => isMoving(run.status)) ? 1500 : false),
   });
 
+/** Deleted, maybe while its page was open. */
+export const isGone = (error: Error | null) => error instanceof ApiError && error.status === 404;
+
 /** Polled while queued or running. */
 export const useFlowRun = (runId: string) =>
   useQuery({
     queryKey: flowKeys.run(runId),
     queryFn: () => get<FlowRunDetail>(`/flows/runs/${encodeURIComponent(runId)}`),
     enabled: !!runId,
-    retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 2,
-    refetchInterval: (query) => (query.state.data && isMoving(query.state.data.status) ? 1500 : false),
+    retry: (failures, error) => !isGone(error) && failures < 2,
+    refetchInterval: ({ state: { data, error } }) => (data && !isGone(error) && isMoving(data.status) ? 1500 : false),
   });
 
 // ── writes ──────────────────────────────────────────────────────────────────
