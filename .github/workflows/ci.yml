@@ -99,6 +99,15 @@ jobs:
         run: |
           sudo systemctl start mysql.service
           echo "TEST_DATABASE_URL=mysql://root:root@127.0.0.1:3306/" >> "$GITHUB_ENV"
+      # pytest-xdist is added here only, so a project's own requirements stay as they are;
+      # `uv run` leaves it installed.
+      - name: Backend tests on every core
+        if: "!contains(matrix.flags, '--only frontend')"
+        working-directory: ${{ runner.temp }}/demo-app/backend
+        shell: bash
+        run: |
+          uv pip install pytest-xdist==3.8.0
+          echo "PYTEST_ADDOPTS=-n auto" >> "$GITHUB_ENV"
       - name: Check the project
         working-directory: ${{ runner.temp }}/demo-app
         run: uv run tasks.py check
