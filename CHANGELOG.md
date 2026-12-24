@@ -5,6 +5,16 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **Refreshing model prices sends the database one `INSERT`**, where it sent one per model,
+  about 560. On a database across a network each of those waited for its own round trip, and
+  a price edited on the Models page meanwhile waited for them all. pymysql batches an
+  `executemany` only when `VALUES` holds nothing but placeholders, and this one had a fixed
+  value: if a batch of yours has one, pass that value in every row.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)

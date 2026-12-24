@@ -439,6 +439,7 @@ def catalog_rows(
             row["context_limit"],
             row["output_limit"],
             row["reasoning"],
+            "models.dev",
             now,
         )
         for (catalog_id, model_id), row in rows.items()
@@ -485,7 +486,7 @@ def sync_catalog(
     db.executemany(
         "INSERT INTO master_model_prices (catalog_id, model_id, name, input, output, cache_read,"
         " cache_write, tiers, unit_rates, context_limit, output_limit, reasoning, source,"
-        " updated_at, deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'models.dev',?,?)",
+        " updated_at, deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         fresh,
     )
     return {
