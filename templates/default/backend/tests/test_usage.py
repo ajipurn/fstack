@@ -79,6 +79,7 @@ def test_a_job_counts_every_run_and_the_errors_its_runs_made_up_for(
     client: TestClient, database: str, fake_openai: FakeOpenAI, monkeypatch
 ) -> None:
     monkeypatch.setattr(runs, "BACKOFF_SECONDS", (0, 0, 0, 0, 0))
+    monkeypatch.setattr(runs, "RATE_LIMIT_BACKOFF_SECONDS", (0, 0, 0, 0, 0))
     with transaction(database) as db:
         pricing.sync_catalog(db, MODELS_DEV)
     provider = add_provider(client)
@@ -110,6 +111,7 @@ def test_a_runs_failed_attempts_are_marked_when_a_later_one_succeeds(
     client: TestClient, fake_openai: FakeOpenAI, monkeypatch
 ) -> None:
     monkeypatch.setattr(runs, "BACKOFF_SECONDS", (0, 0, 0, 0, 0))
+    monkeypatch.setattr(runs, "RATE_LIMIT_BACKOFF_SECONDS", (0, 0, 0, 0, 0))
     provider = add_provider(client)
     fake_openai.failures = [429, 503]
     result = runs.run_prompt(
