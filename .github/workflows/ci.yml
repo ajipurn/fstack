@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run pytest -q
+      - run: uv run pytest -q -n auto  # a process per core
 
   # A project from the default template, built and checked the way a teammate would: with
   # every feature on Linux and Windows, and on Linux with none, with each one alone, and with
