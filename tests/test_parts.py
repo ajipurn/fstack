@@ -423,6 +423,35 @@ def test_a_deleted_part_can_come_back_in_the_first_update(repo, tmp_path):
     assert meta(project)["parts"] == ["backend", "frontend"]
 
 
+@pytest.mark.parametrize("back", [False, True])
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_file_kept_from_a_deleted_part_stays(repo, tmp_path, capsys, back, edited):
+    manifest = PARTED.replace('paths = ["frontend"]', 'paths = ["frontend", "web.yaml"]')
+    template_commit(repo, {"web.yaml": "web: 1\n"})
+    project = new_project(tmp_path)
+    git(project, "rm", "-rq", "frontend")
+    commit(project, "refactor: the API alone", {"web.yaml": "web: mine\n"} if edited else None)
+    template_commit(repo, {MANIFEST: manifest, "README.md": README} | NOTES)
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project), *(["--with", "frontend"] if back else [])]) == int(back and edited)
+    said = [line for line in capsys.readouterr().out.splitlines() if "web.yaml" in line]
+    assert (project / "web.yaml").exists()
+    assert ["conflict" in line for line in said] == ([True] if back and edited else [])
+
+
+def test_a_new_file_is_not_taken_for_a_move_from_a_deleted_part(repo, tmp_path):
+    words = "".join(f"word {i}\n" for i in range(20))
+    template_commit(repo, {"frontend/words.txt": words})
+    project = new_project(tmp_path)
+    git(project, "rm", "-rq", "frontend")
+    commit(project, "refactor: the API alone")
+    template_commit(repo, {MANIFEST: PARTED, "README.md": README, "frontend/words.txt": None, "backend/words.txt": words} | NOTES)
+
+    assert cli.main(["update", str(project)]) == 0
+    assert (project / "backend/words.txt").read_text(encoding="utf-8") == words
+
+
 def test_a_template_without_parts_asks_for_none(repo, tmp_path, monkeypatch):
     shown, _ = picks(monkeypatch, 1)
     project = new_project(tmp_path)

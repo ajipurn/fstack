@@ -343,10 +343,7 @@ def render_tree(src: Path, answers: Answers, only: frozenset[str] | None = None)
                 text = pattern.sub(value, text)
             entry = merge.Entry(text.encode("utf-8"), entry.executable)
         tree[key] = entry
-    # A requirement that a chosen feature lists too stays.
-    unused = {_normal(n) for f in left_out for n in f.python} - {_normal(n) for f in chosen for n in f.python}
-    if unused:
-        _edit(tree, PYPROJECT, lambda text: _without_requirements(text, unused))
+    drop_requirements(tree, left_out, chosen)
     if gone := {name for part in parts.values() if part.name not in kept_parts for name in part.launch}:
         _edit(tree, LAUNCH, lambda text: _without_launches(text, gone))
     set_package_manager(tree, answers)
@@ -388,6 +385,14 @@ def _without_launches(text: str, names: Collection[str]) -> str:
 
 # A line of a TOML array that holds one string, with or without a comma and a comment.
 ARRAY_ITEM = re.compile(r"""\s*(?:"([^"]*)"|'([^']*)')\s*,?\s*(?:#.*)?""")
+
+
+def drop_requirements(tree: merge.Tree, left_out: Iterable[Feature], chosen: Iterable[Feature]) -> None:
+    """Takes what the features `left_out` require out of backend/pyproject.toml. A requirement
+    that a `chosen` one lists too stays."""
+    unused = {_normal(n) for f in left_out for n in f.python} - {_normal(n) for f in chosen for n in f.python}
+    if unused:
+        _edit(tree, PYPROJECT, lambda text: _without_requirements(text, unused))
 
 
 def _without_requirements(text: str, names: set[str]) -> str:

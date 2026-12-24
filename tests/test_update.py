@@ -104,7 +104,8 @@ def test_overlapping_edits_leave_conflict_markers(repo, tmp_path):
     assert cli.main(["update", str(project)]) == 1
 
     config = (project / "backend/app/config.py").read_text(encoding="utf-8")
-    assert "<<<<<<< project\nsetting_5 = 'mine'\n=======\nsetting_5 = 'theirs'\n>>>>>>> fstack" in config
+    assert "\n=======\nsetting_5 = 'theirs'\n>>>>>>> fstack" in config
+    assert "<<<<<<< project\nsetting_5 = 'mine'\n||||||| fstack" in config and "\nsetting_5 = 5\n=======" in config
 
 
 def test_refuses_a_dirty_project_but_dry_run_works(repo, tmp_path):
@@ -164,6 +165,84 @@ def test_update_says_to_migrate_for_a_revision_the_template_moved(repo, tmp_path
     out = capsys.readouterr().out
     assert f"renamed   {MIGRATIONS}0001_effort.py → {MIGRATIONS}0002_member.py" in out
     assert "make migrate" in out
+
+
+def _revision(rev: str, down: str) -> str:
+    return f'"""{rev}"""\n\nrevision: str = "{rev}"\ndown_revision: str | tuple[str, ...] | None = {down}\n'
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_update_says_when_the_migrations_are_no_longer_one_history(repo, tmp_path, capsys, dry_run):
+    template_commit(repo, {f"{MIGRATIONS}0001_all.py": _revision("0001", "None"), f"{MIGRATIONS}0002_more.py": _revision("0002", '"0001"')})
+    project = new_project(tmp_path)
+    own = {
+        f"{MIGRATIONS}0003_mine.py": _revision("0003", '"0002"'),
+        f"{MIGRATIONS}a1_mine.py": _revision("a1", '("0003", "gone-before")'),  # broken already
+    }
+    commit(project, "revisions of its own", own)
+    merged = {f"{MIGRATIONS}0001_all.py": None, f"{MIGRATIONS}0002_more.py": None, f"{MIGRATIONS}0003_schema.py": _revision("0003", "None")}
+    template_commit(repo, merged)
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project), *(["--dry-run"] if dry_run else [])]) == 1
+
+    said = [line for line in capsys.readouterr().out.splitlines() if "history of your migrations" in line]
+    assert len(said) == 2
+    assert f"{MIGRATIONS}0003_mine.py and {MIGRATIONS}0003_schema.py are both revision 0003" in said[0]
+    assert f"{MIGRATIONS}0003_mine.py needs revision 0002, which isn't here" in said[1]
+    assert (git(project, "status", "--porcelain") == "") is dry_run
+
+
+def test_update_reads_a_revision_in_conflict_as_the_project_has_it(repo, tmp_path, capsys):
+    first, second = f"{MIGRATIONS}0001_all.py", f"{MIGRATIONS}0002_more.py"
+    template_commit(repo, {first: _revision("0001", "None") + "size = 1\n", second: _revision("0002", '"0001"')})
+    project = new_project(tmp_path)
+    commit(project, "work", {first: _revision("0001", "None") + "size = 2\n"})
+    template_commit(repo, {first: _revision("0001", "None") + "size = 3\n"})
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == 1
+    out = capsys.readouterr().out
+    assert f"conflict  {first}" in out
+    assert "history of your migrations" not in out
+
+
+@pytest.mark.parametrize(
+    ("needs", "broken"), [('"0001"', True), ('("more", "0002")', False)], ids=["a removed revision", "a label and a revision"]
+)
+def test_update_checks_what_a_revision_depends_on(repo, tmp_path, capsys, needs, broken):
+    more = _revision("0002", "None") + 'branch_labels = ("more",)\n'
+    template_commit(repo, {f"{MIGRATIONS}0001_all.py": _revision("0001", "None"), f"{MIGRATIONS}0002_more.py": more})
+    project = new_project(tmp_path)
+    commit(project, "a revision of its own", {f"{MIGRATIONS}a1_mine.py": _revision("a1", "None") + f"depends_on = {needs}\n"})
+    template_commit(repo, {f"{MIGRATIONS}0001_all.py": None})
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == int(broken)
+    assert (f"{MIGRATIONS}a1_mine.py needs revision 0001, which isn't here" in capsys.readouterr().out) is broken
+
+
+def test_update_dry_run_reads_revisions_that_git_does_not_track_yet(repo, tmp_path, capsys):
+    project = new_project(tmp_path)
+    write(project, {f"{MIGRATIONS}0003_mine.py": _revision("0003", "None")})
+    template_commit(repo, {f"{MIGRATIONS}0003_theirs.py": _revision("0003", "None")})
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project), "--dry-run"]) == 1
+    assert f"{MIGRATIONS}0003_mine.py and {MIGRATIONS}0003_theirs.py are both revision 0003" in capsys.readouterr().out
+
+
+@posix_only
+def test_a_revision_linked_from_outside_the_project_stops_no_update(repo, tmp_path):
+    project = new_project(tmp_path)
+    (tmp_path / "shared.py").write_text(_revision("x", "None"), encoding="utf-8", newline="\n")
+    (project / MIGRATIONS).mkdir(parents=True)
+    (project / MIGRATIONS / "x_shared.py").symlink_to(tmp_path / "shared.py")
+    commit(project, "a shared revision")
+    template_commit(repo, {"README.md": "# Fstack Starter\n\nmore\n"})
+
+    assert cli.main(["update", str(project)]) == 0
+    assert (project / "README.md").read_text(encoding="utf-8") == "# Demo App\n\nmore\n"
 
 
 def test_update_hints_need_a_list_of_paths(repo, capsys):

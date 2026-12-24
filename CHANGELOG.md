@@ -5,6 +5,23 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### fstack
+
+- **`fstack update` leaves out what you deleted.** The first update of a project made with
+  0.12.0 or older brought Agents and Audio back after you had deleted them, and only in part:
+  their new files, without the ones you had deleted. Such a project now stays without them. A
+  newer project that deleted a feature's folders gets only the feature's new revisions. In
+  both, `--with agents` brings Agents back whole, with its requirements. Any other file that is
+  new in the template stays out of a folder you deleted (`! skipped`).
+- **A conflict shows the template's lines as you last got them**, between yours and the new
+  ones, so you can tell a line you deleted from one the template added.
+- **`fstack update` says when it breaks the history of your migrations**: a revision of yours
+  needs one the template removed, as 0.13.0 removed 0001–0012, or has the same id as a new
+  one. Before, you found out from Alembic: it stopped with a `KeyError`, or read only one of
+  the two. The exit code is 1, with `--dry-run` too.
+
 ## 0.16.1 — 2026-12-23
 
 ### Template (default)

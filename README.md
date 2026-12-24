@@ -179,7 +179,10 @@ changes, `migrate` after new migrations), and commit.
 An update keeps the project's features. The files of a feature the project doesn't have
 never show up. `--with <feature>` adds a feature: its files come in as added, with its
 requirements in `backend/pyproject.toml` and its migrations, so run what fstack prints.
-fstack can't remove a feature.
+fstack can't remove a feature. If you delete its folders yourself, an update brings only its
+new revisions, and `--with <feature>` brings it back whole. Keep the revisions it has
+(`backend/alembic/versions/<feature>/`), since your databases ran them. Its tables stay until
+a revision of your own drops them.
 
 The same goes for parts. A backend never gets the dashboard's files until you add it with
 `--with frontend`, and the reverse. A part comes with the features the project has, and a
@@ -190,8 +193,26 @@ new backend with its `backend/.env`. fstack can't remove a part.
 | ✓ added / updated / merged / removed | applied cleanly |
 | ✓ renamed | the template moved a file; it moves here too, with your edits |
 | ✗ conflict | both sides changed the same lines. Resolve the markers (`git diff --check` lists them). Exit code 1. |
-| ! skipped | the template changed a file the project deleted or doesn't track: left as it is |
+| ! skipped | the template changed a file the project deleted or doesn't track, or has a new one for a folder the project deleted: left as it is |
 | ! kept | the template removed a file the project changed: left in place |
+
+A conflict shows three versions: yours, the template's as you last got it, and the
+template's now. The middle one says what each side did, and is missing when both sides added
+the file. Here the project deleted a line that the template then changed:
+
+```
+<<<<<<< project
+||||||| fstack 0.15.0 (b888603)
+    agents = agents_by_prompt(db)
+=======
+    users = used_by(db)
+>>>>>>> fstack 0.16.1 (bf523ff)
+```
+
+`fstack update` also says when it breaks the history of your migrations, with exit code 1: a
+revision of yours needs one that the template removed, or two revisions have the same id. Fix
+that before you run `migrate`. The [changelog](CHANGELOG.md) says which revision took a
+removed one's place.
 
 fstack never touches files only the project has, ignored files, `.env`, lockfiles,
 `node_modules` or caches.
@@ -243,8 +264,8 @@ you deleted `backend/` or `frontend/`.
 
 Projects made with fstack 0.12.0 or older have no `features`. Their first update with a
 newer fstack gives them the features whose files they have. A project made with fstack
-0.8.0 to 0.12.0 keeps Agents and Audio. It gets Members & roles only when you add it with
-`--with rbac`.
+0.8.0 to 0.12.0 keeps Agents and Audio, unless you deleted them. It gets Members & roles only
+when you add it with `--with rbac`.
 
 Projects made before fstack 0.2.0 have no `.fstack.json`. `fstack update` starts from their
 `chore: scaffold … from fstack …` commit and writes one. Without that commit, pass

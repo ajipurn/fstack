@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,25 @@ def test_both_sides_on_the_same_line_conflict():
     new = TEXT.replace("line 4\n", "theirs\n")
     [change] = plan({"a": e(TEXT)}, {"a": e(new)}, {"a": e(ours)}, LABELS)
     assert (change.kind, change.conflicts) == ("conflict", 1)
-    assert b"<<<<<<< project\nmine\n=======\ntheirs\n>>>>>>> new\n" in change.data
+    assert b"<<<<<<< project\nmine\n||||||| old\nline 4\n=======\ntheirs\n>>>>>>> new\n" in change.data
+
+
+def test_a_conflict_shows_that_the_project_deleted_the_lines():
+    ours = TEXT.replace("line 4\n", "")
+    new = TEXT.replace("line 4\n", "line 4 (template)\n")
+    [change] = plan({"a": e(TEXT)}, {"a": e(new)}, {"a": e(ours)}, LABELS)
+    assert b"<<<<<<< project\n||||||| old\nline 4\n=======\nline 4 (template)\n>>>>>>> new\n" in change.data
+
+
+@posix_only
+def test_a_conflict_shows_the_base_on_a_git_without_zdiff3_too(tmp_path, monkeypatch):
+    real, old = shutil.which("git"), tmp_path / "git"
+    old.write_text(f'#!/bin/sh\ncase "$*" in *--zdiff3*) exit 129;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
+    old.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    [change] = plan({"a": e("base\n")}, {"a": e("theirs\n")}, {"a": e("mine\n")}, LABELS)
+    assert (change.kind, change.conflicts) == ("conflict", 1)
+    assert change.data == b"<<<<<<< project\nmine\n||||||| old\nbase\n=======\ntheirs\n>>>>>>> new\n"
 
 
 def test_additions_and_removals():
@@ -55,6 +74,28 @@ def test_additions_and_removals():
         "gone-edited": "kept",
         "deleted-here": "skipped",
     }
+
+
+def test_a_conflict_in_a_file_both_sides_added_marks_only_what_differs():
+    lines = [f"line {i}\n" for i in range(40)]
+    theirs = ["theirs\n", *lines[1:-1], "theirs\n"]
+    [change] = plan({}, {"f": e("".join(theirs))}, {"f": e("".join(lines))}, LABELS)
+    assert (change.kind, change.conflicts) == ("conflict", 2)
+
+
+def test_a_new_file_stays_out_of_a_folder_deleted_here():
+    base = {"app/chat/page": e("x"), "app/chat/parts/row": e("x"), "app/usage/page": e("x"), "app/runs/page": e("x")}
+    new = base | {name: e("new") for name in ("app/chat/menu", "app/chat/parts/deep/cell", "app/usage/menu", "app/runs/menu", "app/evals/page")}
+    ours = {"app/usage/page": e("x")}
+    changes = plan(base, new, ours, LABELS, tracked={*ours, "app/runs/mine", "app/other"})
+    assert kinds(changes) == {
+        "app/chat/menu": "skipped",
+        "app/chat/parts/deep/cell": "skipped",
+        "app/usage/menu": "added",
+        "app/runs/menu": "added",  # the project has files of its own there
+        "app/evals/page": "added",  # a folder the project never had
+    }
+    assert {c.note for c in changes if c.kind == "skipped"} == {"new in the template, app/chat/ was deleted here"}
 
 
 def test_binary_changed_on_both_sides_keeps_ours():

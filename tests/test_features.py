@@ -379,6 +379,90 @@ def test_a_project_from_before_features_keeps_the_ones_it_has(repo, tmp_path, ca
     assert not (project / "backend/app/notes.py").exists()
 
 
+OLD_NOTES = {
+    "backend/app/notes.py": "notes = True\n",
+    "backend/app/notes_store.py": "".join(f"store_{i} = {i}\n" for i in range(8)),
+    "frontend/src/features/notes/page.tsx": "export const page = 1;\n",
+}
+
+
+@pytest.fixture
+def without_notes(repo: Path, tmp_path: Path) -> Path:
+    """A project from before features that deleted its notes, which the template then made one."""
+    template_commit(repo, OLD_NOTES)
+    project = new_project(tmp_path)
+    commit(project, "refactor: no notes", {path: None for path in OLD_NOTES})
+    moved = {"backend/app/features/notes/store.py": OLD_NOTES["backend/app/notes_store.py"], "backend/app/notes_store.py": None}
+    template_commit(repo, {MANIFEST: TEMPLATE[MANIFEST] + FEATURES, **NOTES, **CHAT, **moved, "backend/app/notes.py": None})
+    return project
+
+
+def test_a_project_from_before_features_stays_without_the_one_it_deleted(without_notes, capsys):
+    capsys.readouterr()
+    assert cli.main(["update", str(without_notes)]) == 0
+
+    out = capsys.readouterr().out
+    assert "the project has none of them" in out and "it deleted notes, and stays without" in out
+    assert meta(without_notes)["features"] == []
+    assert changed_files(without_notes) == [".fstack.json"]
+
+
+@pytest.mark.parametrize("later", [False, True])
+def test_a_deleted_feature_comes_back_whole(without_notes, later):
+    if later:  # after an update that left it out, or in the first one
+        assert cli.main(["update", str(without_notes)]) == 0
+        commit(without_notes, "chore: update from fstack")
+    assert cli.main(["update", str(without_notes), "--with", "notes"]) == 0
+    assert meta(without_notes)["features"] == ["notes"]
+    back = [*NOTES, "backend/app/features/notes/store.py", "frontend/src/features/notes/page.tsx"]
+    assert changed_files(without_notes) == sorted([".fstack.json", *back])
+
+
+def test_a_deleted_feature_comes_back_with_its_requirements(repo, tmp_path):
+    template_commit(repo, {PYPROJECT: PYPROJECT_TOML, **OLD_NOTES})
+    project = new_project(tmp_path)
+    without = "".join(line for line in (project / PYPROJECT).read_text(encoding="utf-8").splitlines(True) if "markdown>=3,<4" not in line)
+    commit(project, "refactor: no notes", dict.fromkeys(OLD_NOTES) | {PYPROJECT: without})
+    template_commit(repo, {MANIFEST: TEMPLATE[MANIFEST] + FEATURES, **NOTES, "backend/app/notes.py": None})
+
+    assert cli.main(["update", str(project), "--with", "notes"]) == 0
+    assert "markdown>=3,<4" in requirements(project)
+
+
+def test_edits_follow_a_file_that_moved_into_a_feature_being_added(featured, tmp_path):
+    talk = "".join(f"talk_{i} = {i}\n" for i in range(12))
+    template_commit(featured, {"backend/app/talk.py": talk})
+    project = new_project(tmp_path)
+    commit(project, "work", {"backend/app/talk.py": talk.replace("talk_3 = 3", "talk_3 = 'mine'")})
+    template_commit(featured, {"backend/app/talk.py": None, "backend/app/features/chat/talk.py": talk + "talk_12 = 12\n"})
+
+    assert cli.main(["update", str(project), "--with", "chat"]) == 0
+    assert not (project / "backend/app/talk.py").exists()
+    moved = (project / "backend/app/features/chat/talk.py").read_text(encoding="utf-8")
+    assert "talk_3 = 'mine'" in moved and "talk_12 = 12" in moved
+
+
+def test_a_listed_feature_whose_code_is_gone_gets_only_its_revisions(featured, tmp_path, capsys):
+    """Not even files in a folder it didn't have yet. Its revisions stay, and the next ones
+    come in: the project's databases ran them."""
+    template_commit(featured, {MANIFEST: TEMPLATE[MANIFEST] + FEATURES.replace('"backend/app/features/chat"', '"backend/app/features/chat", "frontend/src/chat-ui"')})
+    project = new_project(tmp_path, "Demo App", "--with", "chat")
+    git(project, "rm", "-rq", "backend/app/features/chat")
+    commit(project, "refactor: no chat")
+    template_commit(featured, {"backend/app/features/chat/routes.py": "chat = 2\n", "backend/app/features/chat/new.py": "new = 1\n", "frontend/src/chat-ui/a.tsx": "export {};\n"})
+    template_commit(featured, {"backend/alembic/versions/chat/0003_chat.py": "revision = '0003'\n"})
+
+    capsys.readouterr()
+
+    assert cli.main(["update", str(project)]) == 0
+    assert "the project deleted chat: only new revisions of it come in" in capsys.readouterr().out
+    assert changed_files(project) == [".fstack.json", "backend/alembic/versions/chat/0003_chat.py"]
+    commit(project, "chore: update from fstack")
+
+    assert cli.main(["update", str(project), "--with", "chat"]) == 0
+    assert {"backend/app/features/chat/new.py", "backend/app/features/chat/routes.py", "frontend/src/chat-ui/a.tsx"} <= set(changed_files(project))
+
+
 def test_update_with_adds_to_the_features_a_project_from_before_features_has(repo, tmp_path, capsys):
     template_commit(repo, {"backend/app/notes.py": "notes = True\n"})
     project = new_project(tmp_path)

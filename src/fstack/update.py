@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import re
 import subprocess
 import tempfile
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,7 +27,19 @@ from fstack.source import (
     git_output,
     installed_source,
 )
-from fstack.template import DEFAULT_TEMPLATE, Part, Template, known_choices, known_features, known_parts, read_entry, render_tree, snapshot
+from fstack.template import (
+    DEFAULT_TEMPLATE,
+    Feature,
+    Part,
+    Template,
+    drop_requirements,
+    known_choices,
+    known_features,
+    known_parts,
+    read_entry,
+    render_tree,
+    snapshot,
+)
 from fstack.tools import find, program
 
 SCAFFOLD_SUBJECT = re.compile(r"^chore: scaffold (\S+) from fstack (\S+)$")
@@ -70,14 +83,22 @@ def parts_in(root: Path, template: Template) -> frozenset[str]:
     return frozenset(found or template.parts)
 
 
+def deleted_features(features: Iterable[Feature], base: merge.Tree, tracked: Collection[str]) -> list[Feature]:
+    """The `features` that the template a project last got has code of, and the project none.
+    Revisions don't count: the project's databases ran them, so they stay when the rest goes."""
+    code = [rel for rel in base if not rel.startswith(MIGRATIONS)]
+    kept = [rel for rel in code if rel in tracked]
+    return [feature for feature in features if feature.found_in(code) and not feature.found_in(kept)]
+
+
 def resolve_base(
     root: Path, source: Source, template: Template, meta: dict[str, object] | None, from_rev: str | None, tmp: Path
 ) -> tuple[merge.Tree, Answers, str]:
     """The template as the project last got it, the project's answers, and a label for it.
     A project whose .fstack.json lists no features (made before fstack had them) has the ones
-    whose files the template it last got has: where each lives, or lived before. One that
-    lists no parts has the ones whose folders it still has, and the template it last got
-    counts without the others."""
+    that the template it last got has files of, where each lives or lived before, but those it
+    deleted. One that lists no parts has the ones whose folders it still has, and the template
+    it last got counts without the others."""
     scaffold = scaffold_commit(root)
     scaffold_dir = tmp / "scaffold"
     if scaffold and not extract(root, scaffold[0], scaffold_dir):
@@ -139,9 +160,14 @@ def resolve_base(
         label = f"fstack {rev}" if from_rev else f"fstack {made_from}{_short(rev)}"
         base = render_tree(checkout_template(gitdir, rev, template.name, tmp / "old"), answers)
     if not listed and template.features:
-        found = [name for name, feature in template.features.items() if feature.found_in(base)]
-        answers = replace(answers, features=frozenset(found))
-        step(f"{META} lists no features: the project has {', '.join(found) or 'none of them'}")
+        got = [feature for feature in template.features.values() if feature.found_in(base)]
+        gone = deleted_features(got, base, set(git_list(root, "ls-files", "-z")))
+        found = [feature for feature in got if feature not in gone]
+        answers = replace(answers, features=frozenset(feature.name for feature in found))
+        step(f"{META} lists no features: the project has {', '.join(f.name for f in found) or 'none of them'}")
+        if gone:
+            step(f"it deleted {', '.join(f.name for f in gone)}, and stays without: `--with <feature>` brings one back")
+            drop_requirements(base, gone, found)  # one that the project still lists is its own now
     if deleted:
         base = {rel: entry for rel, entry in base.items() if not any(part.owns(rel) for part in deleted)}
         step(f"{META} lists no parts, and {', '.join(part.name for part in deleted)} isn't here: the project stays without it")
@@ -164,6 +190,54 @@ def _tracked_entry(root: Path, rel: str, tracked: set[str]) -> merge.Entry:
     if target not in tracked:
         raise FstackError(f"{shown(rel)} leads to {shown(target)}, which git doesn't track: refusing to follow it")
     return read_entry(real)
+
+
+def broken_history(revisions: dict[str, bytes]) -> set[str]:
+    """What keeps Alembic from reading these revision files as one history: an id that two of
+    them have, a revision that one needs and none is."""
+    ids: dict[str, list[str]] = {}
+    labels: set[str] = set()
+    needs: list[tuple[str, str]] = []
+    for path, data in sorted(revisions.items()):
+        try:
+            body = ast.parse(data).body
+        except (SyntaxError, ValueError):  # the project's to fix: Alembic says so too
+            continue
+        for node in body:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            names = {target.id for target in targets if isinstance(target, ast.Name)}
+            if not names or node.value is None:
+                continue
+            values = [v.value for v in ast.walk(node.value) if isinstance(v, ast.Constant) and isinstance(v.value, str)]
+            if "revision" in names:
+                for value in values:
+                    ids.setdefault(value, []).append(path)
+            elif "branch_labels" in names:
+                labels.update(values)
+            elif names & {"down_revision", "depends_on"}:
+                needs += [(path, value) for value in values]
+    twice = {f"{' and '.join(paths)} are both revision {rev}" for rev, paths in ids.items() if len(paths) > 1}
+    return twice | {f"{path} needs revision {rev}, which isn't here" for path, rev in needs if rev not in ids.keys() | labels}
+
+
+def _history_problems(root: Path, changes: list[merge.Change]) -> list[str]:
+    """What `changes` break in the project's Alembic history, revisions git doesn't track yet
+    included."""
+    before = {}
+    for path in (root / MIGRATIONS).rglob("*.py"):
+        rel = path.relative_to(root).as_posix()
+        try:
+            before[rel] = merge.resolve(root, rel).read_bytes()
+        except (RuntimeError, OSError):  # leads outside the project, say: not for us to read
+            continue
+    after = dict(before)
+    for change in changes:
+        if change.kind == "removed" or change.data is not None:
+            was = after.pop(change.old or change.path, b"")
+            if change.data is not None and change.path.startswith(MIGRATIONS) and change.path.endswith(".py"):
+                # Python can't read one with conflict markers: take the project's side of it.
+                after[change.path] = was if change.kind == "conflict" else change.data
+    return sorted(broken_history(after) - broken_history(before))
 
 
 def cmd_update(args: argparse.Namespace) -> int:
@@ -201,20 +275,34 @@ def update(
     with tempfile.TemporaryDirectory(prefix="fstack-update-") as tmp:
         base, answers, base_label = resolve_base(root, source, template, meta, from_rev, Path(tmp))
     base_label = shown(base_label)  # a version from .fstack.json or the scaffold commit: printed, and in conflict markers
-    had = answers.features | (answers.parts or frozenset())
+    tracked = set(git_list(root, "ls-files", "-z"))
+    # A feature whose folders the project deleted stays listed, for its revisions' sake.
+    deleted = deleted_features((template.features[name] for name in sorted(answers.features)), base, tracked)
+    had = answers.features - {feature.name for feature in deleted} | (answers.parts or frozenset())
     if already := [name for name in (*template.parts, *template.features) if name in added & had]:
         step(f"already in the project: {', '.join(already)}")
-    # The base has none of the files of what is added: they come in as added.
     if template.parts:
         answers = replace(answers, parts=(answers.parts or frozenset()) | added & template.parts.keys())
     answers = replace(answers, features=answers.features | added & template.features.keys())
     new = source.render(template, answers)
+    # What is added comes in whole, even when the base had it: the project may have deleted it since.
+    starting = [choice for name, choice in (template.parts | template.features).items() if name in added - had]
+    wanted = {rel for rel in new if any(choice.owns(rel) for choice in starting)}
+    drop_requirements(
+        base, [f for f in starting if isinstance(f, Feature)], [f for name, f in template.features.items() if name in had]
+    )
+    if away := [feature for feature in deleted if feature not in starting]:
+        step(f"the project deleted {', '.join(feature.name for feature in away)}: only new revisions of it come in")
+        base, new = (
+            {rel: e for rel, e in tree.items() if rel.startswith(MIGRATIONS) or not any(f.owns(rel) for f in away)}
+            for tree in (base, new)
+        )
     new_label = f"fstack {__version__}{_short(source.commit)}"
-    tracked = set(git_list(root, "ls-files", "-z"))
     present = {p for p in base.keys() | new.keys() if (root / p).is_file()}
     ours = {p: _tracked_entry(root, p, tracked) for p in present & tracked}
     try:
-        changes = merge.plan(base, new, ours, ("project", base_label, new_label), untracked=present - tracked)
+        labels, untracked = ("project", base_label, new_label), present - tracked
+        changes = merge.plan(base, new, ours, labels, untracked, tracked, wanted)
     except RuntimeError as exc:
         raise FstackError(shown(exc)) from exc
 
@@ -230,9 +318,12 @@ def update(
     attention = [c for c in changes if c.kind in {"skipped", "kept"}]
     if not changes:
         ok("nothing to update")
+    broken = _history_problems(root, changes)
+    for problem in broken:
+        warn(f"this breaks the history of your migrations: {shown(problem)}")
     if dry_run:
         print(f"\n  {styled('2', 'Dry run: nothing written.')}\n")
-        return 1 if conflicted else 0
+        return 1 if conflicted or broken else 0
 
     started = [part for name, part in template.parts.items() if name in added - had]
     new_backend = ENV_EXAMPLE in new and any(part.owns(ENV_EXAMPLE) for part in started)
@@ -282,4 +373,4 @@ def update(
     for cmd, comment in hints:
         print(f"    {cmd:<{width}}  {styled('2', comment)}".rstrip())
     print()
-    return 1 if conflicted else 0
+    return 1 if conflicted or broken else 0
