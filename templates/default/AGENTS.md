@@ -72,7 +72,8 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   or without a feature that gives people keys. The dashboard hides what a role can't do with
   `useCan(...)` (`app/session.ts`) and the pages it can't open with `app/access.ts`; the API
   decides either way.
-- New env vars become `Settings` fields (`APP_` prefix) — never read `os.environ` elsewhere.
+- New env vars become `Settings` fields (`APP_` prefix), a feature's in its own `settings.py`
+  (see Features) — never read `os.environ` elsewhere.
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider
   never processed (rate limit, overload, an endpoint never reached; `app/llm/errors.py`),
   never a timeout — it may already be billed. Jobs that lose their lease become `interrupted`.
@@ -207,6 +208,12 @@ the rest (its services, schemas, helpers) is the feature's own:
   key holds them, `allowed(...)` takes any of them, and a roles checklist shows them. A
   `Spec` with `attaches=True` also lets a role keep and remove the images sent to a model
   with a message (`attaching()` gates those core routes), as `playground.use` does.
+- `settings.py`: its env vars, the fields of a `Settings(FeatureSettings)`
+  (`app/core/config.py`), read as the core's are: `widgets_url` is `APP_WIDGETS_URL`, from the
+  environment or `backend/.env`. The feature's code reads them with
+  `get_settings().feature(Settings)`, and `get_settings.cache_clear()` rereads them in a test.
+  Give each a default: the tests and CI start the API without your `.env`. A project's own
+  settings go in its features' `settings.py`, not in `core/config.py`.
 - `prompts.py` with `used_by(db, key)`: what of the feature runs on each prompt (one
   prompt's, given `key`), `{prompt key: [User]}`, each `User` a `label` and the `href` of
   its page. `prompts.used_by()` merges them: the prompts API lists them (`used_by`), and a
@@ -227,20 +234,25 @@ never merges into the shell:
 
 <!-- fstack:end -->
 <!-- fstack:with frontend -->
-- `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access }
-  satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs right
+- `frontend/src/features/<f>/module.ts`: `export default { routes, tabs, configure, access,
+  home, hide } satisfies Module` (`src/app/modules.ts`): routes beside the core pages, tabs right
   after the Playground (a tab's `useBranch` hook gives its sidebar row a count or the pages
   it folds open to), pages under Configure, each on a path no other page uses
   (`router.test.ts`), and what each page needs (`app/access.ts`). It loads with the shell:
   pages behind `lazy`, icons with `createElement`, types imported as types. It also imports
   the feature's own stylesheet, `<f>.css` beside it (`frontend/AGENTS.md`, Styling).
+  A project says there too where its dashboard opens and which core pages it shows, never in
+  `router.tsx` or `AppShell.tsx`: `home: "/widgets"` is where "/" goes instead of Overview, and
+  `hide: ["overview", "playground"]` takes core pages out of the navigation. Keep a hidden
+  page's folder: the router still imports it.
 <!-- fstack:end -->
 
 <!-- fstack:with backend -->
-The API loads every feature as it starts, and the worker its job kinds, outputs and tools.
-A key or permission that two of them define, a second `keys.py`, a module without its
-`HANDLERS`, `OUTPUTS`, `TOOLS`, `PERMISSIONS`, `used_by` or keys functions, or one that reads
-its registry while it is imported (an import cycle) stops them there.
+The API loads every feature as it starts, and the worker its settings, job kinds, outputs and
+tools. A key, permission or setting that two of them define, a setting whose value doesn't fit, a
+second `keys.py`, a module without its `HANDLERS`, `OUTPUTS`, `TOOLS`, `PERMISSIONS`, `Settings`,
+`used_by` or keys functions, or one that reads its registry while it is imported (an import
+cycle) stops them there.
 `tests/test_discover.py` imports each feature's modules first in a fresh interpreter,
 `test_security` holds every route, a feature's too, to the access key, `test_permissions` to
 a permission the registry lists, and `test_files` every large-body prefix to `/api/uploads/`.

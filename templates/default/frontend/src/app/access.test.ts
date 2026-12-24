@@ -1,6 +1,9 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { EVERY_PERMISSION, HAS_REGISTRY } from "../test/session";
 import { canOpen, PAGE_ACCESS, pageNeeds } from "./access";
+
+// Overview is the start: a project's modules may open on another page or hide it (home.test.tsx).
+vi.mock("./modules", async (load) => ({ ...(await load<typeof import("./modules")>()), MODULE_HOME: undefined, MODULE_HIDDEN: [] }));
 
 it("finds what a page needs by the longest listed start of its path", () => {
   expect(pageNeeds("/")).toEqual(["usage.view"]);

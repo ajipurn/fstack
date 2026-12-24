@@ -42,7 +42,8 @@ async function openSidebar(agents: unknown[]) {
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
   });
-  const shell = createMemoryRouter([{ element: createElement(AppShell), children: [{ index: true, element: null }] }]);
+  // At a page of the core's: "/" goes on to the project's `home`, if it has one.
+  const shell = createMemoryRouter([{ element: createElement(AppShell), children: [{ path: "*", element: null }] }], { initialEntries: ["/usage"] });
   await act(async () => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router: shell }))));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
 }

@@ -123,6 +123,63 @@ A page of the project's own runs a prompt with `useRun()` (`lib/hooks.ts`):
 `useEnqueue()` queues the same as an `llm.run` job for long work.
 
 <!-- fstack:end -->
+## Your own features
+
+What you add goes in features of your own, so `fstack update` has nothing of yours to merge in
+the files it brings. [AGENTS.md](AGENTS.md) (Features) lists every module one may have.
+
+<!-- fstack:with backend -->
+**Settings.** A feature's env vars are the fields of a `Settings` in its `settings.py`, read as
+the core's in `backend/app/core/config.py` are: with the `APP_` prefix, from the environment or
+`backend/.env`.
+
+```python
+# backend/app/features/widgets/settings.py
+from pydantic import Field
+
+from app.core.config import FeatureSettings
+
+
+class Settings(FeatureSettings):
+    widgets_url: str = ""  # APP_WIDGETS_URL
+    widgets_timeout_seconds: float = Field(default=10, gt=0)
+```
+
+```python
+# in the feature's service.py
+from app.core.config import get_settings
+from app.features.widgets.settings import Settings
+
+url = get_settings().feature(Settings).widgets_url
+```
+
+Give each a default: the tests and CI start the API without your `.env`. The API and the worker
+check them as they start, and a name that the core or another feature already has stops them
+there.
+
+<!-- fstack:end -->
+<!-- fstack:with frontend -->
+**The home page, and the core pages you don't need.** A feature's `module.ts` says which page
+the dashboard opens on, and which core pages leave the navigation:
+
+```ts
+// frontend/src/features/widgets/module.ts
+import type { Module } from "../../app/modules";
+
+export default {
+  routes: [{ path: "widgets", lazy: async () => ({ Component: (await import("./WidgetsPage")).WidgetsPage }) }],
+  tabs: [{ to: "/widgets", label: "Widgets", group: "Workspace" }],
+  home: "/widgets",
+  hide: ["overview", "playground"],
+} satisfies Module;
+```
+
+`home` is any page's path, a core one's too: `/` goes there, and its tab comes first. A role
+that can't open it starts on the first page that it can. Overview is then at `/overview`, unless
+it is hidden. `hide` takes `overview`, `playground`, `prompts` and `usage`. The others' paths
+still open, because pages link to them: what a person may see is their role's to say.
+
+<!-- fstack:end -->
 <!-- fstack:with backend -->
 ## Calling a model from code
 

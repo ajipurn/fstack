@@ -63,7 +63,12 @@ def registry() -> tuple[Spec, ...]:
     in feature order. Read when called, never at import: a feature's permissions module
     imports this one. A permission two of them list is an error naming both."""
     core = {spec.permission: spec for spec in PERMISSIONS}
-    found = collect(core, "permissions", "PERMISSIONS", key=lambda spec: spec.permission)
+    found = collect(
+        core,
+        "permissions",
+        "PERMISSIONS",
+        items=lambda specs: ((spec.permission, spec) for spec in specs),
+    )
     return tuple(found.values())
 
 

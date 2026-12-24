@@ -10,6 +10,7 @@ project's do, so `fstack update` never has to merge into the registries:
 - `outputs.py` with OUTPUTS: typed prompts (`app.llm.output.registered()`)
 - `tools.py` with TOOLS: tools a model may call (`app.services.tools.registered()`)
 - `permissions.py` with PERMISSIONS: what a role may do (`app.core.permissions.registry()`)
+- `settings.py` with a `Settings`: env vars of its own (`app.core.config.feature_settings()`)
 - `prompts.py` with `used_by(db, key)`: what of it runs on each prompt
   (`app.services.prompts.used_by()`)
 - `keys.py` with `holder`, `resume` and `signed_in`: who a key other than the owner's is
@@ -24,7 +25,7 @@ import functools
 import importlib
 import importlib.util
 import pkgutil
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from types import ModuleType
 from typing import Any
 
@@ -58,11 +59,11 @@ def collect(
     attr: str,
     *,
     optional: bool = False,
-    key: Callable[[Any], str] | None = None,
+    items: Callable[[Any], Iterable[tuple[str, Any]]] = lambda found: found.items(),
 ) -> dict[str, Any]:
     """A copy of `core` with the `attr` of every feature's `part` module merged in, in feature
-    order: a dict, or with `key` a sequence whose items `key` names. A key that two of them
-    define, or one of them and `core`, is an error naming both: one feature never silently
+    order: a dict, or anything else that `items` reads as (key, value) pairs. A key that two of
+    them define, or one of them and `core`, is an error naming both: one feature never silently
     replaces another's job kind or schema. So is a module without `attr` (unless `optional`), a
     misspelt name say, and one still being imported: something it imports reads this registry
     while it loads (an import cycle)."""
@@ -78,8 +79,7 @@ def collect(
             raise RuntimeError(
                 f"{module.__name__} has no {attr}: a feature's {part} module lists them."
             )
-        found = getattr(module, attr, {})
-        for name, value in found.items() if key is None else ((key(i), i) for i in found):
+        for name, value in items(getattr(module, attr, {})):
             if name in merged:
                 raise RuntimeError(
                     f"{attr} key {str(name)!r} is in both {owners[name]} and {module.__name__}:"

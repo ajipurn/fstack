@@ -1,7 +1,7 @@
 """Features (app/core/discover.py): a feature is a package in app/features whose modules plug
-into the registries: routes, uploads, tables, job handlers, outputs, tools, permissions, what
-runs on prompts and who a key is. These tests build features in a temporary folder, and
-import a project's own in fresh interpreters."""
+into the registries: routes, uploads, tables, job handlers, outputs, tools, permissions,
+settings, what runs on prompts and who a key is. These tests build features in a temporary
+folder, and import a project's own in fresh interpreters."""
 
 import importlib
 import importlib.util
@@ -19,11 +19,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.api import modules as api_modules
 from app.api.router import api_router
 from app.api.routes import uploads
 from app.core import discover, permissions
+from app.core.config import FeatureSettings, feature_settings, get_settings
 from app.core.exceptions import Unprocessable
 from app.core.security import COOKIE, digest, new_token
 from app.core.utils import stamp
@@ -46,6 +48,7 @@ PARTS = (
     "outputs",
     "tools",
     "permissions",
+    "settings",
     "prompts",
     "keys",
 )
@@ -157,6 +160,16 @@ TOOLS = """
 
     TOOLS = {"demo_echo": AppTool("demo_echo", "Says the text back.", EchoArgs, echo)}
 """
+SETTINGS = """
+    from pydantic import Field
+
+    from app.core.config import FeatureSettings
+
+
+    class Settings(FeatureSettings):
+        demo_greeting: str = "hello"
+        demo_limit: int = Field(default=3, ge=1)
+"""
 # What of the feature runs on a prompt, by the prompt's key: its users, as the Prompts pages
 # name and link them.
 PROMPTS = """
@@ -179,6 +192,7 @@ DEMO = {
     "outputs": OUTPUTS,
     "tools": TOOLS,
     "permissions": PERMISSIONS,
+    "settings": SETTINGS,
     "prompts": PROMPTS,
 }
 
@@ -254,6 +268,7 @@ def test_without_features_every_registry_is_the_core_one(plug: Plug) -> None:
     assert output.registered() == outputs.OUTPUTS
     assert tools.registered() == tools.TOOLS
     assert permissions.registry() == permissions.PERMISSIONS
+    assert feature_settings() == ()
     assert prompts.finders() == ()
     assert auth.keyring() is None
 
@@ -306,6 +321,7 @@ def test_a_feature_never_replaces_what_the_core_has(plug: Plug) -> None:
                 "outputs": OUTPUTS.replace('"demo_echo"', '"summarize"'),
                 "tools": TOOLS.replace('"demo_echo"', '"current_time"'),
                 "permissions": PERMISSIONS.replace('"demo.view"', '"prompts.view"'),
+                "settings": SETTINGS.replace("demo_limit", "session_hours"),
             }
         }
     )
@@ -314,6 +330,7 @@ def test_a_feature_never_replaces_what_the_core_has(plug: Plug) -> None:
         (output.registered, "summarize", "OUTPUTS"),
         (tools.registered, "current_time", "TOOLS"),
         (permissions.registry, "prompts.view", "PERMISSIONS"),
+        (feature_settings, "session_hours", "Settings"),
     ]:
         with pytest.raises(RuntimeError, match=rf"'{key}' is in both the core {attr} and app\.f"):
             read()
@@ -323,6 +340,7 @@ def test_a_feature_without_its_registry_fails_loudly(plug: Plug) -> None:
     misspelt = {
         "handlers": "HANDLER = {}",
         "permissions": "PERMISSION = ()",
+        "settings": "SETTINGS = {}",
         "prompts": "USED = {}",
         "keys": "def holder(db, key):\n    return None\n",
     }
@@ -331,6 +349,8 @@ def test_a_feature_without_its_registry_fails_loudly(plug: Plug) -> None:
         handlers.registered()
     with pytest.raises(RuntimeError, match=r"app.features.a.permissions has no PERMISSIONS"):
         permissions.registry()
+    with pytest.raises(RuntimeError, match=r"app.features.a.settings has no Settings"):
+        feature_settings()
     with pytest.raises(RuntimeError, match=r"app.features.a.prompts has no used_by"):
         prompts.finders()
     with pytest.raises(RuntimeError, match=r"app.features.a.keys has no resume, signed_in"):
@@ -389,6 +409,60 @@ def test_what_features_run_on_a_prompt_is_listed_and_keeps_it(
     }
     assert client.get("/api/prompts/summarize").status_code == 200
     assert client.delete("/api/prompts/rewrite").status_code == 204
+
+
+# ── settings ─────────────────────────────────────────────────────────────────
+
+
+def demo_settings() -> FeatureSettings:
+    """The demo feature's settings, as its own code reads them."""
+    return get_settings().feature(importlib.import_module("app.features.demo.settings").Settings)
+
+
+def test_a_features_settings_are_read_where_the_cores_are(
+    plug: Plug, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """APP_ variables, the environment's over backend/.env's, and one cache for them all."""
+    env = tmp_path / ".env"
+    env.write_text("APP_DEMO_GREETING=from the file\nAPP_DEMO_LIMIT=5\n", encoding="utf-8")
+    monkeypatch.setitem(FeatureSettings.model_config, "env_file", env)
+    monkeypatch.setenv("APP_DEMO_LIMIT", "7")
+    plug({"demo": {"settings": SETTINGS}})
+    assert demo_settings().model_dump() == {"demo_greeting": "from the file", "demo_limit": 7}
+    assert feature_settings() == (demo_settings(),)
+    monkeypatch.setenv("APP_DEMO_LIMIT", "8")
+    assert demo_settings().model_dump()["demo_limit"] == 7  # read once
+    get_settings.cache_clear()
+    assert demo_settings().model_dump()["demo_limit"] == 8
+
+
+def test_a_features_setting_that_doesnt_fit_stops_the_api(
+    plug: Plug, database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.main import create_app
+
+    plug({"demo": {"settings": SETTINGS}})
+    monkeypatch.setenv("APP_DEMO_LIMIT", "0")
+    with pytest.raises(ValidationError, match="demo_limit"):
+        create_app(database)
+
+
+@pytest.mark.parametrize("base", ["object", "BaseModel"])
+def test_a_settings_module_that_holds_something_else_is_named(plug: Plug, base: str) -> None:
+    """A feature's own settings.py from before the app read them: any class called Settings."""
+    source = f"from pydantic import BaseModel\n\n\nclass Settings({base}):\n    size: int = 1\n"
+    plug({"a": {"settings": source}})
+    with pytest.raises(RuntimeError, match=r"app.features.a.settings has no Settings\(Feat"):
+        feature_settings()
+
+
+def test_a_setting_two_features_define_stops_the_api_naming_both(plug: Plug, database: str) -> None:
+    from app.main import create_app
+
+    plug({"a": {"settings": SETTINGS}, "b": {"settings": SETTINGS}})
+    twice = r"'demo_greeting' is in both app.features.a.settings and app.features.b.settings"
+    with pytest.raises(RuntimeError, match=twice):
+        create_app(database)
 
 
 # ── routes and permissions ───────────────────────────────────────────────────
@@ -586,6 +660,7 @@ from fastapi.routing import iter_route_contexts
 import app.main
 import app.workers.worker
 from app.api.router import api_router
+from app.core.config import feature_settings
 from app.core.permissions import registry
 from app.db.tables import metadata
 from app.llm.output import registered as outputs
@@ -607,6 +682,7 @@ print(json.dumps({
     "outputs": sorted(outputs()),
     "tools": sorted(tools()),
     "permissions": [spec.permission for spec in registry()],
+    "settings": [name for found in feature_settings() for name in type(found).model_fields],
     "own": {
         "paths": paths(router.routes) if router else [],
         "tables": [value.name for value in vars(module).values() if isinstance(value, sa.Table)],
@@ -615,6 +691,7 @@ print(json.dumps({
         "outputs": sorted(getattr(module, "OUTPUTS", {})),
         "tools": sorted(getattr(module, "TOOLS", {})),
         "permissions": [spec.permission for spec in getattr(module, "PERMISSIONS", ())],
+        "settings": list(module.Settings.model_fields) if first.endswith(".settings") else [],
     },
 }))
 """
@@ -643,7 +720,7 @@ def fresh(firsts: list[str], folder: str = "") -> dict[str, dict]:
 def assert_joined(first: str, report: dict) -> None:
     """The module imported first still joined every registry it plugs into."""
     own = report["own"]
-    for key in ("paths", "tables", "handlers", "checks", "outputs", "tools", "permissions"):
+    for key in own:
         assert set(own[key]) <= set(report[key]), f"{first}: {key} {own[key]} not registered"
 
 
@@ -672,3 +749,4 @@ def test_features_imported_first_still_join_their_registries(tmp_path: Path) -> 
         assert "demo_echo" in report["outputs"] and "demo_echo" in report["tools"]
         demo = [permission for permission in report["permissions"] if permission[:5] == "demo."]
         assert demo == ["demo.view", "demo.edit"]
+        assert {"demo_greeting", "demo_limit"} <= set(report["settings"])

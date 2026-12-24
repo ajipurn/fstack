@@ -6,6 +6,9 @@ import type { Tab } from "./NavTabs";
 /** A page under Configure: its item in Configure's list and its route, from one entry. */
 export type ConfigurePage = { to: string; label: string; icon: ReactNode; lazy: RouteObject["lazy"] };
 
+/** A core page of the main navigation, by the name `hide` gives it. */
+export type CorePage = "overview" | "playground" | "prompts" | "usage";
+
 /**
  * A feature that plugs into the dashboard without editing it: `src/features/<name>/module.ts`
  * default-exports one (`export default { … } satisfies Module`). Keep it tiny, it loads with
@@ -24,6 +27,13 @@ export type Module = {
   /** What its pages need, by path (`{ "/widgets": ["widgets.view"] }`, see app/access.ts): a
    *  role without one of them doesn't see the page. The API's own routes decide regardless. */
   access?: Record<string, Permission[]>;
+  /** The page the dashboard opens on instead of Overview, by its path ("/widgets"): "/" goes
+   *  there, or for a role that can't open it to the first page that it can. Its tab comes
+   *  first, and Overview moves to /overview. One module at most has a `home`. */
+  home?: `/${string}`;
+  /** Core pages to take out of the navigation. Their paths still open, as other pages link to
+   *  them (Overview's doesn't: nothing does); what a role may open is `access`'s to say. */
+  hide?: CorePage[];
 };
 
 const found = import.meta.glob<Module>("../features/*/module.ts", { eager: true, import: "default" });
@@ -37,6 +47,8 @@ export const MODULE_ROUTES = MODULES.flatMap((module) => module.routes ?? []);
 export const MODULE_TABS = MODULES.flatMap((module) => module.tabs ?? []);
 export const MODULE_CONFIGURE = MODULES.flatMap((module) => module.configure ?? []);
 export const MODULE_ACCESS: Record<string, Permission[]> = Object.assign({}, ...MODULES.map((module) => module.access ?? {}));
+export const MODULE_HOME = MODULES.find((module) => module.home)?.home;
+export const MODULE_HIDDEN = MODULES.flatMap((module) => module.hide ?? []);
 
 /** `tabs` with `extra` (the modules' tabs) right after the tab to `after`; without one, just
  *  before the first Settings tab, or at the end without that. The rest keep their order, and

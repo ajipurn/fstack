@@ -1,4 +1,5 @@
 import type { Permission } from "../lib/types";
+import { OVERVIEW } from "./home";
 import { MODULE_ACCESS } from "./modules";
 
 /**
@@ -8,7 +9,7 @@ import { MODULE_ACCESS } from "./modules";
  * role can't open this page" in its place. Modules list their own pages' needs in `access`.
  */
 export const PAGE_ACCESS: Record<string, Permission[]> = {
-  "/": ["usage.view"], // Overview shows Usage's figures and calls
+  ...(OVERVIEW && { [OVERVIEW]: ["usage.view"] }), // it shows Usage's figures and calls
   "/playground": ["playground.use"],
   "/prompts": ["prompts.view"],
   "/usage": ["usage.view"],

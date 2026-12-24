@@ -7,7 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queryClient } from "../lib/query";
 import { signIn } from "../test/session";
 import { AppShell } from "./AppShell";
-import { MODULE_TABS } from "./modules";
+
+// The core's shell alone: what a project's modules add to it, open on or hide is home.test.tsx's.
+vi.mock("./modules", async (load) => ({ ...(await load<typeof import("./modules")>()), MODULE_TABS: [], MODULE_HOME: undefined, MODULE_HIDDEN: [] }));
 
 let root: Root;
 // What the API answers, by URL; anything else is an empty list.
@@ -77,9 +79,7 @@ it("starts a role on the first page it can open", async () => {
 it("opens every page for the owner's key", async () => {
   signIn();
   await open("/");
-  // Every module's tabs right after the Playground, then the rest of the core's.
-  const modules = MODULE_TABS.map((tab) => tab.label);
-  expect(tabs()).toEqual(["Overview", "Playground", ...modules, "Prompts", "Usage", "Configure"]);
+  expect(tabs()).toEqual(["Overview", "Playground", "Prompts", "Usage", "Configure"]);
   expect(document.querySelector('[aria-label^="Account menu, Owner"]')).toBeTruthy();
   expect(document.body.textContent).toContain("Overview page");
 });

@@ -25,7 +25,8 @@ import { glyph } from "../ui/icons";
 import { canOpen } from "./access";
 import { APP_NAME } from "./brand";
 import { BrandMark } from "./BrandMark";
-import { MODULE_TABS, withModuleTabs } from "./modules";
+import { OVERVIEW, projectTabs } from "./home";
+import { MODULE_HOME, MODULE_TABS, withModuleTabs } from "./modules";
 import { NavTabs, type Tab } from "./NavTabs";
 import { useLook } from "./look";
 import { useNavLayout } from "./navLayout";
@@ -60,8 +61,9 @@ const TABS: Tab[] = [
 ];
 
 // Modules' tabs (./modules.ts) go right after the Playground, beside the other tools; TABS
-// keep their order.
-const NAV = withModuleTabs(TABS, MODULE_TABS, "/playground");
+// keep their order. The core pages that modules hide go, and their `home` comes first
+// (./home.ts).
+const NAV = projectTabs(withModuleTabs(TABS, MODULE_TABS, "/playground"));
 const Lock = glyph(IconLock);
 
 /** Every tab's branch (`useBranch`), by its path. It calls the hook of every tab in NAV, in
@@ -217,14 +219,18 @@ function NoAccess() {
   );
 }
 
-/** The page, if the signed-in role can open it: the start ("/") goes on to the first page
- *  that it can, any other shows NoAccess. */
+/** The page, if the signed-in role can open it, else NoAccess. The start ("/") is Overview;
+ *  where a module says otherwise, or for a role that can't open Overview, it goes on to the
+ *  module's `home`, or to the first page that the role can open. */
 function Page({ pathname }: { pathname: string }) {
   const held = usePermissions();
   const { tabs } = useOpenPages();
-  if (canOpen(pathname, held)) return <Outlet />;
-  if (pathname === "/") return <Navigate to={tabs[0]?.to ?? "/configure"} replace />;
-  return <NoAccess />;
+  const opens = canOpen(pathname, held);
+  if (pathname === "/" && !(OVERVIEW === "/" && opens)) {
+    const home = MODULE_HOME && canOpen(MODULE_HOME, held) ? MODULE_HOME : tabs[0]?.to;
+    return <Navigate to={home ?? "/configure"} replace />;
+  }
+  return opens ? <Outlet /> : <NoAccess />;
 }
 
 export function AppShell() {

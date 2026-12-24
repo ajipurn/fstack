@@ -12,6 +12,10 @@ it("holds each src/features/<name>/module.ts and only what they list", () => {
   expect(MODULE_CONFIGURE).toEqual(MODULES.flatMap((module) => module.configure ?? []));
 });
 
+it("has one module at most that says where the dashboard opens", () => {
+  expect(MODULES.filter((module) => module.home).length).toBeLessThanOrEqual(1);
+});
+
 describe("withModuleTabs", () => {
   const tab = (to: string, group: string): Tab => ({ to, label: to, group });
   const tabs = [tab("/", "Workspace"), tab("/configure", "Settings"), tab("/help", "Support")];

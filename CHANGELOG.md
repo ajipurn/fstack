@@ -5,6 +5,21 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **A feature has settings of its own.** `backend/app/features/<f>/settings.py` holds a
+  `Settings(FeatureSettings)` whose fields are `APP_` variables, from the environment or
+  `backend/.env`, as the core's are. The feature reads them with
+  `get_settings().feature(Settings)`. Move yours there from `backend/app/core/config.py`, under
+  the same names, and `fstack update` has nothing of yours to merge in it. If a feature of yours
+  has a `settings.py` for something else, rename it: the API stops as it starts and names it.
+- **A project chooses its home page and hides core pages** without editing `router.tsx` or
+  `AppShell.tsx`. In a feature's `module.ts`, `home: "/widgets"` is where `/` goes instead of
+  Overview, and `hide: ["overview", "playground"]` takes core pages out of the navigation. A
+  project that sets neither opens on Overview as before.
+
 ## 0.16.2 — 2026-12-24
 
 ### fstack

@@ -1,11 +1,14 @@
-"""Settings. Every env var is a field here — never read os.environ elsewhere."""
+"""Settings. Every env var is a field here, or in the settings.py of the feature it belongs to
+(`FeatureSettings`) — never read os.environ elsewhere."""
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.core.discover import collect, parts
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -81,7 +84,45 @@ class Settings(BaseSettings):
         if problems:
             raise RuntimeError(" ".join(problems))
 
+    _features: dict[type, Any] = PrivateAttr(default_factory=dict)
+
+    def feature[S: FeatureSettings](self, kind: type[S]) -> S:
+        """A feature's own settings, `kind` being the class in its settings.py. Read once and
+        kept with these, so `get_settings.cache_clear()` rereads both."""
+        if kind not in self._features:
+            self._features[kind] = kind()
+        return self._features[kind]
+
+
+class FeatureSettings(BaseSettings):
+    """What the `Settings` of a feature's settings.py extends. Its fields are read as the
+    core's are: `widgets_url` is APP_WIDGETS_URL, from the environment or backend/.env."""
+
+    model_config = Settings.model_config
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def feature_settings() -> tuple[FeatureSettings, ...]:
+    """Every feature's settings, in feature order. A name that two of them define, or one of
+    them and the core, is an error naming both: they would read one variable. The API and the
+    worker call it as they start, so a value that doesn't fit stops them there, as the
+    core's do, and so does a settings module without a `Settings` of this kind."""
+    found = parts("settings")
+    for module in found:
+        kind = getattr(module, "Settings", None)
+        if not (isinstance(kind, type) and issubclass(kind, FeatureSettings)):
+            raise RuntimeError(
+                f"{module.__name__} has no Settings(FeatureSettings): a feature's settings"
+                " module holds its env vars."
+            )
+    collect(
+        Settings.model_fields,
+        "settings",
+        "Settings",
+        items=lambda kind: kind.model_fields.items(),
+    )
+    return tuple(get_settings().feature(module.Settings) for module in found)

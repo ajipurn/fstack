@@ -1,6 +1,9 @@
 import { createBrowserRouter, Navigate, redirect } from "react-router";
+import { OVERVIEW } from "./home";
 import { MODULE_CONFIGURE, MODULE_ROUTES } from "./modules";
 import { Root } from "./Root";
+
+const overview = async () => ({ Component: (await import("../features/overview/OverviewPage")).OverviewPage });
 
 // Each feature is its own chunk; the shell and kit load first. Modules' pages (./modules.ts)
 // lead each list, away from where yours go: routes on different paths match by how specific
@@ -14,7 +17,10 @@ export const router = createBrowserRouter([
     HydrateFallback: () => null,
     children: [
       ...MODULE_ROUTES,
-      { index: true, lazy: async () => ({ Component: (await import("../features/overview/OverviewPage")).OverviewPage }) },
+      // Overview is the start, unless a module opens the dashboard elsewhere (./home.ts): the
+      // shell then sends "/" on.
+      { index: true, ...(OVERVIEW === "/" ? { lazy: overview } : { element: null }) },
+      ...(OVERVIEW === "/overview" ? [{ path: "overview", lazy: overview }] : []),
       { path: "playground", lazy: async () => ({ Component: (await import("../features/playground/PlaygroundPage")).PlaygroundPage }) },
       // The Run page became the Playground: old links (and ?prompt=) land there.
       { path: "run", loader: ({ request }) => redirect(`/playground${new URL(request.url).search}`) },

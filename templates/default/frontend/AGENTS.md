@@ -143,7 +143,10 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   its ConfirmDialog is `tone="danger"`. Selects, inputs and SegmentedControls take the same
   `size` as the buttons beside them. Form grids are `gap-x-3 gap-y-4 items-start`.
 - The navigation's tabs are `TABS` in `app/AppShell.tsx`, with modules' tabs right after the
-  Playground (`app/modules.ts`). A tab's `useBranch`, a React hook, feeds its sidebar row
+  Playground (`app/modules.ts`). A module's `home` is the page the dashboard opens on instead of
+  Overview: its tab comes first, and Overview moves to `/overview`. A module's `hide` takes core
+  pages out of the navigation; their paths still open, except Overview's (`app/home.ts`). A
+  project sets both in a `module.ts` of its own, never in `TABS` or `app/router.tsx`. A tab's `useBranch`, a React hook, feeds its sidebar row
   (`Branch` in `app/sidebar.ts`): `count` is its badge, and `items`, even none yet, fold it
   open to "All …" (the page), the items, then `add`. Overview counts the running jobs, and
   Prompts folds open to each prompt and New prompt. The shell calls every tab's hook on every

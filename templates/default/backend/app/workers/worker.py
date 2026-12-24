@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Any
 
-from app.core.config import get_settings
+from app.core.config import feature_settings, get_settings
 from app.core.exceptions import AppError, Cancelled
 from app.core.utils import loads, stamp, uid
 from app.db.migrations import check_schema
@@ -188,8 +188,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     settings = get_settings()
     settings.require_safe_runtime()
-    # Features' job kinds, outputs and tools load now: a broken feature stops the worker, not
-    # its first job.
+    # Features' settings, job kinds, outputs and tools load now: a broken feature stops the
+    # worker, not its first job.
+    feature_settings()
     handlers.registered()
     output.registered()
     tools.registered()

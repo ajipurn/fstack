@@ -14,7 +14,7 @@ from app.api.deps import SAFE_METHODS
 from app.api.modules import body_limits, mount
 from app.api.router import api_router
 from app.core import permissions
-from app.core.config import get_settings
+from app.core.config import feature_settings, get_settings
 from app.core.exceptions import AppError
 from app.db.migrations import check_schema
 from app.llm import output
@@ -122,9 +122,10 @@ class OriginGuard:
 
 def create_app(database_url: str | None = None) -> FastAPI:
     settings = get_settings()
-    # Features' job kinds, outputs, tools, permissions, what runs on prompts and who a key
-    # is (app/features/<f>/) load now: a broken feature stops the API as it starts, not its
-    # first job, run or request.
+    # Features' settings, job kinds, outputs, tools, permissions, what runs on prompts and who
+    # a key is (app/features/<f>/) load now: a broken feature stops the API as it starts, not
+    # its first job, run or request.
+    feature_settings()
     handlers.registered()
     output.registered()
     tools.registered()

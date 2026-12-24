@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import type { RouteObject } from "react-router";
+import { matchRoutes, type RouteObject } from "react-router";
 import { expect, it } from "vitest";
+import { MODULE_HOME } from "./modules";
 import { router } from "./router";
 
 /** The paths of `routes`, an index route as "(index)", each of them once or more. */
@@ -21,6 +22,14 @@ it("uses each path once, modules' pages and Configure's included", () => {
   const configure = root.children?.find((route) => route.path === "configure");
   expect(paths(configure?.children)).toContain("providers");
   expect(repeated(configure?.children)).toEqual([]);
+});
+
+// "/" goes to a module's `home`, and a path that isn't a page goes to "/": it would never end.
+// A query or a hash would hide what the page needs from app/access.ts.
+it.runIf(MODULE_HOME)("opens on a page that there is", () => {
+  const page = matchRoutes(router.routes, MODULE_HOME!)?.at(-1)?.route;
+  expect(MODULE_HOME).toMatch(/^\/[^?#]+$/);
+  expect(page?.path).not.toBe("*");
 });
 
 it("sends the old Run page, and the prompt it was asked for, to the Playground", async () => {
