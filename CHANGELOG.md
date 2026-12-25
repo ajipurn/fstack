@@ -19,6 +19,14 @@ or template changes a project has to act on (a migration, a new dependency, a
   a price edited on the Models page meanwhile waited for them all. pymysql batches an
   `executemany` only when `VALUES` holds nothing but placeholders, and this one had a fixed
   value: if a batch of yours has one, pass that value in every row.
+- **The API keeps answering when a hundred requests arrive at once.** A request took its
+  database connection before it had a thread to run on. With enough of them, every thread
+  waited for a connection and every connection for a thread: nothing was answered for 30
+  seconds, then came 500s. A request now takes its connection with its first SQL statement. A
+  `def` route of yours with both `db: DB` and a return type still holds one while FastAPI
+  checks the answer: open `with transaction(url, write=False) as db:` inside it instead, as
+  `backend/app/api/routes/models.py` does. If code of yours builds a `Connection(...)`, use
+  `transaction()` there.
 
 ## 0.17.0 — 2026-12-24
 
