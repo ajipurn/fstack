@@ -5,6 +5,16 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased (minor)
+
+### Template (default)
+
+- **Overview's Background jobs open faster in a workspace with many jobs.** Core revision 0023
+  indexes `trans_jobs.created_at`, which the list sorts by: without it MySQL read every job,
+  with its payload and result, each time an open Overview asked for the newest 25. With 100,000
+  jobs on MySQL's default 128 MB buffer pool, that request went from 713 ms to 24 ms. After
+  `fstack update`, run `uv run tasks.py migrate`.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)

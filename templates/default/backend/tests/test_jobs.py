@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.exceptions import Cancelled, Conflict, Unprocessable
-from app.db.session import transaction
+from app.db.session import Connection, transaction
 from app.services import audit, jobs
 from app.workers import handlers, worker
 from app.workers.handlers import JobContext
@@ -458,6 +458,34 @@ def test_jobs_page_with_an_offset_and_say_how_many(
     assert [j["id"] for j in listed["jobs"]] == [ids[2], ids[1]]
     assert listed["total"] == 4
     assert len(client.get("/api/jobs").json()["jobs"]) == 4
+
+
+def test_the_newest_jobs_are_read_without_sorting_every_job(
+    any_database: str, steps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every open Overview asks for them again and again, and a sort reads the whole table,
+    payloads and results included."""
+    plans: list[str] = []
+    execute = Connection.execute
+
+    def explained(self: Connection, sql: str, values=()):
+        explain = "EXPLAIN QUERY PLAN" if self.dialect == "sqlite" else "EXPLAIN"
+        plan = execute(self, f"{explain} {sql}", values).fetchall()
+        plans.append(str([dict(row) for row in plan]))
+        return execute(self, sql, values)
+
+    with transaction(any_database) as db:
+        for _ in range(200):
+            # MySQL sorts a table of a few pages whatever its indexes: give these some size.
+            jobs.enqueue(db, KIND, {"text": "x" * 8000})
+    with transaction(any_database) as db:
+        if db.dialect == "mysql":
+            db.execute("ANALYZE TABLE trans_jobs").fetchall()
+        monkeypatch.setattr(Connection, "execute", explained)
+        assert len(jobs.recent(db, 25)) == 25
+    assert plans
+    for plan in plans:
+        assert "filesort" not in plan and "TEMP B-TREE" not in plan, plan
 
 
 def test_the_status_counts_each_live_workers_slots(client: TestClient, database: str) -> None:
