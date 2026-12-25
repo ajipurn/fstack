@@ -240,6 +240,23 @@ def test_a_prompt_sent_once_isnt_cached(monkeypatch: pytest.MonkeyPatch) -> None
     assert "cache_control" not in json.dumps(sent)
 
 
+@pytest.mark.parametrize(
+    ("base_url", "kept"),
+    [
+        ("https://api.anthropic.com", True),
+        ("https://res-1.services.ai.azure.com/anthropic", True),
+        ("https://gateway.test/anthropic", False),
+    ],
+)
+def test_only_claude_itself_is_asked_to_cache(
+    monkeypatch: pytest.MonkeyPatch, base_url: str, kept: bool
+) -> None:
+    """Another server that speaks this API may refuse a field it doesn't know."""
+    sent = through(monkeypatch, message({"type": "text", "text": "ok"}))
+    Messages(spec(base_url=base_url)).send("sys", TURNS, [TOOL])
+    assert ("cache_control" in json.dumps(sent)) is kept
+
+
 def test_each_request_of_a_conversation_starts_with_what_the_last_one_cached(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
