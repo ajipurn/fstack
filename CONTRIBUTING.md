@@ -41,8 +41,8 @@ checked out.
 3. Make sure `uv run pytest` passes. It renders every template and fails on leftover
    starter tokens, and on a file that imports a feature it isn't part of
    (`feature_imports` in `tests/template_rules.py`). CI runs it on Linux and Windows, and
-   builds and checks a new project from the default template: with every feature on both,
-   and on Linux with none, with each feature alone, and with its backend and its frontend
+   builds and checks a new project from the default template: on both with its backend and
+   its frontend alone, and on Linux with every feature, with none, and with each feature
    alone.
    - Windows has no file modes or easy symlinks: tests that need them use `@posix_only`.
    - Read and write text with `encoding="utf-8"` (and `newline="\n"` when writing): the
