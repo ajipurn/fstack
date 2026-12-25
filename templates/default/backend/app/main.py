@@ -1,3 +1,4 @@
+import hashlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -120,6 +121,55 @@ class OriginGuard:
         await self.app(scope, receive, send_with_headers)
 
 
+class Unchanged:
+    """Answers a GET with 304 and no body when its JSON is what the client has already. The
+    ETag is a hash of the body, and the dashboard sends it back (`request` in lib/api.ts): a
+    page that waits for a run asks for the same long answer every 1.5 s.
+
+    The route has run by then, so a 304 takes the same key and permissions as the body, and
+    its headers (X-Total-Count) are of now. A stream, a file, and a route with an ETag or a
+    Cache-Control of its own pass as they are."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "GET":
+            await self.app(scope, receive, send)
+            return
+
+        held = Headers(scope=scope).get("if-none-match", "")
+        start: Message | None = None
+
+        async def send_changed(message: Message) -> None:
+            nonlocal start
+            if message["type"] == "http.response.start":
+                headers = Headers(raw=message["headers"])
+                if (
+                    message["status"] == 200
+                    and headers.get("content-type") == "application/json"
+                    and "etag" not in headers
+                    and "cache-control" not in headers
+                ):
+                    start = message  # goes out with the body, which may turn it into a 304
+                    return
+            elif start is not None:
+                head, start = start, None
+                if not message.get("more_body"):
+                    body = message.get("body", b"")
+                    tag = f'"{hashlib.blake2b(body, digest_size=16).hexdigest()}"'
+                    headers = MutableHeaders(scope=head)
+                    headers["ETag"] = f"W/{tag}"  # weak, as nginx's gzip makes a strong one
+                    if tag in held:
+                        head["status"] = 304
+                        del headers["Content-Length"]
+                        message = {"type": "http.response.body"}
+                await send(head)
+            await send(message)
+
+        await self.app(scope, receive, send_changed)
+
+
 def create_app(database_url: str | None = None) -> FastAPI:
     settings = get_settings()
     # Features' settings, job kinds, outputs, tools, permissions, what runs on prompts and who
@@ -151,8 +201,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
     )
     app.state.database_url = database_url or settings.database_url
 
-    # Added first, so it runs inside OriginGuard and a 413 gets the same headers.
+    # Added first, so they run inside OriginGuard: a 413 and a 304 get the same headers.
     app.add_middleware(BodyLimit, limits=body_limits())
+    app.add_middleware(Unchanged)
     app.add_middleware(OriginGuard)
 
     @app.exception_handler(AppError)

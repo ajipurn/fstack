@@ -14,11 +14,13 @@ def list_jobs(
     _: Actor,
     limit: int = Query(default=30, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    brief: bool = False,
 ):
-    """The worker, and the jobs newest first: `limit` from `offset` of `total`."""
+    """The worker, and the jobs newest first: `limit` from `offset` of `total`. `brief` leaves
+    out each job's `payload`, `result` and `lease_until`."""
     return {
         "worker": jobs.worker_status(db),
-        "jobs": jobs.recent(db, limit, offset),
+        "jobs": jobs.recent(db, limit, offset, brief=brief),
         "total": jobs.count(db),
     }
 

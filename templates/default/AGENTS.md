@@ -72,6 +72,10 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   or without a feature that gives people keys. The dashboard hides what a role can't do with
   `useCan(...)` (`app/session.ts`) and the pages it can't open with `app/access.ts`; the API
   decides either way.
+- A GET that answers JSON gets an `ETag`, a hash of its body, and answers 304 without the body
+  to a client that has it (`Unchanged` in `app/main.py`, and `lib/api.ts` in the dashboard).
+  Keep what moves by itself (a clock, a lease) out of an answer that a page polls: with it,
+  every poll brings the whole answer again.
 - New env vars become `Settings` fields (`APP_` prefix), a feature's in its own `settings.py`
   (see Features) — never read `os.environ` elsewhere.
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider

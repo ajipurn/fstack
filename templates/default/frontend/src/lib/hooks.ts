@@ -10,6 +10,7 @@ import type {
   DayRange,
   Health,
   Job,
+  ListedJob,
   LlmCall,
   LlmCallDetail,
   ModelsResponse,
@@ -99,12 +100,15 @@ export const useModels = (catalog: string, q: string, deleted = false) =>
       get<ModelsResponse>(`/models?${new URLSearchParams({ catalog, q, limit: "5000", ...(deleted ? { deleted: "true" } : {}) })}`),
     placeholderData: (previous) => previous,
   });
-/** The worker, and a page of background jobs newest first (`limit` from `offset` of `total`). */
+/** The worker, and a page of background jobs newest first (`limit` from `offset` of `total`),
+ *  each without its payload and result (`GET /jobs/{id}` has them). */
 export const useJobs = (page: { limit: number; offset: number } = { limit: 30, offset: 0 }) =>
   useQuery({
     queryKey: [...keys.jobs, page],
     queryFn: () =>
-      get<{ worker: WorkerStatus; jobs: Job[]; total: number }>(`/jobs?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset) })}`),
+      get<{ worker: WorkerStatus; jobs: ListedJob[]; total: number }>(
+        `/jobs?${new URLSearchParams({ limit: String(page.limit), offset: String(page.offset), brief: "true" })}`,
+      ),
     placeholderData: (previous) => previous,
     refetchInterval: (query) =>
       query.state.data?.jobs.some((j) => j.status === "queued" || j.status === "running" || j.stopping) ? 1500 : 15_000,

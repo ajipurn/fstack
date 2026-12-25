@@ -5,6 +5,19 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **A page that waits for a run no longer downloads all of it again every 1.5 seconds.** While
+  an agent, a flow, an eval or a job has nothing new, the API answers with a 304 and no body, and
+  the dashboard keeps what it has. When something did change, the whole answer comes, as before.
+  Any client can have this: each JSON answer to a GET now carries an `ETag`, to send back as
+  `If-None-Match`. A client that doesn't gets the answers it always got.
+- **Overview's list of jobs comes without each job's `payload` and `result`**, which it never
+  showed. `GET /api/jobs` still has them, and `?brief=true` leaves them out, as `useJobs` now
+  does: a page of yours that read them from it asks for `GET /api/jobs/{id}`.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)

@@ -460,6 +460,24 @@ def test_jobs_page_with_an_offset_and_say_how_many(
     assert len(client.get("/api/jobs").json()["jobs"]) == 4
 
 
+def test_a_brief_list_stays_the_same_through_a_heartbeat(
+    client: TestClient, database: str, steps
+) -> None:
+    """A page that waits for a job polls it: without what no list shows, and nothing in it
+    moves while the job does nothing new."""
+    job_id = enqueue(database)
+    _, token = claim(database)
+    whole, brief = client.get("/api/jobs"), client.get("/api/jobs?brief=true")
+    [job], [short] = whole.json()["jobs"], brief.json()["jobs"]
+    assert job["payload"] == {"n": 1} and job["lease_until"] > time.time()
+    assert short == {k: v for k, v in job.items() if k not in ("payload", "result", "lease_until")}
+    time.sleep(0.01)
+    with transaction(database) as db:
+        assert jobs.heartbeat(db, job_id, token)
+    assert client.get("/api/jobs").content != whole.content
+    assert client.get("/api/jobs?brief=true").content == brief.content
+
+
 def test_the_status_counts_each_live_workers_slots(client: TestClient, database: str) -> None:
     """A worker runs APP_WORKER_CONCURRENCY jobs at once: the status counts those, not
     processes, and drops a worker that stopped beating."""
