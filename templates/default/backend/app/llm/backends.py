@@ -185,6 +185,14 @@ class Provider(Protocol):
         ...
 
 
+def goes_on(turns: Sequence["Turn"], tools: Sequence["ToolDefinition"]) -> bool:
+    """Whether the next request will likely start with this one: a conversation past its
+    first message, or one whose tools' results come back. Claude caches a prompt only when
+    asked, and storing one costs a quarter more than reading it once, so a prompt sent once
+    asks for nothing."""
+    return bool(tools) or len(turns) > 1
+
+
 def provider(spec: ModelSpec) -> Provider:
     if spec.kind == "openai" and spec.protocol == "responses":
         from app.llm.providers.openai_responses import Responses

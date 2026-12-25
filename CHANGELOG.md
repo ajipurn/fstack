@@ -39,6 +39,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   span the session ever had on each frame, though only the clock moves. At 50 turns the page
   went from about 9 to 48 frames a second, and typing in the chat box no longer lags as much. A
   session of 200 turns is still slow. Nothing looks different.
+- **Long agent sessions on Claude cost far less.** Every model turn sent the whole conversation
+  again, and Claude read it again at full price: it caches a prompt only when asked, and
+  nothing asked. Agents and the Playground now ask, on Anthropic, Foundry and Bedrock, for a
+  conversation that goes on. A prompt that is sent once is sent as before, and so is
+  everything to another server that speaks Anthropic's API.
 
 ## 0.17.0 — 2026-12-24
 
