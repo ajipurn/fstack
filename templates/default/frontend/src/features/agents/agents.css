@@ -90,6 +90,13 @@
 .session-timeline {
   margin-bottom: calc(var(--spacing) * 3);
 }
+/* pui's timeline writes the clock (`--now`) on the whole plot every frame, which restyles every
+   span of a long session. A live session's spans have ended, so their row reads a clock past
+   every end instead. Not while one still runs, nor in a replay (it has a slider), where a drag
+   back cuts spans at the clock. Can go once pui gives the clock only to what moves. */
+.session-timeline:not(:has([role="slider"])) [role="group"]:not(:has([data-state="active"])) {
+  --now: 1e9;
+}
 
 /* An agent run as a page's main column: the column's width, not the block's 720px. */
 section.agent-run {
