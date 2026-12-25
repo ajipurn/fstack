@@ -15,8 +15,15 @@ async function fetchSession(): Promise<Session | null> {
   }
 }
 
-/** Who is signed in. `main.tsx` asks before the first render, while the page's chunk loads. */
-export const sessionQuery = queryOptions({ queryKey: keys.session, queryFn: fetchSession, staleTime: Infinity, retry: false });
+/** Who is signed in. `main.tsx` asks before the first render, while the page's chunk loads.
+ *  Only the API can say that nobody is: until it answers, this asks again. */
+export const sessionQuery = queryOptions({
+  queryKey: keys.session,
+  queryFn: fetchSession,
+  staleTime: Infinity,
+  retry: true,
+  retryDelay: 2000,
+});
 
 export function clearSession() {
   setCsrf("");

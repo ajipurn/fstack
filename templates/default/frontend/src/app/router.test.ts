@@ -4,6 +4,8 @@ import { expect, it } from "vitest";
 import { MODULE_HOME } from "./modules";
 import { router } from "./router";
 
+const pages = router.routes[0].children![0];
+
 /** The paths of `routes`, an index route as "(index)", each of them once or more. */
 function paths(routes: RouteObject[] = []): string[] {
   return routes.map((route) => (route.index ? "(index)" : (route.path ?? "(layout)")));
@@ -17,9 +19,8 @@ function repeated(routes: RouteObject[] = []): string[] {
 // A module's page on a path a core page or another module already uses would shadow it (or
 // be shadowed): two routes on one path match by position.
 it("uses each path once, modules' pages and Configure's included", () => {
-  const [root] = router.routes;
-  expect(repeated(root.children)).toEqual([]);
-  const configure = root.children?.find((route) => route.path === "configure");
+  expect(repeated(pages.children)).toEqual([]);
+  const configure = pages.children?.find((route) => route.path === "configure");
   expect(paths(configure?.children)).toContain("providers");
   expect(repeated(configure?.children)).toEqual([]);
 });
@@ -33,8 +34,7 @@ it.runIf(MODULE_HOME)("opens on a page that there is", () => {
 });
 
 it("sends the old Run page, and the prompt it was asked for, to the Playground", async () => {
-  const [root] = router.routes;
-  const run = root.children?.find((route) => route.path === "run");
+  const run = pages.children?.find((route) => route.path === "run");
   const loader = run?.loader as (args: { request: Request }) => Promise<Response> | Response;
   const response = await loader({ request: new Request("http://app.test/run?prompt=summarize") });
   expect(response.status).toBe(302);
