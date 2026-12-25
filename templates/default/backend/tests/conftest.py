@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import secrets
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
@@ -71,12 +72,20 @@ def keyring(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(auth, "keyring", lambda: keys)
 
 
+@pytest.fixture(scope="session")
+def migrated(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """An empty SQLite database at every head. Running every revision takes longer than most
+    tests, so it is done once, and `database` starts each test from a copy."""
+    path = tmp_path_factory.mktemp("migrated") / "test.db"
+    migrate(f"sqlite:///{path}")
+    return path
+
+
 @pytest.fixture()
-def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    url = f"sqlite:///{tmp_path / 'test.db'}"
+def database(migrated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    url = f"sqlite:///{shutil.copy(migrated, tmp_path / 'test.db')}"
     monkeypatch.setenv("APP_DATABASE_URL", url)
     get_settings.cache_clear()
-    migrate(url)
     with transaction(url) as db:
         prompts.sync_files(db, PROMPTS_DIR)
     yield url

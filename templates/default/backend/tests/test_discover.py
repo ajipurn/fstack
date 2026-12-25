@@ -213,6 +213,8 @@ def plug(tmp_path: Path) -> Iterator[Plug]:
     """`plug({feature: {part: source}})`: those are all the features discovery finds (the
     project's own are hidden, also one loaded already under the same name). Returns their
     folder, app/features while the test runs."""
+    # Importing app.main builds an app: done here, it is the project's, whichever test is first.
+    importlib.import_module("app.main")
     package = importlib.import_module(discover.PACKAGE)
     saved = package.__path__
     folder = tmp_path / "features"
