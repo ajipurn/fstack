@@ -179,11 +179,21 @@ def release(db: Connection, job_id: str, token: str) -> None:
 
 
 def expire_leases(db: Connection) -> int:
-    return db.execute(
-        "UPDATE trans_jobs SET status='interrupted', error=?, finished_at=?, lease_token=NULL,"
-        " lease_until=NULL WHERE status='running' AND lease_until <= ?",
-        (INTERRUPTED, stamp(), time.time()),
-    ).rowcount
+    """Looks without a lock first. An UPDATE that looks for them itself locks the running
+    jobs' rows, which on MySQL deadlocks with the slots that write those jobs' outcomes."""
+    now = time.time()
+    expired = db.execute(
+        "SELECT id FROM trans_jobs WHERE status='running' AND lease_until <= ?", (now,)
+    ).fetchall()
+    return sum(
+        db.execute(
+            "UPDATE trans_jobs SET status='interrupted', error=?, finished_at=?,"
+            " lease_token=NULL, lease_until=NULL"
+            " WHERE id=? AND status='running' AND lease_until <= ?",
+            (INTERRUPTED, stamp(), row["id"], now),
+        ).rowcount
+        for row in expired
+    )
 
 
 def claim(db: Connection) -> tuple[dict[str, Any], str] | None:

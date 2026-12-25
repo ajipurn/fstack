@@ -3,6 +3,8 @@
 
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
 
@@ -44,6 +46,31 @@ def claim(url: str) -> tuple[dict[str, Any], str]:
         claimed = jobs.claim(db)
     assert claimed
     return claimed
+
+
+@contextmanager
+def serving(url: str, slots: int) -> Iterator[None]:
+    """The worker, running until the block ends."""
+    stop = threading.Event()
+    serve = threading.Thread(target=worker.serve, args=(url, stop, slots))
+    serve.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        serve.join(10)
+        assert not serve.is_alive()
+
+
+def finished(url: str, ids: list[str]) -> list[str]:
+    """The jobs' statuses once none is queued or running, or after 10 seconds."""
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        statuses = [job(url, i)["status"] for i in ids]
+        if not {"queued", "running"} & set(statuses):
+            break
+        time.sleep(0.05)
+    return statuses
 
 
 # ── priority ─────────────────────────────────────────────────────────────────
@@ -531,3 +558,43 @@ def test_the_status_counts_each_live_workers_slots(client: TestClient, database:
         stop.set()
         presence.join()
     assert workers() == 2  # w-a took its heartbeat with it
+
+
+def test_a_worker_runs_as_many_jobs_at_once_as_it_has_slots(database: str, steps) -> None:
+    """Jobs mostly wait for a model. Each here ends only once all of them have started."""
+    together = threading.Barrier(6, timeout=10)
+    steps["run"] = lambda payload, ctx: {"place": together.wait()}
+    ids = [enqueue(database) for _ in range(6)]
+    with serving(database, slots=6):
+        assert finished(database, ids) == ["succeeded"] * 6
+
+
+def test_idle_slots_look_for_a_job_in_turn(
+    database: str, steps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """More slots don't ask the database more often."""
+    looks = []
+    claim = jobs.claim
+    monkeypatch.setattr(jobs, "claim", lambda db: looks.append(time.time()) or claim(db))
+    with serving(database, slots=16):
+        time.sleep(1.5)
+        assert 1 <= len(looks) <= 3  # one at once, then one a second
+        assert finished(database, [enqueue(database)]) == ["succeeded"]
+
+
+def test_looking_for_lost_jobs_never_waits_for_a_running_one(mysql_database: str, steps) -> None:
+    """A slot looks while the others write their jobs' outcomes. An UPDATE over all running
+    jobs waited for those rows, and could deadlock with them: the outcome was lost."""
+    enqueue(mysql_database)
+    enqueue(mysql_database)
+    writing, token = claim(mysql_database)
+    gone, _ = claim(mysql_database)
+    with transaction(mysql_database) as db:
+        db.execute("UPDATE trans_jobs SET lease_until=1 WHERE id=?", (gone["id"],))
+    with transaction(mysql_database) as slot, transaction(mysql_database) as other:
+        assert jobs.finish(slot, writing["id"], token, result={})
+        other.execute("SET SESSION innodb_lock_wait_timeout=1")
+        assert jobs.expire_leases(other) == 1
+        other.execute("SET SESSION innodb_lock_wait_timeout=DEFAULT")
+    assert job(mysql_database, writing["id"])["status"] == "succeeded"
+    assert job(mysql_database, gone["id"])["status"] == "interrupted"
