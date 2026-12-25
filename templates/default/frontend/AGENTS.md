@@ -152,6 +152,10 @@ Check that focus indicators stay visible inside dialogs and scrolling containers
   Prompts folds open to each prompt and New prompt. The shell calls every tab's hook on every
   render, whatever the role can open, so a hook gates what it fetches with `useCan`
   (`usePrompts(useCan("prompts.view"))`).
+- An outage ends without a reload. A query that polls stops for the API's 404, never for any
+  error (`isGone` in a feature's `hooks.ts`). Only a 401 means signed out: until the API
+  answers, `Root` waits. `app/PageError.tsx` stands in for a page that failed, inside the
+  shell, and loads the dashboard again if the page's files were what was missing.
 - The app's name lives in `src/app/brand.ts`. The logo (`BrandMark`) and the favicon
   (`vite.config.ts`) are drawn from `APP_NAME` and the accent: never hard-code either.
 - Workspace-wide preferences are `services/settings.py` keys with a default, read with

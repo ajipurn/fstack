@@ -5,11 +5,10 @@ import { Button, ButtonLink } from "@/components/pui/button/button";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useCan } from "../../app/session";
-import { ApiError } from "../../lib/api";
 import { ago, dateTime, tokens, usd } from "../../lib/format";
 import { Card, CopyButton, Empty, Morph, PageHeader, PageSkeleton, Skeleton } from "../../ui";
 import { DeleteSessionDialog } from "./DeleteSessionDialog";
-import { useAgent, useAgentSession, useCancelAgentRun, useResumeAgentRun } from "./hooks";
+import { isGone, useAgent, useAgentSession, useCancelAgentRun, useResumeAgentRun } from "./hooks";
 import { SessionStatusChip } from "./RunStatusChip";
 import { NEW_SESSION, sessionTimeline, sessionTrace, spansOf } from "./session";
 import { SessionChat } from "./SessionChat";
@@ -56,7 +55,7 @@ function SessionView({ agentId, sessionId }: { agentId: string; sessionId: strin
 
   const s = session.data ?? null;
   // Deleted elsewhere: its last data stays in the cache, but it is gone.
-  const gone = session.error instanceof ApiError && session.error.status === 404;
+  const gone = isGone(session.error);
   const trace = useMemo(() => (s ? sessionTrace(s) : []), [s]);
   const timeline = useMemo(() => (s ? sessionTimeline(s, trace) : null), [s, trace]);
   const spans = spansOf(trace);
