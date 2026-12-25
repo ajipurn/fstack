@@ -5,6 +5,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **A long agent session's page stays usable while the agent works.** Its timeline redrew every
+  span the session ever had on each frame, though only the clock moves. At 50 turns the page
+  went from about 9 to 48 frames a second, and typing in the chat box no longer lags as much. A
+  session of 200 turns is still slow. Nothing looks different.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)
