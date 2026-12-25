@@ -5,7 +5,7 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
-## Unreleased
+## 0.17.1 — 2026-12-25
 
 ### Template (default)
 
