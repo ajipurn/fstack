@@ -5,6 +5,18 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **The worker runs 16 jobs at once, not 2.** A job mostly waits for a model, so two long agent
+  turns held up everybody else's. A project's `backend/.env` still says
+  `APP_WORKER_CONCURRENCY=2`: delete that line to get the new default. Keep a lower number if
+  your own jobs work the CPU or hold much memory. Idle slots now take turns looking for a job,
+  so more of them don't ask the database more often.
+- **A finished job no longer loses its outcome to a deadlock on MySQL.** Looking for jobs
+  whose worker had gone locked the rows of all running ones.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)

@@ -73,12 +73,20 @@ class Progress:
 
 
 def process_one(database_url: str) -> bool:
-    with transaction(database_url) as db:
-        jobs.expire_leases(db)
-        claimed = jobs.claim(db)
+    claimed = _next(database_url)
     if not claimed:
         return False
-    job, token = claimed
+    _run(database_url, *claimed)
+    return True
+
+
+def _next(database_url: str) -> tuple[dict[str, Any], str] | None:
+    with transaction(database_url) as db:
+        jobs.expire_leases(db)
+        return jobs.claim(db)
+
+
+def _run(database_url: str, job: dict[str, Any], token: str) -> None:
     lost = threading.Event()
     done = threading.Event()
     progress = Progress(database_url, job["id"], token, lost)
@@ -118,7 +126,7 @@ def process_one(database_url: str) -> bool:
         beater.join(timeout=2)
     if result is FINISHED:  # the handler recorded it with its own rows
         log.info("job %s succeeded", job["id"])
-        return True
+        return
     finished = False
     if not lost.is_set():
         with transaction(database_url) as db:
@@ -133,21 +141,25 @@ def process_one(database_url: str) -> bool:
             )
     if finished:
         log.info("job %s %s", job["id"], status or ("failed" if error else "succeeded"))
-        return True
+        return
     log.warning("job %s lost its lease; result dropped", job["id"])
     with transaction(database_url) as db:  # cancelled meanwhile: this run has now stopped
         jobs.release(db, job["id"], token)
-    return True
 
 
-def _loop(database_url: str, stop: threading.Event) -> None:
+def _loop(database_url: str, stop: threading.Event, looking: threading.Lock) -> None:
     while not stop.is_set():
         try:
-            worked = process_one(database_url)
+            with looking:  # one idle slot looks for all: more slots don't ask more often
+                if stop.is_set():
+                    return
+                claimed = _next(database_url)
+                if not claimed:
+                    stop.wait(1)
+                    continue
+            _run(database_url, *claimed)
         except Exception:  # noqa: BLE001
             log.exception("worker iteration failed; lease expiry will recover")
-            worked = False
-        if not worked:
             stop.wait(1)
 
 
@@ -170,11 +182,12 @@ def _presence(database_url: str, worker_id: str, slots: int, stop: threading.Eve
 
 def serve(database_url: str, stop: threading.Event, concurrency: int) -> None:
     worker_id = uid()
+    looking = threading.Lock()
     threads = [
         threading.Thread(target=_presence, args=(database_url, worker_id, concurrency, stop))
     ]
     threads += [
-        threading.Thread(target=_loop, args=(database_url, stop), daemon=True)
+        threading.Thread(target=_loop, args=(database_url, stop, looking), daemon=True)
         for _ in range(concurrency)
     ]
     for thread in threads:
