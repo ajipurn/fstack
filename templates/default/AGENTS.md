@@ -32,6 +32,10 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `workers/` and `cli/` call services. Services never import `api` or FastAPI.
 - Services take `(db, actor, ...)`, never commit or roll back, and raise `core/exceptions`
   (`NotFound`, `Conflict`, `Unprocessable`, `ProviderError`…). One transaction per request.
+- A request never holds a connection while it waits for a thread: enough of them at once and
+  the API answers nobody. `db: DB` takes its connection with its first statement. FastAPI
+  checks a route's return type on another thread, so a `def` route that has one opens its own
+  `with transaction(url)` instead of taking `DB` (`routes/models.py`).
 - SQL is plain text with `?` placeholders through `db.session.Connection`; every `INSERT`
   lists its columns. Reserved words (`key`, `system`) are back-quoted.
 - Schema changes go through Alembic only (`uv run tasks.py revision "…"`), never `create_all`,

@@ -14,15 +14,22 @@ router = APIRouter(prefix="/api/models", tags=["models"])
 
 @router.get("", dependencies=[allowed()])
 def search(
-    db: DB, _: Actor, catalog: str = "", q: str = "", limit: int = 100, deleted: bool = False
+    url: DatabaseUrl,
+    _: Actor,
+    catalog: str = "",
+    q: str = "",
+    limit: int = 100,
+    deleted: bool = False,
 ) -> dict[str, Any]:
     # The page holds the whole catalog. With the return type pydantic writes its JSON, many
-    # times faster than FastAPI's own encoder, which untyped routes go through.
-    return {
-        "summary": pricing.catalog_summary(db),
-        "catalogs": pricing.list_catalogs(db),
-        "models": pricing.search_models(db, catalog, q, limit, deleted),
-    }
+    # times faster than FastAPI's own encoder, which untyped routes go through. FastAPI checks
+    # the answer on another thread, so the connection goes back before that.
+    with transaction(url, write=False) as db:
+        return {
+            "summary": pricing.catalog_summary(db),
+            "catalogs": pricing.list_catalogs(db),
+            "models": pricing.search_models(db, catalog, q, limit, deleted),
+        }
 
 
 @router.post("/delete", dependencies=[allowed(Permission.MODELS_MANAGE)])

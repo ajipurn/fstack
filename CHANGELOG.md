@@ -5,6 +5,19 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **The API keeps answering when a hundred requests arrive at once.** A request took its
+  database connection before it had a thread to run on. With enough of them, every thread
+  waited for a connection and every connection for a thread: nothing was answered for 30
+  seconds, then came 500s. A request now takes its connection with its first SQL statement. A
+  `def` route of yours with both `db: DB` and a return type still holds one while FastAPI
+  checks the answer: open `with transaction(url, write=False) as db:` inside it instead, as
+  `backend/app/api/routes/models.py` does. If code of yours builds a `Connection(...)`, use
+  `transaction()` there.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)

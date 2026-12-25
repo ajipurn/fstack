@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.utils import stamp
@@ -150,32 +151,29 @@ def test_a_breakdown_adds_up_calls_that_differ_elsewhere(any_database: str) -> N
     assert [r["calls"] for r in summary["by_capability"]] == [3]
 
 
-class Explained(Connection):
-    """A connection that also keeps MySQL's plan for each query that reads the ledger."""
-
-    def __init__(self, connection) -> None:
-        super().__init__(connection)
-        self.plans: list[dict] = []
-
-    def execute(self, sql, values=()):
-        if "FROM trans_llm_calls" in sql:
-            plan = super().execute(f"EXPLAIN {sql}", values).fetchall()
-            self.plans += [dict(row) for row in plan]
-        return super().execute(sql, values)
-
-
-def test_usage_figures_never_read_the_rows_themselves(mysql_database: str) -> None:
+def test_usage_figures_never_read_the_rows_themselves(
+    mysql_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A row can hold a whole request and answer: MySQL reads the index instead."""
+    plans: list[dict] = []
+    execute = Connection.execute
+
+    def explained(self: Connection, sql: str, values=()):
+        if "FROM trans_llm_calls" in sql:
+            plan = execute(self, f"EXPLAIN {sql}", values).fetchall()
+            plans.extend(dict(row) for row in plan)
+        return execute(self, sql, values)
+
     with transaction(mysql_database) as db:
         for _ in range(200):
             record(db)
     with transaction(mysql_database) as db:
         db.execute("ANALYZE TABLE trans_llm_calls").fetchall()
-        explained = Explained(db.connection)
+        monkeypatch.setattr(Connection, "execute", explained)
         for scope in ({}, {"provider_id": OPENAI["id"]}, {"capability": "text"}):
-            calls.summary(explained, 7, **scope)
-    assert explained.plans
-    for plan in explained.plans:
+            calls.summary(db, 7, **scope)
+    assert plans
+    for plan in plans:
         assert plan["key"] == "ix_llm_calls_usage" and "Using index" in plan["Extra"], plan
 
 

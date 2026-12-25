@@ -14,7 +14,10 @@ from typing import Any
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine, make_url
-from sqlalchemy.exc import IntegrityError  # noqa: F401  (re-exported for services)
+from sqlalchemy.exc import (
+    IntegrityError,  # noqa: F401  (re-exported for services)
+    ResourceClosedError,
+)
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
@@ -104,12 +107,31 @@ def statement(sql: str, values: Sequence[Any] = ()) -> tuple[Any, dict[str, Any]
 
 
 class Connection:
-    def __init__(self, connection: Any) -> None:
-        self.connection = connection
+    """Takes a connection from the pool with its first statement, on the thread that runs it.
+
+    A request goes from one worker thread to another. Holding a connection while it waits for
+    a thread locks the API up: the threads can all be waiting for a connection.
+    """
+
+    def __init__(self, engine: Engine, *, write: bool = True) -> None:
+        self._engine = engine
+        self._write = write
+        self._connection: Any = None
+        self._closed = False
 
     @property
     def dialect(self) -> str:
-        return self.connection.dialect.name
+        return self._engine.dialect.name
+
+    @property
+    def connection(self) -> Any:
+        if self._connection is None:
+            if self._closed:  # nobody would commit it, or give it back to the pool
+                raise ResourceClosedError("This Connection is closed")
+            self._connection = self._engine.connect()
+            if self.dialect == "sqlite":
+                self._connection.execute(text("BEGIN IMMEDIATE" if self._write else "BEGIN"))
+        return self._connection
 
     def execute(self, sql: str, values: Sequence[Any] = ()) -> Result:
         clause, params = statement(sql, values)
@@ -123,13 +145,17 @@ class Connection:
         self.connection.execute(clause, params)
 
     def commit(self) -> None:
-        self.connection.commit()
+        if self._connection is not None:
+            self._connection.commit()
 
     def rollback(self) -> None:
-        self.connection.rollback()
+        if self._connection is not None:
+            self._connection.rollback()
 
     def close(self) -> None:
-        self.connection.close()
+        self._closed = True
+        if self._connection is not None:
+            self._connection.close()
 
 
 def database_url(value: str | None = None) -> str:
@@ -143,10 +169,8 @@ def transaction(value: str | None = None, *, write: bool = True) -> Iterator[Con
     `write=False` is a hint for SQLite (deferred BEGIN, so readers never queue
     behind a writer); MySQL behaves the same either way.
     """
-    db = Connection(engine_for(database_url(value)).connect())
+    db = Connection(engine_for(database_url(value)), write=write)
     try:
-        if db.dialect == "sqlite":
-            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield db
         db.commit()
     except BaseException:
