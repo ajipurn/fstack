@@ -1,9 +1,14 @@
-import { createBrowserRouter, Navigate, redirect } from "react-router";
+import { createBrowserRouter, Navigate, redirect, type RouteObject } from "react-router";
 import { OVERVIEW } from "./home";
 import { MODULE_CONFIGURE, MODULE_ROUTES } from "./modules";
+import { PageError } from "./PageError";
 import { Root } from "./Root";
 
 const overview = async () => ({ Component: (await import("../features/overview/OverviewPage")).OverviewPage });
+
+/** The pages, under a route that shows in place of one that failed, inside the shell. A page
+ *  can't bring its own: the router doesn't draw it while the page's code is missing. */
+const pages = (children: RouteObject[]): RouteObject[] => [{ ErrorBoundary: PageError, children }];
 
 // Each feature is its own chunk; the shell and kit load first. Modules' pages (./modules.ts)
 // lead each list, away from where yours go: routes on different paths match by how specific
@@ -15,7 +20,7 @@ export const router = createBrowserRouter([
     // Nothing while the first page's chunk loads: the shell paints with it. A component, as
     // React Router takes `hydrateFallbackElement: null` for none and warns.
     HydrateFallback: () => null,
-    children: [
+    children: pages([
       ...MODULE_ROUTES,
       // Overview is the start, unless a module opens the dashboard elsewhere (./home.ts): the
       // shell then sends "/" on.
@@ -41,6 +46,6 @@ export const router = createBrowserRouter([
         ],
       },
       { path: "*", element: <Navigate to="/" replace /> },
-    ],
+    ]),
   },
 ]);

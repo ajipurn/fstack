@@ -54,6 +54,19 @@ or template changes a project has to act on (a migration, a new dependency, a
 - **An eval run ends almost four times sooner.** It asks for 16 answers at once, not 4. A
   provider that takes fewer still slows it down by its rate limit, as before.
 
+## 0.17.1 — 2026-12-25
+
+### Template (default)
+
+- **The dashboard recovers from an outage by itself.** Three pages stayed broken until a manual
+  reload once the API or the web server had been away for a few seconds. An agent's session
+  page, its chat too, now follows its run again. A dashboard opened meanwhile says that it waits
+  for the API, where it showed the sign-in page to someone who was signed in. A page whose files
+  didn't load, also because a new version replaced them, says so inside the shell and opens
+  once the server answers. `router.tsx` now holds the pages one level deeper, under the route
+  that shows this: a test of yours that reads `router.routes[0].children` finds them in
+  `router.routes[0].children[0].children`.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)

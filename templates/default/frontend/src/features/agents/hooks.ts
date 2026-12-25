@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, del, get, getPage, post, put } from "../../lib/api";
 import { notify } from "../../lib/notify";
 import { keys, queryClient } from "../../lib/query";
+import { pause } from "./chat";
 import type {
   Agent,
   AgentCreate,
@@ -48,14 +49,17 @@ export const useAgentSessions = (agentId: string, page: { limit: number; offset:
     placeholderData: (previous) => previous,
     refetchInterval: (query) => (query.state.data?.items.some((session) => moving(session.status)) ? 1500 : false),
   });
-/** Polled while its last turn is queued or running. */
+/** Deleted, maybe while its page was open. */
+export const isGone = (error: Error | null) => error instanceof ApiError && error.status === 404;
+
+/** Polled while its last turn is queued or running, through an outage too. */
 export const useAgentSession = (sessionId: string | null) =>
   useQuery({
     queryKey: agentKeys.agentSession(sessionId ?? ""),
     queryFn: () => get<AgentSession>(`/agent-sessions/${encodeURIComponent(sessionId ?? "")}`),
     enabled: !!sessionId,
-    retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 2,
-    refetchInterval: (query) => (!query.state.error && moving(query.state.data?.status) ? 1500 : false),
+    retry: (failures, error) => !isGone(error) && failures < 2,
+    refetchInterval: ({ state: { data, error } }) => (!isGone(error) && moving(data?.status) ? 1500 : false),
   });
 /** Polled while queued or running. A waiting run stays as it is until a person decides. */
 export const useAgentRun = (runId: string) =>
@@ -181,11 +185,19 @@ export async function sendToSession(sessionId: string, body: Input) {
   return run;
 }
 
-/** A run as it stands now (its session polls on its own while a run moves). */
+/** A run as it stands now (its session polls on its own while a run moves). In an outage it
+ * asks until the API answers: the run goes on meanwhile. Only the API's own no (4xx) rejects. */
 export async function readRun(runId: string, signal: AbortSignal) {
-  const run = await get<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}`, signal);
-  queryClient.setQueryData(agentKeys.agentRun(run.id), run);
-  return run;
+  for (;;) {
+    try {
+      const run = await get<AgentRunDetail>(`/agent-runs/${encodeURIComponent(runId)}`, signal);
+      queryClient.setQueryData(agentKeys.agentRun(run.id), run);
+      return run;
+    } catch (error) {
+      if (!(error instanceof ApiError) || (error.status >= 400 && error.status < 500)) throw error;
+      await pause(1500, signal);
+    }
+  }
 }
 
 /** A decision names the call it answers, the `approval_label` the person saw: once the run
