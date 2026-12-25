@@ -5,6 +5,13 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **An eval run ends almost four times sooner.** It asks for 16 answers at once, not 4. A
+  provider that takes fewer still slows it down by its rate limit, as before.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)
