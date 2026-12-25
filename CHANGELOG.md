@@ -51,6 +51,8 @@ or template changes a project has to act on (a migration, a new dependency, a
   so more of them don't ask the database more often.
 - **A finished job no longer loses its outcome to a deadlock on MySQL.** Looking for jobs
   whose worker had gone locked the rows of all running ones.
+- **An eval run ends almost four times sooner.** It asks for 16 answers at once, not 4. A
+  provider that takes fewer still slows it down by its rate limit, as before.
 
 ## 0.17.0 — 2026-12-24
 
