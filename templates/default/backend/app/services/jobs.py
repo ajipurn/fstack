@@ -99,13 +99,21 @@ def get(db: Connection, job_id: str) -> dict[str, Any]:
     return public(dict(row))
 
 
-def recent(db: Connection, limit: int = 30, offset: int = 0) -> list[dict[str, Any]]:
-    """Newest first, `limit` from `offset`."""
+def recent(
+    db: Connection, limit: int = 30, offset: int = 0, *, brief: bool = False
+) -> list[dict[str, Any]]:
+    """Newest first, `limit` from `offset`. `brief` leaves out what a list doesn't show: a
+    job's payload and result, as long as a model's input and answer, and the end of its lease,
+    which moves with every heartbeat."""
     rows = db.execute(
         "SELECT * FROM trans_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?",
         (max(1, min(limit, 200)), max(0, offset)),
     ).fetchall()
-    return [public(dict(r)) for r in rows]
+    jobs = [public(dict(r)) for r in rows]
+    if brief:
+        for job in jobs:
+            del job["payload"], job["result"], job["lease_until"]
+    return jobs
 
 
 def count(db: Connection) -> int:

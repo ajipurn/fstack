@@ -298,6 +298,9 @@ export type Job = {
   finished_at: string | null;
 };
 
+/** A job as `GET /jobs?brief=true` lists it. */
+export type ListedJob = Omit<Job, "payload" | "result">;
+
 /** `done` of `total` steps (null while the total isn't known) and a short note. */
 export type JobProgress = { done: number; total: number | null; message: string };
 

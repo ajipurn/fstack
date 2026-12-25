@@ -9,7 +9,23 @@ export const SIGNED_OUT = "app:signed-out";
 
 let csrf = "";
 export function setCsrf(token: string) {
+  if (token !== csrf) answers.clear(); // another session's
   csrf = token;
+}
+
+/**
+ * The last answer of each GET and its ETag, kept a minute past its last use. A page that waits
+ * for a run asks for the same long answer every 1.5 s, and while nothing changed the API
+ * answers 304 without a body. The browser can't do that by itself: API answers are no-store.
+ * Kept as text, so that each caller gets an object of its own.
+ */
+const answers = new Map<string, { tag: string; text: string; at: number }>();
+const KEPT_MS = 60_000; // the slowest poll comes every 15 s
+
+function keep(path: string, tag: string, text: string) {
+  const at = Date.now();
+  for (const [other, answer] of answers) if (at - answer.at > KEPT_MS) answers.delete(other);
+  answers.set(path, { tag, text, at });
 }
 
 export type Issue = { field: string; message: string };
@@ -60,6 +76,7 @@ async function request<T>(path: string, init: Init): Promise<{ payload: T; heade
   const method = init.method ?? "GET";
   const blob = init.body instanceof Blob ? init.body : null;
   const type = blob ? blob.type || "application/octet-stream" : "application/json";
+  const held = method === "GET" ? answers.get(path) : undefined;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -70,6 +87,7 @@ async function request<T>(path: string, init: Init): Promise<{ payload: T; heade
         Accept: "application/json",
         ...(init.body !== undefined ? { "Content-Type": type } : {}),
         ...(method !== "GET" ? { "X-CSRF-Token": csrf } : {}),
+        ...(held ? { "If-None-Match": held.tag } : {}),
       },
       body: init.body === undefined ? undefined : (blob ?? JSON.stringify(init.body)),
     });
@@ -78,7 +96,8 @@ async function request<T>(path: string, init: Init): Promise<{ payload: T; heade
     throw new ApiError(0, detailOf(null, 0));
   }
   if (response.status === 204) return { payload: undefined as T, headers: response.headers };
-  const text = await response.text();
+  const same = response.status === 304 ? held : undefined;
+  const text = same ? same.text : await response.text();
   let payload: unknown = null;
   if (text) {
     try {
@@ -88,7 +107,9 @@ async function request<T>(path: string, init: Init): Promise<{ payload: T; heade
       throw new ApiError(response.status, "The API returned something that isn’t JSON. Check the dev proxy.");
     }
   }
-  if (!response.ok) throw failure(path, response.status, payload);
+  if (!response.ok && !same) throw failure(path, response.status, payload);
+  const tag = response.headers.get("ETag");
+  if (method === "GET" && tag) keep(path, tag, text);
   return { payload: payload as T, headers: response.headers };
 }
 

@@ -4,10 +4,10 @@ import { DataTable, type DataTableColumn } from "@/components/pui/sortable-data-
 import { useCan } from "../../app/session";
 import { ago, count } from "../../lib/format";
 import { useCancelJob, useJobs, useRequeueJob } from "../../lib/hooks";
-import type { Job } from "../../lib/types";
+import type { ListedJob } from "../../lib/types";
 import { Chip, Meter, Morph, Panel, SectionHeader, TablePager, useColumnWidths, usePager, type Tone } from "../../ui";
 
-const TONE: Record<Job["status"], Tone> = {
+const TONE: Record<ListedJob["status"], Tone> = {
   queued: "neutral",
   running: "info",
   succeeded: "ok",
@@ -16,7 +16,7 @@ const TONE: Record<Job["status"], Tone> = {
   cancelled: "neutral",
 };
 
-const COLUMNS: DataTableColumn<Job>[] = [
+const COLUMNS: DataTableColumn<ListedJob>[] = [
   {
     key: "job",
     header: "Job",
@@ -65,7 +65,7 @@ export function JobsSection() {
 }
 
 /** Cancel a job that is queued or running, or run a finished one that didn't succeed again. */
-function JobActions({ job }: { job: Job }) {
+function JobActions({ job }: { job: ListedJob }) {
   const cancel = useCancelJob();
   const requeue = useRequeueJob();
   const canManage = useCan("jobs.manage");
@@ -95,7 +95,7 @@ function JobActions({ job }: { job: Job }) {
 }
 
 /** `done / total · message`, with a meter when the total is known. */
-function Progress({ job }: { job: Job }) {
+function Progress({ job }: { job: ListedJob }) {
   const progress = job.progress;
   if (!progress) return <span className="text-xs text-muted">{job.status === "running" ? "Started" : "—"}</span>;
   const steps = progress.total === null ? `${count(progress.done)} done` : `${count(progress.done)} / ${count(progress.total)}`;
