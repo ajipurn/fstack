@@ -1,10 +1,17 @@
 """Amazon Bedrock Converse (boto3), for every model Bedrock serves."""
 
+import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from app.llm import backends, errors
 from app.llm.backends import Answer, CalledTool, Delta, ModelSpec, ToolDefinition, Turn, Usage
+
+# After a block: Bedrock keeps the prompt up to it for five minutes from its last use, and
+# reads it back for a fraction of the price. It refuses the mark for a model without prompt
+# caching, so only Claude 4 and later get it (claude-sonnet-4-6; not claude-3-5-sonnet).
+KEPT = {"cachePoint": {"type": "default"}}
+_KEEPS = re.compile(r"claude-[a-z]+-\d")
 
 
 class Converse:
@@ -62,6 +69,13 @@ class Converse:
         params: dict[str, Any] = {"modelId": spec.model, "messages": self.messages(system, turns)}
         if system:
             params["system"] = [{"text": system}]
+        if _KEEPS.search(spec.model) and backends.goes_on(turns, tools):
+            # The tools and system prompt, which an agent's other sessions share, and then
+            # the conversation so far, which the next request repeats.
+            if system:
+                params["system"].append(KEPT)
+            if last := params["messages"][-1]["content"]:
+                last.append(KEPT)
         # Left out, not sent as null: some models refuse these outright.
         inference: dict[str, Any] = {}
         if spec.max_tokens is not None:

@@ -3,6 +3,7 @@ streamed, through the real SDK client on a mock transport."""
 
 import json
 from collections.abc import Callable, Iterator
+from copy import deepcopy
 from dataclasses import replace
 
 import httpx2
@@ -57,6 +58,8 @@ TOOL = ToolDefinition(
 )
 PLAIN = {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}
 
+KEPT = {"cache_control": {"type": "ephemeral"}}
+
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
@@ -65,6 +68,13 @@ def spec(**changes) -> ModelSpec:
         "anthropic", "chat", "claude-test", "", "", {"api_key": "key-test-0123"}, None, None, 5
     )
     return replace(base, **changes)
+
+
+def kept_to_the_end(messages: list[dict]) -> list[dict]:
+    """`messages` with the mark that has Claude cache the conversation up to its last block."""
+    marked = deepcopy(messages)
+    marked[-1]["content"][-1] |= KEPT
+    return marked
 
 
 def through(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> list[dict]:
@@ -202,8 +212,8 @@ def test_a_request_carries_the_system_prompt_conversation_and_tools(
         {
             "model": "claude-test",
             "max_tokens": 4096,  # the API requires one: the default when the spec leaves it unset
-            "system": "sys",
-            "messages": WIRE,
+            "system": [{"type": "text", "text": "sys", **KEPT}],
+            "messages": kept_to_the_end(WIRE),
             "tools": [{"name": "t", "description": "d", "input_schema": PLAIN}],
         }
     ]
@@ -221,6 +231,37 @@ def test_without_a_system_prompt_or_tools_neither_is_sent(
             "messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}]}],
         }
     ]
+
+
+def test_a_prompt_sent_once_isnt_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Storing a prompt nobody sends again costs more than sending it."""
+    sent = through(monkeypatch, message({"type": "text", "text": "ok"}))
+    Messages(spec()).send("sys", [Turn("user", "hi")])
+    assert "cache_control" not in json.dumps(sent)
+
+
+def test_each_request_of_a_conversation_starts_with_what_the_last_one_cached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Claude reads a cached prompt back only while every byte before the mark is the same."""
+
+    def unmarked(value):
+        if isinstance(value, dict):
+            return {k: unmarked(v) for k, v in value.items() if k != "cache_control"}
+        return [unmarked(v) for v in value] if isinstance(value, list) else value
+
+    sent = through(monkeypatch, message({"type": "text", "text": "ok"}))
+    asked = [Turn("user", "hi", images=((PNG, "image/png"),))]
+    called = [Turn("assistant", "", calls=(CalledTool("c1", "t", {"a": 1}),))]
+    for turns in (asked, [*asked, *called, Turn("tool", call_id="c1", name="t", result="r1")]):
+        Messages(spec()).send("sys", turns, [TOOL])
+    first, second = sent
+    for body in sent:  # the marks: the last block of the system prompt, and of the conversation
+        assert "cache_control" in body["system"][-1]
+        assert "cache_control" in body["messages"][-1]["content"][-1]
+        assert json.dumps(body).count("cache_control") == 2
+    assert first["tools"] == second["tools"] and first["system"] == second["system"]
+    assert unmarked(second["messages"][: len(first["messages"])]) == unmarked(first["messages"])
 
 
 def test_effort_asks_for_adaptive_thinking(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -299,7 +340,7 @@ def test_a_stream_yields_its_pieces_in_order_then_the_whole_answer(
     ]
     assert sent[0]["stream"] is True
     assert sent[0]["thinking"] == {"type": "adaptive", "display": "summarized"}
-    assert sent[0]["messages"] == WIRE
+    assert sent[0]["messages"] == kept_to_the_end(WIRE)
 
 
 def test_a_piece_comes_out_before_the_rest_of_the_stream_arrives(

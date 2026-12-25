@@ -5,6 +5,15 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased
+
+### Template (default)
+
+- **Long agent sessions on Claude cost far less.** Every model turn sent the whole conversation
+  again, and Claude read it again at full price: it caches a prompt only when asked, and
+  nothing asked. Agents and the Playground now ask, on Anthropic, Foundry and Bedrock, for a
+  conversation that goes on. A prompt that is sent once is sent as before.
+
 ## 0.17.0 — 2026-12-24
 
 ### Template (default)
