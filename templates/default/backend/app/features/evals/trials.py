@@ -32,9 +32,9 @@ from app.workers.handlers import FINISHED, JobContext
 JOB_KIND = "eval.run"
 ACTIVE = ("queued", "running")
 STOPPED_JOBS = ("failed", "interrupted", "cancelled")
-# How many answers a run asks for at once: the worker's other jobs and the Playground share
-# the same limit of requests in flight (APP_LLM_MAX_IN_FLIGHT).
-AT_ONCE = 4
+# How many answers a run asks for at once: half of the requests a model may have in flight
+# (APP_LLM_MAX_IN_FLIGHT), so the worker's other jobs still get theirs.
+AT_ONCE = 16
 # A candidate whose first answers all failed isn't asked the rest: a wrong key or model name
 # fails every time.
 GIVE_UP_AFTER = 5

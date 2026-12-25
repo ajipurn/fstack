@@ -5,6 +5,55 @@ or template changes a project has to act on (a migration, a new dependency, a
 `.fstack.json` change), and a patch release fixes things. **Template** lists what
 `fstack update` brings into projects made from that template.
 
+## Unreleased (minor)
+
+### Template (default)
+
+- **Overview's Background jobs open faster in a workspace with many jobs.** Core revision 0023
+  indexes `trans_jobs.created_at`, which the list sorts by: without it MySQL read every job,
+  with its payload and result, each time an open Overview asked for the newest 25. With 100,000
+  jobs on MySQL's default 128 MB buffer pool, that request went from 713 ms to 24 ms. After
+  `fstack update`, run `uv run tasks.py migrate`.
+- **Refreshing model prices sends the database one `INSERT`**, where it sent one per model,
+  about 560. On a database across a network each of those waited for its own round trip, and
+  a price edited on the Models page meanwhile waited for them all. pymysql batches an
+  `executemany` only when `VALUES` holds nothing but placeholders, and this one had a fixed
+  value: if a batch of yours has one, pass that value in every row.
+- **The API keeps answering when a hundred requests arrive at once.** A request took its
+  database connection before it had a thread to run on. With enough of them, every thread
+  waited for a connection and every connection for a thread: nothing was answered for 30
+  seconds, then came 500s. A request now takes its connection with its first SQL statement. A
+  `def` route of yours with both `db: DB` and a return type still holds one while FastAPI
+  checks the answer: open `with transaction(url, write=False) as db:` inside it instead, as
+  `backend/app/api/routes/models.py` does. If code of yours builds a `Connection(...)`, use
+  `transaction()` there.
+- **A page that waits for a run no longer downloads all of it again every 1.5 seconds.** While
+  an agent, a flow, an eval or a job has nothing new, the API answers with a 304 and no body, and
+  the dashboard keeps what it has. When something did change, the whole answer comes, as before.
+  Any client can have this: each JSON answer to a GET now carries an `ETag`, to send back as
+  `If-None-Match`. A client that doesn't gets the answers it always got.
+- **Overview's list of jobs comes without each job's `payload` and `result`**, which it never
+  showed. `GET /api/jobs` still has them, and `?brief=true` leaves them out, as `useJobs` now
+  does: a page of yours that read them from it asks for `GET /api/jobs/{id}`.
+- **A long agent session's page stays usable while the agent works.** Its timeline redrew every
+  span the session ever had on each frame, though only the clock moves. At 50 turns the page
+  went from about 9 to 48 frames a second, and typing in the chat box no longer lags as much. A
+  session of 200 turns is still slow. Nothing looks different.
+- **Long agent sessions on Claude cost far less.** Every model turn sent the whole conversation
+  again, and Claude read it again at full price: it caches a prompt only when asked, and
+  nothing asked. Agents and the Playground now ask, on Anthropic, Foundry and Bedrock, for a
+  conversation that goes on. A prompt that is sent once is sent as before, and so is
+  everything to another server that speaks Anthropic's API.
+- **The worker runs 16 jobs at once, not 2.** A job mostly waits for a model, so two long agent
+  turns held up everybody else's. A project's `backend/.env` still says
+  `APP_WORKER_CONCURRENCY=2`: delete that line to get the new default. Keep a lower number if
+  your own jobs work the CPU or hold much memory. Idle slots now take turns looking for a job,
+  so more of them don't ask the database more often.
+- **A finished job no longer loses its outcome to a deadlock on MySQL.** Looking for jobs
+  whose worker had gone locked the rows of all running ones.
+- **An eval run ends almost four times sooner.** It asks for 16 answers at once, not 4. A
+  provider that takes fewer still slows it down by its rate limit, as before.
+
 ## 0.17.1 — 2026-12-25
 
 ### Template (default)

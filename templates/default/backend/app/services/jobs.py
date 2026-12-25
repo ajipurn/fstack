@@ -99,13 +99,21 @@ def get(db: Connection, job_id: str) -> dict[str, Any]:
     return public(dict(row))
 
 
-def recent(db: Connection, limit: int = 30, offset: int = 0) -> list[dict[str, Any]]:
-    """Newest first, `limit` from `offset`."""
+def recent(
+    db: Connection, limit: int = 30, offset: int = 0, *, brief: bool = False
+) -> list[dict[str, Any]]:
+    """Newest first, `limit` from `offset`. `brief` leaves out what a list doesn't show: a
+    job's payload and result, as long as a model's input and answer, and the end of its lease,
+    which moves with every heartbeat."""
     rows = db.execute(
         "SELECT * FROM trans_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?",
         (max(1, min(limit, 200)), max(0, offset)),
     ).fetchall()
-    return [public(dict(r)) for r in rows]
+    jobs = [public(dict(r)) for r in rows]
+    if brief:
+        for job in jobs:
+            del job["payload"], job["result"], job["lease_until"]
+    return jobs
 
 
 def count(db: Connection) -> int:
@@ -171,11 +179,21 @@ def release(db: Connection, job_id: str, token: str) -> None:
 
 
 def expire_leases(db: Connection) -> int:
-    return db.execute(
-        "UPDATE trans_jobs SET status='interrupted', error=?, finished_at=?, lease_token=NULL,"
-        " lease_until=NULL WHERE status='running' AND lease_until <= ?",
-        (INTERRUPTED, stamp(), time.time()),
-    ).rowcount
+    """Looks without a lock first. An UPDATE that looks for them itself locks the running
+    jobs' rows, which on MySQL deadlocks with the slots that write those jobs' outcomes."""
+    now = time.time()
+    expired = db.execute(
+        "SELECT id FROM trans_jobs WHERE status='running' AND lease_until <= ?", (now,)
+    ).fetchall()
+    return sum(
+        db.execute(
+            "UPDATE trans_jobs SET status='interrupted', error=?, finished_at=?,"
+            " lease_token=NULL, lease_until=NULL"
+            " WHERE id=? AND status='running' AND lease_until <= ?",
+            (INTERRUPTED, stamp(), row["id"], now),
+        ).rowcount
+        for row in expired
+    )
 
 
 def claim(db: Connection) -> tuple[dict[str, Any], str] | None:

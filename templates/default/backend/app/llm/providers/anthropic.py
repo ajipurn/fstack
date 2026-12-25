@@ -1,11 +1,18 @@
 """Anthropic Messages (Claude), and Microsoft Foundry's Claude endpoint."""
 
 import base64
+import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from app.llm import backends, errors
 from app.llm.backends import Answer, CalledTool, Delta, ModelSpec, ToolDefinition, Turn, Usage
+
+# On a block: Claude keeps the prompt up to and including it for five minutes from its last
+# use, and reads it back for a tenth of the price or less. Too short a prompt isn't kept.
+KEPT = {"cache_control": {"type": "ephemeral"}}
+# Where Claude itself answers. Another server that speaks this API may refuse the mark.
+_CLAUDE = re.compile(r"^(?:$|https://api\.anthropic\.com(?:/|$))", re.IGNORECASE)
 
 
 class Messages:
@@ -64,6 +71,14 @@ class Messages:
         # No temperature: the SDK speaks API version 2026-10-21, which refuses it on every model.
         if system:
             params["system"] = system
+        claude = _CLAUDE.match(spec.base_url) or backends.foundry_root(spec.kind, spec.base_url)
+        if claude and backends.goes_on(turns, tools):
+            # The tools and system prompt, which an agent's other sessions share, and then
+            # the conversation so far, which the next request repeats.
+            if system:
+                params["system"] = [{"type": "text", "text": system, **KEPT}]
+            if last := params["messages"][-1]["content"]:
+                last[-1] |= KEPT
         if spec.effort is not None:
             # Newer Claude models omit their thinking unless asked: its summary is the
             # reasoning a reply shows.

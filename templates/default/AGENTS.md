@@ -32,6 +32,10 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   `workers/` and `cli/` call services. Services never import `api` or FastAPI.
 - Services take `(db, actor, ...)`, never commit or roll back, and raise `core/exceptions`
   (`NotFound`, `Conflict`, `Unprocessable`, `ProviderError`…). One transaction per request.
+- A request never holds a connection while it waits for a thread: enough of them at once and
+  the API answers nobody. `db: DB` takes its connection with its first statement. FastAPI
+  checks a route's return type on another thread, so a `def` route that has one opens its own
+  `with transaction(url)` instead of taking `DB` (`routes/models.py`).
 - SQL is plain text with `?` placeholders through `db.session.Connection`; every `INSERT`
   lists its columns. Reserved words (`key`, `system`) are back-quoted.
 - Schema changes go through Alembic only (`uv run tasks.py revision "…"`), never `create_all`,
@@ -72,6 +76,10 @@ frontend/  React + Vite + Tailwind v4. src/{app,features,ui,lib,styles}
   or without a feature that gives people keys. The dashboard hides what a role can't do with
   `useCan(...)` (`app/session.ts`) and the pages it can't open with `app/access.ts`; the API
   decides either way.
+- A GET that answers JSON gets an `ETag`, a hash of its body, and answers 304 without the body
+  to a client that has it (`Unchanged` in `app/main.py`, and `lib/api.ts` in the dashboard).
+  Keep what moves by itself (a clock, a lease) out of an answer that a page polls: with it,
+  every poll brings the whole answer again.
 - New env vars become `Settings` fields (`APP_` prefix), a feature's in its own `settings.py`
   (see Features) — never read `os.environ` elsewhere.
 - Never call a model while holding a DB transaction. Auto-retry only failures the provider

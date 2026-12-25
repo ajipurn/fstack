@@ -3,6 +3,8 @@
 
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.exceptions import Cancelled, Conflict, Unprocessable
-from app.db.session import transaction
+from app.db.session import Connection, transaction
 from app.services import audit, jobs
 from app.workers import handlers, worker
 from app.workers.handlers import JobContext
@@ -44,6 +46,31 @@ def claim(url: str) -> tuple[dict[str, Any], str]:
         claimed = jobs.claim(db)
     assert claimed
     return claimed
+
+
+@contextmanager
+def serving(url: str, slots: int) -> Iterator[None]:
+    """The worker, running until the block ends."""
+    stop = threading.Event()
+    serve = threading.Thread(target=worker.serve, args=(url, stop, slots))
+    serve.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        serve.join(10)
+        assert not serve.is_alive()
+
+
+def finished(url: str, ids: list[str]) -> list[str]:
+    """The jobs' statuses once none is queued or running, or after 10 seconds."""
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        statuses = [job(url, i)["status"] for i in ids]
+        if not {"queued", "running"} & set(statuses):
+            break
+        time.sleep(0.05)
+    return statuses
 
 
 # ── priority ─────────────────────────────────────────────────────────────────
@@ -460,6 +487,52 @@ def test_jobs_page_with_an_offset_and_say_how_many(
     assert len(client.get("/api/jobs").json()["jobs"]) == 4
 
 
+def test_the_newest_jobs_are_read_without_sorting_every_job(
+    any_database: str, steps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every open Overview asks for them again and again, and a sort reads the whole table,
+    payloads and results included."""
+    plans: list[str] = []
+    execute = Connection.execute
+
+    def explained(self: Connection, sql: str, values=()):
+        explain = "EXPLAIN QUERY PLAN" if self.dialect == "sqlite" else "EXPLAIN"
+        plan = execute(self, f"{explain} {sql}", values).fetchall()
+        plans.append(str([dict(row) for row in plan]))
+        return execute(self, sql, values)
+
+    with transaction(any_database) as db:
+        for _ in range(200):
+            # MySQL sorts a table of a few pages whatever its indexes: give these some size.
+            jobs.enqueue(db, KIND, {"text": "x" * 8000})
+    with transaction(any_database) as db:
+        if db.dialect == "mysql":
+            db.execute("ANALYZE TABLE trans_jobs").fetchall()
+        monkeypatch.setattr(Connection, "execute", explained)
+        assert len(jobs.recent(db, 25)) == 25
+    assert plans
+    for plan in plans:
+        assert "filesort" not in plan and "TEMP B-TREE" not in plan, plan
+
+
+def test_a_brief_list_stays_the_same_through_a_heartbeat(
+    client: TestClient, database: str, steps
+) -> None:
+    """A page that waits for a job polls it: without what no list shows, and nothing in it
+    moves while the job does nothing new."""
+    job_id = enqueue(database)
+    _, token = claim(database)
+    whole, brief = client.get("/api/jobs"), client.get("/api/jobs?brief=true")
+    [job], [short] = whole.json()["jobs"], brief.json()["jobs"]
+    assert job["payload"] == {"n": 1} and job["lease_until"] > time.time()
+    assert short == {k: v for k, v in job.items() if k not in ("payload", "result", "lease_until")}
+    time.sleep(0.01)
+    with transaction(database) as db:
+        assert jobs.heartbeat(db, job_id, token)
+    assert client.get("/api/jobs").content != whole.content
+    assert client.get("/api/jobs?brief=true").content == brief.content
+
+
 def test_the_status_counts_each_live_workers_slots(client: TestClient, database: str) -> None:
     """A worker runs APP_WORKER_CONCURRENCY jobs at once: the status counts those, not
     processes, and drops a worker that stopped beating."""
@@ -485,3 +558,43 @@ def test_the_status_counts_each_live_workers_slots(client: TestClient, database:
         stop.set()
         presence.join()
     assert workers() == 2  # w-a took its heartbeat with it
+
+
+def test_a_worker_runs_as_many_jobs_at_once_as_it_has_slots(database: str, steps) -> None:
+    """Jobs mostly wait for a model. Each here ends only once all of them have started."""
+    together = threading.Barrier(6, timeout=10)
+    steps["run"] = lambda payload, ctx: {"place": together.wait()}
+    ids = [enqueue(database) for _ in range(6)]
+    with serving(database, slots=6):
+        assert finished(database, ids) == ["succeeded"] * 6
+
+
+def test_idle_slots_look_for_a_job_in_turn(
+    database: str, steps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """More slots don't ask the database more often."""
+    looks = []
+    claim = jobs.claim
+    monkeypatch.setattr(jobs, "claim", lambda db: looks.append(time.time()) or claim(db))
+    with serving(database, slots=16):
+        time.sleep(1.5)
+        assert 1 <= len(looks) <= 3  # one at once, then one a second
+        assert finished(database, [enqueue(database)]) == ["succeeded"]
+
+
+def test_looking_for_lost_jobs_never_waits_for_a_running_one(mysql_database: str, steps) -> None:
+    """A slot looks while the others write their jobs' outcomes. An UPDATE over all running
+    jobs waited for those rows, and could deadlock with them: the outcome was lost."""
+    enqueue(mysql_database)
+    enqueue(mysql_database)
+    writing, token = claim(mysql_database)
+    gone, _ = claim(mysql_database)
+    with transaction(mysql_database) as db:
+        db.execute("UPDATE trans_jobs SET lease_until=1 WHERE id=?", (gone["id"],))
+    with transaction(mysql_database) as slot, transaction(mysql_database) as other:
+        assert jobs.finish(slot, writing["id"], token, result={})
+        other.execute("SET SESSION innodb_lock_wait_timeout=1")
+        assert jobs.expire_leases(other) == 1
+        other.execute("SET SESSION innodb_lock_wait_timeout=DEFAULT")
+    assert job(mysql_database, writing["id"])["status"] == "succeeded"
+    assert job(mysql_database, gone["id"])["status"] == "interrupted"

@@ -46,7 +46,8 @@ class Settings(BaseSettings):
     # Requests in flight to one provider model from this process, at most. Below it, each
     # model's allowance halves on a rate limit and grows back on success (app/llm/throttle.py).
     llm_max_in_flight: int = Field(default=32, ge=1, le=1024)
-    worker_concurrency: int = Field(default=2, ge=1, le=16)
+    # A job mostly waits for a model, so one process runs many at once.
+    worker_concurrency: int = Field(default=16, ge=1, le=16)
 
     # Uploaded and generated files (images sent to models, audio). On disk under data_dir
     # unless s3_bucket is set; then in that bucket, under s3_prefix. Blank S3 keys use the

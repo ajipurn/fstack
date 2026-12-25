@@ -333,6 +333,7 @@ jobs = sa.Table(
     sa.Index("ix_jobs_status", "status", "created_at"),
     sa.Index("ix_jobs_lease", "status", "lease_until"),
     sa.Index("ix_jobs_claim", "status", "priority", "created_at"),
+    sa.Index("ix_jobs_created_at", "created_at"),  # the newest first (jobs.recent)
     sa.CheckConstraint(
         "status IN ('queued','running','succeeded','failed','interrupted','cancelled')",
         name="valid_status",

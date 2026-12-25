@@ -172,6 +172,34 @@ def test_only_the_settings_given_are_sent(
     stub.assert_no_pending_responses()
 
 
+@pytest.mark.parametrize(
+    ("model", "turns", "tools", "kept"),
+    [
+        ("us.anthropic.claude-sonnet-4-6", TURNS, [TOOL], True),
+        ("anthropic.claude-opus-5-6", HI, [TOOL], True),
+        ("us.anthropic.claude-sonnet-4-6", HI, [], False),  # sent once: storing it costs more
+        # Bedrock refuses the mark for a model without prompt caching.
+        ("anthropic.claude-3-5-sonnet-20241022-v2:0", TURNS, [TOOL], False),
+        ("meta.llama-test", TURNS, [TOOL], False),
+    ],
+)
+def test_a_conversation_that_goes_on_is_cached_on_claude(
+    monkeypatch: pytest.MonkeyPatch, model: str, turns: list, tools: list, kept: bool
+) -> None:
+    plain = Converse(spec(model=model)).messages("sys", turns)
+    expected: dict[str, Any] = {"modelId": model, "messages": plain, "system": [{"text": "sys"}]}
+    if tools:
+        expected["toolConfig"] = REQUEST["toolConfig"]
+    if kept:
+        mark = {"cachePoint": {"type": "default"}}
+        expected["system"].append(mark)
+        plain[-1]["content"].append(mark)
+    stub = stubbed(monkeypatch)
+    stub.add_response("converse", answer([{"text": "ok"}]), expected)
+    Converse(spec(model=model)).send("sys", turns, tools)
+    stub.assert_no_pending_responses()
+
+
 CLAUDE_HIGH = {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}}
 NOVA_LOW = {"reasoningConfig": {"type": "enabled", "maxReasoningEffort": "low"}}
 
