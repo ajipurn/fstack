@@ -35,6 +35,27 @@ def test_sync_keeps_manual_overrides(priced: str) -> None:
     assert rates and rates.source == "manual" and rates.input == 9.0
 
 
+def test_a_sync_is_one_insert_on_mysql(mysql_database: str) -> None:
+    """Not one a row: each would wait for the server while the old rows stay locked."""
+
+    def inserts() -> int:
+        return int(db.execute("SHOW SESSION STATUS LIKE 'Com_insert'").fetchone()["Value"])
+
+    with transaction(mysql_database) as db:
+        pricing.sync_catalog(db, MODELS_DEV)
+        pricing.set_manual_price(db, "openai", "gpt-test-mini", {"input": 9.0, "output": 9.0})
+        pricing.delete_prices(db, [("anthropic", "claude-test")])
+        before = inserts()
+        result = pricing.sync_catalog(db, MODELS_DEV)
+        assert inserts() - before == 1
+        assert result == {"models": 2, "catalogs": 2, "manual_kept": 1}
+        manual = pricing.find_rates(db, "openai", "gpt-test-mini")
+        fresh = pricing.find_rates(db, "amazon-bedrock", "anthropic.claude-test-v1:0")
+        assert pricing.find_rates(db, "anthropic", "claude-test") is None
+    assert manual and (manual.source, manual.input) == ("manual", 9.0)
+    assert fresh and (fresh.source, fresh.input, fresh.output) == ("models.dev", 1.1, 5.5)
+
+
 def test_sync_loads_only_the_providers_catalogs(database: str) -> None:
     with transaction(database) as db:
         pricing.sync_catalog(db, {**MODELS_DEV, **GATEWAY})

@@ -14,6 +14,11 @@ or template changes a project has to act on (a migration, a new dependency, a
   with its payload and result, each time an open Overview asked for the newest 25. With 100,000
   jobs on MySQL's default 128 MB buffer pool, that request went from 713 ms to 24 ms. After
   `fstack update`, run `uv run tasks.py migrate`.
+- **Refreshing model prices sends the database one `INSERT`**, where it sent one per model,
+  about 560. On a database across a network each of those waited for its own round trip, and
+  a price edited on the Models page meanwhile waited for them all. pymysql batches an
+  `executemany` only when `VALUES` holds nothing but placeholders, and this one had a fixed
+  value: if a batch of yours has one, pass that value in every row.
 
 ## 0.17.0 — 2026-12-24
 
